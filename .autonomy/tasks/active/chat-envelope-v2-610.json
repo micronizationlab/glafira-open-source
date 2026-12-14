@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "chat-envelope-v2-610",
+  "title": "Define additive v2 wrapped content-key envelopes bound to recipient key versions",
+  "module": "chat-bridge-envelope-v2-contract",
+  "goal": "Add a backward-compatible v2 key-envelope schema and API surface that binds each wrapped content key to the exact recipient device HPKE key ID and monotonic version.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #610",
+    "Issue #590",
+    "Issue #615",
+    "ADR-0020",
+    "contracts/v1/openapi.yaml",
+    "contracts/v1/jsonschema/chat-bridge.schema.json"
+  ],
+  "outputs": [
+    "WrappedContentKeyV2 and KeyEnvelopeCollectionV2 JSON Schemas",
+    "Additive v2 key-envelope GET/PUT routes",
+    "Compatibility fixtures and regression tests"
+  ],
+  "acceptance_criteria": [
+    "Existing v1 WrappedContentKey schema, v1 key-envelope routes and legacy fixtures remain unchanged and valid.",
+    "New v2 envelopes require schema_version 2.0, device_key_id, device_key_version and content_key_format, plus exact HPKE X25519/HKDF-SHA256/AES-128-GCM identifiers.",
+    "V2 PUT is owner-authenticated and accepts only the current active recipient key ID/version for an enrolled device with an active chat.read grant; stale/revoked/mismatched versions return 409/403 as specified.",
+    "V2 GET returns only opaque wrapped envelopes for the selected conversation and authorized devices; server never receives plaintext content keys or private key material.",
+    "Idempotency behavior is deterministic and stale recipient key versions cannot be silently substituted.",
+    "Rotation does not rewrite historical envelopes; legacy v1 envelopes remain readable and are not silently upgraded.",
+    "OpenAPI and JSON Schema additions are strictly additive; Contract Compatibility and PR Gate pass.",
+    "The X25519 encapsulated_key is canonical base64 encoding of exactly 32 bytes; the JSON Schema pattern enforces this rather than relying on contentEncoding annotation alone.",
+    "Ciphertext is canonical base64 and bounded; malformed or noncanonical encodings are rejected by compatibility tests.",
+    "V2 GET uses a bounded 1..64 page size and opaque cursor bound to the authenticated device and conversation; responses include next_cursor and complete and preserve historical envelope retrieval beyond one page.",
+    "After owner and target-device authorization, an identical retry with the same Idempotency-Key and request fingerprint returns the original durable receipt even after recipient key rotation; reuse with a different fingerprint returns 409.",
+    "A new write must use the currently active recipient key ID/version; unknown, stale, retired or revoked recipient keys return 409. 404 is reserved for missing conversation or target device; malformed cursors return 400 and expired cursors return 410."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/chat-envelope-v2-610.json",
+    "contracts/v1/openapi.yaml",
+    "contracts/v1/jsonschema/chat-bridge.schema.json",
+    "contracts/v1/tests/compatibility/chat-key-envelope-v2.example.json",
+    "contracts/v1/README.md",
+    "scripts/tests/test_chat_bridge_contract.py"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "contracts/v1/README.md.tmp",
+    "docs/architecture/adr/**",
+    ".github/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "approval_reason": "This is a high-risk contract security boundary within the accepted ADR-0020 Stage 1 scope. Standing owner delegation applies; this classification does not require per-SHA owner attestation. The change is additive, stores only opaque ciphertext and introduces no new cryptography or runtime authority. Pagination, exact X25519 encoding and deterministic idempotent replay are contract clarifications, not new runtime behavior.",
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #590 merged",
+    "PR #615 merged",
+    "Issue #486 accepted ADR-0020"
+  ],
+  "spec_refs": [
+    "Issue #610",
+    "Issue #590",
+    "PR #615",
+    "ADR-0020"
+  ],
+  "required_checks": [
+    "Contract Compatibility",
+    "Architecture Contract Checks",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "chat-envelope-v2-610-v1"
+}

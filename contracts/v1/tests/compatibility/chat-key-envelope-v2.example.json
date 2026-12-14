@@ -1,0 +1,19 @@
+{
+  "case": "chat-key-envelope-v2-valid",
+  "expected_schema_valid": true,
+  "envelope": {
+    "schema_version": "2.0",
+    "device_id": "device-02",
+    "key_id": "conversation-key-03",
+    "device_key_id": "hpke-key-02",
+    "device_key_version": 2,
+    "content_key_format": "TINK_PROTOBUF_KEYSET_V1",
+    "algorithm": "HPKE",
+    "mode": "BASE",
+    "kem": "DHKEM_X25519_HKDF_SHA256",
+    "kdf": "HKDF_SHA256",
+    "aead": "AES_128_GCM",
+    "encapsulated_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+    "ciphertext": "Y2lwaGVydGV4dC1lbmNyeXB0ZWQ="
+  }
+}

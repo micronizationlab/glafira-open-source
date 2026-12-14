@@ -1,6 +1,7 @@
 """Executable shape checks for the versioned Stage 1 Chat Bridge contract."""
 from __future__ import annotations
 
+import base64
 import json
 import unittest
 from pathlib import Path
@@ -119,6 +120,79 @@ class ChatBridgeContractTests(unittest.TestCase):
                 invalid_algorithm
             )
 
+    def test_v2_key_envelope_fixture_binds_exact_recipient_key_version(self):
+        fixture = self.fixture("chat-key-envelope-v2.example.json")
+        self.assertTrue(fixture["expected_schema_valid"])
+        envelope = fixture["envelope"]
+        validator_for(self.schema, "WrappedContentKeyV2").validate(envelope)
+        encapsulated_key = base64.b64decode(envelope["encapsulated_key"], validate=True)
+        self.assertEqual(len(encapsulated_key), 32)
+        collection = {
+            "schema_version": "2.0",
+            "conversation_id": "conversation-01",
+            "items": [envelope],
+            "next_cursor": "opaque-device-conversation-cursor",
+            "complete": False,
+        }
+        validator_for(self.schema, "KeyEnvelopeCollectionV2").validate(collection)
+        complete_collection = dict(collection, next_cursor=None, complete=True)
+        validator_for(self.schema, "KeyEnvelopeCollectionV2").validate(complete_collection)
+
+    def test_v2_key_envelope_rejects_missing_or_mismatched_recipient_key_version(self):
+        fixture = self.fixture("chat-key-envelope-v2.example.json")
+        envelope = dict(fixture["envelope"])
+        del envelope["device_key_version"]
+        with self.assertRaises(ValidationError):
+            validator_for(self.schema, "WrappedContentKeyV2").validate(envelope)
+        envelope = dict(fixture["envelope"], content_key_format="PLAINTEXT")
+        with self.assertRaises(ValidationError):
+            validator_for(self.schema, "WrappedContentKeyV2").validate(envelope)
+
+    def test_v2_key_envelope_rejects_noncanonical_base64_and_wrong_x25519_length(self):
+        fixture = self.fixture("chat-key-envelope-v2.example.json")
+        envelope = dict(fixture["envelope"])
+        validator = validator_for(self.schema, "WrappedContentKeyV2")
+        envelope["encapsulated_key"] = "MDEyMzQ1Njc4OWFiY2RlZg=="
+        with self.assertRaises(ValidationError):
+            validator.validate(envelope)
+        envelope["encapsulated_key"] = "!" * 44
+        with self.assertRaises(ValidationError):
+            validator.validate(envelope)
+        envelope = dict(fixture["envelope"], ciphertext="not-base64!")
+        with self.assertRaises(ValidationError):
+            validator.validate(envelope)
+
+    def test_v2_key_envelope_collection_is_bounded_and_cursor_aware(self):
+        fixture = self.fixture("chat-key-envelope-v2.example.json")
+        envelope = fixture["envelope"]
+        collection = {
+            "schema_version": "2.0",
+            "conversation_id": "conversation-01",
+            "items": [envelope] * 65,
+            "next_cursor": None,
+            "complete": True,
+        }
+        with self.assertRaises(ValidationError):
+            validator_for(self.schema, "KeyEnvelopeCollectionV2").validate(collection)
+        collection["items"] = [envelope]
+        del collection["next_cursor"]
+        with self.assertRaises(ValidationError):
+            validator_for(self.schema, "KeyEnvelopeCollectionV2").validate(collection)
+
+    def test_legacy_v1_key_envelope_shape_remains_valid(self):
+        legacy = {
+            "device_id": "device-02",
+            "key_id": "conversation-key-01",
+            "algorithm": "HPKE",
+            "mode": "BASE",
+            "kem": "DHKEM_X25519_HKDF_SHA256",
+            "kdf": "HKDF_SHA256",
+            "aead": "AES_128_GCM",
+            "encapsulated_key": "MDEyMzQ1Njc4OWFiY2RlZg==",
+            "ciphertext": "Y2lwaGVydGV4dC1lbmNyeXB0ZWQ="
+        }
+        validator_for(self.schema, "WrappedContentKey").validate(legacy)
+
     def test_openapi_exposes_required_chat_bridge_operations_once(self):
         text = OPENAPI_PATH.read_text(encoding="utf-8")
         expected_paths = (
@@ -126,6 +200,8 @@ class ChatBridgeContractTests(unittest.TestCase):
             "/bridge/v1/chat/conversations/{conversationId}/messages:",
             "/bridge/v1/chat/device-encryption-key:",
             "/bridge/v1/chat/conversations/{conversationId}/device-encryption-keys:",
+            "/bridge/v1/chat/conversations/{conversationId}/key-envelopes/v2:",
+            "/bridge/v1/chat/conversations/{conversationId}/key-envelopes/v2/{deviceId}:",
             "/bridge/v1/chat/changes:",
             "/bridge/v1/chat/permissions:",
             "/bridge/v1/chat/operations/by-idempotency/{idempotencyKey}:",
@@ -136,6 +212,11 @@ class ChatBridgeContractTests(unittest.TestCase):
         for path in expected_paths:
             self.assertEqual(1, text.count(path), path)
         self.assertIn("name: Idempotency-Key", text)
+        self.assertIn("same Idempotency-Key and identical", text)
+        self.assertIn("already committed request", text)
+        self.assertIn("device/conversation-mismatched cursor", text)
+        self.assertIn("key-envelope resync required", text)
+        self.assertIn("maximum: 64", text)
         self.assertIn("90 days", text)
         self.assertIn("30-day", text)
 
