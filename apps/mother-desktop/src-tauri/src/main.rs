@@ -3849,7 +3849,7 @@ fn owner_memory_json_request(
     let encoded = body.map(|value| serde_json::to_vec(&value)
         .map_err(|_| "Unable to encode memory request".to_string())).transpose()?;
     let response = owner_memory_core_request(app, method, path, encoded.as_deref())?;
-    if response.body.len() > 128 * 1024 {
+    if response.body.len() > 1024 * 1024 {
         return Err("Core Lite returned an oversized memory response".to_string());
     }
     serde_json::from_slice(&response.body)
