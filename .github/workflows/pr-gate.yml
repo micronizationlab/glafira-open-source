@@ -100,6 +100,14 @@ jobs:
           PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
         run: python scripts/validate_reuse_first.py --base "$BASE_SHA" --head "$HEAD_SHA" --pr-created-at "$PR_CREATED_AT"
 
+      - name: Validate declared task output files
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
+        run: python scripts/validate_task_outputs.py --base "$BASE_SHA" --head "$HEAD_SHA" --pr-created-at "$PR_CREATED_AT"
+
       - name: Check PR diff whitespace
         if: github.event_name == 'pull_request'
         env:
