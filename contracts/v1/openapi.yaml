@@ -542,11 +542,16 @@ paths:
             application/json:
               schema:
                 $ref: './jsonschema/chat-bridge.schema.json#/$defs/Conversation'
-        '400': { description: Missing or malformed Idempotency-Key or malformed request. }
-        '401': { description: Current authenticated session missing, expired or revoked. }
-        '403': { description: Current owner session required; device-only sessions cannot create conversations. }
-        '409': { description: Idempotency-Key was already used with a different request fingerprint. }
-        '422': { description: Request title exceeds the 160-character bound or fails schema validation. }
+        '400':
+          description: "Missing or malformed Idempotency-Key or malformed request."
+        '401':
+          description: "Current authenticated session missing, expired or revoked."
+        '403':
+          description: "Current owner session required; device-only sessions cannot create conversations."
+        '409':
+          description: "Idempotency-Key was already used with a different request fingerprint."
+        '422':
+          description: "Request title exceeds the 160-character bound or fails schema validation."
   /bridge/v1/chat/conversations/{conversationId}/messages:
     get:
       operationId: listEncryptedChatMessages
