@@ -206,8 +206,10 @@ jobs:
             echo "Event merge commit parents do not match the triggering PR base and head."
             exit 1
           fi
-          gh api "repos/${GH_REPO}/git/ref/pull/${PR_NUMBER}/merge" > "$RUNNER_TEMP/live-merge-ref.json"
-          LIVE_MERGE_SHA="$(jq -r '.object.sha // empty' "$RUNNER_TEMP/live-merge-ref.json")"
+          # The Pull Request API's merge_commit_sha tracks GitHub's current synthetic merge ref.
+          # Read it from the same live PR snapshot rather than requesting the hidden refs/pull namespace
+          # through the Git References API (which does not expose that namespace).
+          LIVE_MERGE_SHA="$(jq -r '.merge_commit_sha // empty' "$RUNNER_TEMP/live-pr.json")"
           if [[ -z "$LIVE_MERGE_SHA" ]]; then
             echo "Could not resolve the live PR merge ref."
             exit 1
