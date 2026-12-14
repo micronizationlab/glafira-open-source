@@ -138,18 +138,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name "$SOURCE_ARTIFACT_NAME" --dir "$RUNNER_TEMP/android-gradle-candidate"
+          candidate_archive="$RUNNER_TEMP/android-gradle-candidate.zip"
+          gh api --method GET -H "Accept: application/vnd.github+json" \
+            "repos/$GITHUB_REPOSITORY/actions/artifacts/$EXPECTED_ARTIFACT_ID/zip" \
+            > "$candidate_archive"
+          expected_digest="${EXPECTED_ARTIFACT_DIGEST#sha256:}"
+          printf '%s  %s\n' "$expected_digest" "$candidate_archive" | sha256sum --check --status
+          mkdir -p "$RUNNER_TEMP/android-gradle-candidate"
+          unzip -q "$candidate_archive" -d "$RUNNER_TEMP/android-gradle-candidate"
           test -s "$RUNNER_TEMP/android-gradle-candidate/gradle/verification-metadata.xml"
           test -s "$RUNNER_TEMP/android-gradle-candidate/app/gradle.lockfile"
           test -s "$RUNNER_TEMP/android-gradle-candidate/gradle/dependency-metadata.sha256"
           unexpected_entries="$(find "$RUNNER_TEMP/android-gradle-candidate" -mindepth 1 ! -type d ! -type f -print -quit)"
           test -z "$unexpected_entries"
-          expected_files="$(printf '%s\\n' \
+          expected_files="$(printf '%s\n' \
             "app/gradle.lockfile" \
             "gradle/dependency-metadata.sha256" \
             "gradle/verification-metadata.xml" | LC_ALL=C sort)"
-          actual_files="$(find "$RUNNER_TEMP/android-gradle-candidate" -type f -printf '%P\\n' | LC_ALL=C sort)"
+          actual_files="$(find "$RUNNER_TEMP/android-gradle-candidate" -type f -printf '%P\n' | LC_ALL=C sort)"
           test "$actual_files" = "$expected_files"
 
       - name: Verify candidate fingerprints before promotion
