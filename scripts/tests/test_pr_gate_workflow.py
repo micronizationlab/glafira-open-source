@@ -70,6 +70,20 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
             self.assertIn(command, self.source)
             self.assertLess(self.source.index(command), test_step)
 
+
+    def test_required_status_targets_live_merge_ref_only_after_tree_and_parent_validation(self):
+        self.assertIn("EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}", self.source)
+        self.assertIn("EVENT_MERGE_SHA: ${{ github.sha }}", self.source)
+        self.assertIn('git rev-parse "${EVENT_MERGE_SHA}^{tree}"', self.source)
+        self.assertIn('git/ref/pull/${PR_NUMBER}/merge', self.source)
+        self.assertIn('git/commits/${LIVE_MERGE_SHA}', self.source)
+        self.assertIn("--event-base-sha \"$EVENT_BASE_SHA\"", self.source)
+        self.assertIn("--event-merge-tree-sha \"$EVENT_MERGE_TREE_SHA\"", self.source)
+        self.assertIn("--live-merge-json \"$RUNNER_TEMP/live-merge-commit.json\"", self.source)
+        self.assertIn("PR_MERGE_SHA: ${{ env.LIVE_MERGE_SHA }}", self.source)
+        self.assertIn("env.PR_GATE_STATUS_PUBLISHABLE == 'true'", self.source)
+        self.assertIn('merge_status_sha="${PR_MERGE_SHA:-$EVENT_MERGE_SHA}"', self.source)
+
     def test_android_build_and_emulator_tests_remain_out_of_this_gate(self):
         self.assertNotIn("assembleDebug", self.source)
         self.assertNotIn("connectedAndroidTest", self.source)
