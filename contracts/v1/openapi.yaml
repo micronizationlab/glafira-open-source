@@ -724,6 +724,74 @@ paths:
         '404': { description: Conversation or target device not found. }
         '409': { description: Idempotency conflict or stale key version. }
         '422': { description: Invalid or unsupported envelope algorithm. }
+  /bridge/v1/chat/conversations/{conversationId}/key-envelopes/v2:
+    get:
+      operationId: listChatKeyEnvelopesV2
+      summary: Read v2 wrapped content-key envelopes addressed to the requesting device
+      description: >
+        Requires chat.read. Returns only v2 wrapped content-key envelopes
+        addressed to the authenticated requesting device. Each record identifies
+        the exact recipient device_key_id and device_key_version used for HPKE
+        wrapping. Legacy v1 envelopes remain readable through the v1 route and
+        are never silently rewritten. The server stores and returns opaque
+        ciphertext only; it never receives plaintext content keys or private
+        key material.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Version 2 encrypted per-device key-envelope collection.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/KeyEnvelopeCollectionV2'
+        '401': { description: "Trusted device session missing, expired or revoked." }
+        '403': { description: No chat.read grant for this device and conversation. }
+        '404': { description: Conversation or device envelope not visible. }
+  /bridge/v1/chat/conversations/{conversationId}/key-envelopes/v2/{deviceId}:
+    put:
+      operationId: putChatDeviceKeyEnvelopeV2
+      summary: Register a v2 wrapped conversation key bound to the exact recipient HPKE key version
+      description: >
+        Requires a current owner session and an enrolled target device explicitly
+        approved for this conversation with an active chat.read grant. The path
+        deviceId must match the body device_id. The body must identify the
+        recipient's currently active device_key_id and device_key_version.
+        A retired, revoked, unknown or stale recipient key is rejected with
+        409; the server never substitutes a newer key. The payload contains
+        only an HPKE-wrapped Tink content-key keyset. Plaintext content keys,
+        private keysets and message plaintext are forbidden. Rotation does not
+        rewrite historical envelopes; revoked devices are ineligible for future
+        envelopes.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './jsonschema/chat-bridge.schema.json#/$defs/WrappedContentKeyV2'
+      responses:
+        '202': { description: Durable v2 envelope-registration receipt. }
+        '401': { description: Current owner session required. }
+        '403': { description: Target device is not owner-approved or lacks active chat.read. }
+        '404': { description: "Conversation, target device or key record not found." }
+        '409': { description: "Idempotency conflict or stale, retired, revoked or mismatched recipient key version." }
+        '422': { description: "Invalid v2 envelope, keyset format or unsupported HPKE algorithm." }
   /bridge/v1/chat/permissions:
     post:
       operationId: grantChatPermissions
