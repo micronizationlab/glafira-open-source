@@ -154,6 +154,6 @@
     "selected_component": "Existing Core Lite FastAPI, Database, IdentityStore and durable receipt/transaction patterns",
     "integration_boundary": "apps/mother-core/src/glafira_core/chat.py and chat_api.py, with a versioned Database migration and router registration in app.py",
     "rationale": "The repository already contains the correct authority, transaction, lifecycle and API framework. The task should add only the missing chat-specific repository and route layer, reusing existing primitives without reusing the task queue or introducing a second authority. External chat servers are architecturally incompatible; Tink remains client-side only.",
-    "reviewed_at": "2026-12-14"
+    "reviewed_at": "2026-12-14T14:31:00Z"
   }
 }
