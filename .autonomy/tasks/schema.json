@@ -365,7 +365,7 @@
           "reuse_assessment"
         ]
       }
-    }
+    },
     {
       "if": {
         "properties": {
