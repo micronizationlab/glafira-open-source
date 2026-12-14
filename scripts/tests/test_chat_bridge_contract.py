@@ -96,7 +96,11 @@ class ChatBridgeContractTests(unittest.TestCase):
         )
         record = {
             "device_id": "device-01",
-            **fixture["registration"],
+            **{
+                key: value
+                for key, value in fixture["registration"].items()
+                if key != "schema_version"
+            },
             "created_at": "2026-12-14T00:00:00Z",
             "status": "ACTIVE",
         }
