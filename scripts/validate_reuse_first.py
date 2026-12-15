@@ -163,8 +163,9 @@ def validate_reuse_first(root: Path, base: str, head: str, pr_created_at: str | 
     # v1 implementation_globs schema. Preserve its stricter enforcement until
     # the v2 category policy is on main; never interpret missing v2 fields as
     # permission to bypass the base policy.
-    if "task_required" not in policy or "preflight_required" not in policy:
-        legacy_globs = policy.get("implementation_globs", [])
+    legacy_policy = "task_required" not in policy or "preflight_required" not in policy
+    legacy_globs = policy.get("implementation_globs", []) if legacy_policy else []
+    if legacy_policy:
         if not isinstance(legacy_globs, list):
             raise ReuseFirstError("legacy reuse-first implementation_globs must be an array")
         task_required_paths = [path for path in changed if _matches(path, legacy_globs)]
@@ -222,7 +223,15 @@ def validate_reuse_first(root: Path, base: str, head: str, pr_created_at: str | 
         parent = _git(root, "rev-parse", f"{commit}^")
         paths = _changed_paths(root, parent, commit)
         per_commit_paths.append(paths)
-        if any(_requires_task(path, preflight_policy, include_runtime_config=False) for path in paths):
+        is_preflight_implementation = (
+            any(_matches(path, legacy_globs) for path in paths)
+            if legacy_policy
+            else any(
+                _requires_task(path, preflight_policy, include_runtime_config=False)
+                for path in paths
+            )
+        )
+        if is_preflight_implementation:
             first_implementation_index = index
             first_implementation_commit = commit
             first_implementation_paths = paths
