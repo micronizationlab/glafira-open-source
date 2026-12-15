@@ -28,6 +28,24 @@
 - **Workstreams with ADR-selected blocks:** 01 Core; 02 Model engines/routing; 03 Memory; 04 Workflow/operation semantics; 06 Identity/security; 07 Bridge/sync; 08 Data/backup; 09 Android/Desktop; 12 Updates/release. Workstreams 00, 05, 10 and 11 also belong to the project inventory; unresolved implementation choices remain explicit candidates or NEEDS_ADR.
 - **Excluded from this task:** RRS and WS13–WS16. No content or scope changes are made to those areas.
 
+## A1) Workstream summary — WS-01…WS-11
+
+Counts below are taken from the corresponding workstream maps and preserve the canonical block statuses. **GAP** counts only separately enumerated decision-gap rows explicitly recorded in a workstream map; unallocated project-wide GAPs remain unassigned rather than being guessed into a workstream. **P0/P1/P2** are not assigned in the current maps; this table does not invent priorities.
+
+| Направление | REGISTERED | CANDIDATE | NEEDS_ADR | GAP | P0/P1/P2 |
+|---|---:|---:|---:|---:|---|
+| [WS-01 — AI Core](workstreams/WS-01-ai-core.md) | 2 | 9 | 0 | не распределён | не размечено |
+| [WS-02 — AI Engines](workstreams/WS-02-ai-engines.md) | 8 | 5 | 0 | не распределён | не размечено |
+| [WS-03 — Memory & Knowledge](workstreams/WS-03-memory-knowledge.md) | 1 | 14 | 1 | не распределён | не размечено |
+| [WS-04 — Workflow & Task Management](workstreams/WS-04-workflow-task-management.md) | 2 | 7 | 1 | не распределён | не размечено |
+| [WS-05 — Integration Hub](workstreams/WS-05-integration-hub.md) | 1 | 6 | 2 | не распределён | не размечено |
+| [WS-06 — Identity & Security](workstreams/WS-06-identity-security.md) | 7 | 12 | 4 | не распределён | не размечено |
+| [WS-07 — Device Bridge & Network](workstreams/WS-07-device-bridge-network.md) | 4 | 11 | 2 | не распределён | не размечено |
+| [WS-08 — Data & Backup](workstreams/WS-08-data-backup.md) | 6 | 7 | 3 | не распределён | не размечено |
+| [WS-09 — Client Applications & UI](workstreams/WS-09-client-applications-ui.md) | 11 | 26 | 6 | 4 | не размечено |
+| [WS-10 — Voice & Multimodal (frozen)](workstreams/WS-10-voice-multimodal.md) | 1 | 6 | 1 | не распределён | не размечено |
+| [WS-11 — Observability & Quality](workstreams/WS-11-observability-quality.md) | 0 | 15 | 1 | не распределён | не размечено |
+
 ## B) Block table
 
 | ID | Название | Repo@version | Stage | Package | Лицензия | Capabilities | Статус | Источник |
