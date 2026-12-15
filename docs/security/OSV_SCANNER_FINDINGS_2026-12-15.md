@@ -1,9 +1,9 @@
 # OSV-Scanner findings report — 2026-12-15
 
-**Repository:** `micronizationlab/glafira-open-source`  
-**Workflow run:** [49633733009](https://github.com/micronizationlab/glafira-open-source/actions/runs/49633733009)  
-**Machine-readable artifact:** [OSV-Scanner results, artifact 16924208058](https://github.com/micronizationlab/glafira-open-source/actions/runs/49633733009/artifacts/16924208058)  
-**Scanned revision:** `c64122248b3eb8776f8dd1f4950c1e73278ed5ae` (PR #800 candidate)  
+**Repository:** `micronizationlab/glafira-open-source`
+**Workflow run:** [49633733009](https://github.com/micronizationlab/glafira-open-source/actions/runs/49633733009)
+**Machine-readable artifact:** [OSV-Scanner results, artifact 16924208058](https://github.com/micronizationlab/glafira-open-source/actions/runs/49633733009/artifacts/16924208058)
+**Scanned revision:** `c64122248b3eb8776f8dd1f4950c1e73278ed5ae` (PR #800 candidate)
 **Scanner:** OSV-Scanner v2.7.1, pinned by immutable OCI digest in the workflow.
 
 ## Executive result
