@@ -461,6 +461,7 @@ def create_app(
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token",
         "Idempotency-Key"],
+        expose_headers=["X-GLAFIRA-Request-ID"],
     )
 
     @app.middleware("http")
