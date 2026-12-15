@@ -38,7 +38,7 @@ Redact before serialization/export. Use typed allowlists; deny unknown fields. T
 | Hosted telemetry by default | Fleet aggregation | Conflicts with local-first/explicit export posture |
 | No telemetry | Minimal collection | Poor diagnosis and operations |
 
-## Required evidence before stack choice
+## Evidence gates after observability component selection
 
 Synthetic secrets/PII must be absent from logs, traces, metrics, crash reports and exports; prove TTL deletion, debug expiry, explicit export consent, local encryption, access control, cardinality limits and backend outage isolation. Prometheus/Grafana/Loki are excluded by owner decision due to AGPLv3 licensing concerns. Exact OpenTelemetry SDK and structlog versions, licenses and notices remain to be verified.
 
@@ -74,7 +74,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Validation and acceptance criteria
 
-Критерии и тесты, перечисленные выше, должны быть воспроизводимы, документированы и проверены на целевой платформе до owner decision.
+Критерии и тесты, перечисленные выше, остаются обязательными evidence gates после owner selection и до любой реализации.
 
 ## Migration and exit strategy
 
