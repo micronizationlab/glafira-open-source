@@ -1,5 +1,4 @@
 # ADR draft — GLF-BLK-020 TLS and pairing-time pinning
-# ADR draft — GLF-BLK-020 TLS and pairing-time pinning
 
 - **Status:** Proposed — research and owner decision pending
 - **Date:** 2026-12-15
