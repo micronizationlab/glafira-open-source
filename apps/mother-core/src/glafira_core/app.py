@@ -37,6 +37,7 @@ from .owner_memory_api import create_owner_memory_router
 from .task_api_runtime import TaskApiRuntime
 from .identity import IdentityStore
 from .operation_api import create_operation_router
+from .chat_api import create_chat_router
 
 logger = logging.getLogger(__name__)
 TASK_API_SHUTDOWN_DRAIN_SECONDS = 5.0
@@ -752,6 +753,7 @@ def create_app(
         return result
 
     app.include_router(create_identity_router(setup_token_state))
+    app.include_router(create_chat_router())
     app.include_router(create_operation_router())
     app.include_router(create_shared_read_router())
     app.include_router(create_task_router())
