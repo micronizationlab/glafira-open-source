@@ -37,7 +37,7 @@ Specify OS user, process boundary, filesystem allowlist, network egress allowlis
 
 ## Evidence gates after SDK selection
 
-Manifest signature lifecycle; publisher trust/revocation; capability schema; owner consent UX; sandbox controls on Windows/Android/server; egress/filesystem tests; audit/redaction; malicious plugin test corpus. MCP Python SDK is selected; FastMCP is not selected. Manifest signature lifecycle; publisher trust/revocation; capability schema; owner consent UX; sandbox controls on Windows/Android/server; egress/filesystem tests; audit/redaction; malicious plugin test corpus remain required validation.
+Manifest signature lifecycle; publisher trust/revocation; capability schema; owner consent UX; sandbox controls on Windows/Android/server; egress/filesystem tests; audit/redaction; malicious plugin test corpus remain required validation. MCP Python SDK is selected; FastMCP is not selected.
 
 ## Owner decision — MCP/plugin runtime (2026-12-15)
 
