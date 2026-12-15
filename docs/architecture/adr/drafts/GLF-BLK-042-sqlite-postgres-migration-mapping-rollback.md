@@ -199,7 +199,7 @@ Each fixture has expected canonical target rows, checksums, quarantine outcomes 
 
 Mapping strategy, schema versioning, reconciliation mode, encrypted transfer format and rollback option remain unselected. The idempotent runner remains the only selected executor. No migration, cutover, dependency addition or dual-write is authorized. Status remains **Proposed** until the owner selects the options and the evidence package is complete.
 
- 
+
 ## Owner decision — migration semantics (2026-12-15)
 
 **Selected by the project owner; do not reopen or substitute these choices.**
