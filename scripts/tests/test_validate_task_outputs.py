@@ -164,6 +164,15 @@ class TaskOutputPresenceTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("must migrate to schema 1.3.0", result.stderr)
 
+    def test_empty_required_paths_rejects_nonempty_task_outputs(self):
+        task = self._task(outputs=["Implement the encrypted persistence repository"])
+        task["required_output_paths"] = []
+        self._add_task(task)
+        self._commit("add task with undeclared repository outputs")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("outputs is also an empty array", result.stderr)
+
     def test_explicit_empty_output_list_is_valid(self):
         self._add_task(self._task(outputs=[]))
         self._commit("add task that produces no repository files")
