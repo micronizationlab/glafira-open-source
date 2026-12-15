@@ -34,8 +34,13 @@ jobs:
           ref: main
           persist-credentials: true
 
+      - name: Set up Node.js 24 for cdxgen v13
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24.22.1"
+
       - name: Install pinned SBOM generator
-        run: npm install --global @cyclonedx/cdxgen@13.7.0
+        run: npm install --global @cdxgen/cdxgen@13.7.0
 
       - name: Verify and retrieve Desktop lockfile artifact
         env:
