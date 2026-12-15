@@ -68,8 +68,8 @@ jobs:
           RUN_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          INPUT_TARGET_BRANCH: ${{ inputs.target_branch }}
-          INPUT_REPLACE_EXISTING: ${{ inputs.replace_existing }}
+          INPUT_TARGET_BRANCH: ${{ github.event.inputs.target_branch }}
+          INPUT_REPLACE_EXISTING: ${{ github.event.inputs.replace_existing }}
         shell: bash
         run: |
           set -euo pipefail
