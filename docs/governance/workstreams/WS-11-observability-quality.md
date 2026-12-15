@@ -7,7 +7,7 @@
 - **Scope:** Monitoring, logs, privacy-safe diagnostics, test infrastructure, performance and AI quality evaluation.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); current statuses are preserved.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR index:** [ADR index](../../architecture/adr/README.md)
+- **Relevant ADR index:** [ADR index](../../architecture/adr/README.md), [ADR-0050–0051](../../architecture/adr/README.md)
 - **Open decision:** [Draft ADR-045 — observability, redaction and retention](../../architecture/adr/drafts/GLF-BLK-045-observability-redaction-retention-contract.md)
 
 ## Registered blocks
@@ -15,6 +15,8 @@
 | Block | Capability | Status | Controlling ADR / evidence |
 |---|---|---|---|
 | [GLF-BLK-045](../BLOCK_REGISTRY.md) | OpenTelemetry SDK + structlog with redaction, retention and consent controls | **REGISTERED** | GLF-BLK-045 Proposed ADR; owner selection 2026-12-15 |
+| [GLF-BLK-077](../BLOCK_REGISTRY.md) | Rust tracing + tracing-subscriber instrumentation | **REGISTERED** | 0050 |
+| [GLF-BLK-078](../BLOCK_REGISTRY.md) | Kermit Kotlin logging facade | **REGISTERED** | 0051 |
 
 ## No additional NEEDS_ADR blocks
 
@@ -32,8 +34,8 @@ GLF-BLK-045 is REGISTERED by owner selection of OpenTelemetry SDK (GLF-CAN-096) 
 | [GLF-CAN-066](../BLOCK_REGISTRY.md) | Testcontainers | **CANDIDATE** |
 | [GLF-CAN-075](../BLOCK_REGISTRY.md) | structlog | **CANDIDATE** |
 | [GLF-CAN-078](../BLOCK_REGISTRY.md) | pytest | **CANDIDATE** |
-| [GLF-CAN-089](../BLOCK_REGISTRY.md) | Kermit | **CANDIDATE** |
-| [GLF-CAN-096](../BLOCK_REGISTRY.md) | OpenTelemetry SDKs (Python / Java) | **CANDIDATE** |
+| [GLF-CAN-089](../BLOCK_REGISTRY.md) | Kermit | **CANDIDATE — selected family; exact artifact evidence pending** |
+| [GLF-CAN-096](../BLOCK_REGISTRY.md) | OpenTelemetry SDKs (Python / Java) | **CANDIDATE — selected family; exact artifact evidence pending** |
 | [GLF-CAN-112](../BLOCK_REGISTRY.md) | Maestro | **CANDIDATE** |
 | [GLF-CAN-113](../BLOCK_REGISTRY.md) | tauri-driver | **CANDIDATE** |
 | [GLF-CAN-115](../BLOCK_REGISTRY.md) | LeakCanary | **CANDIDATE** |
@@ -41,7 +43,7 @@ GLF-BLK-045 is REGISTERED by owner selection of OpenTelemetry SDK (GLF-CAN-096) 
 
 ## Ownership and boundaries
 
-WS11 owns quality evidence, health/metrics/logging requirements and test/performance evaluation. OpenTelemetry SDK (GLF-CAN-096) + structlog (GLF-CAN-075) are owner-selected families; Prometheus/Grafana/Loki are not selected. Application domains own business events and authorization. Redaction, retention and explicit consent remain mandatory; exact releases and implementation are not authorized.
+WS11 owns quality evidence, health/metrics/logging requirements and test/performance evaluation. OpenTelemetry SDK (GLF-CAN-096) + structlog (GLF-CAN-075), Rust tracing + tracing-subscriber and Kermit are owner-selected families; Prometheus/Grafana/Loki are not selected. Exact releases and licenses remain unverified. Application domains own business events and authorization. Redaction, retention and explicit consent remain mandatory; exact releases and implementation are not authorized.
 
 ## Change-control rules
 
