@@ -1,0 +1,2 @@
+# Preserve upstream license source text exactly; upstream files may contain trailing spaces or blank lines at EOF.
+docs/licenses/upstream/*.txt whitespace=-blank-at-eol,-blank-at-eof
