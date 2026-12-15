@@ -12,7 +12,7 @@ Migration must preserve owner data, operation history, permissions, tombstones, 
 
 ## Decision
 
-The owner selected a **project-owned, tool-neutral idempotent migration runner** in ADR-050. This draft retains the canonical source-to-target mapping, consistency and rollback contract; selection does not authorize migration or cutover.
+The owner selected a **project-owned, tool-neutral idempotent migration runner** in ADR-050. This is a controlled data-migration/import contract into Mother Core/PostgreSQL, not an authority handoff from Core Lite. Mother Core remains the sole shared authority throughout; this draft does not authorize migration or cutover.
 
 ### Mapping artifact (required per table/entity)
 
@@ -197,7 +197,7 @@ Each fixture has expected canonical target rows, checksums, quarantine outcomes 
 
 ### Non-decisions and cutover gate
 
-The owner selected the complete mapping, hybrid schema ledger plus versioned manifest, snapshot plus ordered change journal, TLS plus encrypted bundle, and snapshot restore plus forward-fix. The project-owned idempotent runner remains the executor. Dual-write is prohibited; operation IDs, idempotency keys, ACKs and tombstones must be preserved. No migration or cutover is authorized. The ADR lifecycle status remains **Proposed** while mapping fixtures, reconciliation and rollback evidence are outstanding.
+The owner selected the complete mapping, hybrid schema ledger plus versioned manifest, snapshot plus ordered change journal, TLS plus encrypted bundle, and snapshot restore plus forward-fix. The project-owned idempotent runner remains the executor. This migration does not make Core Lite an authority or fallback. Dual-write is prohibited; operation IDs, idempotency keys, ACKs and tombstones must be preserved. No migration or cutover is authorized. The ADR lifecycle status remains **Proposed** while mapping fixtures, reconciliation and rollback evidence are outstanding.
 
 
 ## Owner decision — migration semantics (2026-12-15)
