@@ -268,10 +268,10 @@ class ReuseFirstPreflightTests(unittest.TestCase):
 
     def _workflow_implementation(self, extra_paths=()):
         workflow_path = ".github/workflows/reuse-first-regression.yml"
-        self._write(workflow_path, "name: regression\\n")
+        self._write(workflow_path, "name: regression\n")
         paths = [workflow_path]
         for path in extra_paths:
-            self._write(path, "mixed change\\n")
+            self._write(path, "mixed change\n")
             paths.append(path)
         self._git("add", *paths)
         self._git("commit", "-m", "ci(test): exercise workflow-only classification")
