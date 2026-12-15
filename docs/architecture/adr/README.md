@@ -40,22 +40,23 @@ For model-backed features, the runtime license and model-weight license are sepa
 | [0009](0009-mother-desktop-sync-encryption-decisions.md) | Server Desktop frontend, retained sync/ACK/encryption/worker requirements; local loopback Core and Tauri-supervised Windows Core superseded | Accepted with Stage 1 topology supersession; incorporated into [ADR-0007](0007-core-server-bridge-security-release-decisions.md) |
 
 
-## Current Stage 1 Core Lite decisions — 2026-12-06
+## Current authority topology — owner clarification 2026-12-15
 
-The following accepted owner decisions supersede conflicting Stage 1 topology statements in ADR-0006–ADR-0009, including the server-hosted Mother/PostgreSQL backup/runtime passages in ADR-0008. Stage 1 is Windows Core Lite + Android client; Stage 2 remains the full Mother Core deployment.
+The controlling topology is the server-hosted Mother Core. It is the sole authority for shared/project data, owner and device identity, sessions, permissions and accepted operations. Android and GLAFIRA Server Desktop are authenticated clients. PostgreSQL is the authoritative Mother Core persistence baseline. Client-local SQLite is limited to permitted cache, drafts and bounded outbox state; it cannot become shared authority or silently fail over.
 
-| ADR | Decision | Status |
+Windows Core Lite + SQLite is retained only as a development/test harness. It is not a product authority, production fallback, alternate writer or required Stage 1 deployment. Stage 1 / Stage 2 are architecture/deployment labels, not project phases or a delivery sequence. The following historical ADRs remain useful only within the scope explicitly preserved below; any conflicting Core Lite authority language is superseded by this topology clarification and ADR-0010.
+
+| ADR | Preserved decision / scope | Status |
 |---|---|---|
-| [0010](0010-stage1-authority-model.md) | Stage 1 authority and domain ownership matrix | Accepted by owner |
-| [0011](0011-core-lite-profile.md) | Windows Tauri shell + Python Core Lite + SQLite | Accepted by owner |
-| [0012](0012-offline-sync-protocol.md) | Durable operation log, idempotency, ACK and tombstones | Accepted by owner |
-| [0013](0013-device-pairing-and-session-model.md) | QR pairing, Ed25519 device identity and scoped sessions | Accepted by owner |
+| [0010](0010-stage1-authority-model.md) | Mother Core authority, authenticated Android/Server Desktop clients, non-authoritative client storage | Accepted by owner; topology reaffirmed 2026-12-15 |
+| [0011](0011-core-lite-profile.md) | Windows Core Lite + SQLite development/test harness only; no product authority | Accepted by owner; scope clarified 2026-12-15 |
+| [0012](0012-offline-sync-protocol.md) | Durable operation log, idempotency, ACK and tombstones; authority remains Mother Core | Accepted by owner |
+| [0013](0013-device-pairing-and-session-model.md) | Device pairing, identity and scoped sessions under Core-owned authority | Accepted by owner |
 | [0014](0014-model-router-boundary.md) | Mandatory Core Model Router boundary | Accepted by owner |
-| [0015](0015-temporary-component-policy.md) | Temporary/permanent components; Android lifecycle constraints | Accepted by owner |
-| [0016](0016-stage1-owner-authentication-cryptography.md) | Stage 1 Argon2id owner-password hashing and Ed25519 verification dependencies | Accepted for Stage 1 implementation; merge approval gate remains |
+| [0015](0015-temporary-component-policy.md) | Temporary/permanent component and migration policy; does not establish Core Lite authority | Accepted by owner |
+| [0016](0016-stage1-owner-authentication-cryptography.md) | Owner authentication and Ed25519 verification requirements; authority remains Mother Core | Accepted within stated scope |
 
-
-## Proposed Stage 1 process decisions
+## Other proposed process decisions
 
 | ADR | Decision | Status |
 |---|---|---|
@@ -66,7 +67,7 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | [0021](0021-owner-memory-encryption-at-rest.md) | Stage 1 owner-memory encryption at rest, DPAPI portability and recovery proposal | Proposed — owner decisions outstanding |
 | [0025](0025-pr-gate-live-merge-status.md) | Publish required-ci on the validated live PR merge ref without weakening merge gates | Accepted — within the standing Stage 1 delegation in AGENTS.md |
 
-| [0024](0024-signed-core-lite-candidate.md) | Separately signed Core Lite release candidate; reuses the protected Tauri signing pipeline | Accepted — within the standing Stage 1 delegation in AGENTS.md |
+| [0024](0024-signed-core-lite-candidate.md) | Signed Core Lite dev/test harness release candidate; not a product authority or production release | Accepted — within the recorded scope |
 
 | [0022](0022-android-compose-ui-foundation.md) | Jetpack Compose, Material 3, Navigation Compose, Activity Compose and lifecycle-aware ViewModel for the Android application shell | Accepted for Stage 1 Android UI implementation |
 
@@ -76,4 +77,4 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 
 | [0027](0027-android-local-storage-encryption.md) | Proposed SQLCipher-based encryption design for Android private notes and durable outbox; no production dependency or migration yet | Proposed — compatibility POC, recovery policy and reference-device measurements pending |
 
-| [0028](0028-owner-managed-memory-v01.md) | Owner-only Core Lite memory store with version history, explicit rollback, soft-delete and confirmed purge | Accepted — Stage 1 implementation in #485 |
+| [0028](0028-owner-managed-memory-v01.md) | Owner-managed authoritative memory data model with version history, explicit rollback, soft-delete and confirmed purge; Mother Core owns shared state | Accepted within the data-model scope; local SQLite is not shared authority |

@@ -7,27 +7,27 @@
 
 ## Context and requirements
 
-Desktop must host the Stage 1 business Core without duplicating domain logic in Rust. The available equipment and current milestone do not justify the complete Stage 2 server stack.
+This ADR preserves a lightweight Windows Core Lite profile solely as a development/test harness. It does not define the product's shared-data authority or a Stage 1 deployment. The authoritative product Core is the server-hosted Mother Core defined by ADR-0010.
 
 ## Decision
 
 Windows Desktop has three bounded parts:
 
-1. **Tauri 2 + React/TypeScript shell:** presentation, navigation, narrow OS integration and Core Lite process lifecycle. No authoritative business rules.
-2. **Python 3.12 / FastAPI Core Lite:** domain/application services, policy checks, Bridge API, durable operation handling, Model Router boundary and orchestration. Separate process, not inside the WebView.
-3. **SQLite:** durable local storage owned exclusively by Core Lite, with explicit schema migrations and transactional writes. Neither renderer nor Android accesses the database directly.
+1. **Tauri 2 + React/TypeScript shell:** optional harness presentation and narrow OS integration; no product authority.
+2. **Python 3.12 / FastAPI Core Lite:** isolated test/development process for exercising selected Core contracts and adapters; it is not the production Mother Core and cannot accept authoritative shared mutations.
+3. **SQLite:** harness-local test persistence only. It must not be treated as the shared project database, authority store or silent failover.
 
-Core Lite exposes loopback APIs for the Desktop UI and a separately authenticated Bridge listener for Android over the local network. Pairing, TLS/pinning and listener exposure follow ADR-0013. Core Lite must start without PostgreSQL, Redis/Valkey, Docker, an LLM or external API access.
+Core Lite exposes only the narrow local interfaces required by development/test scenarios. It does not expose a product Bridge listener, accept Android production traffic or authenticate production owners/devices. The Mother Core Bridge/API and its TLS/pinning requirements are governed by the controlling server-authoritative architecture.
 
-The Stage 1 LocalTaskQueue is SQLite-backed and durable, not an in-memory-only queue. Redis/Valkey is not required and is not a substitute for durable operation history. Domain services depend on ports/interfaces, not directly on SQLite, local identity storage or model runtime.
+A harness-local queue may exercise durable operation semantics, but all shared accepted operations and authoritative ACKs belong to Mother Core. Redis is transient coordination only and never replaces the durable operation log. Harness data is disposable test state and is not promoted to shared authority.
 
 ## Alternatives considered
 
 | Alternative | Advantages | Disadvantages / risks | Evidence |
 |---|---|---|---|
-| Tauri shell + Python Core Lite + SQLite | Reuses Python Core direction; one business layer | Requires packaging/supervision of Python | Selected |
+| Tauri shell + Python Core Lite + SQLite harness | Reuses Python Core contracts for isolated development/test | Must not be deployed or represented as product authority | Selected for dev/test harness only |
 | Business logic in Rust | Single native binary | Creates second business Core and migration cost | Rejected |
-| Full Stage 2 stack now | Closer to final deployment | Adds infrastructure before proving Android/Desktop | Deferred |
+| Server-hosted Mother Core + PostgreSQL | Product authority topology | Requires server deployment and operational evidence | Controlling product architecture (ADR-0010) |
 | Presentation-only Desktop | Minimal | Cannot host shared service | Rejected |
 
 ## Component and license evidence
@@ -36,23 +36,23 @@ Python 3.12: https://www.python.org/ (PSF License). FastAPI: https://github.com/
 
 ## Consequences
 
-**Positive:** one business-rule implementation; Core Lite is independently testable; UI shell remains replaceable.
+**Positive:** permits isolated contract and adapter tests without duplicating or replacing the server-authoritative Mother Core.
 
-**Trade-offs:** Python runtime packaging and process supervision are required; shared service is unavailable when the host is off; SQLite is a single-host database.
+**Trade-offs:** harness packaging and supervision add test-environment maintenance; harness-local SQLite is not representative of the authoritative PostgreSQL deployment.
 
-**Security:** Core Lite alone accesses SQLite. Use narrow typed APIs; no arbitrary shell/filesystem commands. Validate every Android operation at Core boundary.
+**Security:** Core Lite is non-authoritative and isolated; no production identity/session authority, no production Bridge exposure, and no path from harness-local SQLite to shared data. Mother Core enforces owner/device/session/permission/operation policy.
 
 **Resource/cost:** no mandatory PostgreSQL, Redis, Docker, model runtime or paid service.
 
 ## Validation and acceptance criteria
 
-A clean Windows install starts packaged Core Lite without developer Python; Core Lite initializes/migrates atomically and survives restart; renderer cannot bypass Core authorization or access DB; Android and Desktop call the same domain services; no parallel Rust task/memory/permission implementation.
+A clean development/test environment can start the harness reproducibly; harness data is isolated and disposable; tests demonstrate that no harness API or local store can bypass Mother Core authority; no production client silently falls back to Core Lite.
 
 ## Migration and exit strategy
 
-Stage 2 swaps SQLite for PostgreSQL, local queue persistence for the durable server task/operation store, and local identity/pairing for central Mother identity. Tauri remains a client. Versioned export/import preserves IDs, receipts, tombstones and audit metadata.
+The harness is not a migration predecessor or authority to be promoted. Product clients use the server-hosted Mother Core and PostgreSQL from the applicable deployment profile. Any harness fixture/export is test data only and must not be treated as production migration state.
 
 ## Approval
 
 - Owner decision: Explicitly approved with the audit recommendations on 2026-12-06.
-- Conditions: Core Lite is the only Stage 1 business Core on Windows; dependency additions require separate review.
+- Conditions: Core Lite remains dev/test-only, cannot host production authority or serve as a fallback; dependency additions require separate review.

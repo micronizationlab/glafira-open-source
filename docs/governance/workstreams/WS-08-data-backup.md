@@ -13,10 +13,10 @@
 
 | Block | Capability | Status | Controlling ADR / evidence |
 |---|---|---|---|
-| [GLF-BLK-005](../BLOCK_REGISTRY.md) | SQLite | **REGISTERED** | 0010, 0011, 0015 |
-| [GLF-BLK-006](../BLOCK_REGISTRY.md) | PostgreSQL | **REGISTERED** | 0010, 0015, 0001 |
+| [GLF-BLK-005](../BLOCK_REGISTRY.md) | SQLite — client-local/harness persistence only | **REGISTERED** | 0011 (dev/test harness); client cache/outbox contract |
+| [GLF-BLK-006](../BLOCK_REGISTRY.md) | PostgreSQL — authoritative Mother Core persistence | **REGISTERED** | 0010, 0001 |
 | [GLF-BLK-007](../BLOCK_REGISTRY.md) | Redis | **REGISTERED** | 0001, 0012, 0015 |
-| [GLF-BLK-035](../BLOCK_REGISTRY.md) | Encrypted Core Lite backup archive | **REGISTERED** | 0028, 0008 |
+| [GLF-BLK-035](../BLOCK_REGISTRY.md) | Encrypted backup archive / protected data set | **REGISTERED** | 0028, 0008; scope is not Core Lite authority |
 | [GLF-BLK-039](../BLOCK_REGISTRY.md) | Atomic pending-record replacement helper | **REGISTERED** | 0023, repository |
 | [GLF-BLK-042](../BLOCK_REGISTRY.md) | Project-owned idempotent SQLite → PostgreSQL migration runner | **REGISTERED** | ADR-050 (owner-selected approach); mapping/rollback gates remain |
 | [GLF-BLK-047](../BLOCK_REGISTRY.md) | restic backup/restore engine | **REGISTERED** | ADR-051 (owner-selected engine); restore/key/destination gates remain |
@@ -34,13 +34,13 @@
 
 ## Ownership and boundaries
 
-Backup remains distinct from synchronization. The owner-selected migration approach (project-owned idempotent runner) and backup engine (restic) are registered; this sheet does not authorize executing a migration, installing dependencies, configuring production backups or production use.
+Backup remains distinct from synchronization. Mother Core/PostgreSQL is the authoritative shared-data boundary; client-local SQLite and Core Lite harness data are non-authoritative. The owner-selected migration approach (project-owned idempotent runner) and backup engine (restic) are registered; this sheet does not authorize executing a migration, installing dependencies, configuring production backups or production use.
 
 ## Change-control rules
 
 - **CANDIDATE** remains CANDIDATE until the owner explicitly selects the capability in a merged controlling ADR; an exact artifact/version, provenance or license gate may remain open and must be stated separately.
 - **NEEDS_ADR** remains unresolved until an owner selection is recorded in a merged controlling ADR. A draft, or a merged ADR that records no concrete owner selection, does not resolve it.
 - **REGISTERED** means the owner explicitly selected the capability in a merged controlling ADR. The ADR lifecycle may be **Proposed** or **Accepted**; REGISTERED does not change that lifecycle status and does not mean installed, integrated, tested end-to-end, production-ready or authorized for implementation.
-- The project-owned idempotent runner and restic are selected by ADR-050/051. Backup destination, exact restic version, key custody, retention and migration execution remain undecided or gated.
+- The project-owned idempotent runner and restic are selected by ADR-050/051. The owner selected local disk plus offsite media, and owner key plus offline escrow. Exact restic version, retention, restore evidence and migration execution remain gated.
 - No dependencies, manifests, lockfiles, code, workflows, branch protection, required checks, RRS or Voice implementation are changed.
 - Versions, revisions, licenses and compatibility remain as recorded in the canonical registry; unknown evidence remains unknown.
