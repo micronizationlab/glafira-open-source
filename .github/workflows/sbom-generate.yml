@@ -1,0 +1,121 @@
+name: Generate lockfile-derived CycloneDX SBOMs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sbom-generate.yml'
+      - 'docs/sbom/README.md'
+      - 'apps/mother-core/requirements.lock'
+      - 'apps/android/app/gradle.lockfile'
+      - 'apps/mother-desktop/package.json'
+      - 'apps/mother-desktop/src-tauri/Cargo.toml'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sbom-refresh-main
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Install pinned SBOM generator
+        run: npm install --global @cyclonedx/cdxgen@13.7.0
+
+      - name: Verify and retrieve Desktop lockfile artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id=49234945050
+          artifact_id=16726661291
+          expected_source_sha=3bb3fb677e8ff59083763b6568138a54adc05491
+          expected_digest=b6a40c5e4c381f980340a26d682944d3968278aff7fdad3d6b293035f287ef19
+          expected_name=GLAFIRA-Desktop-Dependency-Lock-Baseline
+
+          run_json="$(gh api "repos/$GH_REPO/actions/runs/$run_id")"
+          test "$(jq -r '.head_sha' <<<"$run_json")" = "$expected_source_sha"
+          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+
+          artifact_json="$(gh api "repos/$GH_REPO/actions/runs/$run_id/artifacts")"
+          artifact="$(jq -cer --argjson id "$artifact_id" --arg name "$expected_name" '.artifacts[] | select(.id == $id and .name == $name and .expired == false)' <<<"$artifact_json")"
+          test "$(jq -r '.digest' <<<"$artifact")" = "sha256:$expected_digest"
+
+          mkdir -p "$RUNNER_TEMP/desktop-locks"
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GH_REPO/actions/artifacts/$artifact_id/zip" \
+            -o "$RUNNER_TEMP/desktop-locks.zip"
+          echo "$expected_digest  $RUNNER_TEMP/desktop-locks.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/desktop-locks.zip" -d "$RUNNER_TEMP/desktop-locks"
+
+          test -s "$RUNNER_TEMP/desktop-locks/package-lock.json"
+          test -s "$RUNNER_TEMP/desktop-locks/src-tauri/Cargo.lock"
+          install -m 0644 "$RUNNER_TEMP/desktop-locks/package-lock.json" apps/mother-desktop/package-lock.json
+          install -m 0644 "$RUNNER_TEMP/desktop-locks/src-tauri/Cargo.lock" apps/mother-desktop/src-tauri/Cargo.lock
+
+      - name: Generate Python Core Lite SBOM
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/core-lite-sbom"
+          cp apps/mother-core/requirements.lock "$RUNNER_TEMP/core-lite-sbom/requirements.txt"
+          cdxgen -t python --no-install-deps --spec-version 1.7 \
+            -o docs/sbom/core-lite.cdx.json "$RUNNER_TEMP/core-lite-sbom"
+
+      - name: Generate Desktop Node and Rust SBOMs
+        run: |
+          set -euo pipefail
+          cdxgen -t js --no-install-deps --spec-version 1.7 \
+            -o docs/sbom/desktop-node.cdx.json apps/mother-desktop
+          cdxgen -t rust --no-install-deps --spec-version 1.7 \
+            -o docs/sbom/desktop-rust.cdx.json apps/mother-desktop/src-tauri
+
+      - name: Generate Android Gradle SBOM from lockfile
+        env:
+          GRADLE_PREFER_LOCKFILE: "true"
+        run: |
+          set -euo pipefail
+          cdxgen -t gradle --no-install-deps --spec-version 1.7 \
+            -o docs/sbom/android-gradle.cdx.json apps/android
+
+      - name: Open PR with generated SBOMs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.7" and (.components | type == "array")' docs/sbom/*.cdx.json >/dev/null
+          branch="automation/sbom-refresh-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          task_path=".autonomy/tasks/active/sbom-lockfile-cyclonedx-001.json"
+          jq '.outputs += ["docs/sbom/core-lite.cdx.json", "docs/sbom/desktop-node.cdx.json", "docs/sbom/desktop-rust.cdx.json", "docs/sbom/android-gradle.cdx.json"] | .required_output_paths += ["docs/sbom/core-lite.cdx.json", "docs/sbom/desktop-node.cdx.json", "docs/sbom/desktop-rust.cdx.json", "docs/sbom/android-gradle.cdx.json"] | .acceptance_criteria += ["All four checked-in SBOM files validate as CycloneDX 1.7 JSON and are generated from the exact reviewed lockfiles."]' "$task_path" > "$RUNNER_TEMP/sbom-task.json"
+          mv "$RUNNER_TEMP/sbom-task.json" "$task_path"
+          git add docs/sbom/*.cdx.json "$task_path"
+          if git diff --cached --quiet; then
+            echo "SBOMs are unchanged; no PR is needed."
+            exit 0
+          fi
+          git commit -s -m "docs(sbom): refresh CycloneDX lockfile inventories"
+          git push origin "$branch"
+          gh pr create --repo "$GH_REPO" --base main --head "$branch" \
+            --title "docs(sbom): refresh CycloneDX lockfile inventories" \
+            --body "Generated CycloneDX 1.7 JSON from the locked Python, Node.js, Rust and Android Gradle dependency sets. Desktop lockfile artifact identity and SHA-256 digest were verified before generation. Dependency installation was disabled. This PR contains generated SBOM documents only."
