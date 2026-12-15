@@ -1,4 +1,3 @@
-undefined
 # ADR draft — GLF-BLK-048 Android Ed25519 API compatibility
 
 - **Status:** Proposed — research and owner decision pending
@@ -118,6 +117,18 @@ Keep the device-signing interface independent of the provider. Store algorithm a
 **Почему:** сохраняются minSdk 26 и Ed25519 identity contract; native путь используется там, где платформа его предоставляет. Для старых API не делается ложное обещание hardware-backed: wrapping software key защищает данные at rest, но не эквивалентен hardware signing и не защищает от компрометации работающего процесса.
 
 Нужны физические устройства API 26–32, proof Keystore wrapping availability, export/backup tests, attestation evidence и provider/license inventory. Если защищённое wrapping недоступно, enrollment fail closed либо отдельное owner-approved исключение. Окончательный выбор за владельцем; версии/лицензии — **не подтверждено**.
+
+
+## Candidate register cross-reference
+
+The following entries remain **CANDIDATE** and are linked for evaluation only:
+
+- **GLF-CAN-032 — libsodium:** cryptographic primitive candidate. Verify Android API 26–32 availability, Ed25519 key generation/signing and whether the private-key lifecycle can meet the accepted custody boundary.
+- **GLF-CAN-073 — Google Tink:** cryptographic API candidate. Its exact Ed25519 signing support and wire-format compatibility must be demonstrated; envelope-encryption capability alone does not satisfy device-signing identity.
+- **GLF-CAN-081 — native platform credential vault APIs:** relevant to Android Keystore/key-wrapping and platform custody. It does not itself prove Ed25519 signing availability below API 33.
+- **GLF-CAN-099 — Bouncy Castle:** intentionally not allocated as a separate candidate ID because it is already discussed as an alternative in this draft. It remains an unselected alternative, not a REGISTERED block.
+
+Conscrypt is discussed as a research alternative in this draft but has no separate candidate ID in the current registry; do not invent one or imply registry status. All candidate links are traceability only and do not authorize dependency changes.
 
 ## Approval
 - **Owner decision:** Pending. No provider selected.
