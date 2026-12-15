@@ -83,7 +83,7 @@ The following candidate IDs exist in the canonical block table but are not liste
 | GLF-BLK-002 | FastAPI | fastapi/fastapi@0.165.1 (manifest + lock pin) | 1, 2 | 01.02 | MIT | HTTP API; typed request/response boundary; API routing | REGISTERED | [ADR-0010][ADR-0011][ADR-0001] |
 | GLF-BLK-003 | Tauri | @tauri-apps/api + CLI@2.13.0; Rust core crate exact pin не подтверждён | 1, 2 | 09.01 | Apache-2.0 OR MIT | Windows UI shell; narrow OS integration; process lifecycle/supervision | REGISTERED | [ADR-0010][ADR-0011][ADR-0015] |
 | GLF-BLK-004 | React + TypeScript | facebook/react@19.3.1; microsoft/TypeScript@7.0.2 | 1, 2 | 09.02 | React: MIT; TypeScript: не подтверждено в ADR | Desktop presentation; typed UI layer | REGISTERED | [ADR-0010][ADR-0011] |
-| GLF-BLK-005 | SQLite | sqlite/sqlite@версия не подтверждена | 1 | 08.01 | Public domain | Client-local cache/drafts/bounded outbox and Core Lite dev/test harness persistence only; never shared-data authority | REGISTERED | [ADR-0011][ADR-0010] |
+| GLF-BLK-005 | Android/Desktop client-local storage and Core Lite dev/test harness | SQLite stores permitted local cache/drafts/bounded outbox or isolated harness fixtures; never shared authority | Client DB size, WAL and resource limits not benchmarked here |
 | GLF-BLK-006 | PostgreSQL | postgres/postgres@версия не подтверждена | 1, 2 | 08.02 | не подтверждено в controlling ADR/lockfile | Authoritative Mother Core persistence for shared/project data and operations | REGISTERED | [ADR-0010][ADR-0001] |
 | GLF-BLK-007 | Redis | redis/redis@версия не подтверждена | 2 | 08.03 | не подтверждено для выбранной версии/редакции | Project-wide optional ephemeral locks; rate limits; presence/transient coordination only; never durable authority | REGISTERED | [ADR-0001][ADR-0012][ADR-0015] |
 | GLF-BLK-008 | Kotlin | JetBrains/kotlin@2.0.21 (compiler pin in ADR-0022; language/runtime exact build not confirmed) | 1, 2 | 09.03 | не подтверждено в controlling ADR | Native Android client implementation; Compose compiler alignment | REGISTERED | [ADR-0002][ADR-0022] |
@@ -102,12 +102,12 @@ The following candidate IDs exist in the canonical block table but are not liste
 | GLF-BLK-021 | Durable Operation Log / LocalTaskQueue semantics | GLAFIRA repo@implementation commit не подтверждено | 1 Mother Core PostgreSQL authority; clients hold bounded local outbox | 04.01 | Project code Apache-2.0; root LICENSE published; third-party dependency/notices audit in progress | Stable operation ID; idempotency; durable ACK; receipts; tombstones; retries; reconciliation; conflict semantics | REGISTERED | [ADR-0012][ADR-0010][ADR-0007] |
 | GLF-BLK-022 | Android durable operation outbox | GLAFIRA repo@implementation commit не подтверждено | 1, 2 | 07.02 | Project code: Apache-2.0 project-license direction per LICENSE_POLICY.md / ADR-0007 decision 39; root LICENSE published (Apache-2.0); third-party dependency/notices audit in progress; exact implementation provenance not verified | Persist pending operations; stable retry identity; ACK-based retirement; bounded offline queue | REGISTERED | [ADR-0012][ADR-0015][ADR-0002] |
 | GLF-BLK-023 | Bridge/API transport boundary | GLAFIRA repo@contract version v1; exact commit не подтверждено | 1, 2 | 07.03 | Project code Apache-2.0; root LICENSE published; third-party dependency/notices audit in progress | Authenticated transport boundary to server-hosted Mother Core; transport never grants authority | REGISTERED | [ADR-0010][ADR-0012][ADR-0013] |
-| GLF-BLK-024 | Model Router interface | GLAFIRA repo@ADR-0014; implementation commit не подтверждено | 1, 2 | 02.01 | Project code: Apache-2.0 project-license direction per LICENSE_POLICY.md / ADR-0007 decision 39; root LICENSE published (Apache-2.0); third-party dependency/notices audit in progress | Mandatory provider-neutral routing; zero adapters valid; capability checks; timeout/cancel; normalized errors; telemetry; policy remains in Core | REGISTERED | [ADR-0014][ADR-0015] |
-| GLF-BLK-025 | llama.cpp adapter | ggml-org/llama.cpp@версия/commit не подтверждены | 1 optional local; 2 optional/local profile | 02.02 | MIT | Optional local inference adapter; bounded on-device inference; no mandatory LLM | REGISTERED | [ADR-0001][ADR-0014] |
+| GLF-BLK-024 | Server-hosted Mother Core domain boundary | Valid with zero model adapters; deterministic Core does not require network/model access | Router overhead and adapter latency not benchmarked |
+| GLF-BLK-025 | Optional local adapter; desktop/Android platform target depends on approved build | Local inference only; disabled unless explicitly configured and resource/license gates pass | Android target around 1B parameters; Qwen 1.5B is conditional exception; device memory/thermal/battery evidence not confirmed |
 | GLF-BLK-026 | Ollama server runtime | ollama/ollama@версия не подтверждена | 2 | 02.03 | MIT (verify exact release/edition) | Project-wide self-hosted server inference runtime; model serving behind Model Router | REGISTERED | [ADR-0001][ADR-0014] |
 | GLF-BLK-027 | Qwen2.5-14B-Instruct | Qwen/Qwen2.5-14B-Instruct@immutable snapshot/digest не подтверждены; Ollama tag qwen2.5:14b-instruct-q4_K_M; digest prefix 7cdf5a0187d5 only | 2 | 02.04 | Apache-2.0 model metadata recorded; exact artifact license/NOTICE and full digest не подтверждены | Primary general-purpose Mother model profile; Q4_K_M | REGISTERED | [ADR-0001][ADR-0014] |
 | GLF-BLK-028 | Qwen2.5-Coder-14B / 7B | Qwen model repositories@immutable snapshots/digests не подтверждены | 2 | 02.05 | Apache-2.0 model metadata recorded; exact artifact license/NOTICE and full digests не подтверждены | Specialized coding model profiles; owner-configurable task specialization | REGISTERED | [ADR-0001][ADR-0014] |
-| GLF-BLK-029 | Qwen2.5-1.5B-Instruct-GGUF | Qwen/Qwen2.5-1.5B-Instruct-GGUF@snapshot 91cad51170dc346986eccefdc2dd33a9da36ead9 | 1 optional Android-local inference | 02.06 | Apache-2.0 model metadata recorded; exact quantized artifact license/NOTICE not independently confirmed | Conditional Android local inference profile; resource-gated and disabled unless device gates pass | REGISTERED | [ADR-0001] |
+| GLF-BLK-029 | Android-local optional inference | On-device; no shared-data authority; disabled unless resource gates pass | Exact model memory/thermal/battery measurements not confirmed |
 | GLF-BLK-030 | Tauri updater / Minisign signing and verification | tauri-apps/tauri@2.x (exact version not confirmed); rsign2@0.6.6 | 1, 2 | 12.01 | Tauri Apache-2.0 OR MIT; rsign2 license not confirmed | Sign updater artifacts; verify signatures and trusted comments; authenticated release assets; WS-12 ownership | REGISTERED | [ADR-0024][ADR-0007] |
 | GLF-BLK-031 | Signed Core Lite release candidate packaging | GLAFIRA repo@ADR-0024; implementation commit not confirmed | 1, 2 | 12.02 | Project code Apache-2.0; root LICENSE published; third-party audit in progress | Deterministic signed release-candidate packaging for non-authoritative Core Lite dev/test harness; not product authority or production release evidence | REGISTERED | [ADR-0024] |
 | GLF-BLK-032 | Chat E2EE algorithm suite | AES-256-GCM + HPKE X25519/HKDF-SHA256/AES-128-GCM; audited implementation repository@version не выбраны | 1, 2 | 06.06 | Algorithm standards do not establish implementation license; not confirmed | Ciphertext-only message bodies; per-device wrapped content keys; device revocation/key rotation | NEEDS_ADR | [ADR-0020][ADR-0026] |
@@ -286,21 +286,21 @@ The compact B-table is the required index. The following trace tables supply the
 
 | Block ID(s) | Platforms / deployment | Offline / local behavior | Resource notes |
 |---|---|---|---|
-| GLF-BLK-001–002 | Windows x64 Core Lite Stage 1; Stage 2 Mother host OS not fixed | Stage 1 local process; API available while Core Lite runs; no cloud dependency required | Python runtime/Core Lite target 4 GB-class device not specified; exact process/RAM benchmark not confirmed |
-| GLF-BLK-003–004 | Windows Desktop; Tauri webview shell | Local UI; no authority in renderer; Core Lite separate process | UI/runtime footprint benchmark not confirmed |
+| GLF-BLK-001–002 | Server-hosted Mother Core runtime; authenticated Android and Server Desktop clients | Mother Core API is the single shared authority; Core Lite is dev/test-only and not a product server | Runtime resource benchmarks and server sizing not confirmed |
+| GLF-BLK-003–004 | Windows Server Desktop client; Tauri webview shell | Local UI only; no authority in renderer; authenticated Bridge/API to Mother Core | UI/runtime footprint benchmark not confirmed |
 | GLF-BLK-005 | Windows Core Lite host | Local SQLite file; offline from external network; one host owns writes | Single-host DB; schema and WAL/disk resource limits not benchmarked here |
-| GLF-BLK-006–007 | ADR-0010/0001; Mother Core PostgreSQL persistence and Redis transient coordination | PostgreSQL is authoritative Mother Core persistence; Redis is transient only |
+| GLF-BLK-006–007 | Mother Core authoritative persistence and transient coordination | PostgreSQL is authoritative from the current topology; client SQLite is local-only; Redis complements PostgreSQL for ephemeral coordination. |
 | GLF-BLK-008–014 | Android client; Android API/minSdk 26 context from ADR-0022 | UI and local presentation operate device-side; no authority for shared state | Compose adds runtime/APK size; ADR-0022 requires measurement on Realme 8i 4 GB RAM; benchmark evidence not confirmed |
-| GLF-BLK-015–016 | Python 3.12 Windows Core Lite | Local verification; no paid/external identity provider | Argon2id uses 64 MiB per verification; two-slot gate caps hash memory at about 128 MiB excluding process overhead; cryptography cost not benchmarked |
-| GLF-BLK-017–019 | Android + Windows Stage 1; central Mother identity Stage 2 | Keys remain device-local/protected; bearer sessions are not durable identity | Lightweight signature operations; key-store latency and hardware compatibility evidence not confirmed |
-| GLF-BLK-020–023 | Android and Server Desktop authenticated clients to server-hosted Mother Core | Client outbox retains pending operations; shared authoritative work waits for Mother Core; Bridge/API is transport only | Payload/batch limits contract-specific; end-to-end performance not confirmed |
+| GLF-BLK-015–016 | Python 3.12 server-hosted Mother Core | Core-owned owner authentication and signature verification; no external identity provider required | Argon2id uses 64 MiB per verification; two-slot gate caps hash memory at about 128 MiB excluding process overhead; cryptography cost not benchmarked |
+| GLF-BLK-017–019 | Android + Server Desktop clients; central Mother Core identity authority | Signing keys remain device-local/protected; bearer sessions are not durable identity; Core owns session and permission authority | Lightweight signature operations; key-store latency and hardware compatibility evidence not confirmed |
+| GLF-BLK-020–023 | Authenticated transport, offline operation delivery and authority boundary | OkHttp CertificatePinner is selected for Android; Bridge/API authenticates to Mother Core; durable Operation Log and client outbox preserve protocol semantics. |
 | GLF-BLK-024 | Core domain boundary, Windows Stage 1 and server Stage 2 | Valid with zero model adapters; deterministic Core does not require network/model access | Router overhead and adapter latency not benchmarked |
 | GLF-BLK-025 | Optional local adapter; desktop/Android platform target depends on approved build | Local inference only; disabled unless explicitly configured and resource/license gates pass | Android target around 1B parameters; Qwen 1.5B is conditional exception; device memory/thermal/battery evidence not confirmed |
-| GLF-BLK-026–028 | Stage 2 owner-controlled server | Self-hosted local network runtime behind Model Router; external APIs disabled by default | Qwen2.5-14B Q4_K_M estimated about 9 GB in ADR-0001; concurrent workloads depend on measured RAM/VRAM/CPU/GPU; current capacity proof not confirmed |
+| GLF-BLK-026–028 | Server-hosted Mother Core model runtime | Self-hosted local network runtime behind Model Router; external APIs disabled by default | Qwen2.5-14B Q4_K_M estimated about 9 GB in ADR-0001; concurrent workloads depend on measured RAM/VRAM/CPU/GPU; current capacity proof not confirmed |
 | GLF-BLK-029 | Android-local optional inference | On-device; no server authority; disabled unless resource gates pass | Exact model memory/thermal/battery measurements not confirmed |
-| GLF-BLK-030–031 | Windows release build and GitHub release pipeline | Offline verification possible after artifact/signature/public key are available; publishing requires network | Release packaging/signing runtime and artifact-size benchmarks not confirmed |
+| GLF-BLK-030–031 | Windows release build and GitHub release pipeline for Core Lite dev/test harness artifacts | Offline verification possible after artifact/signature/public key are available; signed package does not establish product authority or production release | Release packaging/signing runtime and artifact-size benchmarks not confirmed |
 | GLF-BLK-032–033 | Android + Server Desktop authenticated clients of Mother Core | Ciphertext-only transport; selected conversation sync only; plaintext analysis requires separate one-time consent | Ciphertext/message payload cap 1 MiB; crypto throughput, battery and key-rotation benchmarks not confirmed |
-| GLF-BLK-034–035 | Windows Core Lite local SQLite and backup archive | Owner memory remains local; backup archive encrypted; no automatic cloud sync/RAG | Memory is bounded by store limits; live SQLite is not encrypted at rest by ADR-0028; backup/restore timing evidence not supplied here |
+| GLF-BLK-034–035 | Owner-controlled authoritative memory and recovery | Mother Core owns shared memory; SQLite is permitted client-local cache/drafts/outbox; encrypted backup/restore protects data; excludes vector DB/RAG and automatic extraction. |
 | GLF-BLK-036–040 | Core Lite development/test harness and Windows client shell | Loopback-only harness model settings/health; no product authority, external endpoint or cloud fallback | Bounded restart and settings size are defined in ADR-0023; measured resource/latency evidence not confirmed |
 
 ### Requirements, replacement and complement mapping
@@ -338,29 +338,29 @@ The compact B-table is the required index. The following trace tables supply the
 
 | Requirement | Block(s) | Status |
 |---|---|---|
-| Server-hosted Mother Core is the sole shared authority; Android and Server Desktop are authenticated clients |
-| Stage 1 / Stage 2 architecture labels both retain Mother Core authority; PostgreSQL is the authoritative persistence baseline |
+| Server-hosted Mother Core is the sole shared authority; Android and Server Desktop are authenticated clients | GLF-BLK-001, 002, 006, 041 | COVERED_BY_BLOCK |
+| Stage 1 / Stage 2 are architecture/deployment labels; both use Mother Core authority and PostgreSQL persistence | GLF-BLK-001, 002, 006 | COVERED_BY_BLOCK |
 | Desktop shell must not own business authority | GLF-BLK-003, 004 | COVERED_BY_BLOCK |
 | Native Android UI and lifecycle-safe presentation | GLF-BLK-008–014 | COVERED_BY_BLOCK |
 | Owner password hashing and device signature verification | GLF-BLK-015–017 | COVERED_BY_BLOCK |
 | Protected device private keys | GLF-BLK-018, 019 | COVERED_BY_BLOCK |
-| Authenticated transport and certificate pinning | GLF-BLK-020 | NEEDS_ADR |
+| Authenticated transport and certificate pinning | GLF-BLK-020 | COVERED_BY_BLOCK |
 | Durable offline operation semantics and reconciliation | GLF-BLK-021, 022, 023 | COVERED_BY_BLOCK |
 | Mandatory provider-neutral Model Router; no mandatory LLM | GLF-BLK-024 | COVERED_BY_BLOCK |
 | Optional local inference | GLF-BLK-025, 029 | COVERED_BY_BLOCK |
-| Stage 2 server inference runtime and model profiles | GLF-BLK-026–028 | COVERED_BY_BLOCK |
+| Server-hosted Mother Core inference runtime and model profiles |
 | Signed Core Lite release candidate | GLF-BLK-030, 031 | COVERED_BY_BLOCK |
 | Ciphertext-only chat contract and device-scoped key envelopes | GLF-BLK-032, 033 | NEEDS_ADR |
 | Owner-managed persistent memory with version history | GLF-BLK-034 | COVERED_BY_BLOCK |
 | Encrypted backup/restore with verifiable recovery | GLF-BLK-035 | COVERED_BY_BLOCK |
-| Exact TLS/pinning library and supported Windows/Android versions | none | GAP |
+| Exact Android pinning component selected; exact artifact/version and server TLS deployment profile remain evidence gates | GLF-BLK-020, 043 | PARTIAL |
 | Audited HPKE/AES implementation and Android API compatibility | none | GAP |
 | Exact PostgreSQL/Ollama/Redis release pins and tested migration/deployment profile | GLF-BLK-006, 007, 026 | GAP |
 | Exact Qwen model artifact digests, tokenizer/config/NOTICE and reproducible weight provenance | GLF-BLK-027–029 | GAP |
-| Stage 2 central identity implementation and migration rehearsal | GLF-BLK-017–019 (semantics only) | GAP |
-| Integration Hub / MCP plugin execution with per-call Core authorization | none | GAP |
+| Central Mother Core identity implementation and lifecycle evidence |
+| MCP Python SDK and Core-owned trust/authorization boundary | GLF-BLK-044 | COVERED_BY_BLOCK |
 | Voice/STT/TTS runtime | none | GAP (not selected; outside current implementation scope) |
-| Privacy-safe observability/export stack | none | GAP (no external telemetry block selected) |
+| OpenTelemetry SDK + structlog with redaction, retention and consent | GLF-BLK-045 | COVERED_BY_BLOCK |
 | Production readiness / actual deployment evidence | none | GAP |
 
 A `COVERED_BY_BLOCK` entry means an accepted architecture block addresses the requirement. It is not evidence that implementation or acceptance tests have passed.
@@ -369,13 +369,13 @@ A `COVERED_BY_BLOCK` entry means an accepted architecture block addresses the re
 
 - **One entry for one capability:** Compose UI, Material 3, Navigation Compose, Activity Compose, Lifecycle Runtime Compose and ViewModel are separate packages with separate capabilities, not duplicate UI frameworks.
 - **Model runtime overlap:** llama.cpp and Ollama both provide inference runtimes, but their ADR-defined scopes differ (optional local adapter vs Stage 2 server runtime). Retain both; mark capability overlap, not duplication.
-- **SQLite/PostgreSQL:** same persistence capability family but explicitly stage-separated adapters; SQLite is Stage 1 only, PostgreSQL Stage 2 authority.
+- **SQLite/PostgreSQL:** distinct authority boundaries. PostgreSQL is the authoritative Mother Core store; SQLite is limited to client-local cache/drafts/outbox and isolated Core Lite dev/test harness data. No stage-based authority handoff exists.
 - **Redis/Valkey:** alternative implementations of ephemeral coordination; one logical block entry, no durable authority role.
 - **Cryptography:** Ed25519 identity signatures and AES/HPKE message encryption are distinct purposes. Never reuse Ed25519 signing keys as encryption keys.
 - **Candidate duplication:** SyncForge, Syncular and offline-sync-sdk overlap offline-sync capabilities; remain separate candidates for comparative evaluation and do not replace accepted operation semantics.
-- **Vector retrieval candidates:** sqlite-vec, LanceDB, Qdrant, Milvus and pgvector overlap retrieval capability. None is selected by controlling ADRs.
+- **Vector retrieval candidates:** sqlite-vec, LanceDB, Qdrant, Milvus and pgvector remain unselected. SQLite FTS5 is the selected lexical baseline; vector DB consideration requires prior need-evidence.
 - **Catalog vs ADR:** the catalogue's broad list is not promoted to REGISTERED merely because the Cross-stage Map calls it an integration track.
-- **Historical topology conflict:** ADR-0001/0002 predate ADR-0010–0016 and contain earlier server-hosted Stage 1 assumptions. Current controlling Stage 1 topology is Windows Core Lite + SQLite; the older server topology is treated as superseded for Stage 1, while PostgreSQL/Ollama remain Stage 2 targets.
+- **Topology reconciliation:** Mother Core is the sole shared authority for all applicable architecture/deployment labels. Core Lite + SQLite is dev/test-only. Older statements that describe Core Lite as product authority are superseded by ADR-0010 and the 2026-12-15 owner clarification.
 - **Potential licence conflict:** Ansible (GPL-3.0-or-later) and k6 (AGPL-3.0) are catalogue candidates only; their inclusion does not authorize dependency adoption under the project's Apache-2.0 distribution model.
 
 ## E) Risks
@@ -383,9 +383,9 @@ A `COVERED_BY_BLOCK` entry means an accepted architecture block addresses the re
 1. **Apache-2.0 compatibility:** project license is Apache-2.0 [ADR-0007]. MIT, BSD, ISC, Apache-2.0 and public-domain components are generally permissive, but every exact version, transitive dependency, NOTICE and distribution artifact still needs a license audit. OR-dual licenses require selecting and recording the chosen option. GPL/AGPL candidates need separate legal review and may be incompatible with intended distribution.
 2. **Model license is not runtime license:** Ollama/llama.cpp code licenses do not determine Qwen weight terms. Preserve exact model snapshot, digest, tokenizer/config, model card, license and NOTICE for each distributed or deployed artifact.
 3. **Cryptographic implementation gap:** ADR-0020/0026 name algorithms but deliberately do not choose an audited HPKE implementation. No custom crypto. Until a compatible library and API support matrix are reviewed, this remains NEEDS_ADR/GAP.
-4. **TLS implementation gap:** ADR-0013 defines TLS and pinning semantics but does not pin the exact TLS library/runtime implementation or supported OS versions.
+4. **TLS implementation evidence:**
 5. **Authority boundary:**
-6. **Stage 2 migration:** PostgreSQL, central identity and server model deployment are architecture targets, not evidence of a completed migration, deployed server or validated failover.
+6. **Architecture-label boundary:** Stage 1/Stage 2 are labels, not project phases. Mother Core remains the authority; no Core Lite-to-Mother authority promotion or silent failover is permitted.
 7. **Maintenance/version drift:** several selected blocks have only major/minor pins or no exact patch. Lockfile verification and upgrade policy remain required.
 8. **Evidence quality:** ADR acceptance proves a decision, not a benchmark or real deployment. Physical-device, load, restore, key-recovery and protected-release evidence must be separately produced.
 9. **Data at rest:** ADR-0028 explicitly states live SQLite is not encrypted at rest by that change; encrypted backup is not live-database encryption.
@@ -413,7 +413,7 @@ No ADR numbers are assigned here. This list only identifies decisions that need 
 - Exact versions for Python patch, FastAPI, Tauri, React, SQLite, PostgreSQL, Redis/Valkey, Ollama, llama.cpp and AndroidX ViewModel.
 - Full Qwen model snapshot hashes, quantization artifacts, tokenizer/config provenance and per-artifact license proof.
 - Test evidence links and reproducible benchmark data (Windows host, Android reference device, memory/CPU/thermal/battery, startup, latency and storage).
-- Deployment and restore evidence for Stage 2 PostgreSQL, identity migration and backup recovery.
+- Deployment and restore evidence for the server-hosted Mother Core, PostgreSQL, identity lifecycle and backup recovery.
 - Evidence linking each accepted block to current executable implementation paths and passing CI jobs; ADR acceptance alone is not implementation proof.
 
 ## Evidence and provenance index
