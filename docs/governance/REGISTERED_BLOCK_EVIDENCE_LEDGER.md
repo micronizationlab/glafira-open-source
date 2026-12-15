@@ -1,8 +1,8 @@
 # Unified REGISTERED Block Evidence Ledger
 
-**Snapshot:** 2026-12-15  
-**Scope:** exactly 75 primary `REGISTERED` records from `docs/governance/BLOCK_REGISTRY.md`.  
-**Authority:** this file is the single evidence-status ledger for these 75 records. It does not change architecture status, provider selection, priority, implementation authorization, or production-readiness.  
+**Snapshot:** 2026-12-15
+**Scope:** exactly 75 primary `REGISTERED` records from `docs/governance/BLOCK_REGISTRY.md`.
+**Authority:** this file is the single evidence-status ledger for these 75 records. It does not change architecture status, provider selection, priority, implementation authorization, or production-readiness.
 **Status convention:** `не подтверждено` means evidence is absent or has not been verified. It is not a negative finding. No value is inferred from a similarly named package, a candidate, an ADR selection, or a project-level license.
 
 ## Owner-confirmed project-wide policy
@@ -126,4 +126,3 @@
 ## Evidence completeness
 
 At this snapshot, no row is declared fully closed across all fields. The ledger intentionally exposes missing evidence rather than promoting incomplete data. A row may have confirmed subfields while its overall evidence remains open.
-
