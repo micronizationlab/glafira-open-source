@@ -28,8 +28,29 @@ The current `main` tree does not yet contain `package-lock.json` or `Cargo.lock`
 
 SBOM files are generated from the checked-in Python and Android locks plus this verified Desktop artifact. If the Desktop lock-baseline artifact expires or its source identity/digest no longer matches, generation stops rather than silently scanning manifests or inventing resolved versions.
 
+## Generated inventory status — 2026-12-15
+
+The four generated CycloneDX 1.7 JSON files are checked in after PR #793:
+
+| File | Components | Dependency edges | Hash coverage | License coverage |
+|---|---:|---:|---:|---:|
+| `core-lite.cdx.json` | 24 | 0 | 24/24 | 24/24 |
+| `desktop-node.cdx.json` | 84 | 85 | 84/84 | 84/84 |
+| `desktop-rust.cdx.json` | 444 | 444 | 443/444 | 444/444 after project LICENSE evidence enrichment |
+| `android-gradle.cdx.json` | 225 | 0 | 164/225 | 225/225 after Maven Central POM evidence enrichment |
+
+- Core Lite lock contains 25 entries; cdxgen omits `setuptools==80.9.0`, the build backend.
+- Android Gradle lock contains 226 entries; the extra entry is the `empty` sentinel, not a package. 61 Android artifacts have no SHA-256 in the SBOM.
+- Python Core and Android Gradle have no dependency edges in the generated CycloneDX documents. They are component inventories, not complete dependency graphs.
+- Desktop Rust SBOM uses the verified pinned artifact with 444 packages. A later main-run baseline artifact contains 446 packages; this lock-baseline discrepancy remains open.
+- The separate Windows packaging lock (13 Python entries) is not included in the four outputs.
+
+The pipeline successfully pushes a generated branch. In the current repository configuration, the GitHub Actions token is not permitted to create pull requests, so the generated branch must be opened as a PR by an authorized actor. No workflow permission was changed.
+
+See [the dependency vulnerability report](../security/DEPENDENCY_VULNERABILITY_REPORT_2026-12-15.md) for advisory findings and scan limitations.
+
 ## Scope and limitations
 
 An SBOM inventories package identity and dependency information available in its source lockfiles. It does not certify license compatibility, security, provenance of every upstream artifact, or production readiness. The third-party dependency and NOTICE audit remains in progress; see [LICENSE_POLICY.md](../../LICENSE_POLICY.md).
 
-Refresh is automated by [sbom-generate.yml](../../.github/workflows/sbom-generate.yml). The workflow opens a separate PR containing generated JSON; it does not commit SBOM changes directly to `main`.
+Refresh is automated by [sbom-generate.yml](../../.github/workflows/sbom-generate.yml). The workflow pushes a generated branch; the current GitHub Actions token is not permitted to create pull requests, so an authorized actor must open the PR manually. It does not commit SBOM changes directly to `main`.
