@@ -57,6 +57,51 @@ def _matches(path: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns)
 
 
+def _matches_policy(path: str, patterns: list[str]) -> bool:
+    """Match policy globs for both root-level and nested manifests."""
+    return any(
+        fnmatch.fnmatchcase(path, pattern)
+        or (pattern.startswith("**/") and fnmatch.fnmatchcase(path, pattern[3:]))
+        for pattern in patterns
+    )
+
+
+def _under_any_root(path: str, roots: list[str]) -> bool:
+    return any(path.startswith(root) for root in roots)
+
+
+def _excluded_from_application_source(path: str, policy: dict[str, Any]) -> bool:
+    roots = policy.get("excluded_from_application_source", [])
+    if _under_any_root(path, roots):
+        return True
+    parts = Path(path).parts
+    if any(part in {"test", "tests", "__tests__"} for part in parts):
+        return True
+    suffixes = policy.get("documentation_extensions", [".md", ".rst"])
+    return Path(path).suffix.lower() in suffixes
+
+
+def _requires_task(path: str, policy: dict[str, Any], *, include_runtime_config: bool) -> bool:
+    # Dependency declarations and lockfiles are always risk-bearing, even if
+    # located beneath scripts/ or a test directory.
+    dependency_globs = policy.get("dependency_globs", [])
+    if _matches_policy(path, dependency_globs):
+        return True
+
+    if _under_any_root(path, policy.get("contract_roots", [])):
+        return not _excluded_from_application_source(path, policy)
+
+    if include_runtime_config and (_matches_policy(path, policy.get("runtime_config_globs", [])) or any(part in {"config", "configs", "deploy", "infra"} for part in Path(path).parts[:-1])):
+        return not _excluded_from_application_source(path, policy)
+
+    if _excluded_from_application_source(path, policy):
+        return False
+    return (
+        _under_any_root(path, policy.get("application_code_roots", []))
+        and Path(path).suffix.lower() in policy.get("application_code_extensions", [])
+    )
+
+
 def _json_at(root: Path, revision: str, path: str) -> dict[str, Any]:
     raw = _git(root, "show", f"{revision}:{path}")
     try:
@@ -88,12 +133,17 @@ def validate_reuse_first(root: Path, base: str, head: str, pr_created_at: str | 
         return ["Reuse-first enforcement is not active on this base; rollout PR is grandfathered."]
 
     policy = _json_at(root, base_sha, POLICY_PATH)
-    required_version = policy.get("required_task_schema_version", "1.2.0")
+    required_version = policy.get("required_task_schema_version", "1.3.0")
     preflight_globs = policy.get("preflight_globs", [])
-    implementation_globs = policy.get("implementation_globs", [])
+    task_policy = policy.get("task_required", {})
+    preflight_policy = policy.get("preflight_required", {})
     task_glob = policy.get("task_file_glob", ".autonomy/tasks/active/*.json")
-    if not isinstance(preflight_globs, list) or not isinstance(implementation_globs, list):
-        raise ReuseFirstError("reuse-first policy path patterns must be arrays")
+    if (
+        not isinstance(preflight_globs, list)
+        or not isinstance(task_policy, dict)
+        or not isinstance(preflight_policy, dict)
+    ):
+        raise ReuseFirstError("reuse-first policy categories must be objects and preflight_globs must be an array")
 
     commits = _git(root, "rev-list", "--reverse", "--no-merges", f"{base_sha}..{head_sha}").splitlines()
     if not commits:
@@ -109,29 +159,50 @@ def validate_reuse_first(root: Path, base: str, head: str, pr_created_at: str | 
     changed = _git(root, "diff", "--name-only", f"{base_sha}...{head_sha}").splitlines()
     changed = [path for path in changed if path]
 
-    # AGENTS.md exempts only PRs whose complete changed-path set is contained
-    # in .github/workflows/. Mixed workflow + non-workflow changes must retain
-    # the full task-contract and two-phase reuse-first preflight.
-    workflow_only = bool(changed) and all(
-        path.startswith(".github/workflows/") for path in changed
-    )
-    if workflow_only:
-        return [
-            "Workflow-only PR: component-reuse Phase A/B preflight is exempt per AGENTS.md.",
-            "required-ci, DCO and policy-checks remain mandatory on the exact PR head SHA.",
-        ]
+    task_required_paths = [
+        path for path in changed
+        if _requires_task(path, task_policy, include_runtime_config=True)
+    ]
+    if not task_required_paths:
+        return ["No task-required paths changed; task JSON and reuse-first preflight are not required."]
 
-    implementation_paths = [path for path in changed if _matches(path, implementation_globs)]
-    if not implementation_paths:
-        return ["No implementation paths changed; preflight commit is not required."]
-
+    preflight_required_paths = [
+        path for path in changed
+        if _requires_task(path, preflight_policy, include_runtime_config=False)
+    ]
     task_files = [path for path in changed if fnmatch.fnmatchcase(path, task_glob)]
     if len(task_files) != 1:
         raise ReuseFirstError(
-            f"implementation PR must change exactly one active task JSON; found {len(task_files)}"
+            f"risk-bearing PR must change exactly one active task JSON; found {len(task_files)}"
         )
     task_path = task_files[0]
 
+    # Runtime-configuration-only PRs need a task contract and path boundaries,
+    # but not a separate component-reuse preflight commit.
+    if not preflight_required_paths:
+        task = _json_at(root, head_sha, task_path)
+        actual_version = _version_tuple(task.get("schema_version"), "task.schema_version")
+        minimum_version = _version_tuple(required_version, "policy.required_task_schema_version")
+        if actual_version < minimum_version:
+            raise ReuseFirstError(f"risk-bearing tasks must use schema {required_version} or newer")
+        if task.get("task_id") != Path(task_path).stem:
+            raise ReuseFirstError("task_id must match the active task filename")
+        allowed_paths = task.get("allowed_paths", [])
+        forbidden_paths = task.get("forbidden_paths", [])
+        if not isinstance(allowed_paths, list) or not isinstance(forbidden_paths, list):
+            raise ReuseFirstError("task allowed_paths and forbidden_paths must be arrays")
+        uncovered = [path for path in changed if not _matches(path, allowed_paths)]
+        forbidden = [path for path in changed if _matches(path, forbidden_paths)]
+        if uncovered:
+            raise ReuseFirstError("PR changes paths outside allowed_paths: " + ", ".join(uncovered))
+        if forbidden:
+            raise ReuseFirstError("PR changes forbidden paths: " + ", ".join(forbidden))
+        return [
+            f"Task contract passed for runtime-configuration-only change: {task_path}.",
+            "Separate reuse-first preflight commit is not required for runtime configuration.",
+        ]
+
+    implementation_paths = preflight_required_paths
     first_implementation_index: int | None = None
     first_implementation_commit: str | None = None
     first_implementation_paths: list[str] = []
@@ -140,14 +211,14 @@ def validate_reuse_first(root: Path, base: str, head: str, pr_created_at: str | 
         parent = _git(root, "rev-parse", f"{commit}^")
         paths = _changed_paths(root, parent, commit)
         per_commit_paths.append(paths)
-        if _matches_any(paths, implementation_globs):
+        if any(_requires_task(path, preflight_policy, include_runtime_config=False) for path in paths):
             first_implementation_index = index
             first_implementation_commit = commit
             first_implementation_paths = paths
             break
 
     if first_implementation_index is None or first_implementation_commit is None:
-        raise ReuseFirstError("implementation paths exist in the PR diff but no implementation commit was found")
+        raise ReuseFirstError("preflight-required paths exist in the PR diff but no preflight implementation commit was found")
 
     # Every commit before the first implementation commit must be a preflight-only change.
     preflight_task_seen = False
@@ -269,7 +340,7 @@ def validate_reuse_first(root: Path, base: str, head: str, pr_created_at: str | 
     return [
         f"Reuse-first preflight passed for {task_path}.",
         f"First implementation commit: {implementation_commit}.",
-        f"Validated {len(implementation_paths)} implementation path(s) against the single task contract."
+        f"Validated {len(task_required_paths)} task-required path(s), including {len(preflight_required_paths)} preflight-required path(s)."
     ]
 
 
