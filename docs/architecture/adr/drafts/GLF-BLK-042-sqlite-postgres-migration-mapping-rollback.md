@@ -12,7 +12,7 @@ Migration must preserve owner data, operation history, permissions, tombstones, 
 
 ## Decision
 
-The owner selected a **project-owned, tool-neutral idempotent migration runner** in ADR-050. This draft retains the canonical source-to-target mapping, consistency and rollback contract; selection does not authorize migration or cutover.
+The owner selected a **project-owned, tool-neutral idempotent migration runner** in ADR-050. This is a controlled data-migration/import contract into Mother Core/PostgreSQL, not an authority handoff from Core Lite. Mother Core remains the sole shared authority throughout; this draft does not authorize migration or cutover.
 
 ### Mapping artifact (required per table/entity)
 
@@ -77,7 +77,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Validation and acceptance criteria
 
-Критерии и тесты, перечисленные выше, должны быть воспроизводимы, документированы и проверены на целевой платформе до owner decision.
+Критерии и тесты, перечисленные выше, остаются обязательными evidence gates после owner decision и до любой миграции.
 
 ## Migration and exit strategy
 
@@ -182,8 +182,8 @@ Never export private device keys, bearer/session tokens, password plaintext, rec
 
 | Option | Before cutover | After cutover | Principal trade-off |
 |---|---|---|---|
-| A — Snapshot restore | Restore/retain the source snapshot; target staging is discarded | Restore old authority only if no target writes were accepted, otherwise freeze and reconcile first | Simple boundary, narrow safe rollback window |
-| B — Forward-fix | Correct target mapping and resume idempotent runner | Keep target authoritative and repair data through a versioned corrective migration | Avoids reverse mapping; requires confidence in target repair |
+| A — Snapshot restore (owner-selected rollback element) | Restore/retain the source snapshot; target staging is discarded | Restore old authority only if no target writes were accepted, otherwise freeze and reconcile first | Simple boundary, narrow safe rollback window |
+| B — Forward-fix (owner-selected rollback element) | Correct target mapping and resume idempotent runner | Keep target authoritative and repair data through a versioned corrective migration | Avoids reverse mapping; requires confidence in target repair |
 | C — Reverse mapping / journal replay | Not normally needed | Reverse-map only when proven lossless, or replay a durable post-cutover operation journal into the restored source | Strongest continuity potential; highest proof burden |
 | D — Stop-and-recover | Preserve both snapshots and evidence; no authority switch | Freeze shared writes, preserve accepted-operation journal, require owner-directed recovery | Safest when semantics cannot be proven; availability cost |
 
@@ -197,7 +197,7 @@ Each fixture has expected canonical target rows, checksums, quarantine outcomes 
 
 ### Non-decisions and cutover gate
 
-The owner selected the complete mapping, hybrid schema ledger plus versioned manifest, snapshot plus ordered change journal, TLS plus encrypted bundle, and snapshot restore plus forward-fix. The project-owned idempotent runner remains the executor. Dual-write is prohibited; operation IDs, idempotency keys, ACKs and tombstones must be preserved. No migration or cutover is authorized. The ADR lifecycle status remains **Proposed** while mapping fixtures, reconciliation and rollback evidence are outstanding.
+The owner selected the complete mapping, hybrid schema ledger plus versioned manifest, snapshot plus ordered change journal, TLS plus encrypted bundle, and snapshot restore plus forward-fix. The project-owned idempotent runner remains the executor. This migration does not make Core Lite an authority or fallback. Dual-write is prohibited; operation IDs, idempotency keys, ACKs and tombstones must be preserved. No migration or cutover is authorized. The ADR lifecycle status remains **Proposed** while mapping fixtures, reconciliation and rollback evidence are outstanding.
 
 
 ## Owner decision — migration semantics (2026-12-15)

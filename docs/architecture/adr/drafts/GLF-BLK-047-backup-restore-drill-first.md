@@ -47,7 +47,7 @@ Successful isolated restore; corrupted archive, wrong key, missing chunk, interr
 
 ## Рекомендация (не решение)
 
-Зафиксированный выбор владельца — **restic** (ADR-051). Kopia, Borg и комбинированный native-PostgreSQL-plus-file-backup workflow отклонены. Требуются согласованные DB snapshots/exports, изолированный restore drill, проверка целостности, key recovery, retention и измерение RPO/RTO. Destination, exact version, key custody и production schedule не выбраны.
+Зафиксированный выбор владельца — **restic** (ADR-051). Kopia, Borg и комбинированный native-PostgreSQL-plus-file-backup workflow отклонены. Требуются согласованные DB snapshots/exports, изолированный restore drill, проверка целостности, key recovery, retention и измерение RPO/RTO. Destination и key custody выбраны: отдельный локальный диск + offsite media; ключ владельца + offline escrow. Exact version и production schedule остаются открытыми.
 
 ## Component and license evidence
 
@@ -77,7 +77,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Validation and acceptance criteria
 
-Критерии и тесты, перечисленные выше, должны быть воспроизводимы, документированы и проверены на целевой платформе до owner decision.
+Критерии и тесты, перечисленные выше, остаются обязательными evidence gates после owner decision и до operational adoption.
 
 ## Migration and exit strategy
 
@@ -142,13 +142,13 @@ The backup engine is fixed as **restic** by ADR-051. This section compares repos
 
 | Option | Topology | Advantages | Risks / evidence needed |
 |---|---|---|---|
-| A — Local-only repository | Separate local disk/volume, not the live data volume | Simple, low latency, no external service dependency | Same-site loss, theft, ransomware or operator error can destroy both source and backup; verify physical/logical separation |
-| B — Local + offsite removable | Local repository plus encrypted, rotated offline/offsite media | Offline recovery copy; independent failure domain | Media handling, rotation discipline, custody, restore access and stale-copy exposure |
+| A — Separate local repository (owner-selected component) | Separate local disk/volume, not the live data volume | Simple, low latency, no external service dependency | Must be paired with the selected offsite media copy to avoid same-site loss |
+| B — Local + offsite media (owner-selected) | Local repository plus encrypted, rotated offline/offsite media | Offline recovery copy; independent failure domain | Media handling, rotation discipline, custody, restore access and stale-copy exposure |
 | C — Local + remote self-hosted | Local repository plus independently administered remote host/repository | Control over location and access; can separate credentials and failure domains | Remote host hardening, network exposure, admin separation, monitoring and cost |
-| D — Local + cloud object storage | Local repository plus remote object storage with versioning/immutability where supported | Geographic separation and elastic capacity | Provider/account dependency, egress/cost, lifecycle semantics, credential compromise, legal/data-residency review |
+| D — Local + cloud object storage (not selected) | Local repository plus remote object storage with versioning/immutability where supported | Geographic separation and elastic capacity | Explicitly excluded by owner decision; no cloud destination |
 | E — Offsite-only | Remote repository without local copy | Fewer local storage requirements | Network dependency and slower recovery; no local fallback |
 
-A destination is not considered independent merely because it is a different directory, bucket or account name. The owner must decide threat model, geographic/legal constraints, operator access, recovery bandwidth, cost ceiling and whether offline immutability is required. No named provider is proposed as selected.
+A destination is not considered independent merely because it is a different directory or volume name. The owner selected a separate local disk plus offsite media; cloud destinations are excluded. Threat model, operator access, recovery bandwidth, media rotation and offline immutability still require operational evidence.
 
 ### Key custody options
 
@@ -193,18 +193,18 @@ A drill record includes snapshot/repository ID, restic release/build identity, m
 
 ### Non-decisions
 
-The owner selected separate local disk plus offsite media, owner-held key plus offline escrow, 14 daily and 3–5 manual snapshots with weekly/monthly tiering, exact stable restic release with signature/checksum verification, and isolated restore with failure injection. No named provider or secret-management vendor is selected. The exact restic version/commit, operational schedule and implementation evidence remain open. restic remains the fixed engine. Status remains **Proposed**. No secrets, manifests, dependencies, backup jobs or production-readiness claims are introduced by this ADR.
+The owner selected separate local disk plus offsite media, owner-held key plus offline escrow, 14 daily and 3–5 manual snapshots with weekly/monthly tiering, exact stable restic release with signature/checksum verification, and isolated restore with failure injection. Cloud destinations are explicitly excluded. No named provider or secret-management vendor is selected. The exact restic version/commit, operational schedule and implementation evidence remain open. restic remains the fixed engine. Status remains **Proposed**. No secrets, manifests, dependencies, backup jobs or production-readiness claims are introduced by this ADR.
 
 
 ## Owner decision — restic operating model (2026-12-15)
 
 **Selected by the project owner; do not reopen or substitute these choices.**
 
-- Destination: separate local disk plus offsite media.
-- Key custody: owner-held key plus offline escrow.
+- Destination: separate local disk plus offsite media; cloud destination excluded.
+- Key custody: owner-held key plus offline escrow; backup repository must not contain the owner's offline escrow key.
 - Retention: ADR-0008 baseline of 14 daily and 3–5 manual snapshots, extended with weekly/monthly tiering.
 - Version: exact stable restic release, verified by upstream signature and/or checksum before pinning.
 - Restore drill: isolated restore plus failure injection.
 - Overall: restic + separate local disk/offsite media + owner-held key/offline escrow + 14 daily/3–5 manual/weekly/monthly retention + exact verified stable release + isolated restore/failure-injection drill.
 
-No cloud provider, secret-management vendor or alternative backup engine is selected. The exact restic release remains to be identified and pinned with provenance evidence. These decisions do not authorize production backup rollout or a production-readiness claim. The ADR lifecycle status remains **Proposed**; no Accepted status is assigned.
+No cloud provider or secret-management vendor is selected. Cloud backup destinations are excluded by the owner decision. restic remains the selected engine; no alternative backup engine may be substituted. The exact restic release remains to be identified and pinned with provenance evidence. These decisions do not authorize production backup rollout or a production-readiness claim. The ADR lifecycle status remains **Proposed**; no Accepted status is assigned.

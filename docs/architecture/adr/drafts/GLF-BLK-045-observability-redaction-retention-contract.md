@@ -1,6 +1,6 @@
 # ADR draft — GLF-BLK-045 Observability redaction and retention contract
 
-- Status: Proposed — owner decision pending
+- Status: Proposed — owner decision recorded 2026-12-15; privacy/evidence gates remain
 - Date: 2026-12-15
 - Related: ADR-0008, ADR-0010, ADR-0014; GLF-CAN-061–066, 075, 078–089, 096
 
@@ -8,11 +8,11 @@
 
 ## Context and requirements
 
-Diagnostics must support reliability/security investigations without becoming a secondary store of conversations, secrets or personal data. ADR-0008 establishes local-first logs, redaction, opt-in export and retention defaults. This draft makes the data contract enforceable before selecting OpenTelemetry, Prometheus, Grafana, Loki or alternatives.
+Diagnostics must support reliability/security investigations without becoming a secondary store of conversations, secrets or personal data. ADR-0008 establishes local-first logs, redaction, opt-in export and retention defaults. This draft makes the data contract enforceable for the owner-selected OpenTelemetry SDK and structlog; it does not authorize full-payload capture or external export.
 
 ## Decision
 
-No observability stack selected. First approve and test the following collection/redaction/retention contract.
+**Owner-selected instrumentation/logging:** OpenTelemetry SDK (GLF-CAN-096) plus structlog (GLF-CAN-075). Prometheus, Grafana and Loki are not selected. Redaction, retention and explicit consent are mandatory controls.
 
 ### Collection defaults
 
@@ -38,19 +38,17 @@ Redact before serialization/export. Use typed allowlists; deny unknown fields. T
 | Hosted telemetry by default | Fleet aggregation | Conflicts with local-first/explicit export posture |
 | No telemetry | Minimal collection | Poor diagnosis and operations |
 
-## Required evidence before stack choice
+## Evidence gates after observability component selection
 
-Synthetic secrets/PII must be absent from logs, traces, metrics, crash reports and exports; prove TTL deletion, debug expiry, export consent, local encryption, access control, cardinality limits and backend outage isolation. Grafana/Loki edition/version licenses require artifact-specific review; no family-wide license assumption.
+Synthetic secrets/PII must be absent from logs, traces, metrics, crash reports and exports; prove TTL deletion, debug expiry, explicit export consent, local encryption, access control, cardinality limits and backend outage isolation. Prometheus/Grafana/Loki are excluded by owner decision due to AGPLv3 licensing concerns. Exact OpenTelemetry SDK and structlog versions, licenses and notices remain to be verified.
 
-## Рекомендация (не решение)
+## Owner decision — observability (2026-12-15)
 
-Предлагается **contract-first structured telemetry** с локальным хранилищем и явным экспортом; OpenTelemetry можно оценивать как vendor-neutral instrumentation API, но не как автоматическое разрешение собирать payload. Backend выбирать только после redaction/retention tests. Prometheus/Grafana/Loki сравнивать по конкретным artifacts/editions и лицензиям; hosted telemetry по умолчанию не рекомендовать.
-
-Окончательный выбор технологии и решение по переходу к следующей стадии остаются за владельцем. Версии и лицензии — **не подтверждено**.
+OpenTelemetry SDK (GLF-CAN-096) + structlog (GLF-CAN-075) are selected. Prometheus/Grafana/Loki are not selected. Mandatory: redaction before serialization, deny-by-default fields, defined retention/TTL, debug capture only with explicit owner consent, local-first storage and separate explicit consent before export. Never log message content, prompts/responses, secrets, tokens, private keys or full tool payloads. Exact versions and artifact-level license/notices remain evidence gates. No dependency or implementation change is authorized.
 
 ## Component and license evidence
 
-Все перечисленные компоненты — кандидаты, не утверждённые зависимости. Точные версии, ревизии, editions, прямые/транзитивные лицензии, notices и platform compatibility — **не подтверждено**. Root LICENSE публикует Apache-2.0; аудит лицензий зависимостей и notices остаётся в работе и должен быть завершён отдельно. Перечисленные компоненты остаются кандидатами, не утверждёнными зависимостями.
+OpenTelemetry SDK (GLF-CAN-096) and structlog (GLF-CAN-075) are owner-selected component families; no dependency is approved or added by this ADR. Exact releases, direct/transitive licenses, notices and platform compatibility remain unconfirmed. Root LICENSE is published under Apache-2.0; dependency and notices audit remains in progress.
 
 ## Consequences
 
@@ -76,7 +74,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Validation and acceptance criteria
 
-Критерии и тесты, перечисленные выше, должны быть воспроизводимы, документированы и проверены на целевой платформе до owner decision.
+Критерии и тесты, перечисленные выше, остаются обязательными evidence gates после owner selection и до любой реализации.
 
 ## Migration and exit strategy
 
@@ -84,7 +82,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Approval
 
-- Owner decision: Pending.
+- Owner decision: Recorded 2026-12-15 — OpenTelemetry SDK (GLF-CAN-096) + structlog (GLF-CAN-075); Prometheus/Grafana/Loki not selected.
 - Decision date: Not assigned.
 - Conditions: owner review; no implementation authorization.
 

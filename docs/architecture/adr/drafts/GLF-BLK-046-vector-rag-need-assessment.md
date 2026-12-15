@@ -1,6 +1,6 @@
 # ADR draft — GLF-BLK-046 Evidence of need for vector search / RAG
 
-- Status: Proposed — need assessment; owner decision pending
+- Status: Proposed — owner selected FTS5 baseline; need-evidence gate remains
 - Date: 2026-12-15
 - Related: ADR-0028, ADR-0014; GLF-CAN-009–016, 094
 
@@ -12,7 +12,7 @@ Catalogue presence of sqlite-vec, LanceDB, Qdrant, Milvus, pgvector, LlamaIndex 
 
 ## Decision
 
-Do not select or integrate vector/RAG technology until measurable need is demonstrated. First compare current SQLite FTS5, structured filters, exact lookup and SQL against representative owner-approved tasks.
+**Owner-selected baseline:** SQLite FTS5 (GLF-CAN-094), combined with structured filters, exact lookup and SQL. Need-evidence comes first. No vector database is selected. A vector database may be reconsidered only after owner-approved evidence demonstrates a repeatable semantic-retrieval need that the FTS5 baseline cannot meet.
 
 ### Need-evidence protocol
 
@@ -36,19 +36,17 @@ Proceed to technology selection only if owner-approved tasks show repeatable imp
 | External vector service | Scalable | Network/privacy/operations and data export |
 | Defer semantic retrieval | Avoids complexity | Acceptable if baseline suffices |
 
-## Required evidence before technology selection
+## Need-evidence gate before any vector DB consideration
 
 Publish task set, corpus description, baseline metrics, predeclared thresholds, error analysis, deletion/restore tests and explicit go/no-go. Embeddings are derived personal data; classify and protect them. Versions, model terms, weights and licenses are not confirmed.
 
-## Рекомендация (не решение)
+## Owner decision — retrieval baseline (2026-12-15)
 
-Предлагается **не вводить vector/RAG сейчас** и сначала измерить SQLite FTS5 + structured retrieval на реальных owner-approved задачах. Это минимизирует зависимости и сохраняет прозрачную provenance. Только если заранее согласованные метрики покажут повторяемый semantic gap, первым сравнительным кандидатом сделать hybrid lexical+vector retrieval; конкретный store/framework выбирать после теста, не по каталогу.
-
-Окончательный выбор технологии и решение по переходу к следующей стадии остаются за владельцем. Версии и лицензии — **не подтверждено**.
+SQLite FTS5 (GLF-CAN-094) is selected as the lexical baseline. First collect need-evidence using predefined owner-approved tasks and measure lexical/structured retrieval. No vector DB is selected or may proceed to selection/integration until evidence proves necessity and the owner separately decides. No automatic memory extraction. Exact SQLite build/FTS5 availability, corpus, metrics and thresholds remain evidence gates. No implementation or dependency change is authorized.
 
 ## Component and license evidence
 
-Все перечисленные компоненты — кандидаты, не утверждённые зависимости. Точные версии, ревизии, editions, прямые/транзитивные лицензии, notices и platform compatibility — **не подтверждено**. Root LICENSE публикует Apache-2.0; аудит лицензий зависимостей и notices остаётся в работе и должен быть завершён отдельно. Перечисленные компоненты остаются кандидатами, не утверждёнными зависимостями.
+SQLite FTS5 (GLF-CAN-094) is the owner-selected lexical baseline. Vector database, embedding and RAG candidates remain unselected. No dependency is approved or added by this ADR. Exact SQLite build/FTS5 availability and third-party artifact licenses/notices remain to be verified. Root LICENSE is published under Apache-2.0; dependency and notices audit remains in progress.
 
 ## Consequences
 
@@ -74,7 +72,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Validation and acceptance criteria
 
-Критерии и тесты, перечисленные выше, должны быть воспроизводимы, документированы и проверены на целевой платформе до owner decision.
+Need-evidence benchmark must be completed before any vector DB is reconsidered; this does not authorize implementation.
 
 ## Migration and exit strategy
 
@@ -82,7 +80,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Approval
 
-- Owner decision: Pending.
+- Owner decision: Recorded 2026-12-15 — SQLite FTS5 baseline (GLF-CAN-094); vector DB deferred pending need-evidence.
 - Decision date: Not assigned.
 - Conditions: owner review; no implementation authorization.
 

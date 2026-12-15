@@ -1,6 +1,6 @@
 # ADR draft — GLF-BLK-044 MCP and plugin runtime trust boundary
 
-- Status: Proposed — owner decision pending
+- Status: Proposed — owner decision recorded 2026-12-15; trust/sandbox evidence gates remain
 - Date: 2026-12-15
 - Related: ADR-0010, ADR-0013, ADR-0014; GLF-CAN-022, 023, 082
 
@@ -12,7 +12,7 @@ MCP/plugin integration exposes external tools and capabilities. Protocol/runtime
 
 ## Decision
 
-No SDK/runtime selected. First approve a signed manifest contract, capability model and isolation boundary.
+**Owner-selected SDK:** MCP Python SDK (GLF-CAN-022). FastMCP is not selected. The SDK is protocol/invocation machinery only; Core-owned trust, authorization and sandbox policy remain mandatory.
 
 ### Manifest trust
 
@@ -35,19 +35,17 @@ Specify OS user, process boundary, filesystem allowlist, network egress allowlis
 | In-process plugins | Low overhead | Weak boundary for untrusted extensions |
 | Defer plugins | Small attack surface | Reduced extensibility |
 
-## Required evidence before SDK choice
+## Evidence gates after SDK selection
 
-Manifest signature lifecycle; publisher trust/revocation; capability schema; owner consent UX; sandbox controls on Windows/Android/server; egress/filesystem tests; audit/redaction; malicious plugin test corpus. MCP SDK and FastMCP are candidates only.
+Manifest signature lifecycle; publisher trust/revocation; capability schema; owner consent UX; sandbox controls on Windows/Android/server; egress/filesystem tests; audit/redaction; malicious plugin test corpus remain required validation. MCP Python SDK is selected; FastMCP is not selected.
 
-## Рекомендация (не решение)
+## Owner decision — MCP/plugin runtime (2026-12-15)
 
-Предлагается строить **Core-owned manifest trust + out-of-process sandbox** вокруг MCP protocol, не отдавая SDK право авторизации. Такой подход сохраняет interoperability, но держит permissions и policy в Mother Core и уменьшает blast radius. FastMCP/MCP SDK можно сравнивать только после proof manifest signature, egress/filesystem limits и process isolation на целевых ОС.
-
-Окончательный выбор технологии и решение по переходу к следующей стадии остаются за владельцем. Версии и лицензии — **не подтверждено**.
+MCP Python SDK (GLF-CAN-022) is selected. Core-owned trust is mandatory: signed manifest, publisher trust/revocation, capability policy, owner consent, deny-by-default and out-of-process sandbox. SDK does not authorize tools and cannot grant itself permissions. FastMCP is not selected. Exact version, licenses/notices, sandbox enforcement and target-platform compatibility remain evidence gates. No dependency or implementation change is authorized.
 
 ## Component and license evidence
 
-Все перечисленные компоненты — кандидаты, не утверждённые зависимости. Точные версии, ревизии, editions, прямые/транзитивные лицензии, notices и platform compatibility — **не подтверждено**. Root LICENSE публикует Apache-2.0; аудит лицензий зависимостей и notices остаётся в работе и должен быть завершён отдельно. Перечисленные компоненты остаются кандидатами, не утверждёнными зависимостями.
+MCP Python SDK (GLF-CAN-022) is the owner-selected SDK family; FastMCP and Dify are not selected. No dependency is approved or added by this ADR. Exact SDK release, direct/transitive licenses, notices and platform compatibility remain unconfirmed. Root LICENSE is published under Apache-2.0; dependency and notices audit remains in progress.
 
 ## Consequences
 
@@ -73,7 +71,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Validation and acceptance criteria
 
-Критерии и тесты, перечисленные выше, должны быть воспроизводимы, документированы и проверены на целевой платформе до owner decision.
+Критерии и тесты, перечисленные выше, остаются обязательными evidence gates после owner selection и до любой реализации.
 
 ## Migration and exit strategy
 
@@ -81,7 +79,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Approval
 
-- Owner decision: Pending.
+- Owner decision: Recorded 2026-12-15 — MCP Python SDK (GLF-CAN-022); FastMCP not selected.
 - Decision date: Not assigned.
 - Conditions: owner review; no implementation authorization.
 
