@@ -67,7 +67,7 @@ The following candidate IDs are outside the eleven WS-01…WS-11 workstream maps
 | GLF-CAN-090 | UNALLOCATED — direction mapping not confirmed |
 | GLF-CAN-092 | UNALLOCATED — direction mapping not confirmed |
 | GLF-CAN-093 | UNALLOCATED — direction mapping not confirmed |
-| GLF-CAN-095 | Allocated to WS-00.03 — GitHub Actions reusable workflow kit | CANDIDATE; not part of WS-01…WS-11 allocation |
+| GLF-CAN-095 | Allocated to WS-00.03 — GitHub Actions reusable workflow kit; outside WS-01…WS-11 maps |
 | GLF-CAN-105 | UNALLOCATED — direction mapping not confirmed |
 | GLF-CAN-106 | UNALLOCATED — direction mapping not confirmed |
 | GLF-CAN-107 | UNALLOCATED — direction mapping not confirmed |
