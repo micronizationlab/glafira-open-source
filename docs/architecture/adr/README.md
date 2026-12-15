@@ -56,7 +56,7 @@ Windows Core Lite + SQLite is retained only as a development/test harness. It is
 | [0015](0015-temporary-component-policy.md) | Temporary/permanent component and migration policy; does not establish Core Lite authority | Accepted by owner |
 | [0016](0016-stage1-owner-authentication-cryptography.md) | Owner authentication and Ed25519 verification requirements; authority remains Mother Core | Accepted within stated scope |
 
-## Proposed Stage 1 process decisions
+## Other proposed process decisions
 
 | ADR | Decision | Status |
 |---|---|---|
