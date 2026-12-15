@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.2.0",
+  "schema_version": "1.3.0",
   "task_id": "desktop-lockfile-promotion-recovery-632",
   "title": "Recover the missing Desktop npm and Cargo lockfile promotion",
   "module": "desktop-supply-chain",
@@ -105,5 +105,10 @@
     "integration_boundary": "Only apps/mother-desktop/package-lock.json and apps/mother-desktop/src-tauri/Cargo.lock are promoted; manifests and source remain unchanged.",
     "rationale": "The missing deliverable is not a need for a new lockfile generator or dependency. The exact reviewed artifact and promotion workflow already exist; the prior PR merged without the promised files. Complete the promotion using those existing verified outputs rather than regenerate or hand-edit them.",
     "reviewed_at": "2026-12-14T14:36:18Z"
-  }
+  },
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-promotion-recovery-632.json",
+    "apps/mother-desktop/package-lock.json",
+    "apps/mother-desktop/src-tauri/Cargo.lock"
+  ]
 }
