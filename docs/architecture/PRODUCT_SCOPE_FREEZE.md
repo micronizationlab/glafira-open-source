@@ -2,14 +2,14 @@
 
 **Status:** owner-approved scope boundary; topology clarified 2026-12-05  
 **Normative decisions:** [ADR-0006](adr/0006-consolidated-owner-decisions-and-v1-scope.md), with Stage 1 topology supersession in [ADR-0007](adr/0007-core-server-bridge-security-release-decisions.md) and [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).  
-**Stage 1 user-facing applications:** GLAFIRA Android and GLAFIRA Server Desktop.
+**Authenticated client applications:** GLAFIRA Android and GLAFIRA Server Desktop. The server-hosted Mother Core is the sole shared-data and identity authority.
 
 ## Scope precedence and topology clarification
 
-The owner-approved 2026-12-05 topology supersession controls over older Stage 1 descriptions in this document and over conflicting Stage 1 topology statements in legacy architecture documents, contracts and ADRs. Until each affected document is reconciled on `main`, its conflicting local-Core, local-authority or Mother-Desktop-journal wording is historical and is not implementation authority. The active topology is server-hosted Mother Core with Android and Server Desktop as authenticated clients. This precedence does not erase compatible protocol, security, retention or delivery constraints; those remain active only where explicitly retained below or in the applicable approved ADR.
+The owner-approved 2026-12-05 topology clarification controls over older topology descriptions in this document and conflicting local-Core statements in legacy architecture documents, contracts and ADRs. The active topology is server-hosted Mother Core with Android and Server Desktop as authenticated clients. Windows Core Lite + SQLite is not an alternate authority or production fallback; a retained Core Lite harness is development/test-only and non-authoritative. Compatible protocol, security, retention and recovery constraints remain active where explicitly retained below or in the applicable approved ADR.
 
 - GLAFIRA Mother main Core runs on the server with the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces.
-- GLAFIRA Android and GLAFIRA Server Desktop are the two Stage 1 user-facing applications and authenticated clients of that server-hosted Mother.
+- GLAFIRA Android and GLAFIRA Server Desktop are the two authenticated client applications and authenticated clients of that server-hosted Mother.
 - Server Desktop provides the ordinary Desktop user-facing capabilities plus server-administration modules.
 - Later ordinary GLAFIRA Desktop is a build/profile from the same modular codebase with server-administration modules excluded.
 - The server is execution infrastructure, not a third user-facing application.
@@ -18,15 +18,13 @@ The owner-approved 2026-12-05 topology supersession controls over older Stage 1 
 
 Any older statement in this file describing Stage 1 as Android + local-Core Mother Desktop, two independent local authoritative cores, or a server-free test configuration is superseded and must not be used as implementation authorization.
 
-## Delivery order
+## Architecture labels and whole-project scope
 
-1. **Stage 1 — Android + GLAFIRA Server Desktop + server-hosted Mother:** deliver the two client applications, the server-hosted authoritative Core and the authenticated Bridge/API boundary; validate one complete vertical slice and its outage/reconnection behavior.
-2. **Subsequent Desktop profile:** derive ordinary GLAFIRA Desktop from the same modular client codebase with server-administration modules excluded, after the Stage 1 boundary and shared contracts are stable. This is not a separate Stage 1 application.
-3. **RRS and frozen workstreams:** only after GLAFIRA v1.0 acceptance and an explicit scope-reopening decision. Until then, RRS and WS13–WS16 remain frozen.
+“Stage 1” and “Stage 2” are architecture/deployment labels only. They are not project phases, a delivery sequence, priority gates or a reason to defer work. The Stage 1 label identifies the server-authoritative Mother Core topology with Android and Server Desktop as authenticated clients. The Stage 2 label identifies additional deployment/runtime capabilities of the same project architecture; it does not describe a later migration from Windows Core Lite. All non-frozen project capabilities are evaluated and advanced in parallel within their own owner-approved boundaries. Ordinary GLAFIRA Desktop remains a separate product/build profile derived from the shared modular client codebase. RRS and WS13–WS16 remain frozen under the explicit scope boundary until the owner authorizes reopening; this is not a scheduled project phase.
 
 **Mandatory scope statement: RRS is out of scope until v1.0 and explicit reopening.**
 
-The order above does not select server hardware, hosting provider, operating system or deployment supervisor, and does not claim that the server runtime or any client feature is already implemented. Do not infer that paid hosting is mandatory.
+This scope statement does not select server hardware, hosting provider, operating system or deployment supervisor, and does not claim that the server runtime or any client feature is already implemented. Do not infer that paid hosting is mandatory.
 
 ## Active first-stage scope
 
@@ -60,11 +58,11 @@ Frozen material is retained only under [experimental RRS documentation](../exper
 
 ## Reopening gate
 
-A frozen area may be reopened only after both Stage 1 acceptance and GLAFIRA v1.0 acceptance evidence are approved, GLAFIRA v1.0 scope is explicitly reviewed, and a new ADR records applicable legal, security, privacy, resource, economic and implementation gates. Reviewing the v1.0 scope before acceptance, or accepting Stage 1 alone, does not authorize reopening.
+A frozen area may be reopened only with explicit owner authorization, a new ADR and review of applicable legal, security, privacy, resource, economic and implementation boundaries. Stage 1/Stage 2 labels and acceptance evidence do not automatically reopen frozen scope.
 
-## Stage 1 acceptance gates
+## Server-authority architecture acceptance criteria
 
-At minimum, Stage 1 acceptance must demonstrate:
+At minimum, acceptance evidence for the server-authoritative architecture must demonstrate:
 
 1. Android and Server Desktop authenticate as distinct clients to the server-hosted Mother.
 2. Server-side authorization is enforced independently of client UI state.
