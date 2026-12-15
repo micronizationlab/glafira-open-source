@@ -21,12 +21,13 @@
 | [GLF-BLK-038](../BLOCK_REGISTRY.md) | Tauri owner command guard + auth serialization + active-generation guard | **REGISTERED** | 0023, repository |
 | [GLF-BLK-041](../BLOCK_REGISTRY.md) | Core-owned central Mother identity authority | **REGISTERED** | ADR-049 (owner-selected); lifecycle/security evidence gates remain |
 | [GLF-BLK-048](../BLOCK_REGISTRY.md) | Android Ed25519 API 26–32 — Bouncy Castle, software custody | **REGISTERED** | GLF-BLK-048 Proposed ADR; owner selection 2026-12-15 |
+| [GLF-BLK-032](../BLOCK_REGISTRY.md) | Chat E2EE / HPKE — pyhpke | **REGISTERED** | GLF-BLK-032 Proposed ADR; owner selection 2026-12-15 |
 
 ## Open requirements — NEEDS_ADR
 
 | Block | Requirement | Status | ADR / boundary |
 |---|---|---|---|
-| [GLF-BLK-032](../BLOCK_REGISTRY.md) | Chat E2EE algorithm suite | **NEEDS_ADR** | Draft ADR-032; audited implementation/provider not selected |
+No primary block remains NEEDS_ADR in WS-06. GLF-BLK-032 is REGISTERED by owner selection of pyhpke; exact release and security evidence remain gates.
 
 
 ## Candidate inventory — status unchanged
@@ -45,7 +46,9 @@
 | [GLF-CAN-081](../BLOCK_REGISTRY.md) | Native platform credential vault APIs | **CANDIDATE** |
 | [GLF-CAN-098](../BLOCK_REGISTRY.md) | pyhpke | **CANDIDATE** |
 | [GLF-CAN-099](../BLOCK_REGISTRY.md) | Bouncy Castle (bcprov) | **CANDIDATE — selected family; exact artifact/version pending** |
-| [GLF-CAN-125](../BLOCK_REGISTRY.md) | rfc9180-py | **CANDIDATE** |
+| [GLF-CAN-125](../BLOCK_REGISTRY.md) | rfc9180-py | **CANDIDATE — not selected for GLF-BLK-032** |
+| [GLF-CAN-142](../BLOCK_REGISTRY.md) | keyring (Python) | **CANDIDATE** |
+| [GLF-CAN-143](../BLOCK_REGISTRY.md) | tauri-plugin-secure-store | **CANDIDATE** |
 
 ## Ownership and boundaries
 
