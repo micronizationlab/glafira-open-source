@@ -3,7 +3,7 @@
 - **Workstream:** 12 — Deployment & Lifecycle
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this map preserves canonical statuses and does not independently promote candidates.
 - **Scope:** Signed updater/release packaging, process supervision, deployment profile, lifecycle operations, recovery and release integrity.
-- **Relevant ADR/evidence:** [ADR-0023](../../architecture/adr/README.md), [ADR-0024](../../architecture/adr/README.md), [GLF-BLK-043 deployment profile](../../architecture/adr/drafts/GLF-BLK-043-server-deployment-host-profile.md).
+- **Relevant ADR/evidence:** [ADR-0023](../../architecture/adr/README.md), [ADR-0024](../../architecture/adr/README.md), [Block Registry entry GLF-BLK-043](../BLOCK_REGISTRY.md).
 
 ## Registered blocks
 
