@@ -12,18 +12,19 @@
 | [GLF-BLK-030](../BLOCK_REGISTRY.md) | Tauri updater signing and verification | **REGISTERED** | ADR-0024 |
 | [GLF-BLK-031](../BLOCK_REGISTRY.md) | Signed Core Lite release-candidate packaging | **REGISTERED** | ADR-0024 |
 | [GLF-BLK-037](../BLOCK_REGISTRY.md) | CoreSupervisor lifecycle for the Core Lite dev/test harness | **REGISTERED** | ADR-0023 |
+| [GLF-BLK-043](../BLOCK_REGISTRY.md) | Project-wide server deployment profile — Podman | **REGISTERED** | GLF-BLK-043 Proposed ADR; owner selection 2026-12-15 |
 
 ## Open requirements — NEEDS_ADR
 
 | Block | Requirement | Status | Decision / evidence |
 |---|---|---|---|
-| [GLF-BLK-043](../BLOCK_REGISTRY.md) | Project-wide server deployment profile | **NEEDS_ADR** | Deployment topology, host/runtime profile, exact pins, secrets/TLS, health/readiness, resource limits, upgrade/rollback and restore evidence remain undecided. |
+No primary block remains NEEDS_ADR in WS-12. Podman is the owner-selected deployment engine; operational pinning and validation gates remain.
 
 ## Status summary
 
-- **REGISTERED:** 3 — GLF-BLK-030, GLF-BLK-031, GLF-BLK-037.
+- **REGISTERED:** 4 — GLF-BLK-030, GLF-BLK-031, GLF-BLK-037, GLF-BLK-043.
 - **CANDIDATE:** 0 allocated to WS-12.
-- **NEEDS_ADR:** 1 — GLF-BLK-043.
+- **NEEDS_ADR:** 0.
 - **GAP:** 0 separately enumerated WS-12 gaps.
 - **P0/P1/P2:** not assigned.
 - **GAP_CODE:** not assigned.
