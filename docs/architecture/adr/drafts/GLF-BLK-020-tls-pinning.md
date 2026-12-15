@@ -116,8 +116,17 @@ Reproducible evidence must include:
 
 Keep Bridge transport behind a narrow interface so pin representation and TLS provider can change without changing domain authorization or operation contracts. If migrating from an existing certificate pin, define a versioned dual-read/controlled-rotation period; do not clear pins wholesale. A provider replacement requires interoperability tests, a documented rollback window, and owner approval.
 
-## Approval
+## Рекомендация (не решение)
 
+**Предлагаемый кандидат:** Windows Schannel для Windows и Android platform TLS/Conscrypt через общий узкий transport/pinning interface.
+
+**Почему:** reuse-first, поддерживаемые платформенные TLS-провайдеры и отсутствие отдельного TLS stack без доказанной необходимости. Это лучше соответствует архитектуре, чем преждевременное включение rustls/OpenSSL/BoringSSL параллельно с OS TLS.
+
+**Условия до выбора:** подтвердить одинаковую fail-closed pin semantics на Windows и Android API 26+, certificate/SPKI rotation, proxy/private-CA поведение, TLS floor и parity negative tests. Если платформенные провайдеры не обеспечат совместимость, rustls можно рассмотреть с доказательством необходимости.
+
+Окончательный выбор, pin representation и TLS floor оставлены владельцу. Версии и лицензии конкретных provider artifacts — **не подтверждено**.
+
+## Approval
 - **Owner decision:** Pending. No candidate selected.
 - **Decision date:** Not assigned.
 - **Conditions:** Complete platform/provider evidence, pin/rotation/recovery threat review, license/notice verification, negative tests, and resource measurements. No code or dependency changes are authorized by this draft.
