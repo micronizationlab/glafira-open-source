@@ -1,9 +1,9 @@
 # GLAFIRA Open Source
 
-**Status: owner-approved Stage 1 / v0.1 Core Lite architecture baseline; product implementation remains incomplete.** The repository contains accepted Windows Core Lite, Android and Server Desktop decisions (ADR-0010–ADR-0016), architecture specifications, validation tooling, an executable Core Lite foundation, a Windows Desktop shell and an Android demonstration shell. It does not yet contain a complete Android-to-Core Bridge or production user journey. Other candidates remain unapproved until separately accepted.
+**Status: owner-approved server-authoritative Mother Core architecture; product implementation remains incomplete.** Mother Core is the sole authority for shared data, identity, permissions and accepted operations. Android and GLAFIRA Server Desktop are authenticated clients. Windows Core Lite is a development/test harness only and is never an authority or production fallback. Architecture and implementation records remain subject to their stated evidence gates and separate owner authorization.
 
 ## Purpose
-A modular, owner-controlled AI environment coordinating models, agents, tools, workflows, memory and devices. Stage 1 proves Android + Windows integration: Server Desktop hosts a separate Python Core Lite process and SQLite; Android is its authenticated client. Full Mother Core/PostgreSQL is a Stage 2 migration target.
+A modular, owner-controlled AI environment coordinating models, agents, tools, workflows, memory and devices. The server-hosted Mother Core (Python/FastAPI + PostgreSQL) is the sole shared authority. Android and Server Desktop authenticate to it through the Bridge/API. Client-local SQLite, where permitted, stores only cache, drafts and bounded outbox state. Core Lite is a non-authoritative development/test harness.
 
 ## Project boundary
 GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit that project's architecture, implementation, dependencies, repository history or technical debt by default. Ideas may be evaluated independently; code or architecture may be reused only after explicit technical, provenance, security and license review. Other ecosystem projects are out of scope unless separately approved.
@@ -66,8 +66,8 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [ASSETS_LEDGER — asset provenance and licensing](docs/design/ASSETS_LEDGER.md)
 - [Component selection process](COMPONENT_SELECTION.md)
 
-## Current phase
-Stage 1: GLAFIRA Server Desktop (Tauri 2 + React/TypeScript) hosts the separate Python 3.12/FastAPI Core Lite process and its SQLite database; Core Lite is the sole shared-data authority. GLAFIRA Android is an authenticated client. The Bridge is an authenticated transport boundary, not an authority of its own, and remains loopback-only until pairing/TLS/pinning requirements are complete. Stage 2 migrates Core Lite/SQLite to full Mother Core/PostgreSQL. RRS remains frozen until v1.0 and explicit scope reopening.
+## Architecture labels
+Stage 1 and Stage 2 are architecture/deployment labels, not project phases or a required delivery sequence. The server-hosted Mother Core (Python 3.12/FastAPI + PostgreSQL) is the sole authority for shared data, identity, permissions and operations. Android and GLAFIRA Server Desktop (Tauri 2 + React/TypeScript) are authenticated clients. The Bridge/API is transport only. Client-local SQLite is restricted to permitted cache, drafts and bounded outbox state. Windows Core Lite + SQLite may be used only as a development/test harness; it is not a product authority, production fallback or alternate writer. RRS remains frozen until v1.0 and explicit scope reopening.
 
 **RRS is out of scope until v1.0. WS13–WS16 are frozen and archived under docs/experimental/rrs; they are not active roadmap or implementation work.** See [Product Scope Freeze](docs/architecture/PRODUCT_SCOPE_FREEZE.md) and [ADR-0006](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md).
 
@@ -105,6 +105,6 @@ Respectful, evidence-based criticism is welcome. The goal is to design the stron
 
 ## Hybrid Phone + Server architecture
 
-The [Phone + Windows Core Lite Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md) is the current Stage 1 specification. Earlier server-hosted Mother/PostgreSQL Stage 1 proposals are historical and superseded by ADR-0010–ADR-0016. Stage 2 retains the full Mother Core/PostgreSQL target.
+The [Phone + Windows Core Lite Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md) is a historical/test-harness reference only where it describes Core Lite as an authority. Its authority claims are superseded. The controlling architecture is the server-hosted Mother Core with Android and Server Desktop as authenticated clients; Core Lite is dev/test-only. See ADR-0010, ADR-0011 and the current topology clarification in the ADR index.
 
 - [Architecture Audit 01 — platform boundaries and MVP reconciliation](docs/architecture/ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md)
