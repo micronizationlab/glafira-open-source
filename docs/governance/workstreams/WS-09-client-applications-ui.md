@@ -1,0 +1,105 @@
+# WS-09 — Client Applications & UI: registry and traceability
+
+> Registry-only workstream sheet. This is an index of evidence and existing decisions, not an approval, implementation claim, or production-readiness statement.
+
+- **Workstream:** 09 — Client Applications & UI
+- **WBS packages:** 09.01–09.07 ([SUBPROJECTS.md](../../../SUBPROJECTS.md)).
+- **Registry-local grouping IDs:** 09.01–09.27 (labels used only inside `BLOCK_REGISTRY.md`; they are not the WBS package IDs).
+- **Scope:** Android/Desktop clients, UI foundations, design system, shared client logic, accessibility and platform UX.
+- **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
+- **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
+- **Relevant ADR/evidence:** [ADR-0002](../../architecture/adr/README.md), [ADR-0010](../../architecture/adr/README.md), [ADR-0011](../../architecture/adr/README.md), [ADR-0015](../../architecture/adr/README.md), [ADR-0022](../../architecture/adr/README.md), [ADR-0023](../../architecture/adr/README.md), [ADR-0024](../../architecture/adr/README.md)
+
+## Registered blocks
+
+| Block | Capability | Status | Controlling ADR / evidence |
+|---|---|---|---|
+| [GLF-BLK-003](../BLOCK_REGISTRY.md) | Tauri | **REGISTERED** | 0010, 0011, 0015 |
+| [GLF-BLK-004](../BLOCK_REGISTRY.md) | React + TypeScript | **REGISTERED** | 0010, 0011 |
+| [GLF-BLK-008](../BLOCK_REGISTRY.md) | Kotlin | **REGISTERED** | 0002, 0022 |
+| [GLF-BLK-009](../BLOCK_REGISTRY.md) | Jetpack Compose UI | **REGISTERED** | 0022 |
+| [GLF-BLK-010](../BLOCK_REGISTRY.md) | Material 3 | **REGISTERED** | 0022 |
+| [GLF-BLK-011](../BLOCK_REGISTRY.md) | Navigation Compose | **REGISTERED** | 0022 |
+| [GLF-BLK-012](../BLOCK_REGISTRY.md) | Activity Compose | **REGISTERED** | 0022 |
+| [GLF-BLK-013](../BLOCK_REGISTRY.md) | Lifecycle Runtime Compose | **REGISTERED** | 0022 |
+| [GLF-BLK-014](../BLOCK_REGISTRY.md) | AndroidX Lifecycle ViewModel | **REGISTERED** | 0022 |
+
+## Open requirements — NEEDS_ADR
+
+The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records four unresolved decision gaps. These are coverage requirements, not allocated GLF-BLK records; no block IDs are invented here.
+
+| Decision gap (no GLF-BLK ID assigned) | Status | Boundary |
+|---|---|---|
+| Platform-framework decisions not already controlled by accepted ADRs | **NEEDS_ADR** | Does not reopen the accepted Android Compose/Material 3 or Tauri baseline; any remaining platform decision requires its own evidence and ADR. |
+| Design-token compiler / token build integration | **NEEDS_ADR** | Existing token source/schema is not a selected compiler or complete platform binding. |
+| Font and icon package selection | **NEEDS_ADR** | GLF-CAN-049–054 remain candidates; asset-level provenance and notices remain required. |
+| Per-platform component implementation | **NEEDS_ADR** | Design contracts/artifacts do not prove all screens/components exist in runtime. |
+
+These gaps remain requirements only; this registry sheet does not create ADR decisions or select components.
+
+## Cross-workstream registered coverage
+
+| Block | Capability | Status | Controlling ADR / evidence |
+|---|---|---|---|
+| [GLF-BLK-030](../BLOCK_REGISTRY.md) | Signed Tauri updater path (owned by WS12 Deployment & Lifecycle; covers the WS09 Desktop client) | **REGISTERED** | [ADR-0024](../../architecture/adr/README.md); listed here as a cross-workstream dependency, not reassigned to WS09 |
+
+## Design/UI artifacts
+
+[GLF-UI-001–011](../BLOCK_REGISTRY.md#i-designui-block-and-artifact-register) are inventoried in section I of the canonical Block Registry. Their per-item statuses (including UNVERIFIED and CANDIDATE) are preserved there; this WS09 sheet does not reclassify them.
+
+## WBS-to-registry crosswalk
+
+The WBS package IDs below are from [SUBPROJECTS.md](../../../SUBPROJECTS.md); registry-local grouping IDs in BLOCK_REGISTRY are a separate namespace.
+
+| WBS package | Current registry traceability | Status / boundary |
+|---|---|---|
+| **09.01 Android** | GLF-BLK-008–014; GLF-CAN-072, 114, 121 | Registered Android UI foundation; candidates remain unselected. |
+| **09.02 Windows Desktop Hub** | GLF-BLK-003–004; GLF-BLK-030 (cross-workstream WS12 updater); GLF-CAN-045, 116–120 | Tauri/React foundation is registered; updater is registered under WS12; UI plugins remain candidates. |
+| **09.03 Windows Agent** | No separate WS09 block ID is assigned in the current block table. | Per-platform component implementation remains **NEEDS_ADR**; this sheet does not infer implementation from specifications elsewhere. |
+| **09.04 iOS** | No iOS framework block is registered in WS09. | Platform framework remains undecided; iOS is outside current Stage 1 delivery scope and is not authorized by this registry. |
+| **09.05 Design system** | GLF-UI-001–011 (Block Registry section I); GLF-CAN-046–054, 116 | Existing artifacts retain their individual UNVERIFIED/CANDIDATE statuses; font/icon/token tooling remains candidate or unresolved. |
+| **09.06 Shared client logic** | GLF-CAN-072 kotlinx.serialization; GLF-BLK-004/008 as platform-specific foundations | Shared serialization/framework selection remains open; no shared client dependency is selected. |
+| **09.07 Repository/build foundations** | No separate WS09 UI runtime block is assigned. | Build governance remains cross-workstream; no build dependency or runtime capability is selected here. |
+
+## Candidate inventory — status unchanged
+
+| Candidate | Name | Status |
+|---|---|---|
+| [GLF-CAN-045](../BLOCK_REGISTRY.md) | Tauri window-state plugin | **CANDIDATE** |
+| [GLF-CAN-046](../BLOCK_REGISTRY.md) | Radix UI | **CANDIDATE** |
+| [GLF-CAN-047](../BLOCK_REGISTRY.md) | shadcn/ui | **CANDIDATE** |
+| [GLF-CAN-048](../BLOCK_REGISTRY.md) | Tailwind CSS | **CANDIDATE** |
+| [GLF-CAN-049](../BLOCK_REGISTRY.md) | Lucide | **CANDIDATE** |
+| [GLF-CAN-050](../BLOCK_REGISTRY.md) | Tabler Icons | **CANDIDATE** |
+| [GLF-CAN-051](../BLOCK_REGISTRY.md) | Phosphor Icons | **CANDIDATE** |
+| [GLF-CAN-052](../BLOCK_REGISTRY.md) | Style Dictionary | **CANDIDATE** |
+| [GLF-CAN-053](../BLOCK_REGISTRY.md) | Inter font | **CANDIDATE** |
+| [GLF-CAN-054](../BLOCK_REGISTRY.md) | JetBrains Mono | **CANDIDATE** |
+| [GLF-CAN-055](../BLOCK_REGISTRY.md) | Vico | **CANDIDATE** |
+| [GLF-CAN-056](../BLOCK_REGISTRY.md) | Recharts | **CANDIDATE** |
+| [GLF-CAN-057](../BLOCK_REGISTRY.md) | Chart.js | **CANDIDATE** |
+| [GLF-CAN-058](../BLOCK_REGISTRY.md) | TanStack Table | **CANDIDATE** |
+| [GLF-CAN-072](../BLOCK_REGISTRY.md) | kotlinx.serialization | **CANDIDATE** |
+| [GLF-CAN-083](../BLOCK_REGISTRY.md) | Compose Multiplatform | **CANDIDATE** |
+| [GLF-CAN-084](../BLOCK_REGISTRY.md) | Flutter | **CANDIDATE** |
+| [GLF-CAN-085](../BLOCK_REGISTRY.md) | fl_chart | **CANDIDATE** |
+| [GLF-CAN-114](../BLOCK_REGISTRY.md) | Paparazzi | **CANDIDATE** |
+| [GLF-CAN-116](../BLOCK_REGISTRY.md) | Storybook | **CANDIDATE** |
+| [GLF-CAN-117](../BLOCK_REGISTRY.md) | i18next + react-i18next | **CANDIDATE** |
+| [GLF-CAN-118](../BLOCK_REGISTRY.md) | react-hook-form | **CANDIDATE** |
+| [GLF-CAN-119](../BLOCK_REGISTRY.md) | clsx | **CANDIDATE** |
+| [GLF-CAN-120](../BLOCK_REGISTRY.md) | tauri-plugin-notification + tauri-plugin-autostart | **CANDIDATE** |
+| [GLF-CAN-121](../BLOCK_REGISTRY.md) | AndroidX DataStore | **CANDIDATE** |
+
+## Ownership and boundaries
+
+Accepted ADRs control the selected Android and Desktop foundations. Alternative UI frameworks and plugins remain candidates; do not reopen accepted Compose/Tauri baseline or add UI dependencies.
+
+## Change-control rules
+
+- Candidate status remains **CANDIDATE** until a controlling ADR explicitly selects the capability; no status is changed by this registry PR.
+- **NEEDS_ADR** remains unresolved until the corresponding ADR is accepted; a draft or merged documentation PR alone does not promote it.
+- **REGISTERED** means selected by an accepted ADR; it does not mean installed, integrated, tested end-to-end, or production-ready.
+- No provider, framework, runtime, backup engine, storage destination, cryptographic library or external service is selected by this sheet.
+- No dependencies, manifests, lockfiles, code, workflows, branch protection, required checks, RRS or Voice implementation are changed.
+- Versions, revisions, licenses and compatibility remain as recorded in the canonical registry; unknown evidence remains unknown.
