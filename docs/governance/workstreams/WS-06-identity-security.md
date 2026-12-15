@@ -7,7 +7,7 @@
 - **Scope:** Owner/device identity, sessions, authorization, data protection, key lifecycle, execution security and incident response.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** [ADR-0013](../../architecture/adr/README.md), [ADR-0016](../../architecture/adr/README.md), [ADR-0020](../../architecture/adr/README.md), [ADR-0026](../../architecture/adr/README.md), [GLF-BLK-032-chat-e2ee](../../architecture/adr/drafts/GLF-BLK-032-chat-e2ee.md), [GLF-BLK-041-identity-authority-enrollment-recovery](../../architecture/adr/drafts/GLF-BLK-041-identity-authority-enrollment-recovery.md), [GLF-BLK-048-android-ed25519](../../architecture/adr/drafts/GLF-BLK-048-android-ed25519.md)
+- **Relevant ADR/evidence:** [ADR-0013](../../architecture/adr/README.md), [ADR-0016](../../architecture/adr/README.md), [ADR-0020](../../architecture/adr/README.md), [ADR-0026](../../architecture/adr/README.md), [ADR-049](../../architecture/adr/drafts/GLF-BLK-049-identity-provider-selection.md), [GLF-BLK-032-chat-e2ee](../../architecture/adr/drafts/GLF-BLK-032-chat-e2ee.md), [GLF-BLK-041-identity-authority-enrollment-recovery](../../architecture/adr/drafts/GLF-BLK-041-identity-authority-enrollment-recovery.md), [GLF-BLK-048-android-ed25519](../../architecture/adr/drafts/GLF-BLK-048-android-ed25519.md)
 
 ## Registered blocks
 
@@ -19,13 +19,13 @@
 | [GLF-BLK-018](../BLOCK_REGISTRY.md) | Android Keystore | **REGISTERED** | 0013, 0020, 0002 |
 | [GLF-BLK-019](../BLOCK_REGISTRY.md) | Windows DPAPI / Credential Manager | **REGISTERED** | 0013 |
 | [GLF-BLK-038](../BLOCK_REGISTRY.md) | Tauri owner command guard + auth serialization + active-generation guard | **REGISTERED** | 0023, repository |
+| [GLF-BLK-041](../BLOCK_REGISTRY.md) | Core-owned central Mother identity authority | **REGISTERED** | ADR-049 (owner-selected); lifecycle/security evidence gates remain |
 
 ## Open requirements — NEEDS_ADR
 
 | Block | Requirement | Status | ADR / boundary |
 |---|---|---|---|
 | [GLF-BLK-032](../BLOCK_REGISTRY.md) | Chat E2EE algorithm suite | **NEEDS_ADR** | Draft ADR-032; audited implementation/provider not selected |
-| [GLF-BLK-041](../BLOCK_REGISTRY.md) | Central Mother identity requirement and provider boundary | **NEEDS_ADR** | Draft ADR-041; provider not selected |
 | [GLF-BLK-048](../BLOCK_REGISTRY.md) | Android Ed25519 API compatibility requirement | **NEEDS_ADR** | Draft ADR-048; compatibility/provider not selected |
 
 ## Candidate inventory — status unchanged
@@ -46,13 +46,13 @@
 
 ## Ownership and boundaries
 
-Identity authority remains GLAFIRA-owned. Candidate IdPs and crypto libraries remain CANDIDATE; external IdP authority, federation, provider and cryptographic implementation are not selected here.
+Identity authority is Core-owned by explicit owner selection in ADR-049. Keycloak and Authentik are rejected and remain only as historical catalogue entries; no external IdP or federation provider is selected. Crypto-library and implementation choices remain separate and unselected.
 
 ## Change-control rules
 
-- Candidate status remains **CANDIDATE** until a controlling ADR explicitly selects the capability; no status is changed by this registry PR.
-- **NEEDS_ADR** remains unresolved until the corresponding ADR is accepted; a draft or merged documentation PR alone does not promote it.
-- **REGISTERED** means selected by an accepted ADR; it does not mean installed, integrated, tested end-to-end, or production-ready.
-- No provider, framework, runtime, backup engine, storage destination, cryptographic library or external service is selected by this sheet.
+- Candidate status remains **CANDIDATE** for catalogue-only alternatives; rejected identity-provider candidates are not open choices unless the owner reopens the decision.
+- **NEEDS_ADR** remains unresolved while no owner-selected option exists in a merged controlling ADR; a draft alone does not promote it.
+- **REGISTERED** means explicitly owner-selected in a merged controlling ADR; it does not mean installed, integrated, tested end-to-end, or production-ready.
+- Core-owned identity is selected by ADR-049; no external IdP, federation provider or cryptographic library is selected by this sheet.
 - No dependencies, manifests, lockfiles, code, workflows, branch protection, required checks, RRS or Voice implementation are changed.
 - Versions, revisions, licenses and compatibility remain as recorded in the canonical registry; unknown evidence remains unknown.
