@@ -26,7 +26,8 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         event_block = workflow.split("on:\n", 1)[1].split("permissions:\n", 1)[0]
         self.assertIn("workflow_dispatch:", event_block)
         self.assertNotIn("workflow_run:", event_block)
-        self.assertNotIn("\n  push:", event_block)
+        self.assertIn("push:", event_block)
+        self.assertIn(f"- {DESKTOP_BRANCH}", event_block)
         self.assertNotIn("\n  pull_request:", event_block)
         self.assertIn('EVENT_REF" = "refs/heads/main"', workflow)
         self.assertIn(f'EVENT_REF" = "refs/heads/{DESKTOP_BRANCH}"', workflow)
