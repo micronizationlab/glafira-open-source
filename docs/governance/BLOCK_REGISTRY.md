@@ -492,3 +492,25 @@ Existing candidate IDs are referenced above and are not duplicated or promoted t
 - Fonts (Inter, JetBrains Mono), icon families (Lucide, Tabler, Phosphor), chart/table libraries and cross-platform UI frameworks remain external candidates with exact version and asset/package license not confirmed; no upstream versions are invented.
 - WBS leaves under WS13–WS16 are mapped as frozen research areas, not implementation backlog. No source adapter, worker runtime, token ledger or B2B billing block is approved by this inventory.
 - No additional block is marked GAP_CODE merely because an external candidate has not been selected. Where a required implementation choice is unresolved, the subproject map records NEEDS_ADR or frozen scope.
+
+
+## N) Candidate links to existing NEEDS_ADR records — 2026-12-15
+
+This section records traceability only. Every GLF-CAN item below remains **CANDIDATE**. No candidate is promoted to REGISTERED, no dependency is selected, and no implementation is authorized. A candidate link means “evaluate as evidence/alternative for this requirement,” not “technically compatible” or “approved.”
+
+| NEEDS_ADR block | Candidate links | Relationship and limits |
+|---|---|---|
+| GLF-BLK-020 — TLS and pairing-time pinning | GLF-CAN-097 | Direct pinning candidate: OkHttp CertificatePinner. Pin representation, backup pins, rotation, Android minSdk 26 behavior and exact artifact/license remain unverified. |
+| GLF-BLK-020 — TLS and pairing-time pinning | GLF-CAN-033–040 | Adjacent network/synchronization transport candidates only. They may affect transport topology, but none is treated as a TLS/pinning implementation or a replacement for the authenticated Bridge contract. |
+| GLF-BLK-032 — chat E2EE / HPKE | GLF-CAN-032, GLF-CAN-073, GLF-CAN-098, GLF-CAN-125 | Crypto primitive/library candidates for evaluation. CAN-098 and CAN-125 are competing Python HPKE candidates; CAN-032 and CAN-073 are broader crypto candidates. Exact RFC 9180 suite compatibility, interop, key custody and licenses remain unverified. |
+| GLF-BLK-041 — central Mother identity/provider boundary | GLF-CAN-026, GLF-CAN-027 | Direct identity-provider alternatives: Keycloak and Authentik. Neither is selected; owner/device/session mapping, recovery, revocation, authorization delegation, operational cost and license evidence remain open. |
+| GLF-BLK-041 — central Mother identity/provider boundary | GLF-CAN-028–030 | Supporting secrets/policy candidates (OpenBao, OPA, Casbin), not identity providers and not substitutes for the central identity authority decision. |
+| GLF-BLK-042 — SQLite to PostgreSQL migration | No direct candidate currently linked | The backup candidates GLF-CAN-041–044 solve backup/object-storage roles, not schema/data/identity migration or cutover. Do not misclassify them as migration tooling. Migration approach and rollback contract remain NEEDS_ADR. |
+| GLF-BLK-044 — MCP/plugin runtime | GLF-CAN-022, GLF-CAN-023, GLF-CAN-082 | MCP protocol/SDK, FastMCP and Dify are runtime/platform candidates. Transport or workflow capability does not supply Core authorization, manifest trust, sandboxing or lifecycle controls. |
+| GLF-BLK-045 — project-wide observability | GLF-CAN-061–064, GLF-CAN-075, GLF-CAN-089, GLF-CAN-096 | Direct telemetry/logging candidates: OpenTelemetry Collector, Prometheus, Grafana, Loki, structlog, Kermit and OpenTelemetry SDKs. Export, redaction, retention, correlation and consent policy remain undecided. |
+| GLF-BLK-045 — project-wide observability | GLF-CAN-065, GLF-CAN-066, GLF-CAN-078, GLF-CAN-112, GLF-CAN-113, GLF-CAN-115 | Validation/development support only (load testing, containers/test runner, E2E automation, leak detection); not observability backends or telemetry standards. |
+| GLF-BLK-046 — vector/RAG assessment | GLF-CAN-009–016, GLF-CAN-094, GLF-CAN-100, GLF-CAN-102, GLF-CAN-104, GLF-CAN-128, GLF-CAN-129 | Vector storage/retrieval, FTS5 baseline, document conversion, embeddings, OCR and evaluation/alternative RAG stack. These are distinct pipeline roles; no RAG engine or model is selected. |
+| GLF-BLK-047 — backup/restore adapter | GLF-CAN-041–044 | Direct backup/object-storage candidates: restic, Kopia, BorgBackup and MinIO. Restore drills, key custody, consistency with operation ACK/tombstones and exact release/license evidence remain required. |
+| GLF-BLK-048 — Android Ed25519 API compatibility | GLF-CAN-032, GLF-CAN-073, GLF-CAN-081 | Crypto/key-custody candidates for evaluation: libsodium, Tink and native platform vault APIs. None is presumed to provide Ed25519 signing on API 26–32 with acceptable private-key custody. CAN-099 Bouncy Castle remains intentionally unallocated as a duplicate of the existing draft's alternative, not a new candidate record. |
+
+**Traceability boundary:** GLF-BLK-020 and GLF-BLK-048 are parallel P0 decisions. GLF-BLK-041 follows both; GLF-BLK-042 and GLF-BLK-047 follow GLF-BLK-041. GLF-BLK-044–047 are later ADR work after GLF-BLK-041, except this registry-only traceability does not authorize starting those ADRs. All statuses in the block table and candidate table remain unchanged.
