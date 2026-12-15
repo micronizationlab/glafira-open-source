@@ -53,26 +53,40 @@
 - Reuse-first does not bypass dependency governance: exact pins, license/provenance review, owner approval where required, generated lock/verification metadata, SBOM and CI remain mandatory. Prefer already-approved dependencies and native platform APIs when they satisfy the requirement.
 - During implementation, re-check the candidate register when a task crosses a stage gate or discovers a new requirement. If a suitable component becomes available before the feature is complete, stop expanding the custom implementation and reassess integration before proceeding.
 
-### Mandatory pre-implementation reuse-first gate
+### Risk-scoped task and reuse-first gate
 
-Classify each PR by its complete changed-file set. **The workflow-only exemption applies only when every changed path is a CI workflow definition under `.github/workflows/` and no other path is changed.** Such PRs are exempt from the full component-reuse Phase A/B gate because they do not select or integrate an application component. They must still use one task per PR and include a concise pre-implementation rationale in the PR description or task record covering: the failure or operational need, affected workflow/event and required checks, permissions/secrets exposure, trigger scope, and how the change preserves branch protection and required status names. For every workflow-only PR, `required-ci`, DCO, and `policy-checks` remain mandatory required checks on the exact PR head SHA; the workflow-only exemption changes only the component-reuse preflight, never the required-check set or enforcement. Workflow changes must not weaken, remove, rename, conditionally evade, or bypass `required-ci`, DCO, `policy-checks`, or other required protections. **If even one changed path is outside `.github/workflows/`, or the PR changes application code, contracts/schemas, dependencies/lockfiles, build tooling, tests, or executable scripts, the exemption does not apply and the full two-phase Phase A/B preflight is mandatory for the entire PR.** A mixed workflow-plus-code/dependency/contract PR must never be treated as workflow-only. A reuse assessment written after implementation has started is not accepted.
+Classify each PR by its complete changed-file set. Enforcement is based on the risk represented by the changed paths, not on whether a file happens to live under a broad tooling directory.
 
-**Phase A — preflight commit (must come first):**
+**A task JSON (one active task record, schema 1.3.0) is required only when at least one changed path is:**
+- application source under `apps/`, `src/`, `lib/` or `packages/` (excluding documentation and test-only paths);
+- an API/schema/architecture contract under `contracts/`, `schemas/` or `api/`;
+- a dependency manifest or lockfile (including package, Python, Rust, Gradle/Maven and equivalent dependency declarations);
+- runtime configuration (for example application config, deployment config, container/service config or Android application manifest).
+
+**A task JSON is not required** for PRs that change only documentation (`docs/` and Markdown/RST documentation), CI workflows (`.github/workflows/`), CI validator/maintenance scripts (`scripts/`), or tests (`tests/`, `**/test/`, `**/tests/`, `**/__tests__/`). A mixed PR requires a task only if at least one path falls into a task-required risk category. Dependency manifests and contracts remain task-required regardless of their directory.
+
+**A two-phase reuse-first preflight commit is required only** when the PR changes application source, contracts, or dependencies. It is not required for documentation, workflows, CI scripts, tests, or runtime-configuration-only PRs. Runtime-configuration-only changes still require one task JSON with declared outputs, allowed paths and forbidden paths, but no separate preflight commit. If a PR mixes categories, the strictest applicable rule wins.
+
+**Phase A — preflight commit (only for application source, contracts and dependency changes):**
 1. Create exactly one active task record using schema version `1.3.0`; include `required_output_paths` (an empty array when no repository files are produced).
 2. Inspect existing GLAFIRA code and the Glue Pack, then evaluate relevant platform APIs, already-approved dependencies and maintained upstream components before choosing a custom implementation.
 3. Record the selected component or custom decision, exact version/upstream/evidence, license/provenance, maintenance/security, platform compatibility, resource impact, architecture/data-boundary fit, integration effort and migration/exit path.
-4. For `integrate` or `adapt`, identify at least one selected candidate. For `custom`, list the suitable-looking candidates that were rejected/deferred and the concrete reasons; an empty candidate list is not a valid custom justification.
+4. For `integrate` or `adapt`, identify at least one selected candidate. For `custom`, list suitable-looking candidates that were rejected/deferred and the concrete reasons.
 5. Update `docs/dependencies/GLUE_PACK_MVP.md` and the dependency ledger in this same preflight phase when a component/dependency selection changes.
 6. Commit only the task JSON and preflight decision documents (component register/ledger/ADR as applicable). Do not include application code, tests, dependency manifests/lockfiles, scripts or workflow implementation in this commit.
 
-**Phase B — implementation commits (only after Phase A):**
-- Start code, tests, manifests or workflow implementation in a later commit whose parent already contains the complete preflight task record.
-- Keep the task's `reuse_assessment` unchanged after implementation begins. If the assessment must change because new evidence appears, stop implementation, make a new preflight decision commit, then continue.
-- Keep one task per PR and ensure every changed implementation path is covered by that task's `allowed_paths`; never touch a `forbidden_paths` entry.
-- If a suitable reusable block is found before the feature is complete, stop expanding the custom implementation and pivot to integration. Do not dismiss a suitable block because bespoke files have already been started.
-- PR Gate validates commit ordering, the preflight timestamp, candidate selection, one-task scope and path boundaries. A PR that writes code before its preflight commit fails the gate.
+**Phase B — implementation commits (only after required Phase A):**
+- Start application code, contracts and dependency-manifest changes in a later commit whose parent already contains the complete preflight task record.
+- Keep the task's `reuse_assessment` unchanged after implementation begins. If new evidence requires a different decision, stop implementation, record a new preflight decision, then continue.
+- Keep one task per PR and ensure every task-required changed path is covered by `allowed_paths`; never touch a `forbidden_paths` entry.
+- If a suitable reusable block is found before the feature is complete, stop expanding the custom implementation and pivot to integration.
 
-Existing PRs and legacy schema 1.0.0/1.1.0/1.2.0 task records are grandfathered by the rollout policy. New implementation PRs must use schema 1.3.0 and explicitly declare every repository file output.
+**Policy-checks scope:**
+- Validate active task JSON against the schema only when the PR changes an active task record or the task schema; validate changed task outputs only when a task record changes.
+- Keep architecture/contract validation for relevant contract or architecture changes and strict dependency/license/provenance checks for relevant dependency or asset changes.
+- Keep PR diff whitespace validation and all required CI checks. `required-ci`, DCO, branch protection and required status names are unchanged and remain mandatory on the exact PR head/merge SHA.
+
+The machine-readable source of truth for task-required and preflight-required path categories is `docs/dependencies/reuse-first-policy.json`. Unknown paths do not by themselves require a task record; CI's changed-path classifier may still select the full build matrix for unclassified changes.
 
 ## GLAFIRA review anti-loop policy
 
