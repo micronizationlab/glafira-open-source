@@ -130,3 +130,22 @@ No candidate is approved by this completeness record. Unknown cost, version, com
 - A selected architecture/capability does not mean its implementation, host OS, supervisor, deployment boundary, migration/cutover procedure or production evidence is complete.
 - Do not install or download every candidate automatically. A new runtime, external provider, gateway, database, crypto library or material dependency requires a focused compatibility/security/license review and a separate ADR where required.
 - Keep frozen WS13–WS16 as research archive material, not active implementation assignments. Voice remains frozen.
+
+
+## Owner-added candidate records — 2026-12-15
+
+These 11 entries are CANDIDATE-only inventory records. Their presence does not authorize dependency adoption. Exact upstream identity, versions, release provenance and license evidence remain unverified where stated.
+
+| ID | Candidate | Workstream | Purpose / evidence boundary | Status |
+|---|---|---|---|---|
+| GLF-CAN-138 | openapi-typescript | 09 Clients/UI | TypeScript OpenAPI type generation; exact release/license review required. | CANDIDATE |
+| GLF-CAN-139 | Fabrikt | 09 Clients/UI | Kotlin OpenAPI client generation; exact upstream/version/license review required. | CANDIDATE |
+| GLF-CAN-140 | taskito | 04 Workflow | Task/workflow candidate; canonical upstream and license not yet verified. | CANDIDATE |
+| GLF-CAN-141 | pulse-queue | 04 Workflow | Queue candidate; canonical upstream and license not yet verified. | CANDIDATE |
+| GLF-CAN-142 | keyring (Python) | 06 Identity | OS credential-store abstraction; backend custody and exact release licenses require review. | CANDIDATE |
+| GLF-CAN-143 | tauri-plugin-secure-store | 06 Identity | Tauri secure-storage candidate; canonical upstream and platform semantics require verification. | CANDIDATE |
+| GLF-CAN-144 | tracing + tracing-subscriber | 11 Observability | Rust structured tracing; redaction and data-export boundaries remain mandatory. | CANDIDATE |
+| GLF-CAN-145 | qrcode (Python) / qrcode.react (TS) | 07 Bridge | QR enrollment presentation; QR payload must not expose reusable secrets. | CANDIDATE |
+| GLF-CAN-146 | kotlinx-datetime | 07 Bridge | Kotlin date/time contract representation; exact artifact review required. | CANDIDATE |
+| GLF-CAN-147 | pydantic-settings | 01 AI Core | Typed Core configuration; secrets must remain redacted and out of logs. | CANDIDATE |
+| GLF-CAN-148 | alembic | 08 Data/Backup | Schema migration candidate; does not replace owner-selected project data-import runner. | CANDIDATE |
