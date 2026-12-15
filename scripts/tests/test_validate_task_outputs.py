@@ -145,24 +145,31 @@ class TaskOutputPresenceTests(unittest.TestCase):
         result = self._validate()
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_legacy_path_shaped_output_is_inferred(self):
+    def test_legacy_path_shaped_output_requires_schema_migration(self):
         self._add_task(
             self._task(
                 outputs=["Add apps/core/legacy_output.py to the runtime"],
                 schema="1.2.0",
             )
         )
-        self._commit("add legacy task with missing path output")
+        self._commit("add legacy task with path-shaped output")
         result = self._validate()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("apps/core/legacy_output.py", result.stderr)
+        self.assertIn("must migrate to schema 1.3.0", result.stderr)
 
-    def test_legacy_descriptive_output_without_path_is_not_guessed(self):
+    def test_legacy_descriptive_output_without_path_fails_closed(self):
         self._add_task(self._task(outputs=["Implement a bounded persistence repository"], schema="1.2.0"))
         self._commit("add legacy descriptive task")
         result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("must migrate to schema 1.3.0", result.stderr)
+
+    def test_explicit_empty_output_list_is_valid(self):
+        self._add_task(self._task(outputs=[]))
+        self._commit("add task that produces no repository files")
+        result = self._validate()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("no repository file outputs", result.stdout)
+        self.assertIn("explicitly declares no repository file outputs", result.stdout)
 
     def test_unsafe_parent_traversal_path_fails(self):
         self._add_task(self._task(outputs=["../outside.py"]))
@@ -237,12 +244,12 @@ class TaskOutputPresenceTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("forbidden_paths", result.stderr)
 
-    def test_preexisting_pr_is_grandfathered_by_server_creation_time(self):
+    def test_old_pr_creation_time_does_not_bypass_missing_output(self):
         self._add_task(self._task(outputs=["apps/core/missing.py"]))
         self._commit("add task with missing output")
-        result = self._validate("2026-12-14T15:59:59Z")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("grandfathered", result.stdout)
+        result = self._validate("2026-12-14T09:00:00Z")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("missing from PR head tree", result.stderr)
 
     def test_unrelated_pr_without_task_record_change_skips(self):
         self._write("apps/core/ordinary.py", "VALUE = 1\n")
