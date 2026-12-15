@@ -25,6 +25,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      # Public aliases used to scope the reusable Fast CI workflow.
+      android: ${{ steps.scope.outputs.run_android }}
+      core: ${{ steps.scope.outputs.run_core_lite }}
+      desktop: ${{ steps.scope.outputs.run_desktop }}
+      # Keep the detailed names for required-ci validation and compatibility.
       run_android: ${{ steps.scope.outputs.run_android }}
       run_core_lite: ${{ steps.scope.outputs.run_core_lite }}
       run_desktop: ${{ steps.scope.outputs.run_desktop }}
@@ -163,6 +168,8 @@ jobs:
     needs: detect-changes
     uses: ./.github/workflows/fast-ci.yml
     with:
+      # Reusable workflow inputs retain their established names; alias outputs
+      # above expose the shorter android/core/desktop names for future callers.
       run_android: ${{ needs.detect-changes.outputs.run_android == 'true' }}
       run_core_lite: ${{ needs.detect-changes.outputs.run_core_lite == 'true' }}
       run_desktop: ${{ needs.detect-changes.outputs.run_desktop == 'true' }}
