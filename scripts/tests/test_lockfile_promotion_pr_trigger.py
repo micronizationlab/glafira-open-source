@@ -24,19 +24,18 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertNotIn('git push origin "HEAD:main"', workflow)
         self.assertNotIn('target_branch="main"', workflow)
 
-    def test_desktop_promotion_pr_trigger_remains_limited_to_its_maintenance_branch(self):
+    def test_desktop_promotion_uses_only_allowed_non_pr_target_events(self):
         workflow = (ROOT / DESKTOP).read_text(encoding="utf-8")
-        self.assertIn("pull_request:", workflow)
-        self.assertIn("types: [opened, synchronize, reopened]", workflow)
-        self.assertIn("branches:\n      - main", workflow)
-        self.assertIn("if: ${{ github.event_name == 'push' || github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'maintenance/desktop-lockfiles-513' && github.event.pull_request.base.ref == 'main') }}", workflow)
-        self.assertIn("EVENT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}", workflow)
-        self.assertIn("EVENT_HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}", workflow)
-        self.assertIn("EVENT_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}", workflow)
-        self.assertIn('test "$EVENT_HEAD_REPO" = "$GITHUB_REPOSITORY"', workflow)
-        self.assertIn('test "$EVENT_BASE_BRANCH" = "main"', workflow)
-        self.assertIn('target_branch="$EVENT_HEAD_BRANCH"', workflow)
-        self.assertIn(f'[[ "$target_branch" == "{DESKTOP_BRANCH}" ]]', workflow)
+        event_block = workflow.split("on:", 1)[1].split("permissions:", 1)[0]
+        self.assertIn("push:", event_block)
+        self.assertIn("workflow_run:", event_block)
+        self.assertIn("workflow_dispatch:", event_block)
+        self.assertNotIn("pull_request:", event_block)
+        self.assertNotIn("pull_request_target:", event_block)
+        self.assertIn('[[ "$EVENT_BRANCH" == "$expected_branch" ]]', workflow)
+        self.assertIn('[[ "$pr_head_branch" == "$expected_branch" ]]', workflow)
+        self.assertIn('[[ "$pr_base_branch" == "main" ]]', workflow)
+        self.assertIn('[[ "$pr_head_repo" == "$GITHUB_REPOSITORY" ]]', workflow)
 
     def test_desktop_promotion_has_trusted_workflow_run_fallback(self):
         workflow = (ROOT / DESKTOP).read_text(encoding="utf-8")
@@ -46,25 +45,31 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertIn("RUN_WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}", workflow)
         self.assertIn('[[ "$RUN_WORKFLOW_ID" == "440250196" ]]', workflow)
         self.assertIn('[[ "$RUN_WORKFLOW_ID" == "440387559" ]]', workflow)
-        self.assertIn('test "$RUN_HEAD_SHA" = "$pr_head_sha"', workflow)
+        self.assertIn('[[ "$RUN_HEAD_SHA" == "$pr_head_sha" ]]', workflow)
         self.assertIn('select(.context == "required-ci")', workflow)
         self.assertIn('select(.context == "trusted-pr-policy-audit")', workflow)
-        self.assertIn('repo_owner="${GITHUB_REPOSITORY%%/*}"', workflow)
-        self.assertIn('-f head="$repo_owner:$target_branch"', workflow)
         self.assertIn("promotion_ready=true", workflow)
         self.assertIn("promotion_ready=false", workflow)
         self.assertIn("pull-requests: read", workflow)
         self.assertIn("statuses: read", workflow)
-        self.assertIn("ref: ${{ steps.target.outputs.branch }}", workflow)
-        self.assertIn('test "$(git rev-parse HEAD)" =', workflow)
+        self.assertIn("source_run_id: ${{ steps.validate.outputs.source_run_id }}", workflow)
+        self.assertIn("artifact_id: ${{ steps.validate.outputs.artifact_id }}", workflow)
+        self.assertIn("artifact_digest: ${{ steps.validate.outputs.artifact_digest }}", workflow)
+        self.assertIn("source_sha: ${{ steps.validate.outputs.source_sha }}", workflow)
+        self.assertIn("source_branch: ${{ steps.validate.outputs.source_branch }}", workflow)
+        self.assertIn("ref: ${{ needs.validate-candidate.outputs.branch }}", workflow)
         self.assertNotIn("pull_request_target:", workflow)
 
     def test_promotions_checkout_and_push_only_the_validated_branch(self):
         for relative_path, branch in ((ANDROID, ANDROID_BRANCH), (DESKTOP, DESKTOP_BRANCH)):
             with self.subTest(workflow=relative_path):
                 workflow = (ROOT / relative_path).read_text(encoding="utf-8")
-                self.assertIn("ref: ${{ steps.target.outputs.branch }}", workflow)
-                self.assertIn('git push origin "HEAD:${{ steps.target.outputs.branch }}"', workflow)
+                if relative_path == ANDROID:
+                    self.assertIn("ref: ${{ steps.target.outputs.branch }}", workflow)
+                    self.assertIn('git push origin "HEAD:${{ steps.target.outputs.branch }}"', workflow)
+                else:
+                    self.assertIn("ref: ${{ needs.validate-candidate.outputs.branch }}", workflow)
+                    self.assertIn('git push origin "HEAD:$TARGET_BRANCH"', workflow)
                 self.assertNotIn('git push origin "HEAD:main"', workflow)
                 self.assertNotIn('target_branch="main"', workflow)
                 self.assertIn(f'"{branch}"', workflow)
@@ -117,8 +122,9 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         workflow = (ROOT / DESKTOP).read_text(encoding="utf-8")
         self.assertIn('source_artifact_id="16726661291"', workflow)
         self.assertIn('expected_artifact_digest="sha256:b6a40c5e4c381f980340a26d682944d3968278aff7fdad3d6b293035f287ef19"', workflow)
-        self.assertIn('git show "$expected_source_sha:apps/mother-desktop/package.json"', workflow)
-        self.assertIn('git show "$expected_source_sha:apps/mother-desktop/src-tauri/Cargo.toml"', workflow)
+        self.assertIn('SOURCE_SHA: ${{ needs.validate-candidate.outputs.source_sha }}', workflow)
+        self.assertIn('git show "$SOURCE_SHA:apps/mother-desktop/package.json"', workflow)
+        self.assertIn('git show "$SOURCE_SHA:apps/mother-desktop/src-tauri/Cargo.toml"', workflow)
 
     def test_replacement_is_explicit_for_both_promotion_paths(self):
         android = (ROOT / ANDROID).read_text(encoding="utf-8")
@@ -129,7 +135,9 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
 
         desktop = (ROOT / DESKTOP).read_text(encoding="utf-8")
         self.assertIn("REPLACE_EXISTING", desktop)
-        self.assertIn("github.event_name == 'pull_request'", desktop)
+        self.assertIn("workflow_dispatch:", desktop)
+        self.assertIn("INPUT_REPLACE_EXISTING", desktop)
+        self.assertNotIn("github.event_name == 'pull_request'", desktop)
         self.assertIn("refusing", desktop)
         self.assertIn("replacement", desktop)
 
