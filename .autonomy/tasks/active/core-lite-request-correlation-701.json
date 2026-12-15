@@ -1,0 +1,113 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "core-lite-request-correlation-701",
+  "title": "Add request correlation IDs to Core Lite HTTP responses",
+  "module": "core-lite-observability",
+  "goal": "Give every HTTP request a server-generated opaque correlation identifier, expose it as X-GLAFIRA-Request-ID on the response, and make it available through a context-local accessor for diagnostics without trusting client-supplied identifiers or logging request payloads.",
+  "inputs": [
+    "Current FastAPI application factory and middleware stack",
+    "Starlette 1.10.0 ASGI middleware contract already present through FastAPI",
+    "Existing Mother Core unit-test runner"
+  ],
+  "outputs": [
+    "RequestContextMiddleware ASGI adapter",
+    "X-GLAFIRA-Request-ID response header generated independently for each HTTP request",
+    "Context-local request ID accessor and focused isolation/security tests"
+  ],
+  "acceptance_criteria": [
+    "Each HTTP request receives a new server-generated 32-character lowercase hexadecimal request ID.",
+    "A caller-supplied X-GLAFIRA-Request-ID is never trusted or reflected; the response contains exactly one server-generated value.",
+    "The request ID is available from a ContextVar while the downstream ASGI application executes and is reset after completion, including exceptional completion.",
+    "Concurrent requests do not share request IDs or context values.",
+    "Non-HTTP ASGI scopes pass through unchanged.",
+    "The middleware adds no new dependency and does not log request bodies, headers, credentials or tokens.",
+    "The middleware is installed in the Core Lite application outside existing request-boundary middleware so rejected HTTP requests also receive a correlation ID.",
+    "Focused tests and the complete Core Lite unit-test suite pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-lite-request-correlation-701.json",
+    "apps/mother-core/src/glafira_core/request_context.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_request_context.py",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/pyproject.toml",
+    ".github/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/core-lite-request-correlation-701.json",
+    "apps/mother-core/src/glafira_core/request_context.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_request_context.py",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "FastAPI 0.165.1",
+    "Starlette 1.10.0 already locked in Core Lite requirements"
+  ],
+  "spec_refs": [
+    "Architecture 11 Observability & Quality",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "core-lite-request-correlation-701-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected the Core Lite FastAPI application and confirmed an existing middleware stack with no request correlation identifier exposed to callers.",
+      "Confirmed the Core Lite test runner automatically discovers every apps/mother-core/tests/test_*.py file; no runner modification is required."
+    ],
+    "platform_api_review": [
+      "Reuse Starlette's existing ASGI middleware contract, already installed as FastAPI's runtime dependency; add a small pure-ASGI adapter rather than a new framework or BaseHTTPMiddleware layer.",
+      "Use Python ContextVar for request-local propagation and UUID4 hex identifiers; no browser, network, or external telemetry service is introduced."
+    ],
+    "approved_dependency_review": [
+      "FastAPI 0.165.1 and Starlette 1.10.0 are already pinned in requirements.lock; no dependency or lockfile changes are needed."
+    ],
+    "external_candidates": [
+      {
+        "name": "Starlette ASGI middleware",
+        "upstream": "https://github.com/encode/starlette",
+        "version": "1.10.0 (already pinned transitively)",
+        "evidence": "The existing FastAPI runtime uses Starlette 1.10.0 and supports pure ASGI middleware wrapping request/response messages.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Starlette is MIT licensed and already included through the pinned FastAPI dependency graph.",
+        "maintenance_security": "The project already depends on this maintained ASGI framework; the adapter will not parse or log request bodies or credentials.",
+        "platform_compatibility": "Already used by the Python 3.12 FastAPI Core Lite runtime on supported desktop platforms.",
+        "resource_impact": "One UUID generation and one response header per HTTP request; no network calls or persistent storage.",
+        "architecture_data_boundary_fit": "Local Core Lite only; correlation metadata contains no owner content, credentials or personal data.",
+        "integration_effort": "Small pure-ASGI middleware integrated into the existing FastAPI middleware stack.",
+        "migration_exit": "Remove the middleware and accessor; no stored data or external service migration is required."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Starlette 1.10.0 ASGI middleware contract with Python ContextVar",
+    "integration_boundary": "Core Lite HTTP request/response metadata only; no payload capture, durable logging, telemetry egress or client-trusted IDs.",
+    "rationale": "Starlette is already present in the pinned Core Lite dependency graph and provides the correct low-level ASGI boundary. A small adapter can assign a fresh request ID, expose it on responses, and propagate it safely through ContextVar without introducing a new observability framework or external data flow.",
+    "reviewed_at": "2026-12-15T06:35:00Z",
+    "reviewed_before_implementation": true
+  }
+}
