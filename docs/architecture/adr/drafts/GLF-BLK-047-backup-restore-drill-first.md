@@ -200,11 +200,11 @@ The owner selected separate local disk plus offsite media, owner-held key plus o
 
 **Selected by the project owner; do not reopen or substitute these choices.**
 
-- Destination: separate local disk plus offsite media.
-- Key custody: owner-held key plus offline escrow.
+- Destination: separate local disk plus offsite media; cloud destination excluded.
+- Key custody: owner-held key plus offline escrow; backup repository must not contain the owner's offline escrow key.
 - Retention: ADR-0008 baseline of 14 daily and 3–5 manual snapshots, extended with weekly/monthly tiering.
 - Version: exact stable restic release, verified by upstream signature and/or checksum before pinning.
 - Restore drill: isolated restore plus failure injection.
 - Overall: restic + separate local disk/offsite media + owner-held key/offline escrow + 14 daily/3–5 manual/weekly/monthly retention + exact verified stable release + isolated restore/failure-injection drill.
 
-No cloud provider, secret-management vendor or alternative backup engine is selected. The exact restic release remains to be identified and pinned with provenance evidence. These decisions do not authorize production backup rollout or a production-readiness claim. The ADR lifecycle status remains **Proposed**; no Accepted status is assigned.
+No cloud provider or secret-management vendor is selected. Cloud backup destinations are excluded by the owner decision. restic remains the selected engine; no alternative backup engine may be substituted. The exact restic release remains to be identified and pinned with provenance evidence. These decisions do not authorize production backup rollout or a production-readiness claim. The ADR lifecycle status remains **Proposed**; no Accepted status is assigned.
