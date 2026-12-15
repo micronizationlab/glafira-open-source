@@ -1,10 +1,10 @@
 # ADR draft — GLF-BLK-047 Backup and restore engine selection
 
-- Status: Proposed — restore-drill-first; owner decision pending
+- Status: Proposed — restic selected in ADR-051; restore, key and destination evidence gates remain
 - Date: 2026-12-15
 - Related: ADR-0008, ADR-0010, ADR-0015; GLF-BLK-035
 
-> Unnumbered draft. Prove restore requirements and run a representative drill before selecting a backup engine.
+> Requirements draft. The owner selected restic in ADR-051; restore requirements and a representative drill remain mandatory before operational adoption.
 
 ## Context and requirements
 
@@ -12,7 +12,7 @@ Project needs portable encrypted backups, retention, integrity validation, consi
 
 ## Decision
 
-No backup engine selected. First define restore outcomes and execute a tool-neutral restore drill.
+The owner selected **restic** as the file/repository backup engine in ADR-051. Restore outcomes and a tool-neutral drill remain mandatory; selection does not establish database consistency or authorize production use.
 
 ### Restore contract
 
@@ -30,7 +30,7 @@ Define RPO/RTO and owner-visible recovery for complete host loss, corrupted data
 
 ### Engine gate
 
-Only after the drill compare restic, Kopia, Borg, native PostgreSQL backup/snapshot tools and MinIO/object storage where relevant. A file-backup engine does not replace DB-consistent snapshots; object storage is not itself a backup policy.
+restic is the selected file/repository engine. The restore drill must still prove database-consistent SQLite/PostgreSQL snapshots, integrity, key recovery, retention and coordinated restore. Native PostgreSQL snapshot/export remains a consistency prerequisite, not a competing selected engine; Kopia and Borg are rejected, and destination remains unselected.
 
 ## Alternatives considered
 
@@ -47,9 +47,7 @@ Successful isolated restore; corrupted archive, wrong key, missing chunk, interr
 
 ## Рекомендация (не решение)
 
-Предлагается сначала выполнить **tool-neutral restore drill**, затем сравнить native PostgreSQL backup для согласованных DB snapshots с restic как возможным файловым/внешним backup adapter. Это разделяет DB consistency и portable file backup. Kopia/Borg сравнивать только по выявленным требованиям; MinIO рассматривать как destination, не как backup engine. Текущие версии/лицензии не подтверждены.
-
-Окончательный выбор технологии и решение по переходу к следующей стадии остаются за владельцем. Версии и лицензии — **не подтверждено**.
+Зафиксированный выбор владельца — **restic** (ADR-051). Kopia, Borg и комбинированный native-PostgreSQL-plus-file-backup workflow отклонены. Требуются согласованные DB snapshots/exports, изолированный restore drill, проверка целостности, key recovery, retention и измерение RPO/RTO. Destination, exact version, key custody и production schedule не выбраны.
 
 ## Component and license evidence
 
@@ -133,4 +131,4 @@ A successful file extraction is not a successful recovery. Promotion requires da
 
 ## Decision boundary
 
-No backup engine, storage destination, encryption library, retention implementation or production schedule is selected by this ADR. Compare candidates only after the same drill workload and failure matrix are applied. The existing ADR-0008 retention requirements remain inputs to the comparison, not proof of implementation. Status remains Proposed; no code, dependency or production-readiness authorization is implied.
+restic is selected as the backup engine by ADR-051. Storage destination, encryption library/key service, key custody, retention implementation and production schedule remain unselected. The same drill workload and failure matrix remain mandatory; ADR-0008 retention requirements are inputs, not proof of implementation. This draft remains Proposed; no code, dependency or production-readiness authorization is implied.
