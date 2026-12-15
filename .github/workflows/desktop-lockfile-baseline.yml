@@ -174,8 +174,8 @@ jobs:
       - name: Download and verify the exact lockfile archive
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
-          ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '16841801290' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -192,7 +192,7 @@ jobs:
       - name: Recheck branch and manifests; commit only the two lockfiles
         env:
           BRANCH_SHA: ${{ needs.validate-candidate.outputs.branch_sha }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_SHA: ${{ inputs.source_sha || '0678c17a35dd1b8cd4861c89b30048c6322c0fee' }}
         shell: bash
         run: |
           set -euo pipefail
