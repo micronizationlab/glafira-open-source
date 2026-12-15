@@ -74,20 +74,16 @@ class RequestContextMiddlewareTests(unittest.TestCase):
             await send({"type": "http.response.start", "status": 204, "headers": []})
             await send({"type": "http.response.body", "body": b""})
 
-        async def run() -> None:
-            middleware = RequestContextMiddleware(downstream)
-            await asyncio.gather(*[
-                middleware(_scope(), lambda: None, _discard)
-                for _ in range(12)
-            ])
-
-        async def _unused() -> None:
-            return None
-
         async def discard(message):
             return None
 
-        _discard = discard
+        async def run() -> None:
+            middleware = RequestContextMiddleware(downstream)
+            await asyncio.gather(*[
+                middleware(_scope(), lambda: None, discard)
+                for _ in range(12)
+            ])
+
         asyncio.run(run())
 
         self.assertEqual(len(observed), 12)
@@ -100,15 +96,14 @@ class RequestContextMiddlewareTests(unittest.TestCase):
             self.assertIsNotNone(current_request_id())
             raise RuntimeError("downstream failure")
 
-        async def run() -> None:
-            middleware = RequestContextMiddleware(downstream)
-            with self.assertRaisesRegex(RuntimeError, "downstream failure"):
-                await middleware(_scope(), lambda: None, _discard)
-
         async def discard(message):
             return None
 
-        _discard = discard
+        async def run() -> None:
+            middleware = RequestContextMiddleware(downstream)
+            with self.assertRaisesRegex(RuntimeError, "downstream failure"):
+                await middleware(_scope(), lambda: None, discard)
+
         asyncio.run(run())
         self.assertIsNone(current_request_id())
 
