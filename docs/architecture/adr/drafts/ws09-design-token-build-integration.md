@@ -1,6 +1,6 @@
 # ADR draft — WS-09 design-token build integration
 
-- **Status:** Proposed — owner decision outstanding
+- **Status:** Proposed — owner selection recorded 2026-12-15; build integration evidence remains
 - **Date:** 2026-12-15
 - **Related workstream:** WS-09 Client Applications & UI; WBS 09.05 Design system
 - **Related artifacts:** GLF-UI-002, GLF-UI-008; GLF-CAN-052 Style Dictionary
@@ -105,3 +105,7 @@ Keep the semantic token source independent of any generator-specific format. Gen
 - Owner decision: **Outstanding — no compiler/build approach selected.**
 - Decision date: Pending.
 - Conditions: Style Dictionary remains CANDIDATE. No dependency, manifest, lockfile, build workflow, generated platform binding or code change is authorized by this Proposed ADR.
+
+## Owner decision addendum — 2026-12-15
+
+The owner selected **Style Dictionary (GLF-CAN-052)**. This supersedes earlier statements in this draft that no compiler was selected. The selection is limited to the token transformation/build tooling direction. Exact release, configuration, output determinism, license/transitive notices and platform-binding evidence remain gates. Token build integration is not implemented and is not authorized by this ADR. No code or dependency change is authorized.

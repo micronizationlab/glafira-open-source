@@ -1,9 +1,9 @@
 undefined
 # ADR draft — GLF-BLK-032 Chat E2EE implementation
 
-- **Status:** Proposed — research and owner decision pending
+- **Status:** Proposed — owner-selected implementation recorded 2026-12-15; technical evidence gates remain
 - **Date:** 2026-12-15
-- **Decision owner:** Repository owner (decision not yet requested)
+- **Decision owner:** Project owner
 - **Related:** ADR-0013, ADR-0020, ADR-0026; RFC 9180; RFC 8032; `docs/governance/UPSTREAM_LICENSE_COMPATIBILITY_AUDIT_2026-12-15.md`
 
 > This is an unnumbered working draft. It records the already accepted wire-level algorithm identifiers but does not select a library, authorize code/dependency changes, or claim a completed E2EE implementation.
@@ -132,3 +132,15 @@ The wire contract remains library-neutral. A selected implementation must encode
 - **Owner decision:** Pending. No implementation selected.
 - **Decision date:** Not assigned.
 - **Conditions:** Exact suite interoperability, nonce strategy, API 26–32 proof, recovery/key hierarchy, physical-device benchmarks, and license/notice review. No code or dependency changes are authorized by this draft.
+
+## Owner decision addendum — 2026-12-15 (controlling)
+
+The owner selected **pyhpke (GLF-CAN-098)** for the RFC 9180 HPKE component. The required suite remains HPKE Base mode with X25519, HKDF-SHA256 and AES-128-GCM. This decision supersedes earlier statements in this working draft that no implementation library had been selected.
+
+- Selected: pyhpke (GLF-CAN-098), Python implementation, exact release/revision pending verification.
+- Not selected: rfc9180-py and hpke-http. They must not be treated as alternatives for re-selection.
+- This selection covers the HPKE component only; it does not change the AES-256-GCM content-encryption contract or the separation of signing, encryption, recovery and TLS keys.
+- RFC 9180 test vectors, interoperability, exact API behavior, provenance, direct/transitive licenses, notices and security review remain evidence gates.
+- No dependency addition, implementation, code or protocol change is authorized by this ADR.
+
+The selected provider is fixed unless the owner explicitly reopens the decision. The ADR remains Proposed pending evidence; no production-readiness claim is made.

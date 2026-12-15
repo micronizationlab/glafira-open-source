@@ -5,6 +5,8 @@
 **Repository:** micronizationlab/glafira-open-source
 **Purpose:** record reusable blocks explicitly selected by controlling ADRs and keep catalogue-only candidates separate. This registry is not an approval, integration, deployment, production-readiness or legal-compliance declaration.
 
+**Priority classification:** owner-assigned P0/P1/P2 execution priorities are maintained separately in [PRIORITY_CLASSIFICATION.md](PRIORITY_CLASSIFICATION.md). Priority does not change REGISTERED/CANDIDATE status or authorize implementation.
+
 ## Registry rules and source precedence
 
 1. `REGISTERED` means a concrete block/capability is explicitly selected by the owner in a merged controlling ADR. The ADR may remain `Proposed` where technical evidence or implementation gates remain, provided the owner choice is explicit and fixed. `REGISTERED` does **not** mean the dependency is installed, integrated, approved for distribution, or production-ready.

@@ -1,6 +1,6 @@
 # ADR draft — WS-09 font and icon package options
 
-- **Status:** Proposed — owner decision outstanding
+- **Status:** Proposed — owner selections recorded 2026-12-15; asset/license evidence remains
 - **Date:** 2026-12-15
 - **Related workstream:** WS-09 Client Applications & UI; WBS 09.05 Design system
 - **Related candidates:** GLF-CAN-049 Lucide; GLF-CAN-050 Tabler Icons; GLF-CAN-051 Phosphor Icons; GLF-CAN-053 Inter; GLF-CAN-054 JetBrains Mono
@@ -109,3 +109,7 @@ Keep semantic icon names and typography roles separate from package-specific ide
 - Owner decision: **Outstanding — no icon or font package selected.**
 - Decision date: Pending.
 - Conditions: GLF-CAN-049–051 and GLF-CAN-053–054 remain CANDIDATE. No package, font asset, dependency, manifest, lockfile, code or UI implementation is authorized by this Proposed ADR.
+
+## Owner decision addendum — 2026-12-15
+
+The owner selected **Inter** and **JetBrains Mono** for typography, and **Lucide** for the icon family. **Tabler** and **Phosphor** are not selected and must remain unselected candidates. This supersedes earlier statements that no font or icon package had been selected. Exact font files, package releases, glyph/asset provenance, direct/bundled licenses, notices, redistribution terms and platform rendering evidence remain open. No asset integration, code or dependency change is authorized.
