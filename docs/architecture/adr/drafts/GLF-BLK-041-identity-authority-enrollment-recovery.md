@@ -218,6 +218,4 @@ No defaults are silently selected for these items. Owner answers are required be
 
 ## Governance boundary
 
-## Governance boundary
-
 Unnumbered working Draft ADR only. No code, dependencies, manifests, workflows, RRS or WS13–WS16 changes. Voice remains frozen. No production-readiness claim.
