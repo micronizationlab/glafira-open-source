@@ -1,0 +1,1274 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GLAFIRA UI Concept — Porcelain ICQ2003 × iOS</title>
+  <style>
+    :root {
+      --canvas-a: #eef3f8;
+      --canvas-b: #f8fafc;
+      --canvas-c: #e7f0ea;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --subtle: #94a3b8;
+      --line: rgba(148, 163, 184, .28);
+      --line-strong: rgba(148, 163, 184, .42);
+      --glass: rgba(255, 255, 255, .76);
+      --glass-2: rgba(255, 255, 255, .88);
+      --porcelain-white: #ffffff;
+      --porcelain-cool: #f7fbff;
+      --porcelain-warm: #fffdf9;
+      --porcelain-shadow: rgba(15, 23, 42, .12);
+      --brand: #16a34a;
+      --brand-deep: #15803d;
+      --brand-ink: #14532d;
+      --brand-soft: #e9fbf1;
+      --blue: #2563eb;
+      --blue-deep: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --red: #b91c1c;
+      --red-soft: #fef2f2;
+      --radius-xl: 30px;
+      --radius-lg: 22px;
+      --radius-md: 16px;
+      --radius-sm: 12px;
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, Arial, sans-serif;
+      --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 12% 18%, rgba(255,255,255,.95) 0%, rgba(255,255,255,.35) 22%, transparent 48%),
+        radial-gradient(circle at 82% 12%, rgba(219,234,254,.85) 0%, rgba(219,234,254,.25) 28%, transparent 56%),
+        radial-gradient(circle at 72% 82%, rgba(220,252,231,.75) 0%, rgba(220,252,231,.22) 30%, transparent 58%),
+        linear-gradient(135deg, var(--canvas-a), var(--canvas-b) 45%, var(--canvas-c));
+      padding: 28px;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: minmax(860px, 1.42fr) minmax(380px, .58fr);
+      gap: 24px;
+      align-items: start;
+      max-width: 1560px;
+      margin: 0 auto;
+    }
+
+    .frame {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--radius-xl);
+      background: linear-gradient(180deg, rgba(255,255,255,.88), rgba(248,250,252,.76));
+      border: 1px solid rgba(255,255,255,.86);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,1),
+        inset 0 -1px 0 rgba(148,163,184,.12),
+        0 24px 70px rgba(15,23,42,.16),
+        0 6px 18px rgba(15,23,42,.08);
+      backdrop-filter: blur(22px) saturate(145%);
+      -webkit-backdrop-filter: blur(22px) saturate(145%);
+    }
+
+    .frame::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(115deg, transparent 0%, rgba(255,255,255,.34) 12%, transparent 28%, transparent 72%, rgba(255,255,255,.18) 86%, transparent 100%);
+      opacity: .8;
+    }
+
+    .frame-head {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(148,163,184,.22);
+      background: linear-gradient(180deg, rgba(255,255,255,.82), rgba(248,250,252,.62));
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 30% 25%, #fff 0%, rgba(255,255,255,.65) 35%, transparent 60%),
+        linear-gradient(180deg, #e2e8f0, #cbd5e1);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.95),
+        0 1px 2px rgba(15,23,42,.12);
+    }
+
+    .frame-title {
+      font-size: 13px;
+      font-weight: 760;
+      letter-spacing: .01em;
+      color: #334155;
+      text-shadow: 0 1px 0 rgba(255,255,255,.92);
+    }
+
+    .spacer { flex: 1; }
+
+    .porcelain {
+      position: relative;
+      isolation: isolate;
+      background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.98) 0%, rgba(255,255,255,.62) 24%, rgba(255,255,255,0) 54%),
+        radial-gradient(circle at 78% 82%, rgba(255,255,255,.42) 0%, rgba(255,255,255,0) 38%),
+        linear-gradient(180deg, var(--porcelain-white) 0%, var(--porcelain-cool) 44%, #eaf1f8 100%);
+      border: 1px solid rgba(255,255,255,.94);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,1),
+        inset 0 2px 4px rgba(255,255,255,.88),
+        inset 0 -3px 10px rgba(15,23,42,.075),
+        inset 0 10px 24px rgba(255,255,255,.58),
+        0 12px 28px var(--porcelain-shadow),
+        0 3px 8px rgba(15,23,42,.08);
+    }
+
+    .porcelain::after {
+      content: "";
+      position: absolute;
+      inset: 1px;
+      border-radius: inherit;
+      pointer-events: none;
+      background:
+        linear-gradient(115deg, transparent 0%, rgba(255,255,255,.46) 18%, transparent 34%, transparent 66%, rgba(255,255,255,.22) 82%, transparent 100%);
+      opacity: .78;
+    }
+
+    .porcelain-active {
+      background:
+        radial-gradient(circle at 30% 18%, rgba(255,255,255,.98) 0%, rgba(255,255,255,.64) 26%, rgba(255,255,255,0) 56%),
+        radial-gradient(circle at 80% 80%, rgba(187,247,208,.42) 0%, rgba(187,247,208,0) 42%),
+        linear-gradient(180deg, #faffff 0%, var(--brand-soft) 46%, #d8f3e3 100%);
+      border-color: rgba(255,255,255,.96);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 2px 5px rgba(255,255,255,.92),
+        inset 0 -4px 12px rgba(21,128,61,.12),
+        inset 0 12px 26px rgba(255,255,255,.72),
+        0 14px 30px rgba(21,128,61,.16),
+        0 3px 8px rgba(15,23,42,.1);
+    }
+
+    .porcelain-blue {
+      background:
+        radial-gradient(circle at 30% 18%, rgba(255,255,255,.98) 0%, rgba(255,255,255,.64) 26%, rgba(255,255,255,0) 56%),
+        radial-gradient(circle at 80% 80%, rgba(191,219,254,.45) 0%, rgba(191,219,254,0) 42%),
+        linear-gradient(180deg, #ffffff 0%, var(--blue-soft) 46%, #dbeafe 100%);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 2px 5px rgba(255,255,255,.92),
+        inset 0 -4px 12px rgba(29,78,216,.10),
+        inset 0 12px 26px rgba(255,255,255,.72),
+        0 14px 30px rgba(29,78,216,.14),
+        0 3px 8px rgba(15,23,42,.1);
+    }
+
+    .engraved {
+      position: relative;
+      color: var(--brand-ink);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.96),
+        0 -1px 1px rgba(15,23,42,.24),
+        0 2px 3px rgba(15,23,42,.13);
+    }
+
+    .engraved-ink {
+      color: #111827;
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.96),
+        0 -1px 1px rgba(15,23,42,.22),
+        0 2px 3px rgba(15,23,42,.12);
+    }
+
+    .engraved-blue {
+      color: var(--blue-deep);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.96),
+        0 -1px 1px rgba(15,23,42,.24),
+        0 2px 3px rgba(15,23,42,.13);
+    }
+
+    .engraved-amber {
+      color: var(--amber);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.96),
+        0 -1px 1px rgba(15,23,42,.22),
+        0 2px 3px rgba(15,23,42,.12);
+    }
+
+    .engraved-red {
+      color: var(--red);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.96),
+        0 -1px 1px rgba(15,23,42,.22),
+        0 2px 3px rgba(15,23,42,.12);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 28px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 780;
+      letter-spacing: .01em;
+      white-space: nowrap;
+    }
+
+    .badge.ok {
+      color: var(--brand-ink);
+      background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.96), rgba(255,255,255,.55) 30%, transparent 58%),
+        linear-gradient(180deg, #ffffff, #ecfdf3 55%, #dcfce7);
+      border: 1px solid rgba(255,255,255,.92);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 -2px 7px rgba(21,128,61,.08),
+        0 6px 14px rgba(15,23,42,.08);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.95),
+        0 -1px 1px rgba(15,23,42,.18);
+    }
+
+    .badge.info {
+      color: var(--blue-deep);
+      background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.96), rgba(255,255,255,.55) 30%, transparent 58%),
+        linear-gradient(180deg, #ffffff, #eff6ff 55%, #dbeafe);
+      border: 1px solid rgba(255,255,255,.92);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 -2px 7px rgba(29,78,216,.08),
+        0 6px 14px rgba(15,23,42,.08);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.95),
+        0 -1px 1px rgba(15,23,42,.18);
+    }
+
+    .badge.warn {
+      color: var(--amber);
+      background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.96), rgba(255,255,255,.55) 30%, transparent 58%),
+        linear-gradient(180deg, #ffffff, #fffbeb 55%, #fef3c7);
+      border: 1px solid rgba(255,255,255,.92);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 -2px 7px rgba(180,83,9,.08),
+        0 6px 14px rgba(15,23,42,.08);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.95),
+        0 -1px 1px rgba(15,23,42,.18);
+    }
+
+    .badge.danger {
+      color: var(--red);
+      background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.96), rgba(255,255,255,.55) 30%, transparent 58%),
+        linear-gradient(180deg, #ffffff, #fef2f2 55%, #fee2e2);
+      border: 1px solid rgba(255,255,255,.92);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 -2px 7px rgba(185,28,28,.08),
+        0 6px 14px rgba(15,23,42,.08);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.95),
+        0 -1px 1px rgba(15,23,42,.18);
+    }
+
+    .badge.neutral {
+      color: #475569;
+      background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.96), rgba(255,255,255,.55) 30%, transparent 58%),
+        linear-gradient(180deg, #ffffff, #f8fafc 55%, #eef2f7);
+      border: 1px solid rgba(255,255,255,.92);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 -2px 7px rgba(15,23,42,.06),
+        0 6px 14px rgba(15,23,42,.08);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.95),
+        0 -1px 1px rgba(15,23,42,.16);
+    }
+
+    .desktop-body {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 232px 1fr 292px;
+      min-height: 650px;
+    }
+
+    .sidebar {
+      padding: 14px 12px;
+      border-right: 1px solid rgba(148,163,184,.22);
+      background: linear-gradient(180deg, rgba(255,255,255,.58), rgba(248,250,252,.42));
+    }
+
+    .nav-group { margin-bottom: 18px; }
+
+    .nav-label {
+      padding: 0 10px 8px;
+      font-size: 11px;
+      font-weight: 820;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--subtle);
+      text-shadow: 0 1px 0 rgba(255,255,255,.9);
+    }
+
+    .nav-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 7px;
+      padding: 10px 11px;
+      border-radius: 16px;
+      font-size: 14px;
+      font-weight: 720;
+      color: #475569;
+      text-shadow: 0 1px 0 rgba(255,255,255,.86);
+      border: 1px solid transparent;
+    }
+
+    .nav-item:hover {
+      background: rgba(255,255,255,.58);
+      border-color: rgba(255,255,255,.72);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 6px 14px rgba(15,23,42,.05);
+    }
+
+    .nav-item.active {
+      color: var(--brand-ink);
+      border-color: rgba(255,255,255,.95);
+      background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.98), rgba(255,255,255,.62) 24%, transparent 54%),
+        linear-gradient(180deg, #ffffff, var(--brand-soft) 48%, #d8f3e3);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 -3px 10px rgba(21,128,61,.10),
+        inset 0 10px 22px rgba(255,255,255,.68),
+        0 10px 22px rgba(21,128,61,.13);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.96),
+        0 -1px 1px rgba(15,23,42,.22),
+        0 2px 3px rgba(15,23,42,.12);
+    }
+
+    .nav-icon {
+      width: 20px;
+      height: 20px;
+      border-radius: 8px;
+      background:
+        radial-gradient(circle at 30% 25%, rgba(255,255,255,.95), rgba(255,255,255,.35) 45%, transparent 70%),
+        linear-gradient(180deg, #e2e8f0, #cbd5e1);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.95),
+        inset 0 -2px 5px rgba(15,23,42,.08),
+        0 2px 5px rgba(15,23,42,.08);
+    }
+
+    .nav-item.active .nav-icon {
+      background:
+        radial-gradient(circle at 30% 25%, rgba(255,255,255,.98), rgba(255,255,255,.45) 45%, transparent 70%),
+        linear-gradient(180deg, #bbf7d0, #4ade80);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.95),
+        inset 0 -2px 6px rgba(21,128,61,.16),
+        0 3px 8px rgba(21,128,61,.16);
+    }
+
+    .content { padding: 20px 22px; }
+
+    .page-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .h1 {
+      margin: 0 0 5px;
+      font-size: 24px;
+      line-height: 1.18;
+      font-weight: 820;
+      letter-spacing: -.02em;
+      color: #0f172a;
+      text-shadow: 0 1px 0 rgba(255,255,255,.92);
+    }
+
+    .sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+      text-shadow: 0 1px 0 rgba(255,255,255,.8);
+    }
+
+    .owner-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 245px;
+      padding: 10px 12px;
+      border-radius: 18px;
+      background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.96), rgba(255,255,255,.52) 30%, transparent 58%),
+        linear-gradient(180deg, #ffffff, #f8fafc 55%, #eef2f7);
+      border: 1px solid rgba(255,255,255,.92);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 -3px 10px rgba(15,23,42,.06),
+        0 10px 22px rgba(15,23,42,.08);
+    }
+
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-weight: 900;
+      font-size: 13px;
+      background:
+        radial-gradient(circle at 30% 25%, rgba(255,255,255,.95), rgba(255,255,255,.35) 45%, transparent 70%),
+        linear-gradient(135deg, #86efac, #16a34a 55%, #15803d);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.85),
+        inset 0 -3px 8px rgba(0,0,0,.12),
+        0 6px 14px rgba(21,128,61,.22);
+      text-shadow: 0 1px 1px rgba(0,0,0,.22);
+    }
+
+    .owner-meta div:first-child {
+      font-size: 13px;
+      font-weight: 820;
+      color: #111827;
+      text-shadow: 0 1px 0 rgba(255,255,255,.92);
+    }
+
+    .owner-meta div:last-child {
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--muted);
+      text-shadow: 0 1px 0 rgba(255,255,255,.82);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      position: relative;
+      padding: 14px;
+      border-radius: var(--radius-lg);
+      background:
+        radial-gradient(circle at 24% 12%, rgba(255,255,255,.92), rgba(255,255,255,.42) 28%, transparent 58%),
+        linear-gradient(180deg, rgba(255,255,255,.92), rgba(248,250,252,.82));
+      border: 1px solid rgba(255,255,255,.88);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,1),
+        inset 0 -2px 10px rgba(15,23,42,.045),
+        0 14px 30px rgba(15,23,42,.08);
+      min-height: 162px;
+    }
+
+    .card::after {
+      content: "";
+      position: absolute;
+      inset: 1px;
+      border-radius: inherit;
+      pointer-events: none;
+      background: linear-gradient(115deg, transparent 0%, rgba(255,255,255,.28) 16%, transparent 34%, transparent 70%, rgba(255,255,255,.16) 84%, transparent 100%);
+      opacity: .7;
+    }
+
+    .card-head {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 820;
+      color: #111827;
+      text-shadow: 0 1px 0 rgba(255,255,255,.92);
+    }
+
+    .card-sub {
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--muted);
+      text-shadow: 0 1px 0 rgba(255,255,255,.82);
+    }
+
+    .kv {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      gap: 7px 10px;
+      font-size: 13px;
+    }
+
+    .k { color: var(--muted); text-shadow: 0 1px 0 rgba(255,255,255,.82); }
+    .v { font-weight: 760; color: #111827; text-shadow: 0 1px 0 rgba(255,255,255,.88); }
+    .mono { font-family: var(--mono); font-size: 12px; color: #334155; }
+
+    .list {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 11px;
+      border-radius: 14px;
+      background:
+        radial-gradient(circle at 25% 18%, rgba(255,255,255,.92), rgba(255,255,255,.42) 30%, transparent 58%),
+        linear-gradient(180deg, #ffffff, #f8fafc 60%, #eef2f7);
+      border: 1px solid rgba(255,255,255,.86);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.95),
+        inset 0 -2px 8px rgba(15,23,42,.045),
+        0 6px 14px rgba(15,23,42,.055);
+      font-size: 13px;
+    }
+
+    .row .title { font-weight: 780; color: #111827; text-shadow: 0 1px 0 rgba(255,255,255,.9); }
+    .row .desc { margin-top: 2px; color: var(--muted); font-size: 12px; text-shadow: 0 1px 0 rgba(255,255,255,.8); }
+
+    .progress {
+      position: relative;
+      z-index: 1;
+      height: 10px;
+      margin-top: 12px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #e2e8f0, #f1f5f9);
+      box-shadow:
+        inset 0 2px 5px rgba(15,23,42,.12),
+        inset 0 -1px 0 rgba(255,255,255,.75);
+      overflow: hidden;
+    }
+
+    .progress > span {
+      display: block;
+      height: 100%;
+      width: 64%;
+      border-radius: 999px;
+      background:
+        radial-gradient(circle at 25% 20%, rgba(255,255,255,.95), rgba(255,255,255,.35) 42%, transparent 70%),
+        linear-gradient(90deg, #4ade80, #16a34a 65%, #15803d);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.85),
+        inset 0 -2px 5px rgba(0,0,0,.12),
+        0 2px 6px rgba(21,128,61,.22);
+    }
+
+    .inspector {
+      padding: 16px 14px;
+      border-left: 1px solid rgba(148,163,184,.22);
+      background: linear-gradient(180deg, rgba(255,255,255,.58), rgba(248,250,252,.42));
+    }
+
+    .inspector h3 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      font-weight: 820;
+      color: #334155;
+      text-shadow: 0 1px 0 rgba(255,255,255,.9);
+    }
+
+    .trace { display: grid; gap: 8px; }
+
+    .trace-item {
+      padding: 10px;
+      border-radius: 14px;
+      background:
+        radial-gradient(circle at 25% 18%, rgba(255,255,255,.92), rgba(255,255,255,.42) 30%, transparent 58%),
+        linear-gradient(180deg, #ffffff, #f8fafc 60%, #eef2f7);
+      border: 1px solid rgba(255,255,255,.86);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.95),
+        inset 0 -2px 8px rgba(15,23,42,.045),
+        0 6px 14px rgba(15,23,42,.055);
+    }
+
+    .trace-id { font-family: var(--mono); font-size: 11px; color: #475569; text-shadow: 0 1px 0 rgba(255,255,255,.82); }
+    .trace-line { margin-top: 4px; font-size: 12px; color: var(--muted); line-height: 1.35; text-shadow: 0 1px 0 rgba(255,255,255,.8); }
+
+    .privacy-note {
+      margin-top: 14px;
+      padding: 11px 12px;
+      border-radius: 16px;
+      border: 1px dashed rgba(100,116,139,.38);
+      background: linear-gradient(180deg, rgba(255,255,255,.72), rgba(248,250,252,.62));
+      color: #475569;
+      font-size: 12px;
+      line-height: 1.45;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.86);
+      text-shadow: 0 1px 0 rgba(255,255,255,.82);
+    }
+
+    .phone-stack { display: grid; gap: 18px; }
+
+    .android-frame {
+      max-width: 390px;
+      width: 100%;
+      margin: 0 auto;
+      border-radius: 34px;
+    }
+
+    .phone-screen {
+      position: relative;
+      z-index: 1;
+      min-height: 575px;
+      padding: 14px;
+      background: linear-gradient(180deg, rgba(255,255,255,.82), rgba(248,250,252,.72));
+    }
+
+    .phone-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .flower {
+      width: 36px;
+      height: 36px;
+      flex: 0 0 auto;
+      filter: drop-shadow(0 4px 8px rgba(21,128,61,.18));
+    }
+
+    .petal {
+      fill: url(#petalGrad);
+      stroke: rgba(255,255,255,.72);
+      stroke-width: .7;
+    }
+
+    .phone-title {
+      font-size: 18px;
+      font-weight: 860;
+      letter-spacing: -.02em;
+      color: #0f172a;
+      text-shadow: 0 1px 0 rgba(255,255,255,.92);
+    }
+
+    .phone-sub {
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--muted);
+      text-shadow: 0 1px 0 rgba(255,255,255,.82);
+    }
+
+    .segmented {
+      display: flex;
+      gap: 6px;
+      padding: 5px;
+      margin-bottom: 14px;
+      border-radius: 18px;
+      background:
+        radial-gradient(circle at 25% 18%, rgba(255,255,255,.92), rgba(255,255,255,.42) 30%, transparent 58%),
+        linear-gradient(180deg, #ffffff, #f8fafc 60%, #eef2f7);
+      border: 1px solid rgba(255,255,255,.88);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,.95),
+        inset 0 -3px 10px rgba(15,23,42,.055),
+        0 8px 18px rgba(15,23,42,.07);
+    }
+
+    .seg {
+      flex: 1;
+      padding: 8px 8px;
+      border-radius: 14px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 780;
+      color: #64748b;
+      text-shadow: 0 1px 0 rgba(255,255,255,.86);
+    }
+
+    .seg.active {
+      color: var(--brand-ink);
+      background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.98), rgba(255,255,255,.62) 24%, transparent 54%),
+        linear-gradient(180deg, #ffffff, var(--brand-soft) 48%, #d8f3e3);
+      border: 1px solid rgba(255,255,255,.95);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 -3px 10px rgba(21,128,61,.10),
+        inset 0 10px 22px rgba(255,255,255,.68),
+        0 8px 18px rgba(21,128,61,.12);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.96),
+        0 -1px 1px rgba(15,23,42,.22),
+        0 2px 3px rgba(15,23,42,.12);
+    }
+
+    .note-card,
+    .sync-card,
+    .pair-card {
+      position: relative;
+      padding: 12px;
+      margin-bottom: 10px;
+      border-radius: 18px;
+      background:
+        radial-gradient(circle at 24% 12%, rgba(255,255,255,.92), rgba(255,255,255,.42) 28%, transparent 58%),
+        linear-gradient(180deg, rgba(255,255,255,.94), rgba(248,250,252,.84));
+      border: 1px solid rgba(255,255,255,.88);
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,1),
+        inset 0 -2px 10px rgba(15,23,42,.045),
+        0 10px 22px rgba(15,23,42,.07);
+    }
+
+    .note-card::after,
+    .sync-card::after,
+    .pair-card::after {
+      content: "";
+      position: absolute;
+      inset: 1px;
+      border-radius: inherit;
+      pointer-events: none;
+      background: linear-gradient(115deg, transparent 0%, rgba(255,255,255,.26) 16%, transparent 34%, transparent 70%, rgba(255,255,255,.14) 84%, transparent 100%);
+      opacity: .68;
+    }
+
+    .note-title {
+      position: relative;
+      z-index: 1;
+      font-size: 14px;
+      font-weight: 820;
+      color: #111827;
+      text-shadow: 0 1px 0 rgba(255,255,255,.92);
+    }
+
+    .note-text {
+      position: relative;
+      z-index: 1;
+      margin-top: 4px;
+      color: #64748b;
+      font-size: 13px;
+      line-height: 1.35;
+      text-shadow: 0 1px 0 rgba(255,255,255,.82);
+    }
+
+    .meta-row {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      text-shadow: 0 1px 0 rgba(255,255,255,.82);
+    }
+
+    .bottom-nav {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-top: 1px solid rgba(148,163,184,.22);
+      background: linear-gradient(180deg, rgba(255,255,255,.78), rgba(248,250,252,.66));
+    }
+
+    .bnav {
+      padding: 11px 6px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 780;
+      color: #64748b;
+      text-shadow: 0 1px 0 rgba(255,255,255,.86);
+    }
+
+    .bnav.active {
+      color: var(--brand-ink);
+      background:
+        radial-gradient(circle at 30% 18%, rgba(255,255,255,.92), rgba(255,255,255,.42) 30%, transparent 58%),
+        linear-gradient(180deg, rgba(255,255,255,.86), rgba(236,253,243,.72));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -6px 14px rgba(21,128,61,.07);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.96),
+        0 -1px 1px rgba(15,23,42,.18),
+        0 2px 3px rgba(15,23,42,.10);
+    }
+
+    .qr-box {
+      height: 195px;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      border-radius: 20px;
+      text-align: center;
+      color: #475569;
+      font-size: 13px;
+      line-height: 1.4;
+      background:
+        radial-gradient(circle at 25% 18%, rgba(255,255,255,.86), rgba(255,255,255,.34) 30%, transparent 58%),
+        linear-gradient(180deg, #f8fafc, #eef2f7);
+      border: 1px dashed rgba(100,116,139,.42);
+      box-shadow:
+        inset 0 2px 8px rgba(15,23,42,.07),
+        inset 0 -1px 0 rgba(255,255,255,.85);
+      text-shadow: 0 1px 0 rgba(255,255,255,.82);
+    }
+
+    .btn {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 10px 14px;
+      border-radius: 15px;
+      font-size: 13px;
+      font-weight: 820;
+      letter-spacing: .01em;
+      cursor: default;
+      border: 1px solid rgba(255,255,255,.94);
+      overflow: hidden;
+    }
+
+    .btn::after {
+      content: "";
+      position: absolute;
+      inset: 1px;
+      border-radius: inherit;
+      pointer-events: none;
+      background: linear-gradient(115deg, transparent 0%, rgba(255,255,255,.48) 18%, transparent 34%, transparent 66%, rgba(255,255,255,.22) 82%, transparent 100%);
+      opacity: .78;
+    }
+
+    .btn.primary {
+      color: var(--brand-ink);
+      background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.98), rgba(255,255,255,.62) 24%, transparent 54%),
+        linear-gradient(180deg, #ffffff, var(--brand-soft) 46%, #d8f3e3);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 2px 5px rgba(255,255,255,.92),
+        inset 0 -4px 12px rgba(21,128,61,.12),
+        inset 0 12px 26px rgba(255,255,255,.72),
+        0 14px 30px rgba(21,128,61,.16),
+        0 3px 8px rgba(15,23,42,.1);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.96),
+        0 -1px 1px rgba(15,23,42,.24),
+        0 2px 3px rgba(15,23,42,.13);
+    }
+
+    .btn.secondary {
+      color: #111827;
+      background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.98), rgba(255,255,255,.62) 24%, transparent 54%),
+        linear-gradient(180deg, #ffffff, #f8fafc 46%, #eef2f7);
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 2px 5px rgba(255,255,255,.92),
+        inset 0 -3px 10px rgba(15,23,42,.07),
+        inset 0 10px 24px rgba(255,255,255,.58),
+        0 12px 28px rgba(15,23,42,.12),
+        0 3px 8px rgba(15,23,42,.08);
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.96),
+        0 -1px 1px rgba(15,23,42,.22),
+        0 2px 3px rgba(15,23,42,.12);
+    }
+
+    .actions {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .caption {
+      max-width: 1560px;
+      margin: 18px auto 0;
+      color: #475569;
+      font-size: 13px;
+      line-height: 1.45;
+      text-shadow: 0 1px 0 rgba(255,255,255,.82);
+    }
+
+    @media (max-width: 1220px) {
+      .board { grid-template-columns: 1fr; }
+      .desktop-body { grid-template-columns: 1fr; }
+      .sidebar, .inspector { display: none; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <linearGradient id="petalGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#bbf7d0" />
+        <stop offset="45%" stop-color="#4ade80" />
+        <stop offset="100%" stop-color="#15803d" />
+      </linearGradient>
+    </defs>
+  </svg>
+
+  <div class="board">
+    <section class="frame" aria-label="GLAFIRA Desktop concept">
+      <div class="frame-head">
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="frame-title">GLAFIRA Mother Desktop — porcelain concept</span>
+        <span class="spacer"></span>
+        <span class="badge ok">Core Lite: loopback</span>
+        <span class="badge info">Owner session active</span>
+      </div>
+
+      <div class="desktop-body">
+        <aside class="sidebar">
+          <div class="nav-group">
+            <div class="nav-label">Workspace</div>
+            <div class="nav-item active porcelain-active"><span class="nav-icon"></span><span class="engraved">Overview</span></div>
+            <div class="nav-item"><span class="nav-icon"></span><span class="engraved-ink">Tasks</span></div>
+            <div class="nav-item"><span class="nav-icon"></span><span class="engraved-ink">Memory</span></div>
+            <div class="nav-item"><span class="nav-icon"></span><span class="engraved-ink">Bridge</span></div>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-label">Control</div>
+            <div class="nav-item"><span class="nav-icon"></span><span class="engraved-ink">Models</span></div>
+            <div class="nav-item"><span class="nav-icon"></span><span class="engraved-ink">Agents</span></div>
+            <div class="nav-item"><span class="nav-icon"></span><span class="engraved-ink">Diagnostics</span></div>
+            <div class="nav-item"><span class="nav-icon"></span><span class="engraved-ink">Settings</span></div>
+          </div>
+        </aside>
+
+        <main class="content">
+          <div class="page-head">
+            <div>
+              <h1 class="h1">Owner-controlled environment</h1>
+              <p class="sub">
+                Local authority, bounded devices, explicit consent, no silent cloud fallback.
+              </p>
+            </div>
+
+            <div class="owner-card">
+              <div class="avatar">OW</div>
+              <div class="owner-meta">
+                <div>Owner</div>
+                <div>device: win-local · session: active</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid">
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">Task queue</div>
+                  <div class="card-sub">Core Lite remains task-state authority</div>
+                </div>
+                <span class="badge ok">2 queued</span>
+              </div>
+
+              <div class="list">
+                <div class="row">
+                  <div>
+                    <div class="title">Prepare backup snapshot</div>
+                    <div class="desc">restic · local disk · owner key</div>
+                  </div>
+                  <span class="spacer"></span>
+                  <span class="badge info">running</span>
+                </div>
+
+                <div class="row">
+                  <div>
+                    <div class="title">Review Android pairing</div>
+                    <div class="desc">Ed25519 · scoped session · owner confirm</div>
+                  </div>
+                  <span class="spacer"></span>
+                  <span class="badge warn">needs owner</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">Model Router</div>
+                  <div class="card-sub">provider-neutral · zero providers valid</div>
+                </div>
+                <span class="badge neutral">disabled</span>
+              </div>
+
+              <div class="kv">
+                <div class="k">Local endpoint</div>
+                <div class="v mono">127.0.0.1:8080</div>
+
+                <div class="k">Policy</div>
+                <div class="v">loopback only</div>
+
+                <div class="k">Egress</div>
+                <div class="v">blocked</div>
+              </div>
+
+              <div class="progress" aria-hidden="true">
+                <span></span>
+              </div>
+
+              <div class="card-sub" style="margin-top:8px">
+                Resource budget: 64% of local allowance
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">Bridge & devices</div>
+                  <div class="card-sub">authenticated transport, not authority</div>
+                </div>
+                <span class="badge ok">1 paired</span>
+              </div>
+
+              <div class="list">
+                <div class="row">
+                  <div>
+                    <div class="title">Android client</div>
+                    <div class="desc">API 34 · TLS pinning · outbox bounded</div>
+                  </div>
+                  <span class="spacer"></span>
+                  <span class="badge ok">fresh</span>
+                </div>
+
+                <div class="row">
+                  <div>
+                    <div class="title">Pending revocation</div>
+                    <div class="desc">session fence · tombstone sync</div>
+                  </div>
+                  <span class="spacer"></span>
+                  <span class="badge danger">action</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-head">
+                <div>
+                  <div class="card-title">Owner memory</div>
+                  <div class="card-sub">explicit lifecycle · version history</div>
+                </div>
+                <span class="badge info">FTS5</span>
+              </div>
+
+              <div class="kv">
+                <div class="k">Records</div>
+                <div class="v">128</div>
+
+                <div class="k">Retention</div>
+                <div class="v">owner-controlled</div>
+
+                <div class="k">Auto-extraction</div>
+                <div class="v">off</div>
+              </div>
+            </article>
+          </div>
+        </main>
+
+        <aside class="inspector">
+          <h3>Diagnostics</h3>
+
+          <div class="trace">
+            <div class="trace-item">
+              <div class="trace-id">req: 7f3a...c91</div>
+              <div class="trace-line">Bridge auth → Core policy → SQLite txn</div>
+            </div>
+
+            <div class="trace-item">
+              <div class="trace-id">req: 19bd...440</div>
+              <div class="trace-line">Redacted event · no content captured</div>
+            </div>
+
+            <div class="trace-item">
+              <div class="trace-id">backup: rstr-004</div>
+              <div class="trace-line">restore drill scheduled · evidence pending</div>
+            </div>
+          </div>
+
+          <div class="privacy-note">
+            Privacy posture: local-first logs, structured redaction before export,
+            consent-gated telemetry, no prompt/model-output capture by default.
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <div class="phone-stack">
+      <section class="frame android-frame" aria-label="GLAFIRA Android Notes concept">
+        <div class="frame-head">
+          <span class="frame-title">Android · Notes / local client</span>
+          <span class="spacer"></span>
+          <span class="badge ok">offline cache</span>
+        </div>
+
+        <div class="phone-screen">
+          <div class="phone-header">
+            <svg class="flower" viewBox="0 0 34 34" aria-label="GLAFIRA flower placeholder">
+              <g>
+                <ellipse class="petal" cx="17" cy="8" rx="5.5" ry="7" />
+                <ellipse class="petal" cx="25.5" cy="13.5" rx="5.5" ry="7" transform="rotate(72 25.5 13.5)" />
+                <ellipse class="petal" cx="22.5" cy="23.5" rx="5.5" ry="7" transform="rotate(144 22.5 23.5)" />
+                <ellipse class="petal" cx="11.5" cy="23.5" rx="5.5" ry="7" transform="rotate(216 11.5 23.5)" />
+                <ellipse class="petal" cx="8.5" cy="13.5" rx="5.5" ry="7" transform="rotate(288 8.5 13.5)" />
+                <circle cx="17" cy="17" r="3.2" fill="#166534" />
+              </g>
+            </svg>
+
+            <div>
+              <div class="phone-title">GLAFIRA</div>
+              <div class="phone-sub">private notes · bounded outbox</div>
+            </div>
+          </div>
+
+          <div class="segmented" role="tablist">
+            <div class="seg active porcelain-active">Notes</div>
+            <div class="seg">Shared</div>
+            <div class="seg">Sync</div>
+          </div>
+
+          <article class="note-card">
+            <div class="note-title">Architecture review</div>
+            <div class="note-text">
+              Keep Core Lite as dev/test harness. Mother Core remains authority.
+              No dual-write in migration.
+            </div>
+            <div class="meta-row">
+              <span>local only</span>
+              <span class="badge ok">saved</span>
+            </div>
+          </article>
+
+          <article class="note-card">
+            <div class="note-title">Pairing checklist</div>
+            <div class="note-text">
+              Verify Ed25519 scoped provider on API 26–32 before enabling LAN exposure.
+            </div>
+            <div class="meta-row">
+              <span>outbox: 1 op</span>
+              <span class="badge warn">pending ack</span>
+            </div>
+          </article>
+
+          <article class="sync-card">
+            <div class="note-title">Device freshness</div>
+
+            <div class="row" style="margin-top:10px">
+              <div>
+                <div class="title">Status flower</div>
+                <div class="desc">current · last sync 2 min ago</div>
+              </div>
+              <span class="spacer"></span>
+              <span class="badge ok">fresh</span>
+            </div>
+          </article>
+        </div>
+
+        <nav class="bottom-nav">
+          <div class="bnav active">Notes</div>
+          <div class="bnav">Shared</div>
+          <div class="bnav">Pair</div>
+          <div class="bnav">Profile</div>
+        </nav>
+      </section>
+
+      <section class="frame android-frame" aria-label="GLAFIRA Android Pairing concept">
+        <div class="frame-head">
+          <span class="frame-title">Android · Pairing confirmation</span>
+          <span class="spacer"></span>
+          <span class="badge danger">owner action</span>
+        </div>
+
+        <div class="phone-screen">
+          <div class="phone-header">
+            <div>
+              <div class="phone-title">Pair device</div>
+              <div class="phone-sub">
+                QR payload · explicit confirmation · no silent trust
+              </div>
+            </div>
+          </div>
+
+          <div class="qr-box">
+            Camera preview placeholder.<br />
+            Scan Desktop QR to request scoped device session.
+          </div>
+
+          <article class="pair-card" style="margin-top:12px">
+            <div class="note-title">Desktop request</div>
+            <div class="note-text">
+              win-local · Ed25519 fingerprint · scopes: bridge.read, outbox.write
+            </div>
+
+            <div class="meta-row">
+              <span>TLS pin: backup available</span>
+              <span class="badge info">review</span>
+            </div>
+
+            <div class="actions">
+              <button class="btn primary porcelain-active" type="button">
+                <span class="engraved">Confirm pairing</span>
+              </button>
+              <button class="btn secondary" type="button">
+                <span class="engraved-ink">Reject</span>
+              </button>
+            </div>
+          </article>
+
+          <div class="privacy-note" style="margin-top:12px">
+            Pairing does not grant Core authority.
+            Device session remains revocable and fenced by owner/device/session boundaries.
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <p class="caption">
+    Концепт-макет: фарфоровые активные элементы, лаковые вдавленные надписи,
+    смесь компактности ICQ2003 и мягкой стеклянной плотности современного iOS.
+    Цветок — placeholder, не финальный бренд-ассет.
+  </p>
+</body>
+</html>
