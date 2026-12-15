@@ -1,5 +1,4 @@
 # ADR draft — GLF-BLK-020 TLS and pairing-time pinning
-# ADR draft — GLF-BLK-020 TLS and pairing-time pinning
 
 - **Status:** Proposed — research and owner decision pending
 - **Date:** 2026-12-15
@@ -130,6 +129,17 @@ Keep Bridge transport behind a narrow interface so pin representation and TLS pr
 **Условия до выбора:** подтвердить одинаковую fail-closed pin semantics на Windows и Android API 26+, certificate/SPKI rotation, proxy/private-CA поведение, TLS floor и parity negative tests. Если платформенные провайдеры не обеспечат совместимость, rustls можно рассмотреть с доказательством необходимости.
 
 Окончательный выбор, pin representation и TLS floor оставлены владельцу. Версии и лицензии конкретных provider artifacts — **не подтверждено**.
+
+
+## Candidate register cross-reference
+
+The following register links are evaluation inputs only; all remain **CANDIDATE** and none is selected by this draft:
+
+- **GLF-CAN-097 — OkHttp CertificatePinner:** direct Android pinning candidate. Verify exact artifact/version and license, pin backup/rotation behavior, hostname/chain validation interaction and minSdk 26 support.
+- **GLF-CAN-033–040 — sync/network alternatives:** adjacent transport/topology candidates only. They are not TLS/pinning implementations and do not replace Bridge authorization, durable operation semantics or pairing trust.
+- **GLF-CAN-071 — Caddy:** server HTTPS termination candidate only; it does not solve client-side pairing-time pin verification or pin lifecycle.
+
+No candidate status changes, dependency selection or implementation authorization follows from these links.
 
 ## Approval
 - **Owner decision:** Pending. No candidate selected.
