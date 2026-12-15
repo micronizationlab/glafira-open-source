@@ -42,4 +42,3 @@ WS04 is the sole durable task/attempt lifecycle owner. WS01 may plan/decompose b
 - No provider, framework, runtime, backup engine, storage destination, cryptographic library or external service is selected by this sheet.
 - No dependencies, manifests, lockfiles, code, workflows, branch protection, required checks, RRS or Voice implementation are changed.
 - Versions, revisions, licenses and compatibility remain as recorded in the canonical registry; unknown evidence remains unknown.
-
