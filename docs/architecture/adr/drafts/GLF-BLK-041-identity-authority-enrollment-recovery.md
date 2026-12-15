@@ -44,7 +44,7 @@ State machine for owner/device/session/permission; enrollment/revocation/recover
 
 ## Component and license evidence
 
-Все перечисленные компоненты — кандидаты, не утверждённые зависимости. Точные версии, ревизии, editions, прямые/транзитивные лицензии, notices и platform compatibility — **не подтверждено**. Root LICENSE отсутствует и остаётся открытым риском; Apache-2.0 — направление проекта, не опубликованная лицензия.
+Все перечисленные компоненты — кандидаты, не утверждённые зависимости. Точные версии, ревизии, editions, прямые/транзитивные лицензии, notices и platform compatibility — **не подтверждено**. Root LICENSE публикует Apache-2.0; аудит лицензий зависимостей и notices остаётся в работе и должен быть завершён отдельно.
 
 ## Consequences
 
