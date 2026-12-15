@@ -1,0 +1,102 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "empty-task-output-contract-2026-12-15",
+  "title": "Require empty task outputs for empty repository output paths",
+  "module": "ci-task-output-integrity",
+  "goal": "Close the remaining task-output validation bypass where a changed active task can declare required_output_paths as an empty array while its outputs field still promises implementation deliverables.",
+  "inputs": [
+    "AGENTS.md mandatory task-output integrity policy",
+    "scripts/validate_task_outputs.py",
+    "scripts/tests/test_validate_task_outputs.py",
+    ".autonomy/tasks/schema.json",
+    "Merged PR #675 strict task-output enforcement"
+  ],
+  "outputs": [
+    "Reject changed task records whose required_output_paths is empty while outputs is non-empty",
+    "Add a regression test for the empty-path/non-empty-output mismatch",
+    "Keep truly no-file tasks valid only when both outputs and required_output_paths are empty"
+  ],
+  "acceptance_criteria": [
+    "An empty required_output_paths array passes only when outputs is also an empty array.",
+    "A task with non-empty outputs and empty required_output_paths fails closed.",
+    "A task with both arrays empty remains valid.",
+    "Existing non-empty required_output_paths validation behavior is unchanged.",
+    "DCO, License and Provenance, PR Gate and required-ci pass on the exact final head SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/empty-task-output-contract-2026-12-15.json",
+    "scripts/validate_task_outputs.py",
+    "scripts/tests/test_validate_task_outputs.py"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/empty-task-output-contract-2026-12-15.json",
+    "scripts/validate_task_outputs.py",
+    "scripts/tests/test_validate_task_outputs.py"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Merged PR #675 strict task-output enforcement"
+  ],
+  "spec_refs": [
+    "AGENTS.md mandatory reuse-first preflight",
+    "docs/dependencies/task-output-presence-policy.json",
+    ".autonomy/tasks/schema.json"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "License and Provenance Check",
+    "PR Gate",
+    "required-ci"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "empty-task-output-contract-2026-12-15-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected the merged validator and tests from PR #675; empty required_output_paths currently returns success without checking task.outputs.",
+      "Inspected the 1.3.0 task schema: outputs is required but may be empty; required_output_paths is also required."
+    ],
+    "platform_api_review": [
+      "Reuse the existing Python validator and Git tree checks; no new API or CI service is required."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes; Python standard library and existing test runner are sufficient."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Python task-output validator",
+        "upstream": "internal: scripts/validate_task_outputs.py",
+        "version": "main after PR #675",
+        "evidence": "The existing validator already enforces exact required output paths and regular Git tree files; only the empty-contract cross-check is missing.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing first-party repository code; no new third-party source or package.",
+        "maintenance_security": "Maintained with the existing Stage 1 CI policy and unit tests.",
+        "platform_compatibility": "Runs in the existing Python 3.12 policy-checks job.",
+        "resource_impact": "Negligible additional work in the existing validator.",
+        "architecture_data_boundary_fit": "Read-only validation of task metadata and repository output declarations.",
+        "integration_effort": "One fail-closed condition and one focused regression test.",
+        "migration_exit": "Revertible independently without changing application code or dependencies."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing Python task-output validator",
+    "integration_boundary": "scripts/validate_task_outputs.py and its focused unittest module, executed by the existing PR Gate policy checks.",
+    "rationale": "This is a narrow integrity defect in the newly merged output validator. Reuse the existing validator and add a direct consistency rule; do not introduce a second output mechanism or dependency.",
+    "reviewed_at": "2026-12-15T04:05:00Z",
+    "reviewed_before_implementation": true
+  }
+}
