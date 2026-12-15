@@ -8,13 +8,13 @@
 
 ## Context and requirements
 
-Stage 1 and Stage 2 must preserve one logical owner/device identity authority while the authoritative host changes. Under accepted ADR-0010, Windows Core Lite is the sole authority in Stage 1; in Stage 2, that authority moves to server-hosted Mother Core. Android, Desktop UI, local caches and external identity providers are never competing domain authorities. ADR-0013 defines Owner → Device → Session → Permission → Operation and explicit owner-approved enrollment; ADR-0016 defines the accepted Stage 1 owner-authentication foundation. ADR-0020 and the GLF-BLK-048 draft separately address Android chat authority/consent and Ed25519 key compatibility; neither changes this authority boundary.
+The current architecture has one logical owner/device identity authority: the server-hosted Mother Core. Android and Server Desktop are authenticated clients; local caches and external identity providers are never competing domain authorities. The Stage 1 and Stage 2 labels are architecture/deployment metadata, not project phases or an authority handoff. ADR-0013 defines Owner → Device → Session → Permission → Operation and explicit owner-approved enrollment; ADR-0016 defines the owner-authentication cryptographic boundary. ADR-0020 and GLF-BLK-048 separately address Android chat authority/consent and Ed25519 key compatibility; neither creates a second authority.
 
 ## Decision
 
 The owner selected **Core-owned identity** in ADR-049. Keycloak and Authentik are rejected; no external IdP is required. The following authority, enrollment and recovery contract remains controlling requirements and evidence for implementation.
 
-1. **Exactly one active authority per deployment.** Stage 1: Windows Core Lite. Stage 2: server-hosted Mother Core. The Stage 2 Mother Core is the sole authority for owner, device enrollment, session validity, permission grants and revocation. A migration must not leave both hosts writable or allow clients to elect an authority.
+1. **Exactly one active authority.** The server-hosted Mother Core is the sole authority for owner identity, device enrollment, session validity, permission grants and revocation. Windows Core Lite, if retained as a development/test harness, is non-authoritative and cannot share production credentials or become a second writer. No authority migration or client-elected authority is implied.
 2. Clients hold device credentials and short-lived sessions only; cached identity and cached grants are informational and grant no server authority offline. A client may perform only explicitly device-local operations while disconnected.
 3. Enrollment is owner-initiated and owner-confirmed, uses a cryptographically random single-use expiring challenge bound to the intended authority and device public key, and requires device proof-of-possession. Challenge consumption is atomic; replay, expiry, duplicate enrollment and authority mismatch fail closed. Enrollment grants explicit minimal initial scopes only.
 4. The active authority authorizes every operation at execution and durable commit. Queued operations are reauthenticated and reauthorized on reconnect against current device status, session validity and permission policy; the original enqueue-time grant is not sufficient.
@@ -82,7 +82,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 | Stage | Active authority | Client role | Offline rule |
 |---|---|---|---|
-| Stage 1 (ADR-0010) | One Windows Core Lite instance | Android and Desktop UI are authenticated clients; Core Lite owns shared identity and policy | Android may use device-local data and queue eligible operations; no shared authority promotion |
+| Current server-authoritative architecture | One server-hosted Mother Core | Android and Server Desktop are authenticated clients; Mother Core owns shared identity and policy | Clients may use permitted device-local data and queue eligible operations; no shared authority promotion |
 | Stage 2 | One server-hosted Mother Core deployment | Android and Server Desktop are authenticated clients; Bridge/API is transport only | No server-authoritative operation without a currently validated authority/session |
 
 The authority identity is a logical deployment identity, not an IP address, hostname, process ID, LAN discovery result or provider account. A deployment transition must explicitly bind clients to the new authority through the approved migration/pairing trust path. Discovery alone never changes authority.
@@ -133,7 +133,7 @@ Device-local drafts and settings remain available according to ADR-0010. Shared 
 
 Recovery is a distinct, high-risk owner lifecycle operation, not ordinary login and not a provider password-reset shortcut.
 
-- The recovery proof must be independent of all sessions and device credentials declared lost. Acceptable proof mechanisms are deliberately **not selected** here; they require a separate owner decision after threat-model and operational evidence.
+- The recovery proof must be independent of all sessions and device credentials declared lost. The owner selected Core-generated recovery material with a stored verifier; no external cryptographic library is introduced for this capability. Recovery-flow threat-model, rate-limit and failure-injection evidence remains required before implementation.
 - Provider authentication alone, email possession alone, LAN access, possession of a QR code, or an unauthenticated support request is insufficient proof of GLAFIRA owner authority.
 - Recovery initiation is rate-limited and creates a short-lived, single-use recovery transaction. Replays and concurrent attempts cannot issue multiple replacement authorities.
 - The owner must review the affected devices and confirm revocation/re-enrollment consequences. If the owner cannot be reliably authenticated, recovery fails closed; no support/operator backdoor is implied.
@@ -192,7 +192,7 @@ The draft is ready for owner review only when each item has reproducible evidenc
 5. Sessions are device-bound, short-lived, revocable and never migrated as identity.
 6. Every privileged operation rechecks current authority, session, device and permission state.
 7. Offline clients cannot claim current authorization or promote cached identity.
-8. Recovery proof is independent of lost credentials, rate-limited, auditable and fail-closed; the actual proof method remains an owner decision.
+8. Recovery proof is independent of lost credentials, rate-limited, auditable and fail-closed; Core-generated recovery material and stored verifier are the owner-selected mechanism. Operational evidence remains open.
 9. Migration preserves stable identity, grants, revocations, audit provenance and operation receipts without copying secrets or creating dual writers.
 10. Provider failure never transfers domain authority or opens access.
 11. No private key, bearer token, password or recovery secret appears in logs, exports or audit events.
@@ -229,7 +229,7 @@ The owner has answered all five P questions. These are binding product/security 
 Requirements/evidence draft; provider direction is fixed by ADR-049. No code, dependencies, manifests, workflows, RRS or WS13–WS16 changes. Voice remains frozen. No production-readiness claim.
 
 
-## Implementation component options — owner decision pending
+## Implementation component options — owner decision recorded below
 
 The authority choice is closed: identity lifecycle and authorization remain Core-owned. This section compares implementation approaches only. It does not reopen identity-provider selection, authorize a new dependency, or change the Proposed status.
 
@@ -260,7 +260,7 @@ The authority choice is closed: identity lifecycle and authorization remain Core
 
 ### Non-decisions
 
-No library, framework, token format, session duration, recovery factor, key-custody product or additional dependency is selected here. Keycloak and Authentik remain rejected. Core-owned identity remains fixed. Status remains **Proposed** pending owner choice and evidence.
+The owner-selected implementation components are recorded in the following section: stdlib/current-stack sessions and enrollment challenge, Core policy functions, Core-generated recovery material with stored verifier, and Ed25519 via the existing `cryptography` dependency. Authlib, Casbin, Oso, dedicated protocol components, external crypto libraries for recovery, Keycloak and Authentik are rejected. Core-owned identity remains fixed. The ADR lifecycle status remains **Proposed**; implementation and security evidence gates remain open.
 
 
 ## Owner decision — implementation components (2026-12-15)
