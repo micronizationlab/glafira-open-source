@@ -194,3 +194,17 @@ A drill record includes snapshot/repository ID, restic release/build identity, m
 ### Non-decisions
 
 Destination topology, named provider, key-custody model, retention policy beyond ADR-0008's stated baseline, exact restic version/commit, backup schedule and production adoption remain unselected. restic remains the fixed engine. Status remains **Proposed**. No secrets, manifests, dependencies, backup jobs or production-readiness claims are introduced by this ADR.
+
+ 
+## Owner decision — restic operating model (2026-12-15)
+
+**Selected by the project owner; do not reopen or substitute these choices.**
+
+- Destination: separate local disk plus offsite media.
+- Key custody: owner-held key plus offline escrow.
+- Retention: ADR-0008 baseline of 14 daily and 3–5 manual snapshots, extended with weekly/monthly tiering.
+- Version: exact stable restic release, verified by upstream signature and/or checksum before pinning.
+- Restore drill: isolated restore plus failure injection.
+- Overall: restic + separate local disk/offsite media + owner-held key/offline escrow + 14 daily/3–5 manual/weekly/monthly retention + exact verified stable release + isolated restore/failure-injection drill.
+
+No cloud provider, secret-management vendor or alternative backup engine is selected. The exact restic release remains to be identified and pinned with provenance evidence. These decisions do not authorize production backup rollout or a production-readiness claim. The ADR lifecycle status remains **Proposed**; no Accepted status is assigned.
