@@ -1,6 +1,6 @@
 # ADR draft — GLF-BLK-043 Project-wide server deployment profile
 
-- Status: Proposed — owner decision pending
+- Status: Proposed — owner selection recorded 2026-12-15; host and operational evidence gates remain
 - Date: 2026-12-15
 - Related: ADR-0001, ADR-0010, ADR-0014, ADR-0015; GLF-BLK-006, 007, 026
 
@@ -88,3 +88,11 @@ Fail closed, least privilege, отсутствие секретов в лога�
 ## Governance boundary
 
 Unnumbered working Draft ADR only. No code, dependencies, manifests, workflows, RRS or WS13–WS16 changes. Voice remains frozen. No production-readiness claim.
+
+## Owner decision addendum — 2026-12-15 (controlling)
+
+The owner selected **Podman** as the server deployment/container runtime. Docker, Kubernetes and Ansible are not selected for this deployment profile. This addendum supersedes earlier statements in this draft that no supervisor/container runtime had been selected and the earlier non-binding recommendation to begin with native OS services.
+
+The selection is limited to Podman as the deployment runtime direction. It does not select a host OS, hardware profile, service topology beyond the existing Mother Core authority boundary, image versions/digests, database configuration, secrets mechanism, TLS configuration, backup schedule, monitoring backend or IaC tool. Rootless/daemonless operation and OCI compatibility are intended constraints, subject to host/platform validation.
+
+Exact Podman version, package/source provenance, license/notices, rootless networking/storage behavior, upgrade/rollback and restore evidence remain gates. No code, deployment configuration, dependency or implementation is authorized by this ADR.
