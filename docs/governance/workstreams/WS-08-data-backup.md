@@ -25,7 +25,7 @@
 
 | Candidate | Name | Status |
 |---|---|---|
-| [GLF-CAN-041](../BLOCK_REGISTRY.md) | restic | **CANDIDATE** |
+| [GLF-CAN-041](../BLOCK_REGISTRY.md) | restic | **CANDIDATE** (catalogue record; engine selected for GLF-BLK-047 by ADR-051) |
 | [GLF-CAN-042](../BLOCK_REGISTRY.md) | Kopia | **CANDIDATE** |
 | [GLF-CAN-043](../BLOCK_REGISTRY.md) | BorgBackup | **CANDIDATE** |
 | [GLF-CAN-044](../BLOCK_REGISTRY.md) | MinIO | **CANDIDATE** |
