@@ -36,7 +36,7 @@ Proceed to technology selection only if owner-approved tasks show repeatable imp
 | External vector service | Scalable | Network/privacy/operations and data export |
 | Defer semantic retrieval | Avoids complexity | Acceptable if baseline suffices |
 
-## Required evidence before technology selection
+## Need-evidence gate before any vector DB consideration
 
 Publish task set, corpus description, baseline metrics, predeclared thresholds, error analysis, deletion/restore tests and explicit go/no-go. Embeddings are derived personal data; classify and protect them. Versions, model terms, weights and licenses are not confirmed.
 
@@ -72,7 +72,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Validation and acceptance criteria
 
-Критерии и тесты, перечисленные выше, должны быть воспроизводимы, документированы и проверены на целевой платформе до owner decision.
+Need-evidence benchmark must be completed before any vector DB is reconsidered; this does not authorize implementation.
 
 ## Migration and exit strategy
 
