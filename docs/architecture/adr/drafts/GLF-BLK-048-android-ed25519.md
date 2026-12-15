@@ -125,7 +125,7 @@ The following entries remain **CANDIDATE** and are linked for evaluation only:
 - **GLF-CAN-032 — libsodium:** cryptographic primitive candidate. Verify Android API 26–32 availability, Ed25519 key generation/signing and whether the private-key lifecycle can meet the accepted custody boundary.
 - **GLF-CAN-073 — Google Tink:** cryptographic API candidate. Its exact Ed25519 signing support and wire-format compatibility must be demonstrated; envelope-encryption capability alone does not satisfy device-signing identity.
 - **GLF-CAN-081 — native platform credential vault APIs:** relevant to Android Keystore/key-wrapping and platform custody. It does not itself prove Ed25519 signing availability below API 33.
-- **GLF-CAN-099 — Bouncy Castle:** intentionally not allocated as a separate candidate ID because it is already discussed as an alternative in this draft. It remains an unselected alternative, not a REGISTERED block.
+- **GLF-CAN-099 — Bouncy Castle:** explicitly allocated as a CANDIDATE record and owner-selected as the provider family for API 26–32. The exact artifact/version and license remain unconfirmed; this does not make the candidate artifact itself REGISTERED.
 
 - **GLF-CAN-126 — hpke-http:** not applicable to device-signing identity; HTTP-layer HPKE middleware does not supply Ed25519 key generation, signing or private-key custody. It remains linked only to the separate GLF-BLK-032 integration assessment.
 
