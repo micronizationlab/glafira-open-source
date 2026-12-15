@@ -47,7 +47,9 @@ Complete mapping matrix; representative dataset; write-freeze/change-capture cho
 
 ## Рекомендация (не решение)
 
-Предлагается принять именно описанную последовательность как обязательный порядок исследования; конкретный провайдер, инструмент, стек или технология не выбираются этим Draft ADR. Окончательное решение остаётся за владельцем.
+Предлагается начать с **versioned mapping + tool-neutral idempotent migration runner**, а не с одноразового ETL. Для первичной выгрузки можно проверить штатные PostgreSQL dump/restore, но они сами по себе не решают identity mapping, tombstones, concurrent outbox и post-cutover rollback. Logical replication/CDC рассматривать только если измеренный downtime этого потребует. Ни один инструмент пока не выбран.
+
+Окончательный выбор технологии и решение по переходу к следующей стадии остаются за владельцем. Версии и лицензии — **не подтверждено**.
 
 ## Component and license evidence
 
