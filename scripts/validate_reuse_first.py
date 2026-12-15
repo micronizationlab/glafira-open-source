@@ -214,7 +214,7 @@ def validate_reuse_first(root: Path, base: str, head: str, pr_created_at: str | 
         parent = _git(root, "rev-parse", f"{commit}^")
         paths = _changed_paths(root, parent, commit)
         per_commit_paths.append(paths)
-        if _matches_any(paths, implementation_globs):
+        if any(_requires_task(path, preflight_policy, include_runtime_config=False) for path in paths):
             first_implementation_index = index
             first_implementation_commit = commit
             first_implementation_paths = paths
