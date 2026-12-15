@@ -160,9 +160,9 @@ The following candidate IDs are outside the eleven WS-01…WS-11 workstream maps
 
 **Primary block arithmetic:** GLF-BLK-001–040 (40) + GLF-BLK-041–043 (3) + GLF-BLK-044–048 (5) + GLF-BLK-052–078 (27) = **75 unique primary block records**. Repeated references in secondary tables do not create additional records.
 
-### Catalogue/map-only candidates (not ADR-selected)
+### Catalogue/map-only candidates (artifact records remain CANDIDATE)
 
-The following are listed for discovery traceability only. Unless an owner-selected use is recorded in a merged controlling ADR, they remain `CANDIDATE`; a family-level selection does not pin an exact release, commit or license. The catalogue's own license notes are preserved where present.
+These rows track package/artifact candidates, not capability status. A family-level use may be owner-selected in a merged controlling ADR and represented by a separate `REGISTERED` GLF-BLK record; the corresponding GLF-CAN row remains `CANDIDATE` until exact release, provenance, direct/transitive licenses and notices are verified. No package installation or implementation is implied. The catalogue's own license notes are preserved where present.
 
 | ID | Название | Repo@version | Stage | Package | Лицензия | Capabilities | Статус | Источник |
 |---|---|---|---|---|---|---|---|---|
