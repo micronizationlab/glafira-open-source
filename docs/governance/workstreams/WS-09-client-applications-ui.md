@@ -3,7 +3,8 @@
 > Registry-only workstream sheet. This is an index of evidence and existing decisions, not an approval, implementation claim, or production-readiness statement.
 
 - **Workstream:** 09 — Client Applications & UI
-- **Registry-local grouping IDs:** 09.01–09.27 (labels used only inside `BLOCK_REGISTRY.md`; not the WBS package IDs in [SUBPROJECTS.md](../../../SUBPROJECTS.md)).
+- **WBS packages:** 09.01–09.07 ([SUBPROJECTS.md](../../../SUBPROJECTS.md)).
+- **Registry-local grouping IDs:** 09.01–09.27 (labels used only inside `BLOCK_REGISTRY.md`; they are not the WBS package IDs).
 - **Scope:** Android/Desktop clients, UI foundations, design system, shared client logic, accessibility and platform UX.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
