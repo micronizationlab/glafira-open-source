@@ -142,7 +142,7 @@ The following are registered for discovery traceability only. Unless an accepted
 | GLF-CAN-057 | Chart.js | chartjs/Chart.js@не подтверждено | 1/2 | 09.22 | не подтверждено | Canvas/SVG charts | CANDIDATE | [КАТАЛОГ][КАРТА] |
 | GLF-CAN-058 | TanStack Table | TanStack/table@не подтверждено | 1/2 | 09.23 | не подтверждено | Data table/headless table | CANDIDATE | [КАТАЛОГ][КАРТА] |
 | GLF-CAN-059 | Whisper.cpp | ggml-org/whisper.cpp@не подтверждено | frozen until v1.0 | 10.01 | не подтверждено | Local speech-to-text | CANDIDATE | [КАТАЛОГ][КАРТА] |
-| GLF-CAN-060 | sherpa-onnx | k2-fsa/sherpa-onnx@не подтверждено | later gated | 10.02 | не подтверждено | Local speech/audio inference | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-060 | sherpa-onnx | k2-fsa/sherpa-onnx@не подтверждено | frozen until v1.0 | 10.02 | не подтверждено | Local speech/audio inference | CANDIDATE | [КАТАЛОГ][КАРТА] |
 | GLF-CAN-061 | OpenTelemetry Collector | open-telemetry/opentelemetry-collector@не подтверждено | 1/2 | 11.01 | не подтверждено | Telemetry collection/export | CANDIDATE | [КАТАЛОГ][КАРТА] |
 | GLF-CAN-062 | Prometheus | prometheus/prometheus@не подтверждено | 2 | 11.02 | не подтверждено | Metrics collection | CANDIDATE | [КАТАЛОГ][КАРТА] |
 | GLF-CAN-063 | Grafana | grafana/grafana@не подтверждено | 2 | 11.03 | edition/version license не подтверждены | Dashboards/observability | CANDIDATE | [КАТАЛОГ][КАРТА] |
@@ -170,9 +170,9 @@ The following are registered for discovery traceability only. Unless an accepted
 | GLF-CAN-083 | Compose Multiplatform | JetBrains/compose-multiplatform@не подтверждено | 1/2 | 09.25 | не подтверждено | Cross-platform UI framework; alternative to native AndroidX baseline | CANDIDATE | [КАТАЛОГ] |
 | GLF-CAN-084 | Flutter | flutter/flutter@не подтверждено | 1/2 | 09.26 | не подтверждено | Cross-platform UI framework alternative | CANDIDATE | [КАТАЛОГ] |
 | GLF-CAN-085 | fl_chart | imaNNeo/fl_chart@не подтверждено | 1/2 | 09.27 | не подтверждено | Flutter charting | CANDIDATE | [КАТАЛОГ] |
-| GLF-CAN-086 | Whisper | openai/whisper@не подтверждено | later gated | 10.03 | не подтверждено | Speech-to-text model/software; model artifacts separately licensed | CANDIDATE | [КАТАЛОГ] |
-| GLF-CAN-087 | Vosk | alphacep/vosk-api@не подтверждено | later gated | 10.04 | не подтверждено | Offline speech recognition | CANDIDATE | [КАТАЛОГ] |
-| GLF-CAN-088 | Piper | OHF-Voice/piper1-gpl@не подтверждено | later gated | 10.05 | не подтверждено; exact version/license/voice assets require verification | Local text-to-speech | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-086 | Whisper | openai/whisper@не подтверждено | frozen until v1.0 | 10.03 | не подтверждено | Speech-to-text model/software; model artifacts separately licensed | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-087 | Vosk | alphacep/vosk-api@не подтверждено | frozen until v1.0 | 10.04 | не подтверждено | Offline speech recognition | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-088 | Piper | OHF-Voice/piper1-gpl@не подтверждено | frozen until v1.0 | 10.05 | не подтверждено; exact version/license/voice assets require verification | Local text-to-speech | CANDIDATE | [КАТАЛОГ][КАРТА] |
 | GLF-CAN-089 | Kermit | touchlab/Kermit@не подтверждено | 1/2 | 11.09 | не подтверждено | Kotlin logging facade | CANDIDATE | [КАТАЛОГ][КАРТА] |
 | GLF-CAN-090 | Moby | moby/moby@не подтверждено | 2 | 12.08 | не подтверждено | Container engine candidate for future server profile | CANDIDATE | [КАТАЛОГ][КАРТА] |
 
