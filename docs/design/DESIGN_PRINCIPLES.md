@@ -33,7 +33,7 @@ Never communicate state by color alone. Every status must include a semantic ico
 
 ## 5. Platform implementations
 
-The semantic design language is shared across Android, iOS, Windows Desktop and Windows Agent. Each platform uses its native accessibility, navigation, focus, lifecycle and control conventions. Shared tokens do not require identical widgets or platform code. No production UI framework is selected for Android or iOS. Jetpack Compose appears only in the archived historical logo source and is not an approved production toolkit. Any framework choice requires the evaluation evidence and owner-approved ADR in the framework evaluation plan.
+The semantic design language is shared across Android, iOS, Windows Desktop and Windows Agent. Each platform uses its native accessibility, navigation, focus, lifecycle and control conventions. Shared tokens do not require identical widgets or platform code. **Android's UI foundation is selected by ADR-0022: Jetpack Compose UI with Material 3.** This is the approved Android foundation, not merely an archived logo-source reference. iOS framework selection remains undecided and subject to a separate evidence-backed owner decision. Windows Desktop continues on its separately selected Tauri/React foundation.
 
 ## 6. Accessibility
 
@@ -63,3 +63,11 @@ This profile is a design-token/documentation record only. It does not authorize 
 ## 9. Accessibility and validation note
 
 The canonical starter palette and its existing contrast fixtures remain unchanged. The personal/test profile's fixed color combinations are intentionally documented separately and are not included in the existing WCAG contrast-pair pass.
+
+
+## 10. Platform decision traceability
+
+- Android production UI foundation is selected by ADR-0022: Jetpack Compose UI and Material 3. This is an existing owner-approved decision and must not be described as undecided or merely historical.
+- The archived Compose flower source is historical asset provenance; it does not downgrade or replace the separate ADR-0022 production UI foundation decision.
+- iOS framework selection remains undecided. Windows Desktop retains its separately selected Tauri/React foundation.
+- This documentation correction records existing decisions only; it does not authorize implementation, dependency changes or framework expansion.

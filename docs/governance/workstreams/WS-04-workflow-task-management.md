@@ -23,6 +23,8 @@ No additional NEEDS_ADR block is assigned to this workstream in the current bloc
 
 | Candidate | Name | Status |
 |---|---|---|
+| [GLF-CAN-132](../BLOCK_REGISTRY.md) | Operation Lifecycle Presentation Adapter | **CANDIDATE — cross-workstream reference; canonical count under WS-09** |
+| [GLF-CAN-136](../BLOCK_REGISTRY.md) | Error & Recovery Presentation Contract | **CANDIDATE — cross-workstream reference; canonical count under WS-09** |
 | [GLF-CAN-017](../BLOCK_REGISTRY.md) | Temporal | **CANDIDATE** |
 | [GLF-CAN-018](../BLOCK_REGISTRY.md) | n8n | **CANDIDATE** |
 | [GLF-CAN-019](../BLOCK_REGISTRY.md) | Node-RED | **CANDIDATE** |
