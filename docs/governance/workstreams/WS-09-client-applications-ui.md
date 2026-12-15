@@ -26,16 +26,16 @@
 
 ## Open coverage gaps — 0 NEEDS_ADR / 4 GAP
 
-The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records **9 REGISTERED, 0 NEEDS_ADR, 33 CANDIDATE and 4 GAP**. GLF-BLK-030 is a cross-workstream dependency only and is excluded from WS-09 status counts; it is counted once under WS-12. The four entries below remain coverage gaps; they are not GLF-BLK records and are not reclassified as NEEDS_ADR. GAP 1–3 now have separate Proposed ADR drafts under review. GAP 4 remains an implementation gap pending a separate owner decision.
+The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records **9 REGISTERED, 0 NEEDS_ADR, 35 CANDIDATE and 1 GAP**. GLF-BLK-030 is a cross-workstream dependency only and is excluded from WS-09 status counts; it is counted once under WS-12. GAP 1–3 are closed by explicit owner decisions recorded on 2026-12-15. GAP 4 remains the sole open implementation gap; it is not assigned a GLF-BLK ID or GAP_CODE.
 
 | Coverage gap (no GLF-BLK ID assigned) | Registry classification | Current traceability / boundary |
 |---|---|---|
-| **GAP 1 — Platform-framework decisions** | **GAP**; related candidates remain CANDIDATE | [Proposed ADR draft — platform framework options](../../architecture/adr/drafts/ws09-platform-framework-options.md). GLF-CAN-083 Compose Multiplatform and GLF-CAN-084 Flutter remain CANDIDATE. The existing Android Compose/Material 3 and Windows Tauri/React foundations are not reopened. iOS framework approach remains undecided and outside current delivery authorization. |
-| **GAP 2 — Design-token compiler / token build integration** | **GAP**; GLF-CAN-052 remains CANDIDATE | [Proposed ADR draft — design-token build integration](../../architecture/adr/drafts/ws09-design-token-build-integration.md). Existing token source/schema and validator do not constitute a selected compiler or complete platform bindings. |
-| **GAP 3 — Font and icon package selection** | **GAP**; related candidates remain CANDIDATE | [Proposed ADR draft — font and icon package options](../../architecture/adr/drafts/ws09-font-and-icon-package-options.md). GLF-CAN-049–051 and GLF-CAN-053–054 remain CANDIDATE; no package or font is selected. |
+| **GAP 1 — Platform-framework decisions** | **CLOSED — owner decision 2026-12-15** | Existing Android Compose/Material 3 and Desktop Tauri/React stack retained. Compose Multiplatform, Flutter and iOS are not selected. GLF-CAN-083/084 remain CANDIDATE alternatives only. |
+| **GAP 2 — Design-token compiler / token build integration** | **CLOSED — owner decision 2026-12-15** | Style Dictionary (GLF-CAN-052) selected. Token build integration remains unimplemented and unauthorized; closure is decision-level only. |
+| **GAP 3 — Font and icon package selection** | **CLOSED — owner decision 2026-12-15** | Inter + JetBrains Mono + Lucide selected by owner. Tabler and Phosphor not selected. Exact artifact/asset license and notices audit remains separate. |
 | **GAP 4 — Per-platform component implementation** | **GAP**; implementation coverage gap | GLF-UI-009 and GLF-UI-011 are proposals/contracts, not proof of runtime implementation on each platform. Implementation timing and authorization remain with the owner; no code is authorized by this map. |
 
-These four entries remain counted only in GAP. The three Proposed ADR drafts do not change their registry classification or select a provider. No GAP_CODE is assigned.
+GAP 1–3 are closed by owner decision and no longer count as GAP. GAP 4 remains open and counted once. No GAP_CODE is assigned; no implementation is authorized.
 
 ## Cross-workstream registered coverage
 
@@ -73,6 +73,8 @@ The WBS package IDs below are from [SUBPROJECTS.md](../../../SUBPROJECTS.md); re
 | [GLF-CAN-135](../BLOCK_REGISTRY.md) | Accessibility Evidence Matrix | **CANDIDATE** |
 | [GLF-CAN-136](../BLOCK_REGISTRY.md) | Error & Recovery Presentation Contract | **CANDIDATE** |
 | [GLF-CAN-137](../BLOCK_REGISTRY.md) | Localization & Dynamic Layout Contract | **CANDIDATE** |
+| [GLF-CAN-138](../BLOCK_REGISTRY.md) | openapi-typescript | **CANDIDATE** |
+| [GLF-CAN-139](../BLOCK_REGISTRY.md) | Fabrikt | **CANDIDATE** |
 | [GLF-CAN-045](../BLOCK_REGISTRY.md) | Tauri window-state plugin | **CANDIDATE** |
 | [GLF-CAN-046](../BLOCK_REGISTRY.md) | Radix UI | **CANDIDATE** |
 | [GLF-CAN-047](../BLOCK_REGISTRY.md) | shadcn/ui | **CANDIDATE** |
