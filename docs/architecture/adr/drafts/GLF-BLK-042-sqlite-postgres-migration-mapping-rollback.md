@@ -77,7 +77,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Validation and acceptance criteria
 
-Критерии и тесты, перечисленные выше, должны быть воспроизводимы, документированы и проверены на целевой платформе до owner decision.
+Критерии и тесты, перечисленные выше, остаются обязательными evidence gates после owner decision и до любой миграции.
 
 ## Migration and exit strategy
 
@@ -182,8 +182,8 @@ Never export private device keys, bearer/session tokens, password plaintext, rec
 
 | Option | Before cutover | After cutover | Principal trade-off |
 |---|---|---|---|
-| A — Snapshot restore | Restore/retain the source snapshot; target staging is discarded | Restore old authority only if no target writes were accepted, otherwise freeze and reconcile first | Simple boundary, narrow safe rollback window |
-| B — Forward-fix | Correct target mapping and resume idempotent runner | Keep target authoritative and repair data through a versioned corrective migration | Avoids reverse mapping; requires confidence in target repair |
+| A — Snapshot restore (owner-selected rollback element) | Restore/retain the source snapshot; target staging is discarded | Restore old authority only if no target writes were accepted, otherwise freeze and reconcile first | Simple boundary, narrow safe rollback window |
+| B — Forward-fix (owner-selected rollback element) | Correct target mapping and resume idempotent runner | Keep target authoritative and repair data through a versioned corrective migration | Avoids reverse mapping; requires confidence in target repair |
 | C — Reverse mapping / journal replay | Not normally needed | Reverse-map only when proven lossless, or replay a durable post-cutover operation journal into the restored source | Strongest continuity potential; highest proof burden |
 | D — Stop-and-recover | Preserve both snapshots and evidence; no authority switch | Freeze shared writes, preserve accepted-operation journal, require owner-directed recovery | Safest when semantics cannot be proven; availability cost |
 
