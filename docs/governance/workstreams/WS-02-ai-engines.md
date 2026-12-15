@@ -5,9 +5,9 @@
 - **Workstream:** 02 — AI Engines
 - **Package range:** 02.01–02.12
 - **Scope:** Модельные runtime, адаптеры, маршрутизация, совместимость запросов и compute.
-- **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
+- **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); current statuses are preserved.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** [ADR-0001](../../architecture/adr/0001-*.md), [ADR-0014](../../architecture/adr/0014-*.md), [ADR-0015](../../architecture/adr/0015-*.md), [ADR-0023](../../architecture/adr/0023-*.md)
+- **Relevant ADR index:** [ADR-0001](../../architecture/adr/README.md), [ADR-0014](../../architecture/adr/README.md), [ADR-0015](../../architecture/adr/README.md), [ADR-0023](../../architecture/adr/README.md)
 
 ## Registered blocks
 
@@ -19,12 +19,12 @@
 | [GLF-BLK-027](../BLOCK_REGISTRY.md) | Qwen2.5-14B-Instruct | **REGISTERED** | 0001, 0014 |
 | [GLF-BLK-028](../BLOCK_REGISTRY.md) | Qwen2.5-Coder-14B / 7B | **REGISTERED** | 0001, 0014 |
 | [GLF-BLK-029](../BLOCK_REGISTRY.md) | Qwen2.5-1.5B-Instruct-GGUF | **REGISTERED** | 0001 |
-| [GLF-BLK-036](../BLOCK_REGISTRY.md) | ModelEnvironment loopback validation + environment allowlist | **REGISTERED** | 0023, repository PR #475 |
+| [GLF-BLK-036](../BLOCK_REGISTRY.md) | ModelEnvironment loopback validation + environment allowlist | **REGISTERED** | 0023, PR #475 |
 | [GLF-BLK-040](../BLOCK_REGISTRY.md) | Core Lite loopback model health probe | **REGISTERED** | 0023, repository |
 
 ## Open requirements — NEEDS_ADR
 
-No additional NEEDS_ADR block is assigned to this workstream in the current block table. This is not a claim that every WBS leaf is implemented.
+No additional NEEDS_ADR block is assigned in the current block table; this does not mean every WBS leaf is implemented.
 
 ## Candidate inventory — status unchanged
 
@@ -37,14 +37,13 @@ No additional NEEDS_ADR block is assigned to this workstream in the current bloc
 
 ## Ownership and boundaries
 
-Model Router is the stable abstraction. Optional runtimes/adapters remain optional; no candidate is a provider choice, and no cloud fallback or mandatory LLM is implied.
+Model Router is the stable abstraction. Optional runtimes/adapters remain optional; no candidate is a provider choice, no cloud fallback and no mandatory LLM are implied.
 
 ## Change-control rules
 
-- Candidate status remains **CANDIDATE** until a controlling ADR explicitly selects the capability; no status is changed by this registry PR.
-- **NEEDS_ADR** remains unresolved until the corresponding ADR is accepted; a draft or merged documentation PR alone does not promote it.
-- **REGISTERED** means selected by an accepted ADR; it does not mean installed, integrated, tested end-to-end, or production-ready.
-- No provider, framework, runtime, backup engine, storage destination, cryptographic library or external service is selected by this sheet.
+- Candidate remains **CANDIDATE** until a controlling ADR explicitly selects it.
+- NEEDS_ADR remains unresolved until its ADR is accepted; draft/merge of registry documentation does not promote it.
+- REGISTERED means selected by an accepted ADR, not installed, integrated, tested end-to-end or production-ready.
+- No provider, framework, runtime, storage destination or library is selected here.
 - No dependencies, manifests, lockfiles, code, workflows, branch protection, required checks, RRS or Voice implementation are changed.
-- Versions, revisions, licenses and compatibility remain as recorded in the canonical registry; unknown evidence remains unknown.
-
+- Unknown versions, revisions, licenses and compatibility remain unknown as in the canonical registry.
