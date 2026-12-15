@@ -115,8 +115,15 @@ Measure encryption/decryption throughput, HPKE encapsulation/decapsulation laten
 
 The wire contract remains library-neutral. A selected implementation must encode/decode the exact existing suite identifiers and pass cross-implementation vectors. Any suite change requires a versioned contract/ADR, explicit dual-read/rotation strategy, and owner approval. Existing ciphertext is not rewritten without a tested migration plan. Library replacement must preserve key formats or provide a controlled rewrapping migration; private keys are never exported in plaintext.
 
-## Approval
+## Рекомендация (не решение)
 
+**Первый кандидат для proof-of-concept:** Google Tink как high-level API boundary, только если доказана поддержка точного RFC 9180 HPKE Base suite (X25519/HKDF-SHA256 + HKDF-SHA256 + AES-128-GCM), отдельно AES-256-GCM content encryption и Android API 26–32. Это предпочтительнее ручной сборки низкоуровневых примитивов, если фактическая поддержка совпадает с протоколом.
+
+**Резерв:** Bouncy Castle, если Tink не покрывает полный suite или API 26–32. Низкоуровневый API требует строгой обёртки, test vectors и review key/nonce lifecycle. Rust hpke не первый кандидат для Android, пока не доказана интеграционная выгода и не исключено дублирование crypto stack.
+
+Нужны точные suite identifiers, RFC vectors, nonce crash-consistency, API matrix, license/notice inventory и recovery drill. Решение остаётся за владельцем. Версии и лицензии — **не подтверждено**.
+
+## Approval
 - **Owner decision:** Pending. No implementation selected.
 - **Decision date:** Not assigned.
 - **Conditions:** Exact suite interoperability, nonce strategy, API 26–32 proof, recovery/key hierarchy, physical-device benchmarks, and license/notice review. No code or dependency changes are authorized by this draft.
