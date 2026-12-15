@@ -41,7 +41,9 @@ Manifest signature lifecycle; publisher trust/revocation; capability schema; own
 
 ## Рекомендация (не решение)
 
-Предлагается принять именно описанную последовательность как обязательный порядок исследования; конкретный провайдер, инструмент, стек или технология не выбираются этим Draft ADR. Окончательное решение остаётся за владельцем.
+Предлагается строить **Core-owned manifest trust + out-of-process sandbox** вокруг MCP protocol, не отдавая SDK право авторизации. Такой подход сохраняет interoperability, но держит permissions и policy в Mother Core и уменьшает blast radius. FastMCP/MCP SDK можно сравнивать только после proof manifest signature, egress/filesystem limits и process isolation на целевых ОС.
+
+Окончательный выбор технологии и решение по переходу к следующей стадии остаются за владельцем. Версии и лицензии — **не подтверждено**.
 
 ## Component and license evidence
 
