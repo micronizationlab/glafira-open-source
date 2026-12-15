@@ -90,3 +90,8 @@ The isolated restore drill, integrity/tamper checks, owner/device/revocation/del
 ## Governance boundary
 
 The owner selection is fixed: restic. Kopia, Borg and the combined native-PostgreSQL-plus-file-backup workflow are rejected; do not reselect them unless the owner explicitly reopens the decision. Database-consistent SQLite/PostgreSQL snapshot/export remains a required input to the restic backup, not a competing engine selection. Destination, encryption library/key service, key custody, retention policy and production schedule remain undecided. GLF-BLK-047's broader registration state is not changed by this ADR update. No dependency, code, workflow, RRS, WS13–WS16 or Voice changes. No production-readiness claim.
+
+
+## Owner selection confirmation — 2026-12-15
+
+The owner-selected backup engine is **restic**. Kopia and Borg are not selected as backup engines. This decision is fixed and supersedes any earlier draft language that treated engine selection as pending. Destination and key custody decisions already recorded by the owner remain unchanged. Restore, integrity, key-recovery and database-consistency evidence gates remain mandatory. No dependency or implementation is authorized.
