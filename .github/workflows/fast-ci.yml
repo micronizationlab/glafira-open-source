@@ -3,15 +3,15 @@ name: Fast CI
 on:
   workflow_call:
     inputs:
-      android:
+      run_android:
         type: boolean
         required: false
         default: true
-      core:
+      run_core_lite:
         type: boolean
         required: false
         default: true
-      desktop:
+      run_desktop:
         type: boolean
         required: false
         default: true
@@ -60,9 +60,7 @@ concurrency:
 
 jobs:
   android-apk:
-    # fast-ci.yml is a reusable workflow: path scope is passed by the caller
-    # as run_android; needs.detect-changes exists only in pr-gate.yml.
-    if: ${{ inputs.android || inputs.run_android || inputs.generate_android_dependency_candidate }}
+    if: ${{ inputs.run_android || inputs.generate_android_dependency_candidate }}
     name: Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -222,7 +220,7 @@ jobs:
           retention-days: 3
 
   core-lite:
-    if: ${{ (inputs.core || inputs.run_core_lite) && !inputs.generate_android_dependency_candidate }}
+    if: ${{ inputs.run_core_lite && !inputs.generate_android_dependency_candidate }}
     name: Core Lite wheel and unit tests
     runs-on: windows-2025
     timeout-minutes: 15
@@ -273,7 +271,7 @@ jobs:
           retention-days: 3
 
   tauri-native-build:
-    if: ${{ (inputs.desktop || inputs.run_desktop) && !inputs.generate_android_dependency_candidate }}
+    if: ${{ inputs.run_desktop && !inputs.generate_android_dependency_candidate }}
     name: Tauri native build
     runs-on: windows-2025
     timeout-minutes: 20
