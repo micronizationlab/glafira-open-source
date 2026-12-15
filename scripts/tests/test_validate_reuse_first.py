@@ -266,6 +266,35 @@ class ReuseFirstPreflightTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("exactly one active task JSON", result.stderr)
 
+    def _workflow_implementation(self, extra_paths=()):
+        workflow_path = ".github/workflows/reuse-first-regression.yml"
+        self._write(workflow_path, "name: regression\\n")
+        paths = [workflow_path]
+        for path in extra_paths:
+            self._write(path, "mixed change\\n")
+            paths.append(path)
+        self._git("add", *paths)
+        self._git("commit", "-m", "ci(test): exercise workflow-only classification")
+
+    def test_pure_workflow_only_pr_is_exempt_from_task_json_and_preflight(self):
+        self._workflow_implementation()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("Workflow-only PR", result.stdout)
+        self.assertIn("required-ci, DCO and policy-checks remain mandatory", result.stdout)
+
+    def test_workflow_plus_documentation_is_not_exempt(self):
+        self._workflow_implementation(["docs/workflow-note.md"])
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("exactly one active task JSON", result.stderr)
+
+    def test_workflow_plus_application_or_script_path_is_not_exempt(self):
+        self._workflow_implementation(["apps/core/workflow-adjacent.py"])
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("exactly one active task JSON", result.stderr)
+
     def test_legacy_pr_before_enforcement_is_grandfathered(self):
         policy = json.loads((self.repo / POLICY_PATH).read_text(encoding="utf-8"))
         policy["enforce_after"] = "2999-01-01T00:00:00Z"
