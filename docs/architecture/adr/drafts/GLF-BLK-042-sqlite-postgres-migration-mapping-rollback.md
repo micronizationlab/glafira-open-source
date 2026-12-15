@@ -132,3 +132,86 @@ For each mapping row record: stable source key; target key; owner partition; par
 ## Evidence and owner gate
 
 The migration report must include source/target schema revisions, snapshot identifier, mapping version, per-owner/per-entity counts, checksum totals, quarantined records, conflicts, operation reconciliation, elapsed time, disk/WAL headroom, freeze duration, RPO/RTO observations and rollback outcome. Any unresolved data loss, owner-isolation discrepancy, missing tombstone or unproven reverse mapping blocks cutover. The owner-selected runner is recorded in ADR-050; this requirements draft remains Proposed while mapping and rollback evidence gates remain. No migration execution, cutover or dependency addition is authorized.
+
+
+## Mapping, reconciliation and rollback options — owner decision pending
+
+The migration executor is fixed: the project-owned idempotent runner selected in ADR-050. The alternatives below concern data semantics and migration control only; they do not reopen tool selection or authorize execution/cutover.
+
+### Entity and identifier mapping
+
+| Data class | Invariant | Candidate mapping approaches (not selected) |
+|---|---|---|
+| Owner/profile | Immutable owner ID and strict owner partition; no inferred cross-owner merge | Preserve UUID/text ID byte-for-byte; or deterministic namespace-qualified mapping with a permanent source→target crosswalk |
+| Device/public-key identity | Stable device ID and public-key fingerprint; revoked identity remains revoked | Preserve source IDs and key fingerprints; or crosswalk only if target type/namespace collision is demonstrated |
+| Permissions | Preserve grant identity, subject/resource/action/scope, version and revocation | Direct row mapping with explicit enum/version translation; or normalized target grant tables with lossless crosswalk |
+| Conversations/messages | Preserve owner, conversation/message identity, causal ordering and ciphertext references | Preserve IDs and timestamps with explicit UTC normalization; or stable composite key only when source identifiers are not globally unique |
+| Memory/history | Preserve record IDs, version chain, provenance, supersession and deletion markers | Append-only version-row mapping; or parent record plus immutable history table with source version crosswalk |
+| Operations/outbox | Preserve operation ID, idempotency key, causal refs, state and durable ACK | Exact identifier/state preservation; or explicit crosswalk with one-to-one proof (never mint IDs silently) |
+| Tombstones/deletions | Preserve tombstone identity, scope, causal/version data and purge semantics | First-class tombstone rows; or target deletion ledger with exact source crosswalk |
+| Attachments/blobs | Preserve content identity, ciphertext, metadata and owner linkage | Content-addressed immutable object mapping; or opaque blob ID crosswalk with ciphertext hash validation |
+| Audit/configuration | Preserve event identity, sequence/provenance and schema semantics | Append-only event mapping; versioned configuration transform with reversible manifest |
+
+For every entity and semantically meaningful field, the versioned mapping manifest must define source/target schema revision, source and target key, owner partition, parent relation, null/default behavior, enum transform, timestamp precision/timezone, encryption boundary, PII class, conflict rule, deletion semantics, checksum inputs, reconciliation query and rollback representation. Unknown fields and enum values are quarantined, not discarded or guessed.
+
+### Schema versioning options
+
+- **A — Explicit schema ledger:** source and target each expose a monotonically versioned schema identifier; runner accepts only declared source→target mapping versions.
+- **B — Versioned migration manifest:** each run pins schema fingerprints plus a separately versioned mapping manifest; a reviewed compatibility table permits known source versions.
+- **C — Hybrid:** schema ledger is authoritative while the immutable run manifest captures exact fingerprints, mapping version, runner build and snapshot identity.
+
+All approaches must reject unknown schema drift before writes, support deterministic dry-run output, and make the mapping artifact reproducible. Selection remains open.
+
+### Reconciliation options
+
+- **A — Freeze-and-compare:** pause source writes, take a consistent snapshot, import, then compare per-owner/per-entity counts, key sets, referential integrity, semantic fields and deterministic checksums. Simpler proof boundary; requires a controlled write freeze.
+- **B — Snapshot plus append-only change journal:** copy a consistent snapshot, capture subsequent source mutations in a durable ordered journal, replay to a verified high-water mark, then fence source writes and reconcile. Less freeze time; more ordering, replay and failure complexity.
+- **C — Dual-read shadow verification (not dual-write):** import to target, compare deterministic read projections while source remains sole writer, then freeze and final-reconcile before single-writer cutover. Useful for detecting mapping defects; requires carefully defined read equivalence.
+
+No last-write-wins policy is assumed. Conflicts require a deterministic domain rule or quarantine plus owner-visible resolution. Acknowledged operations, idempotency outcomes, tombstones and revocations must reconcile exactly. Pending operations must be reauthorized against current device/permission state after migration; enqueue-time authorization is insufficient.
+
+### Encrypted transfer options
+
+- **A — Encrypted transport channel:** transfer over authenticated TLS with strict peer/authority verification; source and target storage encryption remain independent.
+- **B — Encrypted export bundle:** serialize an allowlisted snapshot into an authenticated encrypted archive, with separately delivered key material and a signed manifest.
+- **C — Hybrid:** TLS transfer of an encrypted, checksummed bundle; verify manifest and ciphertext hashes before import.
+
+Never export private device keys, bearer/session tokens, password plaintext, recovery secrets or active challenges. Opaque encrypted payloads are checked through authenticated metadata and ciphertext hashes; decryption is not required for migration integrity. Key custody and exact transport/archive implementation remain unselected.
+
+### Rollback options
+
+| Option | Before cutover | After cutover | Principal trade-off |
+|---|---|---|---|
+| A — Snapshot restore | Restore/retain the source snapshot; target staging is discarded | Restore old authority only if no target writes were accepted, otherwise freeze and reconcile first | Simple boundary, narrow safe rollback window |
+| B — Forward-fix | Correct target mapping and resume idempotent runner | Keep target authoritative and repair data through a versioned corrective migration | Avoids reverse mapping; requires confidence in target repair |
+| C — Reverse mapping / journal replay | Not normally needed | Reverse-map only when proven lossless, or replay a durable post-cutover operation journal into the restored source | Strongest continuity potential; highest proof burden |
+| D — Stop-and-recover | Preserve both snapshots and evidence; no authority switch | Freeze shared writes, preserve accepted-operation journal, require owner-directed recovery | Safest when semantics cannot be proven; availability cost |
+
+Rollback is never merely a connection-string flip. At every point there is exactly one writable authority. If reverse mapping is not proven lossless, writes stop; accepted operations are not silently dropped, duplicated or reissued with new IDs. Revocations and tombstones must never be undone by rollback.
+
+### Migration fixtures and evidence corpus
+
+Build synthetic, deterministic fixtures covering: multiple owners with overlapping local identifiers; null/legacy fields; every enum value plus unknown values; timestamp offsets and precision boundaries; duplicate and colliding IDs; parent/child ordering; memory version branches/provenance/deletion; pending/accepted/rejected operations; duplicate idempotency keys; ACK variants; tombstones and purge markers; revoked devices/grants; encrypted payloads and missing blobs; interrupted batches and corrupted manifests.
+
+Each fixture has expected canonical target rows, checksums, quarantine outcomes and rollback expectations. Include property-based and metamorphic tests where practical: repeated execution produces identical output; replaying a completed batch changes nothing; source ordering does not change deterministic mapping; unknown values never disappear; owner partitions never cross.
+
+### Non-decisions and cutover gate
+
+Mapping strategy, schema versioning, reconciliation mode, encrypted transfer format and rollback option remain unselected. The idempotent runner remains the only selected executor. No migration, cutover, dependency addition or dual-write is authorized. Status remains **Proposed** until the owner selects the options and the evidence package is complete.
+
+
+## Owner decision — migration semantics (2026-12-15)
+
+**Selected by the project owner; do not reopen or substitute these choices.**
+
+- Mapping: complete explicit mapping for owner, device, permissions, conversations, memory, operations, ACK and tombstones.
+- Schema versioning: hybrid schema ledger plus versioned migration manifest.
+- Reconciliation: consistent snapshot plus durable ordered change journal. Freeze-and-compare and shadow-read are rejected.
+- Encrypted transfer: hybrid authenticated TLS transport plus encrypted bundle.
+- Rollback: hybrid snapshot restore plus forward-fix.
+- Fixtures: deterministic fixtures must cover ID collisions, repeated execution/replay, lost ACK, tombstones, memory history, encrypted data and interrupted migrations.
+- Overall: project-owned idempotent runner + snapshot/change journal + TLS/encrypted bundle + snapshot restore/forward-fix.
+- Dual-write is not permitted.
+- Operation IDs, idempotency keys, ACK identities/outcomes and tombstones must be preserved exactly; they are not replaced or silently regenerated.
+
+These choices define the target migration design, not permission to execute a migration or cut over authority. No implementation/dependency change or production-readiness claim is made. The ADR lifecycle status remains **Proposed**; no Accepted status is assigned.
