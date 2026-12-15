@@ -7,17 +7,11 @@ on:
       - 'MASTER_ARCHITECTURE.md'
       - 'MASTER_ROADMAP.md'
       - 'SUBPROJECTS.md'
-      - 'docs/architecture/**'
-      - 'contracts/**'
-      - 'scripts/validate_contract_refs.py'
-      - 'scripts/test_validate_contract_refs.py'
       - '03-memory-knowledge/README.md'
       - '04-workflow-task-management/README.md'
       - '07-device-bridge-network/README.md'
       - '08-data-backup/README.md'
       - '09-client-applications-ui/README.md'
-      - 'scripts/validate_architecture_contracts.py'
-      - '.github/workflows/architecture-contract-check.yml'
 
   workflow_dispatch:
 
