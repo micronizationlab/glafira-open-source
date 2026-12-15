@@ -7,7 +7,7 @@
 - **Scope:** Databases, migrations, file storage, backup manifests, encryption, retention, integrity and restore.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** [ADR-0008](../../architecture/adr/0008-*.md), [ADR-0010](../../architecture/adr/0010-*.md), [ADR-0011](../../architecture/adr/0011-*.md), [ADR-0015](../../architecture/adr/0015-*.md), [ADR-0028](../../architecture/adr/0028-*.md), [GLF-BLK-042-sqlite-postgres-migration-mapping-rollback](../../architecture/adr/drafts/GLF-BLK-042-sqlite-postgres-migration-mapping-rollback.md), [GLF-BLK-047-backup-restore-drill-first](../../architecture/adr/drafts/GLF-BLK-047-backup-restore-drill-first.md)
+- **Relevant ADR/evidence:** [ADR-0008](../../architecture/adr/README.md), [ADR-0010](../../architecture/adr/README.md), [ADR-0011](../../architecture/adr/README.md), [ADR-0015](../../architecture/adr/README.md), [ADR-0028](../../architecture/adr/README.md), [GLF-BLK-042-sqlite-postgres-migration-mapping-rollback](../../architecture/adr/drafts/GLF-BLK-042-sqlite-postgres-migration-mapping-rollback.md), [GLF-BLK-047-backup-restore-drill-first](../../architecture/adr/drafts/GLF-BLK-047-backup-restore-drill-first.md)
 
 ## Registered blocks
 
