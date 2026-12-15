@@ -20,6 +20,7 @@ class DesktopLockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", events)
         self.assertNotIn("workflow_run:", events)
         self.assertIn("push:", events)
+        self.assertIn("- maintenance/desktop-lockfiles-513", events)
         self.assertNotIn("\n  pull_request:", events)
         self.assertIn('EVENT_REF" = "refs/heads/main"', self.validation)
         self.assertIn('EVENT_REF" = "refs/heads/maintenance/desktop-lockfiles-513"', self.validation)
