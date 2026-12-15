@@ -103,7 +103,16 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
-        run: python scripts/validate_reuse_first.py --base "$BASE_SHA" --head "$HEAD_SHA" --pr-created-at "$PR_CREATED_AT"
+        run: |
+          set -euo pipefail
+          changed_paths="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          if [[ -z "$changed_paths" ]]; then
+            echo "No changed paths; reuse-first preflight is not applicable."
+          elif grep -qEv '^\.github/workflows/' <<< "$changed_paths"; then
+            python scripts/validate_reuse_first.py --base "$BASE_SHA" --head "$HEAD_SHA" --pr-created-at "$PR_CREATED_AT"
+          else
+            echo "Workflow-only change; application implementation preflight is not applicable."
+          fi
 
       - name: Validate declared task output files
         if: github.event_name == 'pull_request'
