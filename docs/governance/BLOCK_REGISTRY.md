@@ -46,7 +46,7 @@ Counts below are taken from the corresponding workstream maps and preserve the c
 | [WS-08 — Data & Backup](workstreams/WS-08-data-backup.md) | 7 | 6 | 0 | не распределён | не размечено |
 | [WS-09 — Client Applications & UI](workstreams/WS-09-client-applications-ui.md) | 9 | 32 | 0 | 4 | не размечено |
 | [WS-10 — Voice & Multimodal (frozen)](workstreams/WS-10-voice-multimodal.md) | 0 | 5 | 0 | не распределён | не размечено |
-| [WS-11 — Observability & Quality](workstreams/WS-11-observability-quality.md) | 1 | 14 | 0 | не распределён | не размечено |
+| [WS-11 — Observability & Quality](workstreams/WS-11-observability-quality.md) | 3 | 15 | 0 | не распределён | не размечено |
 
 
 
@@ -134,6 +134,8 @@ The following candidate IDs exist in the canonical block table but are not liste
 | GLF-BLK-054 | Typed Python Core configuration — pydantic-settings | pydantic/pydantic-settings@exact release/revision не подтверждены | 1, 2 | 01.11 | Exact release license/notices не подтверждены | Typed and validated Core settings with explicit source precedence; secret fields require redaction | REGISTERED | [ADR-0031] |
 | GLF-BLK-055 | UUIDv7 identifier generation — uuid-utils | aminalaee/uuid-utils@exact release/revision не подтверждены | 1, 2 | 01.12 | Exact release license/notices не подтверждены | Selected Python UUIDv7 generation utility; existing persisted identifiers remain immutable | REGISTERED | [ADR-0032] |
 | GLF-BLK-056 | Core file coordination — filelock | tox-dev/filelock@exact release/revision не подтверждены | 1, 2 | 01.13 | Exact release license/notices не подтверждены | Bounded cross-platform file-level mutual exclusion; not a database transaction or distributed lock | REGISTERED | [ADR-0033] |
+| GLF-BLK-077 | Rust structured instrumentation — tracing + tracing-subscriber | tokio-rs/tracing@exact crate releases/features не подтверждены | 1, 2 | 11.12 | Exact crate licenses/notices не подтверждены | Rust structured instrumentation/subscriber pair; complements OpenTelemetry/structlog; no exporter or backend selected | REGISTERED | [ADR-0050] |
+| GLF-BLK-078 | Kotlin logging facade — Kermit | touchlab/Kermit@exact release/revision не подтверждены | 1, 2 | 11.13 | Exact release license/notices не подтверждены | Kotlin client logging facade; complements existing observability boundary; no telemetry backend or unrestricted export selected | REGISTERED | [ADR-0051] |
 | GLF-BLK-048 | Android Ed25519 API 26–32 compatibility | Bouncy Castle (GLF-CAN-099; exact artifact/version не подтверждено); direct instance; software custody | 1, 2 | 06.16 | Exact artifact license/notices не подтверждено | Ed25519 device signing; no global provider replacement; explicit software-key custody | REGISTERED | [GLF-BLK-048 owner decision 2026-12-15] |
 
 **Primary block arithmetic:** GLF-BLK-001–040 (40) + GLF-BLK-041–043 (3) + GLF-BLK-044–048 (5) = **48 unique primary block records**. Repeated references in secondary tables do not create additional records.
@@ -291,6 +293,8 @@ The following are listed for discovery traceability only. Unless an owner-select
 | GLF-CAN-138 | openapi-typescript | https://github.com/openapi-ts/openapi-typescript | 01/1,2 | не подтверждено для точного релиза/артефакта | TypeScript OpenAPI type generation; selected capability has a separate REGISTERED block; exact release/provenance/license remain open | CANDIDATE | [OWNER][ADR-0029] |
 | GLF-CAN-139 | Fabrikt | https://github.com/fabrikt-io/fabrikt | 01/1,2 | не подтверждено для точного релиза/артефакта | Kotlin OpenAPI client generation; selected capability has a separate REGISTERED block; exact release/provenance/license remain open | CANDIDATE | [OWNER][ADR-0030] |
 | GLF-CAN-147 | pydantic-settings | https://github.com/pydantic/pydantic-settings | 01/1,2 | не подтверждено для точного релиза/артефакта | Typed Python Core settings; selected capability has a separate REGISTERED block; exact release/provenance/license remain open | CANDIDATE | [OWNER][ADR-0031] |
+
+| GLF-CAN-144 | tracing + tracing-subscriber | https://github.com/tokio-rs/tracing | 11/1,2 | не подтверждено для точных crate releases | Rust structured instrumentation; selected capability has a separate REGISTERED block; exact crates/features/license evidence pending | CANDIDATE | [OWNER][ADR-0050] |
 
 > **Owner exclusions:** GLF-CAN-127 (Occular-OCR) is intentionally not allocated or listed: model weights use Modified AI Pubs OpenRAIL-M, which the owner has determined incompatible with the project's Apache-2.0 direction. Tesseract is also intentionally excluded per owner direction; RapidOCR remains the OCR candidate. These exclusions are not candidate records and must not be reintroduced by catalogue synchronization.
 
