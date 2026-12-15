@@ -932,19 +932,138 @@
       .sidebar, .inspector { display: none; }
       .grid { grid-template-columns: 1fr; }
     }
+
+    /* Owner-directed finish: green everyday typography, semantic gray/red states,
+       and genuinely recessed porcelain-on-porcelain key lettering. */
+    :root {
+      --ink: #245b24;
+      --muted: #477a43;
+      --subtle: #6d9567;
+      --brand-ink: #28652b;
+      --brand: #3e6f20;
+      --brand-deep: #3e6f20;
+      --brand-soft: #edf7e5;
+      --blue-deep: #28652b;
+      --amber: #b4232f;
+      --red: #b4232f;
+      --porcelain-shadow: rgba(67, 105, 56, .16);
+      --state-normal: #28652b;
+      --state-disabled: #89938a;
+      --state-alert: #b4232f;
+    }
+
+    body, body * {
+      color: var(--state-normal) !important;
+    }
+
+    .frame-title, .h1, .phone-title, .owner-meta div:first-child,
+    .card-title, .v, .row .title, .note-title, .inspector h3,
+    .trace-id, .trace-line, .privacy-note, .caption, .qr-box,
+    .nav-label, .nav-item, .sub, .card-sub, .k, .mono,
+    .row .desc, .phone-sub, .note-text, .meta-row, .seg, .bnav {
+      color: var(--state-normal) !important;
+    }
+
+    .badge.ok, .badge.info { color: var(--state-normal) !important; }
+    .badge.warn, .badge.danger,
+    .engraved-red, [data-state="error"], [data-state="alert"],
+    .is-error, .is-alert {
+      color: var(--state-alert) !important;
+    }
+
+    .badge.neutral, [aria-disabled="true"], [disabled],
+    .is-offline, .is-disabled, [data-state="offline"], [data-state="disabled"] {
+      color: var(--state-disabled) !important;
+    }
+
+    .engraved, .engraved-ink, .engraved-blue, .engraved-amber,
+    .engraved-red {
+      color: var(--state-normal) !important;
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.98),
+        0 -1px 1px rgba(49,104,39,.24),
+        0 1px 2px rgba(49,104,39,.12);
+    }
+
+    .porcelain-active, .nav-item.active, .seg.active, .btn {
+      position: relative;
+      border-radius: 15px;
+      background:
+        radial-gradient(ellipse at 28% 12%, rgba(255,255,255,.99) 0%, rgba(255,255,255,.76) 25%, transparent 58%),
+        linear-gradient(180deg, #ffffff 0%, #f5faef 48%, #e1efd5 100%) !important;
+      border: 1px solid rgba(255,255,255,.98) !important;
+      box-shadow:
+        inset 0 2px 2px rgba(255,255,255,1),
+        inset 0 -2px 4px rgba(76,120,56,.10),
+        0 2px 0 rgba(188,211,174,.92),
+        0 6px 12px rgba(75,111,62,.13),
+        0 1px 3px rgba(75,111,62,.10) !important;
+      transform: translateY(-1px);
+    }
+
+    .porcelain-active .engraved,
+    .nav-item.active .engraved,
+    .seg.active,
+    .btn .engraved,
+    .btn .engraved-ink {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 7px;
+      background:
+        linear-gradient(180deg, rgba(222,235,211,.88), rgba(255,255,255,.96) 44%, rgba(235,245,226,.92)) !important;
+      box-shadow:
+        inset 0 2px 4px rgba(83,119,68,.18),
+        inset 0 1px 0 rgba(255,255,255,.98),
+        0 1px 0 rgba(255,255,255,.92) !important;
+      text-shadow:
+        0 1px 0 rgba(255,255,255,.98),
+        0 -1px 1px rgba(56,105,43,.22) !important;
+    }
+
+    .btn {
+      border-radius: 13px;
+      padding: 8px 12px;
+      overflow: visible;
+    }
+
+    .btn:active, .porcelain-active:active {
+      transform: translateY(1px);
+      box-shadow:
+        inset 0 3px 6px rgba(76,120,56,.16),
+        inset 0 1px 0 rgba(255,255,255,.98),
+        0 1px 2px rgba(75,111,62,.10) !important;
+    }
+
+    .btn.secondary {
+      background:
+        radial-gradient(ellipse at 28% 12%, rgba(255,255,255,.99), rgba(255,255,255,.74) 26%, transparent 58%),
+        linear-gradient(180deg, #fff 0%, #f7faf4 52%, #e9f0e4 100%) !important;
+    }
+
+    .seg:not(.active), .bnav:not(.active), .nav-item:not(.active) {
+      background-color: transparent;
+    }
+
+    .engraved-red, [data-state="error"], [data-state="alert"],
+    .is-error, .is-alert { color: var(--state-alert) !important; }
+
+    .avatar { color: #ffffff !important; }
+
+    .flower {
+      object-fit: contain;
+      filter: drop-shadow(0 3px 5px rgba(62,111,32,.20));
+    }
+
+    .petal { display: none; }
+
+    @media (max-width: 1220px) {
+      body { padding: 14px; }
+      .board { grid-template-columns: minmax(0, 1fr); }
+    }
+
   </style>
 </head>
 <body>
-  <svg width="0" height="0" style="position:absolute">
-    <defs>
-      <linearGradient id="petalGrad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#bbf7d0" />
-        <stop offset="45%" stop-color="#4ade80" />
-        <stop offset="100%" stop-color="#15803d" />
-      </linearGradient>
-    </defs>
-  </svg>
-
   <div class="board">
     <section class="frame" aria-label="GLAFIRA Desktop concept">
       <div class="frame-head">
@@ -1145,16 +1264,7 @@
 
         <div class="phone-screen">
           <div class="phone-header">
-            <svg class="flower" viewBox="0 0 34 34" aria-label="GLAFIRA flower placeholder">
-              <g>
-                <ellipse class="petal" cx="17" cy="8" rx="5.5" ry="7" />
-                <ellipse class="petal" cx="25.5" cy="13.5" rx="5.5" ry="7" transform="rotate(72 25.5 13.5)" />
-                <ellipse class="petal" cx="22.5" cy="23.5" rx="5.5" ry="7" transform="rotate(144 22.5 23.5)" />
-                <ellipse class="petal" cx="11.5" cy="23.5" rx="5.5" ry="7" transform="rotate(216 11.5 23.5)" />
-                <ellipse class="petal" cx="8.5" cy="13.5" rx="5.5" ry="7" transform="rotate(288 8.5 13.5)" />
-                <circle cx="17" cy="17" r="3.2" fill="#166534" />
-              </g>
-            </svg>
+            <img class="flower" src="../assets/glafira-flower.svg" alt="GLAFIRA — фирменный пятилистный зелёный цветок" />
 
             <div>
               <div class="phone-title">GLAFIRA</div>
@@ -1268,7 +1378,7 @@
   <p class="caption">
     Концепт-макет: фарфоровые активные элементы, лаковые вдавленные надписи,
     смесь компактности ICQ2003 и мягкой стеклянной плотности современного iOS.
-    Цветок — placeholder, не финальный бренд-ассет.
+    Использован фирменный пятилистный цветок GLAFIRA из канонического SVG-ассета.
   </p>
 </body>
 </html>
