@@ -616,4 +616,3 @@ This section records traceability only. Every GLF-CAN item below remains **CANDI
 | GLF-BLK-048 — Android Ed25519 API compatibility | GLF-CAN-099 selected; GLF-CAN-032/073/081 not selected | Bouncy Castle direct instance for API 26–32 with explicit software custody; no global provider replacement and no Android Keystore as this provider. |
 
 **Traceability boundary:** GLF-BLK-020, 044, 045, 046 and 048 are REGISTERED by explicit owner selections recorded in their controlling Proposed ADR drafts; evidence/implementation gates remain open. GLF-BLK-041, 042 and 047 retain their previously selected status. GLF-CAN-099 is a candidate record for the selected Bouncy Castle family; exact artifact/version remains unpinned. No implementation is authorized.
-
