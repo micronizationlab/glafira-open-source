@@ -88,7 +88,28 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          if git diff --name-only --no-renames "${BASE_SHA}...${HEAD_SHA}" | grep -Eq '^\.autonomy/tasks/(schema\.json|active/[^/]+\.json)      - name: Test reuse-first preflight ordering
+          changed_paths="$(git diff --name-only --no-renames "${BASE_SHA}...${HEAD_SHA}")"
+          task_changed=false
+          while IFS= read -r path; do
+            case "$path" in
+              .autonomy/tasks/schema.json|.autonomy/tasks/active/*.json) task_changed=true ;;
+            esac
+          done <<< "$changed_paths"
+          echo "changed=$task_changed" >> "$GITHUB_OUTPUT"
+
+      - name: Install pinned active-task schema validator
+        if: github.event_name != 'pull_request' || steps.task_scope.outputs.changed == 'true'
+        run: python -m pip install --disable-pip-version-check "jsonschema==4.23.0"
+
+      - name: Validate every active autonomy task
+        if: github.event_name != 'pull_request' || steps.task_scope.outputs.changed == 'true'
+        run: python scripts/validate_active_tasks.py
+
+      - name: Test active autonomy task validation
+        if: github.event_name != 'pull_request' || steps.task_scope.outputs.changed == 'true'
+        run: python -m unittest scripts.tests.test_validate_active_tasks
+
+      - name: Test reuse-first preflight ordering
         run: python -m unittest scripts.tests.test_validate_reuse_first
 
       - name: Validate reuse-first preflight ordering
