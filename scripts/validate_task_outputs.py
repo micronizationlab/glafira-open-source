@@ -195,6 +195,11 @@ def validate_task_outputs(root: str, base: str, head: str, pr_created_at: str) -
         raise OutputValidationError(f"{task_path}: {explicit_field} contains duplicate paths")
     output_paths = outputs
     if not output_paths:
+        declared_outputs = task.get("outputs")
+        if not isinstance(declared_outputs, list) or declared_outputs:
+            raise OutputValidationError(
+                f"{task_path}: an empty {explicit_field} array is valid only when outputs is also an empty array"
+            )
         return [f"{task_path}: explicitly declares no repository file outputs."]
 
     allowed = task.get("allowed_paths", [])
