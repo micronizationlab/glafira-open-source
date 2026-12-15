@@ -293,7 +293,7 @@ class ReuseFirstPreflightTests(unittest.TestCase):
         self._git("add", *paths)
         self._git("commit", "-m", "ci(test): exercise workflow-only classification")
 
-    def test_pure_workflow_only_pr_is_exempt_from_task_json_and_preflight(self):
+    def test_pure_workflow_only_pr_does_not_require_task_or_preflight(self):
         self._workflow_implementation()
         result = self._run_validator()
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
@@ -320,6 +320,30 @@ class ReuseFirstPreflightTests(unittest.TestCase):
         result = self._run_validator()
         self.assertEqual(result.returncode, 1)
         self.assertIn("risk-bearing PR must change exactly one active task JSON", result.stderr)
+
+    def test_src_lib_and_package_application_code_require_task(self):
+        paths = ["src/core.py", "lib/storage.rs", "packages/client/index.ts"]
+        for path in paths:
+            self._write(path, "VALUE = 1\\n")
+        self._git("add", *paths)
+        self._git("commit", "-m", "feat(core): change shared application source")
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("risk-bearing PR must change exactly one active task JSON", result.stderr)
+
+    def test_app_documentation_and_test_paths_do_not_require_task(self):
+        paths = [
+            "apps/android/README.md",
+            "apps/android/app/src/test/java/ExampleTest.kt",
+            "apps/mother-core/tests/test_example.py",
+        ]
+        for path in paths:
+            self._write(path, "documentation or test fixture\\n")
+        self._git("add", *paths)
+        self._git("commit", "-m", "test(ci): change app documentation and tests")
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("No task-required paths changed", result.stdout)
 
     def test_contract_changes_require_task_and_preflight(self):
         self._write("contracts/v1/event.schema.json", "{}\n")
