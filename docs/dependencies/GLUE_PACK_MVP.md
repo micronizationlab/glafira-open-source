@@ -100,6 +100,12 @@ A package appearing in a lockfile, SBOM or ADR is not proof that its runtime int
 - A lockfile does not prove a feature is wired. SBOM/license scans must be generated separately for Android, Desktop and Core Lite.
 - Do not copy server-only dependencies into Android or Desktop. Do not add a dependency merely to make a table appear complete.
 
+## 9.1 Selected CI capability — Desktop lockfile promotion
+
+| Capability | Upstream / version | License / provenance | Boundary and decision |
+|---|---|---|---|
+| GitHub Actions native job outputs, event contexts and per-job permissions | GitHub-hosted platform; no separately pinned runtime package. [Documentation](https://docs.github.com/en/actions) | First-party hosted platform capability; no third-party source code or package is added. | Selected for Issue #662. A read-only validation job consumes event metadata and verifies the exact PR, source run, artifact digest and target branch without checking out PR code. A separate writer receives `contents: write` only after validated outputs and can stage only the two Desktop lockfiles on `maintenance/desktop-lockfiles-513`. The workflow uses supported `push`, `workflow_run` and trusted `workflow_dispatch` events; it does not use `pull_request_target`. Regression tests and the exact artifact digest remain mandatory gates. |
+
 ## 10. Evidence reviewed
 
 - [Product topology](../architecture/PRODUCT_TOPOLOGY.md)
