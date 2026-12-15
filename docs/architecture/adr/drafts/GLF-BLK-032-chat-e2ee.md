@@ -1,12 +1,12 @@
 undefined
 # ADR draft — GLF-BLK-032 Chat E2EE implementation
 
-- **Status:** Proposed — research and owner decision pending
+- **Status:** Proposed — owner implementation choice recorded; evidence gates remain
 - **Date:** 2026-12-15
-- **Decision owner:** Repository owner (decision not yet requested)
+- **Decision owner:** Repository owner; explicit selection recorded 2026-12-15
 - **Related:** ADR-0013, ADR-0020, ADR-0026; RFC 9180; RFC 8032; `docs/governance/UPSTREAM_LICENSE_COMPATIBILITY_AUDIT_2026-12-15.md`
 
-> This is an unnumbered working draft. It records the already accepted wire-level algorithm identifiers but does not select a library, authorize code/dependency changes, or claim a completed E2EE implementation.
+> This is an unnumbered Proposed decision record. It records the owner's pyhpke selection and the accepted wire-level algorithm identifiers; it does not authorize code/dependency changes or claim a completed E2EE implementation.
 
 ## Context and requirements
 
@@ -35,9 +35,11 @@ Requirements:
 - Verify Android API 26–32 behavior, including key generation, import/export restrictions and provider availability.
 - Verify direct/transitive licenses and notices for the exact implementation selected.
 
-## Decision
+## Decision — owner selection 2026-12-15
 
-**No cryptographic library is selected in this draft.** The protocol baseline remains the existing ADR-0026 wire identifiers pending proof-of-concept and compatibility review. Candidate evaluation must compare Tink, Bouncy Castle, Rust `hpke` crate, and BoringSSL/NSS against the exact required suite and platform constraints.
+**Selected implementation: `pyhpke` (GLF-CAN-098), MIT.** The owner explicitly selected pyhpke for the Python Mother Core HPKE implementation. `rfc9180-py` (GLF-CAN-125), `hpke-http` (GLF-CAN-126), Tink, Bouncy Castle, Rust `hpke`, BoringSSL and NSS are not selected for GLF-BLK-032. No provider re-selection is permitted by this decision record.
+
+The accepted protocol suite remains RFC 9180 Base mode: KEM X25519/HKDF-SHA256, KDF HKDF-SHA256, AEAD AES-128-GCM for HPKE key wrapping; AES-256-GCM for message content encryption. The selected package's exact release, source provenance, transitive dependency licenses, interoperability vectors and runtime evidence remain verification gates. This owner selection changes the registry status to REGISTERED but does not authorize installation, code changes or implementation.
 
 No implementation may proceed on the assumption that a library supports the complete suite merely because it supports one primitive. In particular, confirm the exact HPKE mode/KEM/KDF/AEAD combination, not only “HPKE support”; confirm AES-256-GCM separately for content encryption; and confirm stable Android API 26–32 behavior.
 
@@ -75,7 +77,7 @@ A counter-based or otherwise collision-resistant nonce strategy must be selected
 | BoringSSL | Not selected | Exact source revision/build, supported APIs, redistribution and notice obligations, and proof that platform stack does not already supply the required functionality |
 | NSS | Not selected | Exact source revision/build, HPKE suite coverage, Android integration feasibility, licenses/notices and maintenance path |
 
-All candidate versions and license findings are **not confirmed** in this draft. Root project LICENSE remains absent; Apache-2.0 is project direction only and does not clear candidate libraries or model artifacts.
+All candidate versions and license findings are **not confirmed** in this draft. The root project LICENSE is published as Apache-2.0. The owner's MIT selection for pyhpke is distinct; exact release artifact, transitive license and notices evidence remain to be verified.
 
 ## Consequences
 
@@ -129,6 +131,6 @@ The wire contract remains library-neutral. A selected implementation must encode
 Нужны точные suite identifiers, RFC vectors, nonce crash-consistency, API matrix, license/notice inventory и recovery drill. Решение остаётся за владельцем. Версии и лицензии — **не подтверждено**.
 
 ## Approval
-- **Owner decision:** Pending. No implementation selected.
-- **Decision date:** Not assigned.
+- **Owner decision:** pyhpke (GLF-CAN-098), MIT, selected 2026-12-15.
+- **Decision date:** 2026-12-15.
 - **Conditions:** Exact suite interoperability, nonce strategy, API 26–32 proof, recovery/key hierarchy, physical-device benchmarks, and license/notice review. No code or dependency changes are authorized by this draft.
