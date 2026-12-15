@@ -198,3 +198,20 @@ Each fixture has expected canonical target rows, checksums, quarantine outcomes 
 ### Non-decisions and cutover gate
 
 Mapping strategy, schema versioning, reconciliation mode, encrypted transfer format and rollback option remain unselected. The idempotent runner remains the only selected executor. No migration, cutover, dependency addition or dual-write is authorized. Status remains **Proposed** until the owner selects the options and the evidence package is complete.
+
+ 
+## Owner decision — migration semantics (2026-12-15)
+
+**Selected by the project owner; do not reopen or substitute these choices.**
+
+- Mapping: complete explicit mapping for owner, device, permissions, conversations, memory, operations, ACK and tombstones.
+- Schema versioning: hybrid schema ledger plus versioned migration manifest.
+- Reconciliation: consistent snapshot plus durable ordered change journal. Freeze-and-compare and shadow-read are rejected.
+- Encrypted transfer: hybrid authenticated TLS transport plus encrypted bundle.
+- Rollback: hybrid snapshot restore plus forward-fix.
+- Fixtures: deterministic fixtures must cover ID collisions, repeated execution/replay, lost ACK, tombstones, memory history, encrypted data and interrupted migrations.
+- Overall: project-owned idempotent runner + snapshot/change journal + TLS/encrypted bundle + snapshot restore/forward-fix.
+- Dual-write is not permitted.
+- Operation IDs, idempotency keys, ACK identities/outcomes and tombstones must be preserved exactly; they are not replaced or silently regenerated.
+
+These choices define the target migration design, not permission to execute a migration or cut over authority. No implementation/dependency change or production-readiness claim is made. The ADR lifecycle status remains **Proposed**; no Accepted status is assigned.
