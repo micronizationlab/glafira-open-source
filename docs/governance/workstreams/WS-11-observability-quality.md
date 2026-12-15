@@ -8,7 +8,7 @@
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); current statuses are preserved.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
 - **Relevant ADR index:** [ADR index](../../architecture/adr/README.md), [ADR-0050–0051](../../architecture/adr/README.md)
-- **Open decision:** [Draft ADR-045 — observability, redaction and retention](../../architecture/adr/drafts/GLF-BLK-045-observability-redaction-retention-contract.md)
+- **Controlling evidence / open gates:** [Draft ADR-045 — observability, redaction and retention](../../architecture/adr/drafts/GLF-BLK-045-observability-redaction-retention-contract.md) — owner selection is recorded; exact releases, provenance, licenses and redaction/retention validation remain open.
 
 ## Registered blocks
 
