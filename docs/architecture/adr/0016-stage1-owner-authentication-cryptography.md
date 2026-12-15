@@ -16,7 +16,7 @@ Select two maintained Python libraries for the server-hosted Mother Core process
 | Capability | Selected component | Exact version | License | Use |
 |---|---|---:|---|---|
 | Password hashing | [argon2-cffi](https://github.com/hynek/argon2-cffi) | 25.1.0 | MIT | Argon2id password hash/verify |
-| Ed25519 verification | [cryptography](https://github.com/pyca/cryptography) | 46.0.3 | Apache-2.0 OR BSD-3-Clause | Verify signed device pairing claims |
+| Ed25519 verification | [cryptography](https://github.com/pyca/cryptography) | 46.0.5 | Apache-2.0 OR BSD-3-Clause | Verify signed device pairing claims |
 
 Required transitive runtime packages are pinned and inventoried separately: argon2-cffi-bindings 25.1.0 (MIT), cffi 2.1.1 (MIT-0), and pycparser 2.23 (BSD-3-Clause). Exact wheel SHA-256 values are recorded in `apps/mother-core/requirements.lock` and the Windows bundle lock. The dependency ledger records upstream source and license evidence.
 
@@ -55,3 +55,7 @@ The application depends on password-hasher and signature-verifier interfaces rat
 - Owner accepted the auditor's requirement for Argon2id owner authentication and Ed25519 device identity on 2026-12-06.
 - The exact maintained Python implementations and versions above remain the owner-selected authentication/verification components in the current server-authoritative architecture. The Stage 1 label is architectural metadata, not a project phase.
 - AGENTS.md still requires direct owner authorization for the specific merge because this change modifies security/device-trust code. This ADR does not waive that gate.
+
+## Maintenance amendment — 2026-12-15
+
+The existing `pyca/cryptography` provider is unchanged. Its pinned release was advanced from 46.0.3 to 46.0.5 solely to remediate CVE-2026-26007 (merged in PR #788). This amendment does not change the Ed25519 verification boundary, key ownership, or provider selection. Version 46.0.5 remains affected by later upstream advisories documented in `docs/security/DEPENDENCY_VULNERABILITY_REPORT_2026-12-15.md`; any further version update requires a separate owner decision.
