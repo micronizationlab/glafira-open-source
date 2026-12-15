@@ -4,7 +4,10 @@ on:
   # Use a GitHub App installation token or PAT for automation-created PRs;
   # GITHUB_TOKEN events do not trigger follow-up workflows.
   pull_request:
+    branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   workflow_dispatch:
@@ -48,6 +51,8 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             git fetch --no-tags origin "$BASE_REF"
             BASE_SHA="$(git rev-parse FETCH_HEAD)"
+          elif [[ "$GITHUB_EVENT_NAME" == "merge_group" ]]; then
+            BASE_SHA="${{ github.event.merge_group.base_sha }}"
           else
             BASE_SHA="$GITHUB_SHA"
           fi
@@ -178,6 +183,21 @@ jobs:
               -f description="PR Gate is validating this commit" \
               -f target_url="${RUN_URL}"
           done
+
+      - name: Publish required-ci pending status on merge-group commit
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MERGE_GROUP_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \\
+            -f state=pending \\
+            -f context=required-ci \\
+            -f description="Merge queue CI is validating this commit" \\
+            -f target_url="${RUN_URL}"
 
       - name: Checkout exact triggering revision without persisting credentials
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -313,6 +333,42 @@ jobs:
               -f target_url="${RUN_URL}"
           done
 
+      - name: Validate and publish required-ci result for merge group
+        if: github.event_name == 'merge_group' && success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MERGE_GROUP_SHA: ${{ github.sha }}
+          CHANGES_RESULT: ${{ needs.detect-changes.result }}
+          POLICY_RESULT: ${{ needs.policy-checks.result }}
+          FAST_RESULT: ${{ needs.fast-builds.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [[ "$CHANGES_RESULT" != "success" || "$POLICY_RESULT" != "success" || "$FAST_RESULT" != "success" ]]; then
+            echo "Required merge-group checks did not succeed."
+            gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \\
+              -f state=failure -f context=required-ci \\
+              -f description="A required merge-group check failed" -f target_url="${RUN_URL}"
+            exit 1
+          fi
+          gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \\
+            -f state=success -f context=required-ci \\
+            -f description="All required merge-group checks passed" -f target_url="${RUN_URL}"
+
+      - name: Publish required-ci failure status on merge-group commit
+        if: github.event_name == 'merge_group' && failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MERGE_GROUP_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \\
+            -f state=failure -f context=required-ci \\
+            -f description="A required merge-group check failed" -f target_url="${RUN_URL}"
+
       - name: Publish required-ci failure status on PR head and validated merge ref
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && failure()
         env:
@@ -334,7 +390,7 @@ jobs:
           done
 
       - name: Validate required results for manual dispatch
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         env:
           CHANGES_RESULT: ${{ needs.detect-changes.result }}
