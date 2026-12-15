@@ -1,10 +1,10 @@
 # ADR draft — GLF-BLK-041 Central Mother identity authority, enrollment and recovery
 
-- Status: Proposed — owner decision pending
+- Status: Proposed — Core-owned identity selected in ADR-049; lifecycle and recovery evidence gates remain
 - Date: 2026-12-15
 - Related: ADR-0010, ADR-0012, ADR-0013, ADR-0016; GLF-BLK-017–020, GLF-BLK-041, GLF-BLK-048
 
-> Unnumbered draft. Authority and lifecycle contract must be decided before selecting an identity provider.
+> Requirements draft. The owner has selected Core-owned identity in ADR-049; this document retains the authority, enrollment and recovery contract. Keycloak and Authentik are rejected.
 
 ## Context and requirements
 
@@ -12,7 +12,7 @@ Stage 1 and Stage 2 must preserve one logical owner/device identity authority wh
 
 ## Decision
 
-No provider selected. First approve the following authority, enrollment and recovery contract.
+The owner selected **Core-owned identity** in ADR-049. Keycloak and Authentik are rejected; no external IdP is required. The following authority, enrollment and recovery contract remains controlling requirements and evidence for implementation.
 
 1. **Exactly one active authority per deployment.** Stage 1: Windows Core Lite. Stage 2: server-hosted Mother Core. The Stage 2 Mother Core is the sole authority for owner, device enrollment, session validity, permission grants and revocation. A migration must not leave both hosts writable or allow clients to elect an authority.
 2. Clients hold device credentials and short-lived sessions only; cached identity and cached grants are informational and grant no server authority offline. A client may perform only explicitly device-local operations while disconnected.
@@ -21,7 +21,7 @@ No provider selected. First approve the following authority, enrollment and reco
 5. Revocation is committed by the active authority and takes effect for subsequent authorization checks. Every privileged operation checks current authority state at the authorization/commit boundary. Offline clients cannot claim current authorization, extend a session locally, or silently accept stale revocation state.
 6. Recovery after loss of all usable sessions requires an independent owner proof path that is not itself a lost session, device credential or provider assertion alone. Recovery is rate-limited, replay-resistant, auditable and requires explicit owner confirmation. It revokes affected sessions and credentials before or atomically with issuing replacement enrollment authority. Never restore bearer tokens, copy private keys, or silently reinstate a revoked device.
 7. Stage 1→Stage 2 migration transfers stable owner identifiers, device identifiers, public-key identities, device status, explicit permission grants and required audit provenance through a versioned, integrity-checked migration. It does not transfer bearer/session tokens, private keys, password plaintext, active challenges or transient recovery material. Sessions are invalidated and reissued by the new authority. Cutover has a single-writer boundary and a verified rollback plan; rollback must not resurrect revoked credentials or duplicate accepted operations.
-8. An optional provider may authenticate an external principal or federation subject through a replaceable adapter, but cannot own GLAFIRA owner/device lifecycle, operation permissions, device trust or Mother data authority. Provider outage, timeout, misconfiguration or account deletion never causes fail-open or implicit local fallback.
+8. **No external IdP is selected or required.** Core owns GLAFIRA owner/device lifecycle, operation permissions, device trust and Mother data authority. Any future external federation would require the owner's explicit reopening of the decision and a separate ADR; it must never receive GLAFIRA authority.
 
 ## Alternatives considered
 
@@ -32,15 +32,13 @@ No provider selected. First approve the following authority, enrollment and reco
 | Separate local authority per client | Offline convenience | Split-brain identity and conflicting revocation |
 | Defer central identity | No provider work now | Blocks authenticated multi-client server mode |
 
-## Required evidence before provider comparison
+## Required evidence before implementation
 
-State machine for owner/device/session/permission; enrollment/revocation/recovery sequence; offline semantics; migration mapping; provider outage behavior; audit event schema; threat model. Candidate Keycloak, Authentik, OpenBao, OPA/Casbin are not preselected.
+State machine for owner/device/session/permission; enrollment/revocation/recovery sequence; offline semantics; migration mapping; audit event schema; threat model; recovery and revocation drills. The owner-selected authority is Core-owned identity; no external IdP comparison is open.
 
 ## Рекомендация (не решение)
 
-Предлагается сохранить **Mother Core как единственную authority**, а внешний identity provider — только как сменный authentication/federation adapter, если будет доказана необходимость. Это лучше, чем отдавать провайдеру GLAFIRA permission/operation semantics: они должны оставаться в Core. Keycloak и Authentik — кандидаты для сравнения, не рекомендации к немедленному внедрению; сначала закрыть enrollment, revocation и owner recovery.
-
-Окончательный выбор технологии и решение по переходу к следующей стадии остаются за владельцем. Версии и лицензии — **не подтверждено**.
+Зафиксированный выбор владельца — **Core-owned identity** (ADR-049). Keycloak и Authentik отклонены; внешний IdP не требуется. GLAFIRA owner/device/session/permission authority остаётся в Core. Точные реализации, протоколы и библиотеки не выбраны; enrollment, revocation, recovery и threat-model evidence остаются обязательными до реализации.
 
 ## Component and license evidence
 
@@ -217,15 +215,15 @@ The owner has answered all five P questions. These are binding product/security 
 - “All active devices” means all currently enrolled, non-revoked devices known to the active authority at recovery initiation; newly enrolled devices cannot be added during the pending recovery transaction.
 - Session expiry is authority-enforced. Clients cannot extend sessions using local clocks or cached state.
 - Biometric step-up is device-local proof gated by platform authentication; biometric templates never leave the device. Password/recovery-key step-up must not place secrets in logs or operation payloads.
-- These P decisions do not change the ADR status to Accepted. Status remains **Proposed** pending the separate provider decision ADR and required evidence. No provider, federation protocol, dependency or implementation is selected.
+- Owner selection of Core-owned identity is recorded in ADR-049. This requirements draft remains **Proposed** while lifecycle, recovery and security evidence gates remain; no implementation, external IdP, federation protocol or dependency is authorized.
 
 ## Approval
 
 - Owner decisions P-1…P-5: Recorded; requirements fixed.
-- ADR status: Proposed — provider decision and evidence pending.
+- ADR status: Proposed — owner selection fixed in ADR-049; lifecycle/security evidence pending.
 - Owner decision date: 2026-12-15.
 - Implementation authorization: Not granted.
 
 ## Governance boundary
 
-Unnumbered working Draft ADR only. No code, dependencies, manifests, workflows, RRS or WS13–WS16 changes. Voice remains frozen. No production-readiness claim.
+Requirements/evidence draft; provider direction is fixed by ADR-049. No code, dependencies, manifests, workflows, RRS or WS13–WS16 changes. Voice remains frozen. No production-readiness claim.
