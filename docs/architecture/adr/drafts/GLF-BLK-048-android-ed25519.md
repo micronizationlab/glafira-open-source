@@ -65,7 +65,7 @@ No blanket claim may be made for all Android API 26+ devices. A physical-device 
 | Conscrypt | Not selected | Exact artifact, direct/transitive license and notices not confirmed | Ed25519 sign/verify, provider order, API 26–32 and Keystore wrapping integration |
 | Bouncy Castle | Not selected | Exact artifact, direct/transitive license and notices not confirmed | Ed25519 key persistence strategy, provider compatibility, API 26–32 behavior and secure erase limitations |
 | Tink | Not selected | Exact artifact, direct/transitive license and notices not confirmed | Exact Ed25519 primitive and compatibility with existing public-key/signature encoding; Keystore integration |
- 
+
 No provider version or license is asserted as confirmed. Root project LICENSE remains absent; Apache-2.0 is project direction only and does not clear a provider or its transitive artifacts.
 
 ## Consequences
