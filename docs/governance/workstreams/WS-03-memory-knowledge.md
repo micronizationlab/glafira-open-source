@@ -46,8 +46,8 @@ WS03 owns memory meaning, provenance, retrieval, retention and deletion semantic
 ## Change-control rules
 
 - Candidate remains **CANDIDATE** until a controlling ADR explicitly selects it.
-- NEEDS_ADR remains unresolved until its ADR is accepted; draft/merge of registry documentation does not promote it.
-- REGISTERED means selected by an accepted ADR, not installed, integrated, tested end-to-end or production-ready.
+- **NEEDS_ADR** remains unresolved until an owner selection is recorded in a merged controlling ADR. A draft, or a merged ADR that records no concrete owner selection, does not resolve it.ntation does not promote it.
+- **REGISTERED** means the owner explicitly selected the capability in a merged controlling ADR. The ADR lifecycle may be **Proposed** or **Accepted**; REGISTERED does not change that lifecycle status and does not mean installed, integrated, tested end-to-end, production-ready or authorized for implementation.n accepted ADR, not installed, integrated, tested end-to-end or production-ready.
 - No provider, framework, runtime, storage destination or library is selected here.
 - No dependencies, manifests, lockfiles, code, workflows, branch protection, required checks, RRS or Voice implementation are changed.
 - Unknown versions, revisions, licenses and compatibility remain unknown as in the canonical registry.
