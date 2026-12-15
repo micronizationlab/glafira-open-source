@@ -9,9 +9,9 @@
 
 This ADR defines the architecture and security boundaries for Android chat. It does not claim that chat, E2EE, synchronization or the related APIs are implemented, and it does not authorize code changes.
 
-ADR-0006/0007 and PRODUCT_SCOPE_FREEZE.md define the current server-authoritative topology: Mother Core is the sole shared-data and identity authority; Android and Server Desktop are authenticated clients. This ADR supplements that topology with chat-specific authority, consent and lifecycle rules. The former Windows Mother Core + SQLite shared-authority description in ADR-0010–ADR-0016 is superseded. Stage 1/alternate architecture label are architecture labels, not project phases or a delivery sequence.
+ADR-0006/0007 and PRODUCT_SCOPE_FREEZE.md define the current server-authoritative topology: Mother Core is the sole shared-data and identity authority; Android and Server Desktop are authenticated clients. This ADR supplements that topology with chat-specific authority, consent and lifecycle rules. The former Windows Core Lite + SQLite shared-authority description in ADR-0010–ADR-0016 is superseded; Core Lite is dev/test-only. Stage 1/alternate architecture label are architecture labels, not project phases or a delivery sequence.
 
-## Proposed Stage 1 boundaries
+## Accepted chat authority boundaries
 
 The following chat-specific decisions were explicitly authorized by the repository owner on 2026-12-14 in response to Issue #522. They supplement, and do not weaken, the accepted security, synchronization and privacy boundaries.
 
@@ -19,9 +19,9 @@ The following chat-specific decisions were explicitly authorized by the reposito
 
 - Mother Core is authoritative for synchronized conversations, accepted messages, message state transitions, shared chat events and durable acknowledgements.
 - Android owns only device-local drafts, local presentation state and bounded pending operations until Mother Core accepts them durably.
-- An offline draft or queued message is not a sent, delivered or accepted shared message. Android must not promote local state to shared authority when Core Lite is unreachable.
+- An offline draft or queued message is not a sent, delivered or accepted shared message. Android must not promote local state to shared authority when Mother Core is unreachable.
 - Pairing and device enrollment do not grant blanket chat access. Permissions are default-deny and must be scoped to an explicitly selected conversation and typed operation.
-- A device session must never be treated as an owner session or allowed to call owner-only chat routes. Core Lite revalidates device, session, conversation scope, consent and revocation at operation acceptance/commit.
+- A device session must never be treated as an owner session or allowed to call owner-only chat routes. Mother Core revalidates device, session, conversation scope, consent and revocation at operation acceptance/commit.
 - Device revocation or session expiry blocks new server-authoritative chat operations. An offline device cannot learn a new revocation and therefore cannot continue server-authoritative work until it reconnects and reauthenticates.
 
 The approved permission vocabulary is `chat.read`, `chat.send`, `chat.sync`, `chat.analyze` and `chat.delete`. Each grant is independently scoped to one enrolled device and one conversation, with explicit expiry/revocation. `chat.delete` additionally requires a current owner session; a device session cannot grant itself delete authority.
@@ -29,7 +29,7 @@ The approved permission vocabulary is `chat.read`, `chat.send`, `chat.sync`, `ch
 ### 2. Conversation selection, synchronization and privacy
 
 - Chat history is a separate domain from persistent owner memory. No automatic extraction, summarization into owner memory, indexing or RAG ingestion is authorized.
-- Only conversations explicitly selected by the owner may synchronize between Android and Core Lite. Unselected conversations and drafts remain device-local.
+- Only conversations explicitly selected by the owner may synchronize between Android and Mother Core. Unselected conversations and drafts remain device-local.
 - Sync selection is not permission to send the content to an external provider. Every external-provider action still requires separate explicit owner approval under the accepted Model Router and privacy boundaries.
 - Chat content is end-to-end encrypted between explicitly enrolled owner-controlled devices. Mother analysis is denied by default and requires a separate, explicit, one-time consent for each message before plaintext is passed to the local Core Model Router.
 - Per-message analysis consent is not a conversation-wide or session-wide grant. It never authorizes unrelated messages, conversations, general owner memory, attachments or external-provider egress. External-provider egress remains separately denied unless a distinct owner-approved policy authorizes it.
