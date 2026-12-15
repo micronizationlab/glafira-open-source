@@ -14,22 +14,23 @@
     ".github/workflows/sbom-generate.yml"
   ],
   "outputs": [
+    ".github/workflows/sbom-generate.yml",
     "docs/dependencies/GLUE_PACK_MVP.md",
     "docs/sbom/README.md",
-    ".github/workflows/sbom-generate.yml",
+    "docs/sbom/android-gradle.cdx.json",
     "docs/sbom/core-lite.cdx.json",
     "docs/sbom/desktop-node.cdx.json",
-    "docs/sbom/desktop-rust.cdx.json",
-    "docs/sbom/android-gradle.cdx.json"
+    "docs/sbom/desktop-rust.cdx.json"
   ],
   "acceptance_criteria": [
+    "All four checked-in SBOM files validate as CycloneDX 1.7 JSON and are generated from the exact reviewed lockfiles.",
+    "All generated documents use CycloneDX JSON 1.7 and are validated by cdxgen before a separate PR is opened.",
+    "Android SBOM is generated from apps/android/app/gradle.lockfile with Gradle lockfile preference enabled and no dependency resolution.",
+    "Desktop Node and Rust SBOMs are generated from package-lock.json and Cargo.lock retrieved only from the verified immutable baseline artifact.",
+    "No runtime dependency, application source code, RRS, Voice, branch protection or lockfile-baseline workflow is changed.",
     "OWASP cdxgen is the single SBOM generator and is pinned to version 13.7.0 in CI only.",
     "Python Core Lite SBOM is generated from the checked-in requirements lock without installing or resolving dependencies.",
-    "Desktop Node and Rust SBOMs are generated from package-lock.json and Cargo.lock retrieved only from the verified immutable baseline artifact.",
     "The Desktop artifact run SHA, artifact ID, artifact name and SHA-256 digest are checked before generation; generation stops on any mismatch or expiry.",
-    "Android SBOM is generated from apps/android/app/gradle.lockfile with Gradle lockfile preference enabled and no dependency resolution.",
-    "All generated documents use CycloneDX JSON 1.7 and are validated by cdxgen before a separate PR is opened.",
-    "No runtime dependency, application source code, RRS, Voice, branch protection or lockfile-baseline workflow is changed.",
     "The generated SBOM PR updates this active task contract with the four generated output paths."
   ],
   "allowed_paths": [
@@ -133,8 +134,12 @@
     "reviewed_before_implementation": true
   },
   "required_output_paths": [
-    "docs/dependencies/GLUE_PACK_MVP.md",
     ".github/workflows/sbom-generate.yml",
-    "docs/sbom/README.md"
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/sbom/README.md",
+    "docs/sbom/android-gradle.cdx.json",
+    "docs/sbom/core-lite.cdx.json",
+    "docs/sbom/desktop-node.cdx.json",
+    "docs/sbom/desktop-rust.cdx.json"
   ]
 }
