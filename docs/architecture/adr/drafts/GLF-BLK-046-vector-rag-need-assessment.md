@@ -46,7 +46,7 @@ SQLite FTS5 (GLF-CAN-094) is selected as the lexical baseline. First collect nee
 
 ## Component and license evidence
 
-Все перечисленные компоненты — кандидаты, не утверждённые зависимости. Точные версии, ревизии, editions, прямые/транзитивные лицензии, notices и platform compatibility — **не подтверждено**. Root LICENSE публикует Apache-2.0; аудит лицензий зависимостей и notices остаётся в работе и должен быть завершён отдельно. Перечисленные компоненты остаются кандидатами, не утверждёнными зависимостями.
+SQLite FTS5 (GLF-CAN-094) is the owner-selected lexical baseline. Vector database, embedding and RAG candidates remain unselected. No dependency is approved or added by this ADR. Exact SQLite build/FTS5 availability and third-party artifact licenses/notices remain to be verified. Root LICENSE is published under Apache-2.0; dependency and notices audit remains in progress.
 
 ## Consequences
 
