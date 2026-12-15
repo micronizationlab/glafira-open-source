@@ -44,7 +44,7 @@ State machine for owner/device/session/permission; enrollment/revocation/recover
 
 ## Component and license evidence
 
-Все перечисленные компоненты — кандидаты, не утверждённые зависимости. Точные версии, ревизии, editions, прямые/транзитивные лицензии, notices и platform compatibility — **не подтверждено**. Root LICENSE отсутствует и остаётся открытым риском; Apache-2.0 — направление проекта, не опубликованная лицензия.
+Все перечисленные компоненты — кандидаты, не утверждённые зависимости. Точные версии, ревизии, editions, прямые/транзитивные лицензии, notices и platform compatibility — **не подтверждено**. Root LICENSE публикует Apache-2.0; аудит лицензий зависимостей и notices остаётся в работе и должен быть завершён отдельно.
 
 ## Consequences
 
@@ -200,22 +200,31 @@ The draft is ready for owner review only when each item has reproducible evidenc
 11. No private key, bearer token, password or recovery secret appears in logs, exports or audit events.
 12. No code/dependency/provider choice or production-readiness claim is implied by this draft.
 
-## Unresolved owner decisions (P)
+## Owner decisions (P) — recorded 2026-12-15
 
-The following are intentionally not decided in this ADR:
-- Which independent proof mechanism(s) authorize recovery after all sessions/devices are lost.
-- Whether recovery requires a cooling-off period, notification to previously trusted channels, or multi-step confirmation.
-- The maximum session lifetime/renewal window and whether step-up authentication is required for sensitive scopes.
-- The recovery blast radius: selected-device revocation versus all-device/session revocation in suspected compromise.
-- Whether an external identity provider is needed at all; if so, which provider and what federation claims may be accepted.
+The owner has answered all five P questions. These are binding product/security requirements for subsequent design work; they do not select an identity provider, authorize implementation, or change this ADR's lifecycle status.
 
-No defaults are silently selected for these items. Owner answers are required before the draft can be marked Accepted.
+1. **Owner recovery — independent recovery key.** At first-owner setup, create a dedicated recovery key. The owner stores it offline (paper copy and/or hardware token). Email and support-assisted recovery are not accepted. Recovery requires the recovery key plus proof-of-possession. Without the recovery key, the owner permanently loses access; this is an explicitly accepted risk. No provider reset or operator backdoor is implied.
+2. **Recovery delay and notification.** Apply a 24-hour waiting period. Notify every active device. Where an existing device is available, require both the recovery key and confirmation from that device. If no active device remains, require the recovery key and completion of the 24-hour waiting period; no email/support substitute.
+3. **Session lifetime and step-up.** Maximum session lifetime is 7 days. Require step-up reauthentication for recovery-key change, revoke-all-devices, data export and permission changes. Step-up accepts password, device biometric or recovery key, subject to the operation's available secure proof path. A step-up does not extend the 7-day maximum session lifetime.
+4. **Compromise revocation scope.** Default compromise response revokes all sessions and all devices. Single-device revocation is allowed only when the owner explicitly selects that scope. If the recovery key is compromised, revoke all devices and require recovery-key replacement before normal owner administration resumes.
+5. **External identity provider.** No external IdP is required in Stage 1; Core Lite owns GLAFIRA identity. Stage 2 Mother Core owns GLAFIRA identity. An external IdP may be introduced only at the owner's explicit request under a separate ADR. Federation claims are not accepted without a separate ADR. An external IdP never receives GLAFIRA owner, device, permission or operation authority.
+
+### Consequences and implementation boundaries
+
+- Recovery-key generation, encoding, entropy, backup format, secure verification, rotation and replacement UX require a separate technical design/evidence; this ADR does not select a provider or cryptographic library.
+- The 24-hour delay must be enforced by the active authority and survive restart, clock rollback and concurrent recovery attempts. Notifications are best-effort delivery plus durable audit; notification failure must not silently shorten the delay.
+- “All active devices” means all currently enrolled, non-revoked devices known to the active authority at recovery initiation; newly enrolled devices cannot be added during the pending recovery transaction.
+- Session expiry is authority-enforced. Clients cannot extend sessions using local clocks or cached state.
+- Biometric step-up is device-local proof gated by platform authentication; biometric templates never leave the device. Password/recovery-key step-up must not place secrets in logs or operation payloads.
+- These P decisions do not change the ADR status to Accepted. Status remains **Proposed** pending the separate provider decision ADR and required evidence. No provider, federation protocol, dependency or implementation is selected.
 
 ## Approval
 
-- Owner decision: Pending.
-- Decision date: Not assigned.
-- Conditions: owner review; no implementation authorization.
+- Owner decisions P-1…P-5: Recorded; requirements fixed.
+- ADR status: Proposed — provider decision and evidence pending.
+- Owner decision date: 2026-12-15.
+- Implementation authorization: Not granted.
 
 ## Governance boundary
 
