@@ -2,6 +2,7 @@
 name = "glafira-mother-desktop"
 version = "0.1.0"
 description = "Unified GLAFIRA Desktop and Server management application"
+license = "Apache-2.0"
 authors = ["GLAFIRA contributors"]
 edition = "2021"
 rust-version = "1.92"
