@@ -45,7 +45,7 @@ MCP Python SDK (GLF-CAN-022) is selected. Core-owned trust is mandatory: signed 
 
 ## Component and license evidence
 
-Все перечисленные компоненты — кандидаты, не утверждённые зависимости. Точные версии, ревизии, editions, прямые/транзитивные лицензии, notices и platform compatibility — **не подтверждено**. Root LICENSE публикует Apache-2.0; аудит лицензий зависимостей и notices остаётся в работе и должен быть завершён отдельно. Перечисленные компоненты остаются кандидатами, не утверждёнными зависимостями.
+MCP Python SDK (GLF-CAN-022) is the owner-selected SDK family; FastMCP and Dify are not selected. No dependency is approved or added by this ADR. Exact SDK release, direct/transitive licenses, notices and platform compatibility remain unconfirmed. Root LICENSE is published under Apache-2.0; dependency and notices audit remains in progress.
 
 ## Consequences
 
