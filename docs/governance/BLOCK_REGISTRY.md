@@ -18,7 +18,7 @@
 9. Package identifiers use `WW.PP`: `WW` is the workstream number from the Cross-stage Map (00–16), `PP` is a registry grouping within that workstream. The repository does not currently publish an authoritative package-subnumber taxonomy; PP values below are registry-local grouping labels, not a claim that an implementation package already exists.
 10. Source tags: [ADR] controlling architecture decision with an explicit owner selection (including a merged Proposed ADR whose choice is fixed); [КАТАЛОГ] OSS candidate catalogue; [КАРТА] Owner Architecture Blocks / Cross-stage Reusable Block Integration Map; [REPO] repository implementation or lockfile; [DOC] supporting architecture/specification document.
 
-**Selected-block inventory completeness:** [НЕТ ДАННЫХ] — repository has no single complete list of all chosen blocks. This register reconstructs selections from merged controlling ADRs with explicit owner decisions; catalogue/map entries without an owner-selected use or exact approved artifact remain candidates. Frozen RRS and WS13–WS16 are excluded from implementation decisions; their top-level coverage is mapped in section H for traceability only.
+**Selected-block inventory completeness:** the canonical primary block table currently contains **41 unique REGISTERED records**, each with a controlling ADR/evidence reference. This is the inventory count for the records listed here, not a claim that all selected capabilities are implemented or production-ready. Catalogue/map entries without an owner-selected use or exact approved artifact remain candidates. Frozen RRS and WS13–WS16 are excluded from implementation decisions; their top-level coverage is mapped in section H for traceability only.
 
 ## A) Scope
 
