@@ -38,6 +38,7 @@ GLF-BLK-045 is REGISTERED by owner selection of OpenTelemetry SDK (GLF-CAN-096) 
 | [GLF-CAN-113](../BLOCK_REGISTRY.md) | tauri-driver | **CANDIDATE** |
 | [GLF-CAN-115](../BLOCK_REGISTRY.md) | LeakCanary | **CANDIDATE** |
 | [GLF-CAN-128](../BLOCK_REGISTRY.md) | docfold | **CANDIDATE** |
+| [GLF-CAN-144](../BLOCK_REGISTRY.md) | tracing + tracing-subscriber | **CANDIDATE** |
 
 ## Ownership and boundaries
 
