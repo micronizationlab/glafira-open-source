@@ -14,14 +14,14 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         workflow = (ROOT / ANDROID).read_text(encoding="utf-8")
         event_block = workflow.split("on:", 1)[1].split("permissions:", 1)[0]
         self.assertIn("workflow_dispatch:", event_block)
-        self.assertNotIn("\n  push:", event_block)
+        self.assertIn("push:", event_block)
         self.assertNotIn("\n  pull_request:", event_block)
         self.assertIn(f'test "$INPUT_TARGET_BRANCH" = "{ANDROID_BRANCH}"', workflow)
         self.assertIn('git push origin "HEAD:${{ steps.target.outputs.branch }}"', workflow)
         self.assertNotIn('git push origin "HEAD:main"', workflow)
         self.assertNotIn('target_branch="main"', workflow)
 
-    def test_desktop_promotion_is_manual_only_and_runs_from_trusted_main(self):
+    def test_desktop_promotion_supports_manual_dispatch_and_guarded_maintenance_push(self):
         workflow = (ROOT / DESKTOP).read_text(encoding="utf-8")
         event_block = workflow.split("on:\n", 1)[1].split("permissions:\n", 1)[0]
         self.assertIn("workflow_dispatch:", event_block)
@@ -29,6 +29,9 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertNotIn("\n  push:", event_block)
         self.assertNotIn("\n  pull_request:", event_block)
         self.assertIn('EVENT_REF" = "refs/heads/main"', workflow)
+        self.assertIn(f'EVENT_REF" = "refs/heads/{DESKTOP_BRANCH}"', workflow)
+        self.assertIn("[promote-desktop-lockfiles]", workflow)
+        self.assertIn("[dry-run-desktop-lockfile-promotion]", workflow)
 
     def test_promotions_checkout_and_push_only_the_validated_branch(self):
         android = (ROOT / ANDROID).read_text(encoding="utf-8")
