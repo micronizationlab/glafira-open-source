@@ -4,11 +4,11 @@
 
 - **Workstream:** 09 — Client Applications & UI
 - **WBS packages:** 09.01–09.07 ([SUBPROJECTS.md](../../../SUBPROJECTS.md)).
-- **Registry-local grouping IDs:** 09.01–09.27 (labels used only inside `BLOCK_REGISTRY.md`; they are not the WBS package IDs).
+- **Registry-local grouping IDs:** 09.01–09.39 (labels used only inside `BLOCK_REGISTRY.md`; they are not the WBS package IDs).
 - **Scope:** Android/Desktop clients, UI foundations, design system, shared client logic, accessibility and platform UX.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** [ADR-0002](../../architecture/adr/README.md), [ADR-0010](../../architecture/adr/README.md), [ADR-0011](../../architecture/adr/README.md), [ADR-0015](../../architecture/adr/README.md), [ADR-0022](../../architecture/adr/README.md), [ADR-0023](../../architecture/adr/README.md), [ADR-0024](../../architecture/adr/README.md)
+- **Relevant ADR/evidence:** [ADR-0002](../../architecture/adr/README.md), [ADR-0010](../../architecture/adr/README.md), [ADR-0011](../../architecture/adr/README.md), [ADR-0015](../../architecture/adr/README.md), [ADR-0022](../../architecture/adr/README.md), [ADR-0023](../../architecture/adr/README.md), [ADR-0024](../../architecture/adr/README.md), [ADR-0042–0049](../../architecture/adr/README.md)
 
 ## Registered blocks
 
@@ -23,19 +23,31 @@
 | [GLF-BLK-012](../BLOCK_REGISTRY.md) | Activity Compose | **REGISTERED** | 0022 |
 | [GLF-BLK-013](../BLOCK_REGISTRY.md) | Lifecycle Runtime Compose | **REGISTERED** | 0022 |
 | [GLF-BLK-014](../BLOCK_REGISTRY.md) | AndroidX Lifecycle ViewModel | **REGISTERED** | 0022 |
+| [GLF-BLK-065](../BLOCK_REGISTRY.md) | Style Dictionary token transformation | **REGISTERED — build integration not implemented** | WS09 token ADR owner addendum |
+| [GLF-BLK-066](../BLOCK_REGISTRY.md) | Inter typography family | **REGISTERED — asset evidence pending** | WS09 font/icon ADR owner addendum |
+| [GLF-BLK-067](../BLOCK_REGISTRY.md) | JetBrains Mono typography family | **REGISTERED — asset evidence pending** | WS09 font/icon ADR owner addendum |
+| [GLF-BLK-068](../BLOCK_REGISTRY.md) | Lucide icon family | **REGISTERED — asset evidence pending** | WS09 font/icon ADR owner addendum |
+| [GLF-BLK-069](../BLOCK_REGISTRY.md) | Theme Profile Boundary | **REGISTERED — implementation not authorized** | 0042 |
+| [GLF-BLK-070](../BLOCK_REGISTRY.md) | Semantic Status Projection | **REGISTERED — implementation not authorized** | 0043 |
+| [GLF-BLK-071](../BLOCK_REGISTRY.md) | Operation Lifecycle Presentation Adapter | **REGISTERED — implementation not authorized** | 0044 |
+| [GLF-BLK-072](../BLOCK_REGISTRY.md) | Approval-to-Core Binding Contract | **REGISTERED — implementation not authorized** | 0045 |
+| [GLF-BLK-073](../BLOCK_REGISTRY.md) | Cross-platform Token Binding Contract | **REGISTERED — implementation not authorized** | 0046 |
+| [GLF-BLK-074](../BLOCK_REGISTRY.md) | Accessibility Evidence Matrix | **REGISTERED — implementation not authorized** | 0047 |
+| [GLF-BLK-075](../BLOCK_REGISTRY.md) | Error & Recovery Presentation Contract | **REGISTERED — implementation not authorized** | 0048 |
+| [GLF-BLK-076](../BLOCK_REGISTRY.md) | Localization & Dynamic Layout Contract | **REGISTERED — implementation not authorized** | 0049 |
 
 ## Open coverage gaps — 0 NEEDS_ADR / 4 GAP
 
-The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records **9 REGISTERED, 0 NEEDS_ADR, 33 CANDIDATE and 4 GAP**. GLF-BLK-030 is a cross-workstream dependency only and is excluded from WS-09 status counts; it is counted once under WS-12. The four entries below remain coverage gaps; they are not GLF-BLK records and are not reclassified as NEEDS_ADR. GAP 1–3 now have separate Proposed ADR drafts under review. GAP 4 remains an implementation gap pending a separate owner decision.
+The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records **21 REGISTERED, 0 NEEDS_ADR, 33 CANDIDATE and 4 GAP**. GLF-BLK-030 is a cross-workstream dependency only and is excluded from WS-09 status counts; it is counted once under WS-12. The four entries below remain coverage gaps; they are not GLF-BLK records and are not reclassified as NEEDS_ADR. GAP 1–3 now have separate Proposed ADR drafts under review. GAP 4 remains an implementation gap pending a separate owner decision.
 
 | Coverage gap (no GLF-BLK ID assigned) | Registry classification | Current traceability / boundary |
 |---|---|---|
 | **GAP 1 — Platform-framework decisions** | **GAP**; related candidates remain CANDIDATE | [Proposed ADR draft — platform framework options](../../architecture/adr/drafts/ws09-platform-framework-options.md). GLF-CAN-083 Compose Multiplatform and GLF-CAN-084 Flutter remain CANDIDATE. The existing Android Compose/Material 3 and Windows Tauri/React foundations are not reopened. iOS framework approach remains undecided and outside current delivery authorization. |
-| **GAP 2 — Design-token compiler / token build integration** | **GAP**; GLF-CAN-052 remains CANDIDATE | [Proposed ADR draft — design-token build integration](../../architecture/adr/drafts/ws09-design-token-build-integration.md). Existing token source/schema and validator do not constitute a selected compiler or complete platform bindings. |
-| **GAP 3 — Font and icon package selection** | **GAP**; related candidates remain CANDIDATE | [Proposed ADR draft — font and icon package options](../../architecture/adr/drafts/ws09-font-and-icon-package-options.md). GLF-CAN-049–051 and GLF-CAN-053–054 remain CANDIDATE; no package or font is selected. |
+| **GAP 2 — Design-token compiler / token build integration** | **GAP**; GLF-CAN-052 remains CANDIDATE — selected family; exact release/provenance/license pending | [Proposed ADR draft — design-token build integration](../../architecture/adr/drafts/ws09-design-token-build-integration.md). Existing token source/schema and validator do not constitute a selected compiler or complete platform bindings. |
+| **GAP 3 — Font and icon package selection** | **GAP**; related candidates remain CANDIDATE | [Proposed ADR draft — font and icon package options](../../architecture/adr/drafts/ws09-font-and-icon-package-options.md). GLF-CAN-049, 053 and 054 remain CANDIDATE — selected families with exact assets/releases/licenses pending; GLF-CAN-050–051 remain CANDIDATE and unselected. |
 | **GAP 4 — Per-platform component implementation** | **GAP**; implementation coverage gap | GLF-UI-009 and GLF-UI-011 are proposals/contracts, not proof of runtime implementation on each platform. Implementation timing and authorization remain with the owner; no code is authorized by this map. |
 
-These four entries remain counted only in GAP. The three Proposed ADR drafts do not change their registry classification or select a provider. No GAP_CODE is assigned.
+These four entries remain counted only in GAP as outstanding implementation/evidence coverage. The owner-selected capability and contract records are separately REGISTERED; the corresponding catalogue rows remain CANDIDATE. No GAP_CODE is assigned.
 
 ## Cross-workstream registered coverage
 
@@ -65,24 +77,24 @@ The WBS package IDs below are from [SUBPROJECTS.md](../../../SUBPROJECTS.md); re
 
 | Candidate | Name | Status |
 |---|---|---|
-| [GLF-CAN-130](../BLOCK_REGISTRY.md) | Theme Profile Boundary | **CANDIDATE** |
-| [GLF-CAN-131](../BLOCK_REGISTRY.md) | Semantic Status Projection | **CANDIDATE** |
-| [GLF-CAN-132](../BLOCK_REGISTRY.md) | Operation Lifecycle Presentation Adapter | **CANDIDATE** |
-| [GLF-CAN-133](../BLOCK_REGISTRY.md) | Approval-to-Core Binding Contract | **CANDIDATE** |
-| [GLF-CAN-134](../BLOCK_REGISTRY.md) | Cross-platform Token Binding Contract | **CANDIDATE** |
-| [GLF-CAN-135](../BLOCK_REGISTRY.md) | Accessibility Evidence Matrix | **CANDIDATE** |
-| [GLF-CAN-136](../BLOCK_REGISTRY.md) | Error & Recovery Presentation Contract | **CANDIDATE** |
-| [GLF-CAN-137](../BLOCK_REGISTRY.md) | Localization & Dynamic Layout Contract | **CANDIDATE** |
+| [GLF-CAN-130](../BLOCK_REGISTRY.md) | Theme Profile Boundary | **CANDIDATE — selected contract; separate REGISTERED block GLF-BLK-069** |
+| [GLF-CAN-131](../BLOCK_REGISTRY.md) | Semantic Status Projection | **CANDIDATE — selected contract; separate REGISTERED block GLF-BLK-070** |
+| [GLF-CAN-132](../BLOCK_REGISTRY.md) | Operation Lifecycle Presentation Adapter | **CANDIDATE — selected contract; separate REGISTERED block GLF-BLK-071** |
+| [GLF-CAN-133](../BLOCK_REGISTRY.md) | Approval-to-Core Binding Contract | **CANDIDATE — selected contract; separate REGISTERED block GLF-BLK-072** |
+| [GLF-CAN-134](../BLOCK_REGISTRY.md) | Cross-platform Token Binding Contract | **CANDIDATE — selected contract; separate REGISTERED block GLF-BLK-073** |
+| [GLF-CAN-135](../BLOCK_REGISTRY.md) | Accessibility Evidence Matrix | **CANDIDATE — selected contract; separate REGISTERED block GLF-BLK-074** |
+| [GLF-CAN-136](../BLOCK_REGISTRY.md) | Error & Recovery Presentation Contract | **CANDIDATE — selected contract; separate REGISTERED block GLF-BLK-075** |
+| [GLF-CAN-137](../BLOCK_REGISTRY.md) | Localization & Dynamic Layout Contract | **CANDIDATE — selected contract; separate REGISTERED block GLF-BLK-076** |
 | [GLF-CAN-045](../BLOCK_REGISTRY.md) | Tauri window-state plugin | **CANDIDATE** |
 | [GLF-CAN-046](../BLOCK_REGISTRY.md) | Radix UI | **CANDIDATE** |
 | [GLF-CAN-047](../BLOCK_REGISTRY.md) | shadcn/ui | **CANDIDATE** |
 | [GLF-CAN-048](../BLOCK_REGISTRY.md) | Tailwind CSS | **CANDIDATE** |
-| [GLF-CAN-049](../BLOCK_REGISTRY.md) | Lucide | **CANDIDATE** |
+| [GLF-CAN-049](../BLOCK_REGISTRY.md) | Lucide | **CANDIDATE — selected family; exact asset/release/license evidence pending** |
 | [GLF-CAN-050](../BLOCK_REGISTRY.md) | Tabler Icons | **CANDIDATE** |
 | [GLF-CAN-051](../BLOCK_REGISTRY.md) | Phosphor Icons | **CANDIDATE** |
-| [GLF-CAN-052](../BLOCK_REGISTRY.md) | Style Dictionary | **CANDIDATE** |
-| [GLF-CAN-053](../BLOCK_REGISTRY.md) | Inter font | **CANDIDATE** |
-| [GLF-CAN-054](../BLOCK_REGISTRY.md) | JetBrains Mono | **CANDIDATE** |
+| [GLF-CAN-052](../BLOCK_REGISTRY.md) | Style Dictionary | **CANDIDATE — selected family; exact release/license evidence pending** |
+| [GLF-CAN-053](../BLOCK_REGISTRY.md) | Inter font | **CANDIDATE — selected family; exact asset/license evidence pending** |
+| [GLF-CAN-054](../BLOCK_REGISTRY.md) | JetBrains Mono | **CANDIDATE — selected family; exact asset/license evidence pending** |
 | [GLF-CAN-055](../BLOCK_REGISTRY.md) | Vico | **CANDIDATE** |
 | [GLF-CAN-056](../BLOCK_REGISTRY.md) | Recharts | **CANDIDATE** |
 | [GLF-CAN-057](../BLOCK_REGISTRY.md) | Chart.js | **CANDIDATE** |
@@ -108,6 +120,6 @@ Accepted ADRs control the selected Android and Desktop foundations. Alternative 
 - **CANDIDATE** remains CANDIDATE until the owner explicitly selects the capability in a merged controlling ADR; an exact artifact/version, provenance or license gate may remain open and must be stated separately.
 - **NEEDS_ADR** remains unresolved until an owner selection is recorded in a merged controlling ADR. A draft, or a merged ADR that records no concrete owner selection, does not resolve it.
 - **REGISTERED** means the owner explicitly selected the capability in a merged controlling ADR. The ADR lifecycle may be **Proposed** or **Accepted**; REGISTERED does not change that lifecycle status and does not mean installed, integrated, tested end-to-end, production-ready or authorized for implementation.
-- No provider, framework, runtime, backup engine, storage destination, cryptographic library or external service is selected by this sheet.
+- Style Dictionary, Inter, JetBrains Mono and Lucide are owner-selected families; exact package/font artifacts and licenses remain unverified. GLF-CAN-130–137 remain CANDIDATE catalogue rows while their selected contracts are separately registered as GLF-BLK-069–076. No implementation is authorized.
 - No dependencies, manifests, lockfiles, code, workflows, branch protection, required checks, RRS or Voice implementation are changed.
 - Versions, revisions, licenses and compatibility remain as recorded in the canonical registry; unknown evidence remains unknown.
