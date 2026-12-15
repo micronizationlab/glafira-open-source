@@ -134,7 +134,7 @@ Keep Bridge transport behind a narrow interface so pin representation and TLS pr
 
 The following register links identify related candidates only; GLF-CAN-097 (OkHttp CertificatePinner) is owner-selected for Android pinning, while the other linked items remain evaluation-only.
 
-- **GLF-CAN-097 — OkHttp CertificatePinner:** direct Android pinning candidate. Verify exact artifact/version and license, pin backup/rotation behavior, hostname/chain validation interaction and minSdk 26 support.
+- **GLF-CAN-097 — OkHttp CertificatePinner:** owner-selected Android pinning component. Exact artifact/version and license, intermediate-chain behavior, backup-pin rotation and minSdk 26 compatibility remain evidence gates.
 - **GLF-CAN-033–040 — sync/network alternatives:** adjacent transport/topology candidates only. They are not TLS/pinning implementations and do not replace Bridge authorization, durable operation semantics or pairing trust.
 - **GLF-CAN-071 — Caddy:** server HTTPS termination candidate only; it does not solve client-side pairing-time pin verification or pin lifecycle.
 
