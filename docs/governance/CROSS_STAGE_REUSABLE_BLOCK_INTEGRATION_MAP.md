@@ -1,6 +1,6 @@
 # Cross-stage Reusable Block Integration Map
 
-**Owner direction recorded:** 2026-12-15  
+**Owner direction recorded:** 2026-12-15
 **Purpose:** evaluate and integrate reusable GLAFIRA building blocks across the entire product portfolio in parallel, without waiting for the currently shipping stage to finish before discovery, compatibility work, contracts, or isolated proofs of concept begin.
 
 This document is an execution index, not a blanket approval to ship every candidate. It does not silently change an ADR, product authority boundary, legal permission, data classification, or release gate. A block can be researched, specified, prototyped, and made integration-ready now while its production activation remains gated by the applicable product/security/legal decision. No candidate is accepted merely because it appears below.
