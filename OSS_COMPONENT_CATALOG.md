@@ -37,7 +37,7 @@ Record exact upstream project and version; direct/transitive licenses; release a
 
 ## License caution
 
-Some candidates may use copyleft, source-available, dual or custom terms. Do not assume n8n, MinIO, Piper or Grafana-related projects have permissive or interchangeable licenses. Verify exact repository, version, edition and intended use with legal review. The project's own license remains TBD.
+Some candidates may use copyleft, source-available, dual or custom terms. Do not assume n8n, MinIO, Piper or Grafana-related projects have permissive or interchangeable licenses. Verify exact repository, version, edition and intended use with legal review. The project's own license is Apache-2.0; the root `LICENSE` file is published. Direct/transitive dependency, model, asset and notices review remains in progress.
 
 Catalogue entries are not endorsements. Add alternatives and record every status change as a decision.
 
