@@ -108,6 +108,19 @@ def validate_reuse_first(root: Path, base: str, head: str, pr_created_at: str | 
 
     changed = _git(root, "diff", "--name-only", f"{base_sha}...{head_sha}").splitlines()
     changed = [path for path in changed if path]
+
+    # AGENTS.md exempts only PRs whose complete changed-path set is contained
+    # in .github/workflows/. Mixed workflow + non-workflow changes must retain
+    # the full task-contract and two-phase reuse-first preflight.
+    workflow_only = bool(changed) and all(
+        path.startswith(".github/workflows/") for path in changed
+    )
+    if workflow_only:
+        return [
+            "Workflow-only PR: component-reuse Phase A/B preflight is exempt per AGENTS.md.",
+            "required-ci, DCO and policy-checks remain mandatory on the exact PR head SHA.",
+        ]
+
     implementation_paths = [path for path in changed if _matches(path, implementation_globs)]
     if not implementation_paths:
         return ["No implementation paths changed; preflight commit is not required."]
