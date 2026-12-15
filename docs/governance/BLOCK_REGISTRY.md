@@ -18,7 +18,7 @@
 9. Package identifiers use `WW.PP`: `WW` is the workstream number from the Cross-stage Map (00–16), `PP` is a registry grouping within that workstream. The repository does not currently publish an authoritative package-subnumber taxonomy; PP values below are registry-local grouping labels, not a claim that an implementation package already exists.
 10. Source tags: [ADR] controlling architecture decision with an explicit owner selection (including a merged Proposed ADR whose choice is fixed); [КАТАЛОГ] OSS candidate catalogue; [КАРТА] Owner Architecture Blocks / Cross-stage Reusable Block Integration Map; [REPO] repository implementation or lockfile; [DOC] supporting architecture/specification document.
 
-**Selected-block inventory completeness:** [НЕТ ДАННЫХ] — repository has no single complete list of all chosen blocks. This register reconstructs selections from merged controlling ADRs with explicit owner decisions; catalogue/map entries without an owner-selected use or exact approved artifact remain candidates. Frozen RRS and WS13–WS16 are excluded from implementation decisions; their top-level coverage is mapped in section H for traceability only.
+**Selected-block inventory completeness:** the canonical primary block table currently contains **41 unique REGISTERED records**, each with a controlling ADR/evidence reference. This is the inventory count for the records listed here, not a claim that all selected capabilities are implemented or production-ready. Catalogue/map entries without an owner-selected use or exact approved artifact remain candidates. Frozen RRS and WS13–WS16 are excluded from implementation decisions; their top-level coverage is mapped in section H for traceability only.
 
 ## A) Scope
 
@@ -34,17 +34,46 @@ Counts below are taken from the corresponding workstream maps and preserve the c
 
 | Направление | REGISTERED | CANDIDATE | NEEDS_ADR | GAP | P0/P1/P2 |
 |---|---:|---:|---:|---:|---|
-| [WS-01 — AI Core](workstreams/WS-01-ai-core.md) | 2 | 9 | 0 | не распределён | не размечено |
-| [WS-02 — AI Engines](workstreams/WS-02-ai-engines.md) | 8 | 5 | 0 | не распределён | не размечено |
-| [WS-03 — Memory & Knowledge](workstreams/WS-03-memory-knowledge.md) | 1 | 14 | 1 | не распределён | не размечено |
-| [WS-04 — Workflow & Task Management](workstreams/WS-04-workflow-task-management.md) | 2 | 7 | 1 | не распределён | не размечено |
-| [WS-05 — Integration Hub](workstreams/WS-05-integration-hub.md) | 1 | 6 | 2 | не распределён | не размечено |
-| [WS-06 — Identity & Security](workstreams/WS-06-identity-security.md) | 8 | 12 | 3 | не распределён | не размечено |
-| [WS-07 — Device Bridge & Network](workstreams/WS-07-device-bridge-network.md) | 4 | 11 | 2 | не распределён | не размечено |
-| [WS-08 — Data & Backup](workstreams/WS-08-data-backup.md) | 8 | 7 | 1 | не распределён | не размечено |
-| [WS-09 — Client Applications & UI](workstreams/WS-09-client-applications-ui.md) | 11 | 26 | 6 | 4 | не размечено |
-| [WS-10 — Voice & Multimodal (frozen)](workstreams/WS-10-voice-multimodal.md) | 1 | 6 | 1 | не распределён | не размечено |
-| [WS-11 — Observability & Quality](workstreams/WS-11-observability-quality.md) | 0 | 15 | 1 | не распределён | не размечено |
+| [WS-01 — AI Core](workstreams/WS-01-ai-core.md) | 2 | 8 | 0 | не распределён | не размечено |
+| [WS-02 — AI Engines](workstreams/WS-02-ai-engines.md) | 8 | 4 | 0 | не распределён | не размечено |
+| [WS-03 — Memory & Knowledge](workstreams/WS-03-memory-knowledge.md) | 1 | 13 | 1 | не распределён | не размечено |
+| [WS-04 — Workflow & Task Management](workstreams/WS-04-workflow-task-management.md) | 1 | 6 | 0 | не распределён | не размечено |
+| [WS-05 — Integration Hub](workstreams/WS-05-integration-hub.md) | 0 | 5 | 1 | не распределён | не размечено |
+| [WS-06 — Identity & Security](workstreams/WS-06-identity-security.md) | 7 | 11 | 2 | не распределён | не размечено |
+| [WS-07 — Device Bridge & Network](workstreams/WS-07-device-bridge-network.md) | 3 | 10 | 1 | не распределён | не размечено |
+| [WS-08 — Data & Backup](workstreams/WS-08-data-backup.md) | 7 | 6 | 0 | не распределён | не размечено |
+| [WS-09 — Client Applications & UI](workstreams/WS-09-client-applications-ui.md) | 9 | 25 | 0 | 4 | не размечено |
+| [WS-10 — Voice & Multimodal (frozen)](workstreams/WS-10-voice-multimodal.md) | 0 | 5 | 0 | не распределён | не размечено |
+| [WS-11 — Observability & Quality](workstreams/WS-11-observability-quality.md) | 0 | 14 | 1 | не распределён | не размечено |
+
+
+
+**Canonical totals (primary block table, unique IDs): 41 REGISTERED, 125 CANDIDATE and 7 NEEDS_ADR.** The WS-01…WS-11 maps account for 38 REGISTERED, 107 CANDIDATE and 6 NEEDS_ADR. WS-12 contributes the remaining 3 REGISTERED blocks (GLF-BLK-030, 031 and 037) and 1 NEEDS_ADR (GLF-BLK-043). GLF-BLK-030 is cross-referenced in WS-09 but counted only once under WS-12. Four WS-09 decision gaps are unnumbered and are counted only in GAP, not as NEEDS_ADR records. Candidate allocation is 107 mapped candidates plus the 18 explicitly unallocated candidates listed below = 125 unique CANDIDATE records.
+
+## A2) Candidate allocation — 18 unallocated to WS-01…WS-11
+
+The following candidate IDs exist in the canonical block table but are not listed in any of the eleven WS-01…WS-11 workstream maps. They are explicitly marked **UNALLOCATED — direction mapping not confirmed**. This is an allocation note only: no workstream, package, capability, priority or GAP_CODE is invented, and no candidate status is changed.
+
+| Candidate | Allocation status |
+|---|---|
+| GLF-CAN-067 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-068 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-069 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-070 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-071 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-080 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-090 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-092 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-093 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-095 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-105 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-106 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-107 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-108 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-109 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-110 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-111 | UNALLOCATED — direction mapping not confirmed |
+| GLF-CAN-124 | UNALLOCATED — direction mapping not confirmed |
 
 ## B) Block table
 
