@@ -29,7 +29,8 @@
         "surface",
         "text",
         "focus",
-        "status"
+        "status",
+        "background"
       ],
       "properties": {
         "brand": {
@@ -286,7 +287,10 @@
           "type": "object",
           "required": [
             "primary",
-            "secondary"
+            "secondary",
+            "success",
+            "muted",
+            "error"
           ],
           "properties": {
             "primary": {
@@ -316,6 +320,57 @@
                 "value": {
                   "type": "string",
                   "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
+                },
+                "type": {
+                  "const": "color"
+                }
+              },
+              "additionalProperties": false
+            },
+            "success": {
+              "type": "object",
+              "required": [
+                "value",
+                "type"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\\\s\\\\S])"
+                },
+                "type": {
+                  "const": "color"
+                }
+              },
+              "additionalProperties": false
+            },
+            "muted": {
+              "type": "object",
+              "required": [
+                "value",
+                "type"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\\\s\\\\S])"
+                },
+                "type": {
+                  "const": "color"
+                }
+              },
+              "additionalProperties": false
+            },
+            "error": {
+              "type": "object",
+              "required": [
+                "value",
+                "type"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\\\s\\\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -431,6 +486,32 @@
                 "value": {
                   "type": "string",
                   "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
+                },
+                "type": {
+                  "const": "color"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "background": {
+          "type": "object",
+          "required": [
+            "steel"
+          ],
+          "properties": {
+            "steel": {
+              "type": "object",
+              "required": [
+                "value",
+                "type"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\\\s\\\\S])"
                 },
                 "type": {
                   "const": "color"
