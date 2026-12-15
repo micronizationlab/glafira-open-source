@@ -3,7 +3,7 @@
 > Registry-only workstream sheet. This is an index of evidence and existing decisions, not an approval, implementation claim, or production-readiness statement.
 
 - **Workstream:** 09 — Client Applications & UI
-- **Package range:** 09.01–09.27
+- **Registry-local grouping IDs:** 09.01–09.27 (labels used only inside `BLOCK_REGISTRY.md`; not the WBS package IDs in [SUBPROJECTS.md](../../../SUBPROJECTS.md)).
 - **Scope:** Android/Desktop clients, UI foundations, design system, shared client logic, accessibility and platform UX.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
@@ -25,7 +25,26 @@
 
 ## Open requirements — NEEDS_ADR
 
-No additional NEEDS_ADR block is assigned to this workstream in the current block table. This is not a claim that every WBS leaf is implemented.
+The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records four unresolved decision gaps. These are coverage requirements, not allocated GLF-BLK records; no block IDs are invented here.
+
+| Decision gap (no GLF-BLK ID assigned) | Status | Boundary |
+|---|---|---|
+| Platform-framework decisions not already controlled by accepted ADRs | **NEEDS_ADR** | Does not reopen the accepted Android Compose/Material 3 or Tauri baseline; any remaining platform decision requires its own evidence and ADR. |
+| Design-token compiler / token build integration | **NEEDS_ADR** | Existing token source/schema is not a selected compiler or complete platform binding. |
+| Font and icon package selection | **NEEDS_ADR** | GLF-CAN-049–054 remain candidates; asset-level provenance and notices remain required. |
+| Per-platform component implementation | **NEEDS_ADR** | Design contracts/artifacts do not prove all screens/components exist in runtime. |
+
+These gaps remain requirements only; this registry sheet does not create ADR decisions or select components.
+
+## Cross-workstream registered coverage
+
+| Block | Capability | Status | Controlling ADR / evidence |
+|---|---|---|---|
+| [GLF-BLK-030](../BLOCK_REGISTRY.md) | Signed Tauri updater path (owned by WS12 Deployment & Lifecycle; covers the WS09 Desktop client) | **REGISTERED** | [ADR-0024](../../architecture/adr/README.md); listed here as a cross-workstream dependency, not reassigned to WS09 |
+
+## Design/UI artifacts
+
+[GLF-UI-001–011](../BLOCK_REGISTRY.md#i-designui-block-and-artifact-register) are inventoried in section I of the canonical Block Registry. Their per-item statuses (including UNVERIFIED and CANDIDATE) are preserved there; this WS09 sheet does not reclassify them.
 
 ## Candidate inventory — status unchanged
 
