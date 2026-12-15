@@ -88,7 +88,7 @@ class DesktopLockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertIn("git diff --cached --name-only", self.writer)
         self.assertIn("git commit -s", self.writer)
         self.assertIn("git push origin HEAD:maintenance/desktop-lockfiles-513", self.writer)
-        self.assertNotIn("\\ngit push origin HEAD:main\\n", self.writer)
+        self.assertNotIn("\ngit push origin HEAD:main\n", self.writer)
 
     def test_promotion_does_not_wait_for_statuses_that_require_the_promoted_files(self):
         self.assertNotIn("required-ci", self.workflow)
