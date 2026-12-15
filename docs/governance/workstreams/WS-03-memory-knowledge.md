@@ -5,9 +5,9 @@
 - **Workstream:** 03 — Memory & Knowledge
 - **Package range:** 03.01–03.11
 - **Scope:** Семантика памяти/знаний, provenance, ingestion, indexing, retrieval, graph and deletion.
-- **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
+- **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); current statuses are preserved.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** [ADR-0010](../../architecture/adr/0010-*.md), [ADR-0028](../../architecture/adr/0028-*.md), [GLF-BLK-046-vector-rag-need-assessment](../../architecture/adr/drafts/GLF-BLK-046-vector-rag-need-assessment.md)
+- **Relevant ADR index:** [ADR-0010](../../architecture/adr/README.md), [ADR-0028](../../architecture/adr/README.md)
 
 ## Registered blocks
 
@@ -41,14 +41,13 @@
 
 ## Ownership and boundaries
 
-WS03 owns memory meaning, provenance, retrieval, retention and deletion semantics. WS07 owns transport/cursors/conflict delivery; WS08 owns backup manifests, integrity and restore. No automatic memory extraction or RAG engine selection.
+WS03 owns memory meaning, provenance, retrieval, retention and deletion semantics. WS07 owns transport/cursors/conflict delivery; WS08 owns backup manifests, integrity and restore.
 
 ## Change-control rules
 
-- Candidate status remains **CANDIDATE** until a controlling ADR explicitly selects the capability; no status is changed by this registry PR.
-- **NEEDS_ADR** remains unresolved until the corresponding ADR is accepted; a draft or merged documentation PR alone does not promote it.
-- **REGISTERED** means selected by an accepted ADR; it does not mean installed, integrated, tested end-to-end, or production-ready.
-- No provider, framework, runtime, backup engine, storage destination, cryptographic library or external service is selected by this sheet.
+- Candidate remains **CANDIDATE** until a controlling ADR explicitly selects it.
+- NEEDS_ADR remains unresolved until its ADR is accepted; draft/merge of registry documentation does not promote it.
+- REGISTERED means selected by an accepted ADR, not installed, integrated, tested end-to-end or production-ready.
+- No provider, framework, runtime, storage destination or library is selected here.
 - No dependencies, manifests, lockfiles, code, workflows, branch protection, required checks, RRS or Voice implementation are changed.
-- Versions, revisions, licenses and compatibility remain as recorded in the canonical registry; unknown evidence remains unknown.
-
+- Unknown versions, revisions, licenses and compatibility remain unknown as in the canonical registry.
