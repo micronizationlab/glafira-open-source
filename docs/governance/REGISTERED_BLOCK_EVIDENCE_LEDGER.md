@@ -112,7 +112,7 @@
 - Packaging: `apps/mother-core/packaging-requirements.lock` is a separate Python lock and must be included in the package-level SBOM/provenance review.
 - Android: `apps/android/app/gradle.lockfile` pins Gradle module versions but does not itself provide package SHA-256 hashes.
 - Desktop: `package-lock.json` and `Cargo.lock` are not present in the current main tree. The SBOM workflow retrieves a verified immutable lock-baseline artifact; this ledger does not claim those artifacts have been embedded or reverified here.
-- Four CycloneDX JSON outputs are not yet present in `docs/sbom/`; see the SBOM execution blocker recorded separately. No SBOM component hashes are inferred.
+- Four CycloneDX 1.7 JSON outputs are present after PR #793: `core-lite.cdx.json`, `desktop-node.cdx.json`, `desktop-rust.cdx.json`, and `android-gradle.cdx.json`. These are component inventories; Python Core and Android Gradle SBOMs have empty `dependencies` arrays and therefore do not prove complete dependency graphs. See the separate vulnerability report for component/hash/license counts and open gaps.
 
 ## Specific confirmations and exceptions
 
