@@ -42,3 +42,24 @@ Target WCAG 2.2 AA for applicable user-facing experiences, with native platform 
 ## 7. Validation still required
 
 Dark-theme mappings, full component specifications, per-screen measurements, icon/font package versions, asset-level license review and screenshot-based platform review remain separate follow-up work. The initial approved direction does not imply that every screen has already been redesigned.
+
+
+## 8. Personal/test semantic palette profile
+
+The following profile is limited to the owner's personal/test interface. It does not replace the canonical light-theme starter palette for public-facing GLAFIRA products.
+
+> Чёрный текст не используется. Текст — семантический: зелёный (успех), серый (нейтрально), алый (ошибка). Фон — стальной.
+
+- `color.text.success` — `#2E7D32`: approved/success text.
+- `color.text.muted` — `#9E9E9E`: inactive/neutral text.
+- `color.text.error` — `#D32F2F`: error/alert text.
+- `color.background.steel` — `#607D8B`: steel background.
+- “Red Alert” may be cited as a palette mood/reference only; this is not a requirement to reproduce another product's interface, marks or assets.
+- Do not use black text in this personal/test profile. Use semantic text roles rather than arbitrary color values. State must still be conveyed with readable labels and icons, not color alone.
+- The specified foreground colors against the specified steel background do not meet WCAG AA contrast. This profile is recorded as a fixed visual direction only; it must not be represented as accessibility-validated or used as a public-facing accessible theme until contrast is separately resolved by the owner.
+
+This profile is a design-token/documentation record only. It does not authorize runtime token emission, component styling, platform implementation or public rollout.
+
+## 9. Accessibility and validation note
+
+The canonical starter palette and its existing contrast fixtures remain unchanged. The personal/test profile's fixed color combinations are intentionally documented separately and are not included in the existing WCAG contrast-pair pass.
