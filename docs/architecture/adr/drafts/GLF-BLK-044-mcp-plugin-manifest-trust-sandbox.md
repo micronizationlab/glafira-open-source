@@ -35,7 +35,7 @@ Specify OS user, process boundary, filesystem allowlist, network egress allowlis
 | In-process plugins | Low overhead | Weak boundary for untrusted extensions |
 | Defer plugins | Small attack surface | Reduced extensibility |
 
-## Required evidence before SDK choice
+## Evidence gates after SDK selection
 
 Manifest signature lifecycle; publisher trust/revocation; capability schema; owner consent UX; sandbox controls on Windows/Android/server; egress/filesystem tests; audit/redaction; malicious plugin test corpus. MCP Python SDK is selected; FastMCP is not selected. Manifest signature lifecycle; publisher trust/revocation; capability schema; owner consent UX; sandbox controls on Windows/Android/server; egress/filesystem tests; audit/redaction; malicious plugin test corpus remain required validation.
 
@@ -71,7 +71,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Validation and acceptance criteria
 
-Критерии и тесты, перечисленные выше, должны быть воспроизводимы, документированы и проверены на целевой платформе до owner decision.
+Критерии и тесты, перечисленные выше, остаются обязательными evidence gates после owner selection и до любой реализации.
 
 ## Migration and exit strategy
 
