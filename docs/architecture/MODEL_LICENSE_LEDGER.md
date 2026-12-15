@@ -2,6 +2,12 @@
 
 **Status:** v0.1 model baseline selected; exact upstream revisions and serving quantizations pinned below. This is a technical provenance ledger, not legal advice.
 
+
+
+## Owner distribution decision — 2026-12-15
+
+**Owner decision:** all Qwen model weights and quantized derivatives are approved for **internal evaluation and inference only**. Distribution, bundling, publishing, mirroring, or redistribution of model weights is **not approved**. This restriction applies regardless of the upstream model-card license and regardless of whether an immutable source revision or file hash is recorded. Runtime binaries and model weights remain separate license/provenance items. Preserve upstream LICENSE/NOTICE and attribution for internal copies; do not infer permission to distribute weights from Apache-2.0 metadata. Any future distribution requires a separate explicit owner decision and artifact-specific review.
+
 ## v0.1 selected models
 
 The listed Qwen2.5 model cards display Apache License 2.0 and the upstream repositories include LICENSE files. Keep LICENSE/NOTICE with every distributed model package, preserve copyright/patent/attribution notices, mark modified files, and do not treat Apache 2.0 as a trademark grant.
