@@ -247,7 +247,9 @@ def publish_pending(event: dict[str, Any]) -> int:
         print("Missing PR event identity/base timestamp; no status published.")
         return 0
 
-    for attempt in range(30):
+    # Keep the original ~60s discovery window while limiting REST polling
+    # to eight attempts (16 GETs at most instead of up to 60).
+    for attempt in range(8):
         pr = resolve_live_pr(pr_number)
         valid, reason = verified_live_pr(pr, event_head_sha, event_head_repo)
         if not valid:
@@ -289,8 +291,8 @@ def publish_pending(event: dict[str, Any]) -> int:
                     f"base {live_base_sha}."
                 )
                 return 0
-        if attempt < 29:
-            time.sleep(2)
+        if attempt < 7:
+            time.sleep(min(2 * (attempt + 1), 15))
 
     # Do not create an unattached pending status. The final publisher will fail
     # closed unless it can match a trusted pending attestation to this exact
@@ -367,15 +369,17 @@ def publish_final(event: dict[str, Any]) -> int:
     # base SHA to the current merge SHA. It prevents a completed run from an
     # earlier base revision being replayed against a newer merge commit.
     attested = False
-    for attempt in range(90):
+    # Pending attestation should be published shortly after PR Gate starts.
+    # Use bounded backoff: eight checks over ~90s instead of up to 90 checks.
+    for attempt in range(8):
         statuses = gh_json(
             f"repos/{REPOSITORY}/commits/{merge_sha}/statuses?per_page=100"
         )
         if pending_attestation_matches(statuses, base_sha, run_id, event_attempt):
             attested = True
             break
-        if attempt < 89:
-            time.sleep(2)
+        if attempt < 7:
+            time.sleep(min(2 ** (attempt + 1), 20))
     if not attested:
         print("No matching trusted pending attestation for current merge/base/run; stale result ignored.")
         return 0
