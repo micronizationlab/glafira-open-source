@@ -31,6 +31,8 @@ No additional NEEDS_ADR block is assigned to this workstream in the current bloc
 | [GLF-CAN-020](../BLOCK_REGISTRY.md) | NATS | **CANDIDATE** |
 | [GLF-CAN-021](../BLOCK_REGISTRY.md) | RabbitMQ | **CANDIDATE** |
 | [GLF-CAN-076](../BLOCK_REGISTRY.md) | Tenacity | **CANDIDATE** |
+| [GLF-CAN-140](../BLOCK_REGISTRY.md) | taskito | **CANDIDATE** |
+| [GLF-CAN-141](../BLOCK_REGISTRY.md) | pulse-queue | **CANDIDATE** |
 
 ## Ownership and boundaries
 
