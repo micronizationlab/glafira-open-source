@@ -7,7 +7,7 @@
 - **Scope:** Versioned API/protocol adapters, MCP/tool lifecycle, plugin manifests and external service connectors.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** [ADR-0012](../../architecture/adr/0012-*.md), [ADR-0026](../../architecture/adr/0026-*.md), [GLF-BLK-044-mcp-plugin-manifest-trust-sandbox](../../architecture/adr/drafts/GLF-BLK-044-mcp-plugin-manifest-trust-sandbox.md)
+- **Relevant ADR/evidence:** [ADR-0012](../../architecture/adr/README.md), [ADR-0026](../../architecture/adr/README.md), [GLF-BLK-044-mcp-plugin-manifest-trust-sandbox](../../architecture/adr/drafts/GLF-BLK-044-mcp-plugin-manifest-trust-sandbox.md)
 
 ## Registered blocks
 
