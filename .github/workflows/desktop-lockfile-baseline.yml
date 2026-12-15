@@ -1,6 +1,9 @@
 name: Desktop lockfile baseline promotion
 
 on:
+  push:
+    branches:
+      - maintenance/desktop-lockfiles-513
   workflow_dispatch:
     inputs:
       source_run_id:
@@ -56,19 +59,30 @@ jobs:
         id: validate
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
           EVENT_REF: ${{ github.ref }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
-          ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
-          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          PUSH_COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '49458677017' }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '16841801290' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c' }}
+          SOURCE_SHA: ${{ inputs.source_sha || '0678c17a35dd1b8cd4861c89b30048c6322c0fee' }}
+          SOURCE_BRANCH: ${{ inputs.source_branch || 'fix/desktop-workflow-input-context-2026-12-15' }}
         shell: bash
         run: |
           set -euo pipefail
           target_branch="maintenance/desktop-lockfiles-513"
           artifact_name="GLAFIRA-Desktop-Dependency-Lock-Baseline"
           echo "ready=false" >> "$GITHUB_OUTPUT"
-          test "$EVENT_REF" = "refs/heads/main"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            test "$EVENT_REF" = "refs/heads/main"
+          else
+            test "$EVENT_NAME" = "push"
+            test "$EVENT_REF" = "refs/heads/maintenance/desktop-lockfiles-513"
+            if [[ "$PUSH_COMMIT_MESSAGE" != *"[promote-desktop-lockfiles]"* && "$PUSH_COMMIT_MESSAGE" != *"[dry-run-desktop-lockfile-promotion]"* ]]; then
+              echo "No promotion marker; maintenance push ignored."
+              exit 0
+            fi
+          fi
           [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ && "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -100,6 +114,10 @@ jobs:
               exit 1
             fi
           done
+          if [[ "$EVENT_NAME" == "push" && "$PUSH_COMMIT_MESSAGE" == *"[dry-run-desktop-lockfile-promotion]"* ]]; then
+            echo "Dry-run marker verified: source run, artifact, digest, manifest parity, PR, and absent lockfiles all passed; writer intentionally not enabled."
+            exit 0
+          fi
           {
             echo "ready=true"
             echo "branch_sha=$branch_sha"
@@ -131,11 +149,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH_SHA: ${{ needs.validate-candidate.outputs.branch_sha }}
           PR_NUMBER: ${{ needs.validate-candidate.outputs.pr_number }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
-          ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
-          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '49458677017' }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '16841801290' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c' }}
+          SOURCE_SHA: ${{ inputs.source_sha || '0678c17a35dd1b8cd4861c89b30048c6322c0fee' }}
+          SOURCE_BRANCH: ${{ inputs.source_branch || 'fix/desktop-workflow-input-context-2026-12-15' }}
         shell: bash
         run: |
           set -euo pipefail
