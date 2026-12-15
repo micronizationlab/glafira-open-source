@@ -37,12 +37,15 @@ class RequestContextMiddlewareTests(unittest.TestCase):
             })
             await send({"type": "http.response.body", "body": b"ok"})
 
+        async def capture(message):
+            sent.append(message)
+
         async def run() -> None:
             middleware = RequestContextMiddleware(downstream)
             await middleware(
                 _scope([(b"x-glafira-request-id", b"client-controlled")]),
                 lambda: None,
-                sent.append,
+                capture,
             )
 
         asyncio.run(run())
