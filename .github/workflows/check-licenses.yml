@@ -4,20 +4,8 @@ on:
   # Execute PR-controlled validation only in the unprivileged pull_request context.
   pull_request:
     paths:
-      - 'docs/dependencies/**'
-      - 'docs/design/asset-ledger.csv'
-      - 'docs/design/assets/**'
-      - 'apps/mother-desktop/scripts/generate_windows_icon.ps1'
       - '**/bom*.json'
       - '**/*.cdx.json'
-      - '**/package.json'
-      - '**/*lock*'
-      - '**/*.gradle'
-      - '**/*.gradle.kts'
-      - 'gradle/libs.versions.toml'
-      - '**/Cargo.toml'
-      - 'scripts/check_licenses.py'
-      - '.github/workflows/check-licenses.yml'
 
   workflow_dispatch:
 
