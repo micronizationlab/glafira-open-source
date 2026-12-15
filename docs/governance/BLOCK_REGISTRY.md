@@ -12,18 +12,18 @@
 3. `NEEDS_ADR` means an accepted decision establishes a requirement/boundary but does not select a concrete implementation, exact version or library needed to safely fulfil it.
 4. `BLOCKED` is reserved for a candidate with a documented incompatibility or unresolved blocking condition.
 5. `UNVERIFIED` records a repository-owned design/specification/asset or research artifact whose existence is evidenced but whose implementation readiness, exact release/license clearance, or production applicability is not established. It is an inventory state, not approval.
-6. A missing version/license is written as `не подтверждено`; it never causes an evidenced candidate or artifact to be omitted.
-5. Every capability is registered once. Where two distinct selected blocks overlap, both are retained and marked **capability overlap**; this is not silently treated as a duplicate.
-6. Version, commit, license or evidence not confirmed in repository sources is explicitly marked **не подтверждено**.
-7. Package identifiers use `WW.PP`: `WW` is the workstream number from the Cross-stage Map (00–16), `PP` is a registry grouping within that workstream. The repository does not currently publish an authoritative package-subnumber taxonomy; PP values below are registry-local grouping labels, not a claim that an implementation package already exists.
-8. Source tags: [ADR] accepted architecture decision; [КАТАЛОГ] OSS candidate catalogue; [КАРТА] Owner Architecture Blocks / Cross-stage Reusable Block Integration Map; [REPO] repository implementation or lockfile; [DOC] supporting architecture/specification document.
+6. A missing version/license is written as **не подтверждено**; it never causes an evidenced candidate or artifact to be omitted.
+7. Every capability is registered once. Where two distinct selected blocks overlap, both are retained and marked **capability overlap**; this is not silently treated as a duplicate.
+8. Version, commit, license or evidence not confirmed in repository sources is explicitly marked **не подтверждено**.
+9. Package identifiers use `WW.PP`: `WW` is the workstream number from the Cross-stage Map (00–16), `PP` is a registry grouping within that workstream. The repository does not currently publish an authoritative package-subnumber taxonomy; PP values below are registry-local grouping labels, not a claim that an implementation package already exists.
+10. Source tags: [ADR] accepted architecture decision; [КАТАЛОГ] OSS candidate catalogue; [КАРТА] Owner Architecture Blocks / Cross-stage Reusable Block Integration Map; [REPO] repository implementation or lockfile; [DOC] supporting architecture/specification document.
 
-**Selected-block inventory completeness:** [НЕТ ДАННЫХ] — repository has no single complete list of all chosen blocks. This register reconstructs selections from controlling accepted ADRs only; unselected catalogue/map items remain candidates. Frozen RRS and WS13–WS16 are excluded and are not evaluated here.
+**Selected-block inventory completeness:** [НЕТ ДАННЫХ] — repository has no single complete list of all chosen blocks. This register reconstructs selections from controlling accepted ADRs only; unselected catalogue/map items remain candidates. Frozen RRS and WS13–WS16 are excluded from implementation decisions; their top-level coverage is mapped in section H for traceability only.
 
 ## A) Scope
 
 - **Stage 1:** Windows Desktop shell + separate Python Core Lite/SQLite authority; Android as authenticated native client; local identity, offline operation semantics, Model Router boundary, chat and owner-memory architecture; release signing blocks explicitly reused by ADR-0024.
-- **Stage 2:** PostgreSQL authoritative persistence, optional Redis/Valkey ephemeral coordination, central Mother identity migration, Ollama server inference and Qwen model profiles behind the mandatory Model Router.
+- **Stage 2:** PostgreSQL authoritative persistence, optional Redis ephemeral coordination; Valkey is a separate unselected candidate, central Mother identity migration, Ollama server inference and Qwen model profiles behind the mandatory Model Router.
 - **Cross-stage permanent semantics:** operation identity/idempotency/durable ACK/tombstones; owner/device/session/permission boundaries; Model Router contract; migration of identity and persistence adapters.
 - **Workstreams with ADR-selected blocks:** 01 Core; 02 Model engines/routing; 03 Memory; 04 Workflow/operation semantics; 06 Identity/security; 07 Bridge/sync; 08 Data/backup; 09 Android/Desktop; 12 Updates/release. Workstreams 00, 05, 10 and 11 have catalogue/map candidates but no concrete block selected by the controlling ADR set reviewed here.
 - **Excluded:** RRS and WS13–WS16. No content or scope changes are made to those areas.
@@ -33,9 +33,9 @@
 | ID | Название | Repo@version | Stage | Package | Лицензия | Capabilities | Статус | Источник |
 |---|---|---|---|---|---|---|---|---|
 | GLF-BLK-001 | Python runtime | python/cpython@3.12 (patch/build не подтверждено) | 1, 2 | 01.01 | PSF License | Core process runtime; modular monolith; deterministic execution | REGISTERED | [ADR-0010][ADR-0011][ADR-0001] |
-| GLF-BLK-002 | FastAPI | fastapi/fastapi@версия не подтверждена | 1, 2 | 01.02 | MIT | HTTP API; typed request/response boundary; API routing | REGISTERED | [ADR-0010][ADR-0011][ADR-0001] |
-| GLF-BLK-003 | Tauri | tauri-apps/tauri@2.x (точный patch не подтверждён) | 1, 2 | 09.01 | Apache-2.0 OR MIT | Windows UI shell; narrow OS integration; process lifecycle/supervision | REGISTERED | [ADR-0010][ADR-0011][ADR-0015] |
-| GLF-BLK-004 | React + TypeScript | facebook/react@версия не подтверждена; TypeScript repo/version не подтверждены | 1, 2 | 09.02 | React: MIT; TypeScript: не подтверждено в ADR | Desktop presentation; typed UI layer | REGISTERED | [ADR-0010][ADR-0011] |
+| GLF-BLK-002 | FastAPI | fastapi/fastapi@0.165.1 (manifest + lock pin) | 1, 2 | 01.02 | MIT | HTTP API; typed request/response boundary; API routing | REGISTERED | [ADR-0010][ADR-0011][ADR-0001] |
+| GLF-BLK-003 | Tauri | @tauri-apps/api + CLI@2.13.0; Rust core crate exact pin не подтверждён | 1, 2 | 09.01 | Apache-2.0 OR MIT | Windows UI shell; narrow OS integration; process lifecycle/supervision | REGISTERED | [ADR-0010][ADR-0011][ADR-0015] |
+| GLF-BLK-004 | React + TypeScript | facebook/react@19.3.1; TypeScript version не подтверждена в inspected manifest excerpt | 1, 2 | 09.02 | React: MIT; TypeScript: не подтверждено в ADR | Desktop presentation; typed UI layer | REGISTERED | [ADR-0010][ADR-0011] |
 | GLF-BLK-005 | SQLite | sqlite/sqlite@версия не подтверждена | 1 | 08.01 | Public domain | Core Lite durable local persistence; transactional writes; schema migrations | REGISTERED | [ADR-0010][ADR-0011][ADR-0015] |
 | GLF-BLK-006 | PostgreSQL | postgres/postgres@версия не подтверждена | 2 | 08.02 | не подтверждено в controlling ADR/lockfile | Authoritative Mother persistence; durable task/operation records; migration target | REGISTERED | [ADR-0010][ADR-0015][ADR-0001] |
 | GLF-BLK-007 | Redis | redis/redis@версия не подтверждена | 2 | 08.03 | не подтверждено для выбранной версии/редакции | Optional ephemeral locks; rate limits; presence/transient coordination only; never durable authority | REGISTERED | [ADR-0001][ADR-0012][ADR-0015] |
@@ -175,10 +175,12 @@ The following are registered for discovery traceability only. Unless an accepted
 
 
 
-**Candidate boundary:** WS13–WS16 candidates and frozen workstreams are intentionally omitted. Voice/multimodal entries are shown only as later-gated research candidates; they are not Stage 1 or Stage 2 implementation selections.
-
-
 | GLF-CAN-091 | Valkey | valkey-io/valkey@не подтверждено | 2 | 08.03 | не подтверждено для выбранной версии/редакции | Alternative ephemeral coordination store; evaluate separately from Redis; never durable authority | CANDIDATE | [КАРТА][ADR-0001] |
+| GLF-CAN-092 | Maigret | soxoj/maigret@не подтверждено | gated | 13.03 | не подтверждено | OSINT username/source research adapter; no automated collection enabled | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-093 | Holehe | megadose/holehe@не подтверждено | gated | 13.03 | не подтверждено | Account-existence research tool; high-abuse capability; no automated use enabled | CANDIDATE | [КАТАЛОГ] |
+
+**Candidate boundary:** WS13–WS16 are frozen for production/implementation. Maigret and Holehe are individually inventoried as gated research candidates only; they are not authorized for automated collection. Voice/multimodal entries are later-gated research candidates, not Stage 1 or Stage 2 implementation selections.
+
 
 ## Block-level mandatory metadata detail
 
@@ -371,7 +373,7 @@ This section maps every top-level workstream in `SUBPROJECTS.md` to registered b
 | 10 Voice & Multimodal | No active production voice block in the current release scope | GLF-CAN-059–060 and GLF-CAN-086–088 | FROZEN/PARKED by Product Scope Freeze. No current GAP_CODE; reopening requires scope approval, model/voice asset provenance and separate license/privacy review. |
 | 11 Observability & Quality | Existing local diagnostics, CI and test infrastructure; GLF-BLK-037 CoreSupervisor health/readiness | GLF-CAN-061–066; GLF-CAN-075; GLF-CAN-078–089 | PARTIAL. NEEDS_ADR only for external telemetry/metrics/log stack; telemetry export and content collection remain opt-in. No GAP_CODE confirmed. |
 | 12 Deployment & Lifecycle | GLF-BLK-030 signed updater; GLF-BLK-031 Core Lite release packaging; GLF-BLK-037 supervisor | GLF-CAN-067–071; GLF-CAN-068; GLF-CAN-090 | PARTIAL. NEEDS_ADR: Stage 2 host/supervisor/container profile and exact deployment tooling; Stage 1 remains non-containerized. No GAP_CODE confirmed. |
-| 13 External Kadrovik / OSINT | No active implementation blocks; WBS/research documents only | Maigret, Holehe and official-source categories in catalogue research section (not activated) | FROZEN until v1.0. No GAP_CODE assigned while scope is frozen. Reopening requires lawful-purpose, source-terms, privacy and anti-abuse ADRs. |
+| 13 External Kadrovik / OSINT | No active implementation blocks; WBS/research documents only | GLF-CAN-092 Maigret and GLF-CAN-093 Holehe are individually listed gated research candidates; official-source categories (FSSP, Fedresurs, GAS Pravosudie) remain source categories, not reusable software packages. | FROZEN until v1.0. No GAP_CODE assigned while scope is frozen. Reopening requires lawful-purpose, source-terms, privacy and anti-abuse ADRs. |
 | 14 Internal Kadrovik / workforce | No active implementation blocks; WBS/data-model research only | Capability registry, scheduler, attestation, verification and anti-fraud are research areas, not selected packages | FROZEN until v1.0. No GAP_CODE assigned while scope is frozen. Reopening requires consent, sandbox, task policy, verification and security decisions. |
 | 15 Token Economy and Settlement | No active ledger/settlement implementation block; WBS/schema research only | Append-only double-entry ledger and accounting components remain unselected research | FROZEN until v1.0. No GAP_CODE assigned while scope is frozen. Reopening requires legal classification, custody, accounting and owner-economics ADRs. |
 | 16 Kadrovik B2B Campaign Platform | No active campaign/billing implementation block; WBS proposal only | Tenant isolation, campaign builder, usage metering, billing and webhook components remain research | FROZEN until v1.0. No GAP_CODE assigned while scope is frozen. Reopening requires privacy, security, legal and commercial ADRs. |
@@ -427,8 +429,8 @@ These are evidenced reusable blocks or design elements present in repository sou
 
 ## L) Unloaded items and reasons
 
-- The 90 existing catalogue/map candidates GLF-CAN-001–090 remain individually registered; this change does not promote any of them to REGISTERED.
-- GLF-CAN-091 is the separately tracked Valkey alternative because Redis and Valkey are different upstream projects.
+- The 90 catalogue/map candidates GLF-CAN-001–090 remain individually registered; none is promoted to REGISTERED.
+- GLF-CAN-091 is the separately tracked Valkey alternative because Redis and Valkey are different upstream projects. GLF-CAN-092/093 are separately tracked gated OSINT research tools.
 - UI artifacts GLF-UI-001–011 are added separately; they do not replace the 90 external technology candidates.
 - Fonts (Inter, JetBrains Mono), icon families (Lucide, Tabler, Phosphor), chart/table libraries and cross-platform UI frameworks remain external candidates with exact version and asset/package license not confirmed; no upstream versions are invented.
 - WBS leaves under WS13–WS16 are mapped as frozen research areas, not implementation backlog. No source adapter, worker runtime, token ledger or B2B billing block is approved by this inventory.
