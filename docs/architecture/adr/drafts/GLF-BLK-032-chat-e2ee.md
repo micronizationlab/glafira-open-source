@@ -10,6 +10,11 @@ undefined
 
 ## Context and requirements
 
+## Scope boundary with GLF-BLK-020
+
+This ADR governs **message/content encryption, device encryption identities, HPKE key wrapping, nonce/AAD, and E2EE lifecycle**. It does not define transport TLS, pairing-time certificate/SPKI pinning, server endpoint authentication, or TLS provider selection. Those are exclusively covered by the separate GLF-BLK-020 draft. E2EE does not replace authenticated TLS transport.
+
+
 ADR-0020 requires ciphertext-only synchronization between explicitly enrolled owner-controlled devices. Each conversation has an independent random content key; that key is wrapped separately to each enrolled device's distinct encryption public key. Ed25519 device identity keys are signing-only and must never be repurposed for encryption. A new device receives access only after owner approval. Device revocation rotates keys for future messages; it cannot erase plaintext or keys already retained by the revoked device. An owner-controlled encrypted recovery copy may be retained within the protected backup boundary.
 
 ADR-0026 already fixes the wire-level algorithm identifiers:
