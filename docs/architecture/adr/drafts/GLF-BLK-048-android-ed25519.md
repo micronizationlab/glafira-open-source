@@ -1,4 +1,3 @@
-undefined
 # ADR draft — GLF-BLK-048 Android Ed25519 API compatibility
 
 - **Status:** Proposed — research and owner decision pending
