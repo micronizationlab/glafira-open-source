@@ -90,6 +90,14 @@ class DesktopLockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertIn("git push origin HEAD:maintenance/desktop-lockfiles-513", self.writer)
         self.assertNotIn("\ngit push origin HEAD:main\n", self.writer)
 
+    def test_push_writer_uses_pinned_source_inputs_without_dispatch_context(self):
+        for value in (
+            "ARTIFACT_ID: ${{ inputs.artifact_id || '16841801290' }}",
+            "ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c' }}",
+            "SOURCE_SHA: ${{ inputs.source_sha || '0678c17a35dd1b8cd4861c89b30048c6322c0fee' }}",
+        ):
+            self.assertIn(value, self.writer)
+
     def test_promotion_does_not_wait_for_statuses_that_require_the_promoted_files(self):
         self.assertNotIn("required-ci", self.workflow)
         self.assertNotIn("trusted-pr-policy-audit", self.workflow)
