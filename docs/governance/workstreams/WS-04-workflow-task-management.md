@@ -7,7 +7,7 @@
 - **Scope:** Durable tasks, workflow execution, automation, retries, recovery, cancellation and supervision.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** [ADR-0012](../../architecture/adr/0012-*.md), [ADR-0015](../../architecture/adr/0015-*.md), [ADR-0007](../../architecture/adr/0007-*.md)
+- **Relevant ADR/evidence:** [ADR-0012](../../architecture/adr/README.md), [ADR-0015](../../architecture/adr/README.md), [ADR-0007](../../architecture/adr/README.md)
 
 ## Registered blocks
 
