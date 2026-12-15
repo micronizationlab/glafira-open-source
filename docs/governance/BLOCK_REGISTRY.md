@@ -43,7 +43,7 @@ Counts below are taken from the corresponding workstream maps and preserve the c
 | [WS-05 — Integration Hub](workstreams/WS-05-integration-hub.md) | 1 | 5 | 0 | не распределён | не размечено |
 | [WS-06 — Identity & Security](workstreams/WS-06-identity-security.md) | 8 | 12 | 1 | не распределён | не размечено |
 | [WS-07 — Device Bridge & Network](workstreams/WS-07-device-bridge-network.md) | 4 | 10 | 0 | не распределён | не размечено |
-| [WS-08 — Data & Backup](workstreams/WS-08-data-backup.md) | 7 | 6 | 0 | не распределён | не размечено |
+| [WS-08 — Data & Backup](workstreams/WS-08-data-backup.md) | 9 | 7 | 0 | не распределён | не размечено |
 | [WS-09 — Client Applications & UI](workstreams/WS-09-client-applications-ui.md) | 9 | 32 | 0 | 4 | не размечено |
 | [WS-10 — Voice & Multimodal (frozen)](workstreams/WS-10-voice-multimodal.md) | 0 | 5 | 0 | не распределён | не размечено |
 | [WS-11 — Observability & Quality](workstreams/WS-11-observability-quality.md) | 1 | 14 | 0 | не распределён | не размечено |
@@ -134,6 +134,8 @@ The following candidate IDs exist in the canonical block table but are not liste
 | GLF-BLK-054 | Typed Python Core configuration — pydantic-settings | pydantic/pydantic-settings@exact release/revision не подтверждены | 1, 2 | 01.11 | Exact release license/notices не подтверждены | Typed and validated Core settings with explicit source precedence; secret fields require redaction | REGISTERED | [ADR-0031] |
 | GLF-BLK-055 | UUIDv7 identifier generation — uuid-utils | aminalaee/uuid-utils@exact release/revision не подтверждены | 1, 2 | 01.12 | Exact release license/notices не подтверждены | Selected Python UUIDv7 generation utility; existing persisted identifiers remain immutable | REGISTERED | [ADR-0032] |
 | GLF-BLK-056 | Core file coordination — filelock | tox-dev/filelock@exact release/revision не подтверждены | 1, 2 | 01.13 | Exact release license/notices не подтверждены | Bounded cross-platform file-level mutual exclusion; not a database transaction or distributed lock | REGISTERED | [ADR-0033] |
+| GLF-BLK-063 | SQLAlchemy schema migration management — Alembic | sqlalchemy/alembic@exact release/revision не подтверждены | 1, 2 | 08.12 | MIT metadata; exact release/transitive licenses and notices require verification | Schema migration management for applicable SQLAlchemy-backed schemas; does not replace GLF-BLK-042 data migration runner or authorize execution | REGISTERED | [ADR-0040] |
+| GLF-BLK-064 | Per-user Core path resolution — platformdirs | tox-dev/platformdirs@exact release/revision не подтверждены | 1, 2 | 08.13 | MIT metadata; exact release/transitive licenses and notices require verification | Resolve per-user application paths only; does not define storage authority, encryption, backup inclusion or database semantics | REGISTERED | [ADR-0041] |
 | GLF-BLK-048 | Android Ed25519 API 26–32 compatibility | Bouncy Castle (GLF-CAN-099; exact artifact/version не подтверждено); direct instance; software custody | 1, 2 | 06.16 | Exact artifact license/notices не подтверждено | Ed25519 device signing; no global provider replacement; explicit software-key custody | REGISTERED | [GLF-BLK-048 owner decision 2026-12-15] |
 
 **Primary block arithmetic:** GLF-BLK-001–040 (40) + GLF-BLK-041–043 (3) + GLF-BLK-044–048 (5) = **48 unique primary block records**. Repeated references in secondary tables do not create additional records.
@@ -291,6 +293,8 @@ The following are listed for discovery traceability only. Unless an owner-select
 | GLF-CAN-138 | openapi-typescript | https://github.com/openapi-ts/openapi-typescript | 01/1,2 | не подтверждено для точного релиза/артефакта | TypeScript OpenAPI type generation; selected capability has a separate REGISTERED block; exact release/provenance/license remain open | CANDIDATE | [OWNER][ADR-0029] |
 | GLF-CAN-139 | Fabrikt | https://github.com/fabrikt-io/fabrikt | 01/1,2 | не подтверждено для точного релиза/артефакта | Kotlin OpenAPI client generation; selected capability has a separate REGISTERED block; exact release/provenance/license remain open | CANDIDATE | [OWNER][ADR-0030] |
 | GLF-CAN-147 | pydantic-settings | https://github.com/pydantic/pydantic-settings | 01/1,2 | не подтверждено для точного релиза/артефакта | Typed Python Core settings; selected capability has a separate REGISTERED block; exact release/provenance/license remain open | CANDIDATE | [OWNER][ADR-0031] |
+
+| GLF-CAN-148 | Alembic | https://github.com/sqlalchemy/alembic | 08/1,2 | MIT metadata; exact release/transitive licenses not confirmed | SQLAlchemy schema migration management; selected capability has a separate REGISTERED block; exact release/provenance/license evidence pending | CANDIDATE | [OWNER][ADR-0040] |
 
 > **Owner exclusions:** GLF-CAN-127 (Occular-OCR) is intentionally not allocated or listed: model weights use Modified AI Pubs OpenRAIL-M, which the owner has determined incompatible with the project's Apache-2.0 direction. Tesseract is also intentionally excluded per owner direction; RapidOCR remains the OCR candidate. These exclusions are not candidate records and must not be reintroduced by catalogue synchronization.
 
