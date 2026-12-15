@@ -1,6 +1,6 @@
 # ADR draft — GLF-BLK-050 SQLite to PostgreSQL migration tool selection
 
-- Status: Proposed — owner decision pending
+- Status: Proposed — owner selection recorded; evidence and implementation gates remain
 - Date: 2026-12-15
 - Related: GLF-BLK-042 SQLite/PostgreSQL migration mapping and rollback; GLF-BLK-041 identity authority; ADR-0010, ADR-0012, ADR-0015, ADR-0028
 
@@ -14,12 +14,19 @@ No migration tool is selected. The goal is to compare candidate approaches again
 
 ## Decision
 
-No tool selected. Compare these approaches:
+**Owner-selected approach (2026-12-15): project-owned, tool-neutral idempotent migration runner.**
 
-1. **Project-owned, tool-neutral migration runner** — versioned mapping manifest plus deterministic, idempotent batch execution, checkpoints, reconciliation and report generation.
-2. **Native database utilities** — SQLite export/snapshot plus PostgreSQL native dump/restore and bulk-load facilities, wrapped by the project's mapping and validation contract.
-3. **Logical replication / change-data-capture (CDC)** — candidate only if measured downtime requires a change stream and source/target semantics can be reconciled without loss.
-4. **General ETL/migration framework** — candidate category, not a recommendation; evaluate only if it materially reduces tested complexity without obscuring mapping, identity or rollback behavior.
+- **Selected:** A GLAFIRA-owned runner implementing versioned mappings, deterministic dry-runs, idempotent batches/checkpoints, reconciliation and reports.
+- **Rejected:** Native database utilities as the migration executor, logical replication / CDC, and general ETL frameworks.
+- **Execution boundary:** The runner must preserve the migration semantics defined by GLF-BLK-042. The selected approach does not authorize schema changes, a migration run, cutover or a new dependency.
+
+The alternatives below remain in the historical comparison for traceability only. They are not open candidates for re-selection unless the owner explicitly reopens this decision.
+
+1. **Project-owned, tool-neutral migration runner (selected)** — versioned mapping manifest plus deterministic, idempotent batch execution, checkpoints, reconciliation and report generation.
+2. **Native database utilities (rejected)** — not selected as the migration executor.
+3. **Logical replication / change-data-capture (CDC) (rejected)** — not selected.
+4. **General ETL/migration framework (rejected)** — not selected.
+
 
 ## Comparison
 
@@ -52,9 +59,11 @@ Run the same source snapshot and mapping matrix through each viable candidate. R
 
 Do not evaluate a candidate by throughput alone. A fast copy that cannot prove semantic reconciliation or rollback fails the gate.
 
-## Recommendation (not a decision)
+## Owner selection and implementation conditions
 
-Use the project-owned, tool-neutral mapping and validation contract regardless of the eventual executor. Start the comparison with native database utilities wrapped by an idempotent runner because they provide a bounded baseline without assuming a CDC platform. Evaluate logical replication/CDC only if measured downtime exceeds an owner-approved threshold. A general ETL framework remains optional and must prove exact semantics. This recommendation does not select a tool.
+The owner selected the project-owned, tool-neutral idempotent runner on 2026-12-15. Native database utilities, CDC and general ETL frameworks are rejected and must not be substituted or re-proposed unless the owner explicitly reopens the decision.
+
+The runner must implement GLF-BLK-042's versioned mapping, deterministic dry-run, stable identifiers, idempotent checkpoints, exact ACK/tombstone/deletion reconciliation, checksums, interruption recovery and rollback boundaries. The selection does not authorize schema changes, production migration, cutover or dependency additions. The hard acceptance gates and evidence plan in this ADR remain mandatory.
 
 ## Consequences
 
@@ -64,12 +73,13 @@ Use the project-owned, tool-neutral mapping and validation contract regardless o
 
 ## Approval
 
-- Owner decision: Pending.
-- Selected approach/tool: None.
-- Dependency authorization: Not granted.
-- Migration/cutover authorization: Not granted.
-- Decision date: Not assigned.
+- Owner decision: Recorded — 2026-12-15.
+- Selected approach: Project-owned, tool-neutral idempotent migration runner.
+- Rejected approaches: Native database utilities as executor; CDC/logical replication; general ETL framework.
+- Dependency authorization: No new dependency authorized.
+- Migration/cutover authorization: Not granted by this selection; all semantic, rollback and operational gates remain mandatory.
+- Decision date: 2026-12-15.
 
 ## Governance boundary
 
-No migration tool, framework, CDC product, plugin or dependency is selected. No code, schema, workflow, RRS, WS13–WS16 or Voice changes. GLF-BLK-042 remains Proposed. No production-readiness claim.
+The owner selection is fixed: a project-owned, tool-neutral idempotent migration runner. Native database utilities as executor, CDC/logical replication and general ETL frameworks are rejected; do not reselect them unless the owner explicitly reopens the decision. GLF-BLK-042's broader registration state is not changed by this ADR update. No schema, migration runtime, workflow or dependency change is authorized here. No code, RRS, WS13–WS16 or Voice changes. No production-readiness claim.
