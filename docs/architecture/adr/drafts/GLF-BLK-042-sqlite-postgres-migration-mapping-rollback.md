@@ -94,3 +94,43 @@ Fail closed, least privilege, отсутствие секретов в лога�
 ## Governance boundary
 
 Unnumbered working Draft ADR only. No code, dependencies, manifests, workflows, RRS or WS13–WS16 changes. Voice remains frozen. No production-readiness claim.
+
+
+## Canonical mapping and invariants
+
+The mapping matrix is a release artifact, not an informal spreadsheet. It must be versioned with the source and target schema revisions and include one row per persisted entity/table and one row per semantically significant field. The inventory must cover, where present: owner and profile records; device identities and public keys; permission grants; conversations and message metadata; encrypted payload references; memory records, provenance and version history; operation log, idempotency keys, ACKs and tombstones; attachments and content-addressed blobs; settings; audit events; retention/deletion markers.
+
+For each mapping row record: stable source key; target key; owner partition; parent/child relation; required/nullable status; default transformation; enum conversion; timestamp normalization (UTC plus original offset only when semantically needed); precision loss; encryption-at-rest boundary; PII classification; conflict rule; deletion behavior; deterministic checksum input; reconciliation query; rollback representation. Unknown columns and unsupported enum values are quarantined, never silently dropped or coerced.
+
+## Owner isolation and identity mapping
+
+- Preserve immutable owner IDs and explicit owner partitioning; no cross-owner merge or inferred identity match.
+- Device IDs and public-key fingerprints remain stable references, but private keys and device-held secrets are never exported.
+- Reconcile device revocation state and permission grant versions before any target authority becomes writable.
+- Session tokens, password material, recovery keys, active challenges, ephemeral cache, transient locks and process-local state are excluded.
+- Any collision in owner, device, operation or idempotency identifiers is a hard stop requiring an explicit resolution record.
+
+## Outbox, deletion and conflict semantics
+
+- Preserve operation IDs, idempotency keys, causal references, durable ACK outcomes and tombstones exactly; never mint replacement IDs merely because storage changes.
+- Reconcile queued operations against the authoritative post-migration permission/device state. Enqueue-time authorization is not sufficient.
+- Preserve soft-delete, confirmed purge, retention expiry and legal-hold distinctions where the source model defines them. A deleted record must not reappear because a target row is absent.
+- Define deterministic handling for source writes observed during inventory/copy: freeze writes, or use a versioned change journal with a proven high-water mark. “Last write wins” is prohibited unless the domain explicitly defines it and the evidence proves no lost accepted operation.
+- Duplicate/replayed batches must be idempotent. Partial batch failure records a durable checkpoint and can resume without duplicate rows or skipped tombstones.
+
+## Validation gates
+
+1. Schema inventory and mapping coverage are 100% for persisted tables/fields; all exceptions are listed with owner-visible impact.
+2. Source and target counts reconcile by owner and entity type; every mismatch is explained.
+3. Primary/foreign keys, uniqueness, owner isolation and referential integrity pass.
+4. Operation IDs, ACKs, idempotency outcomes and tombstones reconcile exactly.
+5. Memory version/provenance and deletion semantics reconcile exactly.
+6. Content checksums are deterministic and compared for all migratable payloads; encrypted opaque payloads are validated by authenticated metadata and ciphertext hashes without decrypting or exporting keys.
+7. A dry-run is repeatable from the same snapshot and produces the same manifest/checksum summary.
+8. An interrupted migration resumes from verified checkpoints; replaying a completed batch changes no result.
+9. Rollback drill demonstrates preservation of post-cutover accepted operations or explicitly stops writes pending owner-directed recovery.
+10. Cutover and rollback each prove a single writable authority; no dual-write interval is allowed.
+
+## Evidence and owner gate
+
+The migration report must include source/target schema revisions, snapshot identifier, mapping version, per-owner/per-entity counts, checksum totals, quarantined records, conflicts, operation reconciliation, elapsed time, disk/WAL headroom, freeze duration, RPO/RTO observations and rollback outcome. Any unresolved data loss, owner-isolation discrepancy, missing tombstone or unproven reverse mapping blocks cutover. This ADR remains Proposed until owner review; no migration framework or dependency is selected.
