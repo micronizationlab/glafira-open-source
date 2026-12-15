@@ -8,13 +8,13 @@
 
 ## Context and requirements
 
-Stage 1 and Stage 2 must preserve one logical owner/device identity authority while the authoritative host changes. Under accepted ADR-0010, Windows Core Lite is the sole authority in Stage 1; in Stage 2, that authority moves to server-hosted Mother Core. Android, Desktop UI, local caches and external identity providers are never competing domain authorities. ADR-0013 defines Owner → Device → Session → Permission → Operation and explicit owner-approved enrollment; ADR-0016 defines the accepted Stage 1 owner-authentication foundation. ADR-0020 and the GLF-BLK-048 draft separately address Android chat authority/consent and Ed25519 key compatibility; neither changes this authority boundary.
+The current architecture has one logical owner/device identity authority: the server-hosted Mother Core. Android and Server Desktop are authenticated clients; local caches and external identity providers are never competing domain authorities. The Stage 1 and Stage 2 labels are architecture/deployment metadata, not project phases or an authority handoff. ADR-0013 defines Owner → Device → Session → Permission → Operation and explicit owner-approved enrollment; ADR-0016 defines the owner-authentication cryptographic boundary. ADR-0020 and GLF-BLK-048 separately address Android chat authority/consent and Ed25519 key compatibility; neither creates a second authority.
 
 ## Decision
 
 The owner selected **Core-owned identity** in ADR-049. Keycloak and Authentik are rejected; no external IdP is required. The following authority, enrollment and recovery contract remains controlling requirements and evidence for implementation.
 
-1. **Exactly one active authority per deployment.** Stage 1: Windows Core Lite. Stage 2: server-hosted Mother Core. The Stage 2 Mother Core is the sole authority for owner, device enrollment, session validity, permission grants and revocation. A migration must not leave both hosts writable or allow clients to elect an authority.
+1. **Exactly one active authority.** The server-hosted Mother Core is the sole authority for owner identity, device enrollment, session validity, permission grants and revocation. Windows Core Lite, if retained as a development/test harness, is non-authoritative and cannot share production credentials or become a second writer. No authority migration or client-elected authority is implied.
 2. Clients hold device credentials and short-lived sessions only; cached identity and cached grants are informational and grant no server authority offline. A client may perform only explicitly device-local operations while disconnected.
 3. Enrollment is owner-initiated and owner-confirmed, uses a cryptographically random single-use expiring challenge bound to the intended authority and device public key, and requires device proof-of-possession. Challenge consumption is atomic; replay, expiry, duplicate enrollment and authority mismatch fail closed. Enrollment grants explicit minimal initial scopes only.
 4. The active authority authorizes every operation at execution and durable commit. Queued operations are reauthenticated and reauthorized on reconnect against current device status, session validity and permission policy; the original enqueue-time grant is not sufficient.
@@ -82,7 +82,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 | Stage | Active authority | Client role | Offline rule |
 |---|---|---|---|
-| Stage 1 (ADR-0010) | One Windows Core Lite instance | Android and Desktop UI are authenticated clients; Core Lite owns shared identity and policy | Android may use device-local data and queue eligible operations; no shared authority promotion |
+| Current server-authoritative architecture | One server-hosted Mother Core | Android and Server Desktop are authenticated clients; Mother Core owns shared identity and policy | Clients may use permitted device-local data and queue eligible operations; no shared authority promotion |
 | Stage 2 | One server-hosted Mother Core deployment | Android and Server Desktop are authenticated clients; Bridge/API is transport only | No server-authoritative operation without a currently validated authority/session |
 
 The authority identity is a logical deployment identity, not an IP address, hostname, process ID, LAN discovery result or provider account. A deployment transition must explicitly bind clients to the new authority through the approved migration/pairing trust path. Discovery alone never changes authority.
