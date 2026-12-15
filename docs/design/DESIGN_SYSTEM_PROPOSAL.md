@@ -29,7 +29,7 @@ The visual language and semantic tokens apply to:
 
 The Agent design boundary covers only existing configuration and status surfaces. It does not require a graphical interface or approve additional deployment targets.
 
-The visual language is shared; platform widgets and interaction patterns are not required to be identical. Use platform-appropriate accessibility, focus, navigation, lifecycle and control conventions. No production UI framework is selected for Android or iOS. Jetpack Compose appears in the archived historical logo source only; it is not a framework decision for this repository. Android and iOS options must be evaluated against accessibility, lifecycle, performance, packaging and maintainability requirements, then approved in an evidence-backed ADR by the owner.
+The visual language is shared; platform widgets and interaction patterns are not required to be identical. Use platform-appropriate accessibility, focus, navigation, lifecycle and control conventions. **Android production UI foundation is already selected by ADR-0022: Jetpack Compose UI and Material 3.** Do not reopen this accepted foundation through the generic framework evaluation language below. iOS remains undecided and requires its own evidence-backed owner decision. Windows Desktop and Mother Console retain their separately selected Tauri/React application foundation.
 
 ## 3. Semantic token source and current CI boundary
 
@@ -95,11 +95,16 @@ Fonts and icon packages remain candidates until exact upstream package, version,
 
 ## 8. Implementation boundaries
 
-- Android: production UI toolkit remains open pending the framework evaluation plan and an owner-approved ADR; the archived Compose flower source is a historical reference only.
-- iOS: the UI framework is deliberately undecided; evaluate shared and native approaches while preserving native accessibility and platform interaction behavior.
+- Android: Jetpack Compose UI and Material 3 are the selected foundation under ADR-0022. This document records the decision; it does not authorize new implementation, dependencies or scope expansion.
+- iOS: the UI framework remains deliberately undecided; evaluate shared and native approaches while preserving native accessibility and platform interaction behavior.
 - Windows Desktop and Mother Console: platform-appropriate native controls and accessibility; keep end-user and administrative application identities separate.
 - Shared design tokens may be compiled into platform-specific outputs only after the generator, version and reproducible invocation are approved.
 
 ## 9. Remaining work and non-claims
 
 This decision approves the visual direction, flower identity and initial semantic token values. It does not claim that all screens are implemented, that a dark theme is complete, that a token compiler is selected, that fonts/icons have passed license review, that legal/trademark review is complete, or that the supported JSON Schema subset represents a complete implementation of every JSON Schema draft 2020-12 keyword. CI now enforces the declared token contract, exact palette-bound contrast fixtures, calculated contrast thresholds and regression tests. Detailed per-screen design, platform screenshots, dark-theme contrast, component QA, legal review and native accessibility evidence remain separately verifiable tasks.
+
+
+## 10. Platform decision reconciliation
+
+ADR-0022 selects Jetpack Compose UI and Material 3 as the Android production UI foundation. This decision is distinct from the archived historical Compose Canvas flower source described in §1. The historical source is asset provenance, not the basis for the framework decision. Android is therefore not an open framework-selection item in this proposal. iOS framework selection remains undecided and requires a separate evidence-backed owner decision. The Tauri/React Windows Desktop foundation remains unchanged.
