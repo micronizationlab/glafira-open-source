@@ -704,4 +704,8 @@ def create_app(
     app.include_router(create_model_router())
     app.include_router(backup_api_router)
 
+    # Keep this outermost so even rejected requests receive a correlation ID.
+    from .request_context import RequestContextMiddleware
+    app.add_middleware(RequestContextMiddleware)
+
     return app
