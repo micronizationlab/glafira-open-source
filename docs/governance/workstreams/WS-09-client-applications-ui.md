@@ -7,7 +7,7 @@
 - **Scope:** Android/Desktop clients, UI foundations, design system, shared client logic, accessibility and platform UX.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** [ADR-0002](../../architecture/adr/0002-*.md), [ADR-0010](../../architecture/adr/0010-*.md), [ADR-0011](../../architecture/adr/0011-*.md), [ADR-0015](../../architecture/adr/0015-*.md), [ADR-0022](../../architecture/adr/0022-*.md), [ADR-0023](../../architecture/adr/0023-*.md), [ADR-0024](../../architecture/adr/0024-*.md)
+- **Relevant ADR/evidence:** [ADR-0002](../../architecture/adr/README.md), [ADR-0010](../../architecture/adr/README.md), [ADR-0011](../../architecture/adr/README.md), [ADR-0015](../../architecture/adr/README.md), [ADR-0022](../../architecture/adr/README.md), [ADR-0023](../../architecture/adr/README.md), [ADR-0024](../../architecture/adr/README.md)
 
 ## Registered blocks
 
