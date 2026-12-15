@@ -1,9 +1,9 @@
 # License Policy
 
-**Project license direction: Apache-2.0, selected by owner in [ADR-0007 decision 39](docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md). This document does not itself grant third-party rights; publish the repository LICENSE file only after dependency compatibility and notice review.**
+**Project license: Apache-2.0, selected by owner in [ADR-0007 decision 39](docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md). The root LICENSE file is published. The dependency compatibility and notices audit is still in progress and is not represented as complete.**
 
 ## Project-level decision
-Apache-2.0 is the selected project-level license direction. Before publishing the LICENSE file or distributing releases, complete exact direct/transitive dependency compatibility, required notices and contribution-process review. The project license does not relicense dependencies, model weights or other third-party artifacts.
+Apache-2.0 is the selected project-level license direction. Publishing the root LICENSE does not clear third-party dependencies or assets. Exact direct/transitive dependency compatibility and required notices review remain in progress; do not infer that this audit is complete from the presence of LICENSE. Complete and record the audit before claiming dependency clearance or distributing bundles that include third-party components. The project license does not relicense dependencies, model weights or other third-party artifacts.
 
 ## Third-party components
 For every dependency:
