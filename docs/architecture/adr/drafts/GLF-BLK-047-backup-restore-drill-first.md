@@ -94,3 +94,43 @@ Fail closed, least privilege, отсутствие секретов в лога�
 ## Governance boundary
 
 Unnumbered working Draft ADR only. No code, dependencies, manifests, workflows, RRS or WS13–WS16 changes. Voice remains frozen. No production-readiness claim.
+
+
+## Backup inventory and recovery classes
+
+The backup plan must distinguish database-consistent snapshots, filesystem/blob payloads, configuration, manifests and separately controlled encryption keys. A backup set is recoverable only when all required parts and metadata are available and cryptographically verified. A copied database file taken during an active write transaction is not accepted as a consistent snapshot.
+
+For each recovery class document: protected data; snapshot consistency boundary; RPO/RTO target; retention tier; encryption/key custody; destination failure behavior; restore order; integrity checks; owner/operator action; maximum acceptable data loss. At minimum test full host loss, database corruption, accidental deletion, malicious/tampered archive, partial archive, unavailable secondary destination, lost recovery material, schema mismatch and migration rollback.
+
+## Key and secret separation
+
+- Backup encryption keys and owner recovery keys are distinct security objects with separate custody and rotation.
+- A backup archive must not contain private device keys, session tokens, passwords, active challenges or plaintext recovery secrets.
+- A database restore without the separately controlled key material must remain unavailable rather than downgrade to plaintext.
+- Key-loss is a separately tested recovery class; no email or support bypass is implied by this ADR.
+- Record key identifiers and algorithm/version metadata, never secret values, in manifests and audit events.
+
+## Restore validation matrix
+
+| Failure injection | Required outcome |
+|---|---|
+| Wrong key / missing key | Restore aborts before promotion; no plaintext fallback |
+| Truncated archive / missing chunk | Integrity failure; source remains untouched |
+| Interrupted restore | Resume from verified checkpoint or restart cleanly; no partial promotion |
+| Schema mismatch | Restore into isolated staging; explicit compatible migration required |
+| Corrupted database page / failed integrity check | Quarantine restored copy; do not promote |
+| Secondary destination unavailable | Report degraded protection; do not claim backup success |
+| Host loss | Restore documented authority data and prove single-writer activation |
+| Lost recovery material | Follow owner-approved recovery policy; no operator bypass |
+| Snapshot during concurrent writes | Snapshot must be transaction-consistent or rejected |
+| Revoked device present in snapshot | Revocation remains effective after restore |
+
+## Drill evidence and promotion gate
+
+Every drill records: source snapshot ID; tool-neutral manifest version; data volume and record counts; encryption/key identifiers; checksum/integrity results; schema version; restore environment; elapsed time by phase; peak disk usage; measured RPO/RTO; failed/injected cases; owner/device/permission state; operation IDs/ACKs/tombstones; memory provenance/deletion; audit continuity; promotion/rollback decision. Keep a sanitized evidence bundle without secrets.
+
+A successful file extraction is not a successful recovery. Promotion requires database integrity, owner isolation, revocation preservation, operation-log reconciliation and an explicit single-authority fence. Test restores occur in isolated clean environments and never overwrite the source as the first step.
+
+## Decision boundary
+
+No backup engine, storage destination, encryption library, retention implementation or production schedule is selected by this ADR. Compare candidates only after the same drill workload and failure matrix are applied. The existing ADR-0008 retention requirements remain inputs to the comparison, not proof of implementation. Status remains Proposed; no code, dependency or production-readiness authorization is implied.
