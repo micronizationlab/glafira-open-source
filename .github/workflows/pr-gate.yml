@@ -139,6 +139,54 @@ jobs:
         if: needs.detect-changes.outputs.run_python_tests == 'true'
         run: python scripts/run_unit_tests.py --exclude-core-lite
 
+  tink-dependency-candidate:
+    name: Tink Android dependency candidate
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'rebuild/tink-e2ee-clean-639' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Set up Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK platform and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+      - name: Generate exact Gradle dependency lock and verification candidate
+        working-directory: apps/android
+        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:assembleDebugAndroidTest
+      - name: Write and verify dependency fingerprints
+        run: |
+          set -euo pipefail
+          python scripts/write_dependency_fingerprints.py --root apps/android
+          python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
+      - name: Upload generated Tink dependency candidate
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Tink-Android-Dependency-Candidate-${{ github.event.pull_request.head.sha }}
+          path: |
+            apps/android/app/gradle.lockfile
+            apps/android/gradle/verification-metadata.xml
+            apps/android/gradle/dependency-metadata.sha256
+          if-no-files-found: error
+          retention-days: 14
+
   fast-builds:
     name: Fast CI reusable workflow
     needs: detect-changes
