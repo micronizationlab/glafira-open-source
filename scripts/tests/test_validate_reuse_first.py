@@ -299,6 +299,22 @@ class ReuseFirstPreflightTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("No task-required paths changed", result.stdout)
 
+    def test_legacy_base_policy_remains_enforced_during_migration(self):
+        policy = json.loads((self.repo / POLICY_PATH).read_text(encoding="utf-8"))
+        policy.pop("task_required")
+        policy.pop("preflight_required")
+        policy["implementation_globs"] = ["scripts/**", ".github/workflows/**"]
+        self._write(POLICY_PATH, policy)
+        self._git("add", POLICY_PATH)
+        self._git("commit", "-m", "test(policy): prepare legacy v1 base")
+        self.base = self._git("rev-parse", "HEAD")
+        self._write("scripts/validate_reuse_first.py", "VALUE = True\\n")
+        self._git("add", "scripts/validate_reuse_first.py")
+        self._git("commit", "-m", "ci(test): change script under legacy policy")
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("risk-bearing PR must change exactly one active task JSON", result.stderr)
+
     def test_workflow_plus_documentation_does_not_require_task_or_preflight(self):
         self._workflow_implementation(["docs/workflow-note.md"])
         result = self._run_validator()
