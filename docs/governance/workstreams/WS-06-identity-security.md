@@ -52,7 +52,7 @@ Identity authority is Core-owned by explicit owner selection in ADR-049. Keycloa
 
 - Candidate status remains **CANDIDATE** for catalogue-only alternatives; rejected identity-provider candidates are not open choices unless the owner reopens the decision.
 - **NEEDS_ADR** remains unresolved while no owner-selected option exists in a merged controlling ADR; a draft alone does not promote it.
-- **REGISTERED** means explicitly owner-selected in a merged controlling ADR; it does not mean installed, integrated, tested end-to-end, or production-ready.
+- **REGISTERED** means the owner explicitly selected the capability in a merged controlling ADR. The ADR lifecycle may be **Proposed** or **Accepted**; REGISTERED does not change that lifecycle status and does not mean installed, integrated, tested end-to-end, production-ready or authorized for implementation.ner-selected in a merged controlling ADR; it does not mean installed, integrated, tested end-to-end, or production-ready.
 - Core-owned identity is selected by ADR-049; no external IdP, federation provider or cryptographic library is selected by this sheet.
 - No dependencies, manifests, lockfiles, code, workflows, branch protection, required checks, RRS or Voice implementation are changed.
 - Versions, revisions, licenses and compatibility remain as recorded in the canonical registry; unknown evidence remains unknown.
