@@ -76,11 +76,6 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 Сохранять versioned contracts и обратимый путь; замена компонента не должна менять authority, данные или гарантии безопасности. Rollback должен учитывать уже принятые операции и не терять подтверждённые записи.
 
-## Approval
-
-- Owner decision: Pending.
-- Decision date: Not assigned.
-- Conditions: owner review; no implementation authorization.
 
 
 ## Authority and lifecycle model
@@ -215,6 +210,12 @@ The following are intentionally not decided in this ADR:
 - Whether an external identity provider is needed at all; if so, which provider and what federation claims may be accepted.
 
 No defaults are silently selected for these items. Owner answers are required before the draft can be marked Accepted.
+
+## Approval
+
+- Owner decision: Pending.
+- Decision date: Not assigned.
+- Conditions: owner review; no implementation authorization.
 
 ## Governance boundary
 
