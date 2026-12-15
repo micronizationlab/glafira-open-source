@@ -26,7 +26,7 @@
 
 ## Open coverage gaps — 0 NEEDS_ADR / 4 GAP
 
-The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records **9 REGISTERED, 0 NEEDS_ADR and 4 GAP**. GLF-BLK-030 is a cross-workstream dependency only and is excluded from WS-09 status counts; it is counted once under WS-12. The four entries below remain coverage gaps; they are not GLF-BLK records and are not reclassified as NEEDS_ADR. GAP 1–3 now have separate Proposed ADR drafts under review. GAP 4 remains an implementation gap pending a separate owner decision.
+The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records **9 REGISTERED, 0 NEEDS_ADR, 32 CANDIDATE and 4 GAP**. GLF-BLK-030 is a cross-workstream dependency only and is excluded from WS-09 status counts; it is counted once under WS-12. The four entries below remain coverage gaps; they are not GLF-BLK records and are not reclassified as NEEDS_ADR. GAP 1–3 now have separate Proposed ADR drafts under review. GAP 4 remains an implementation gap pending a separate owner decision.
 
 | Coverage gap (no GLF-BLK ID assigned) | Registry classification | Current traceability / boundary |
 |---|---|---|
@@ -65,6 +65,14 @@ The WBS package IDs below are from [SUBPROJECTS.md](../../../SUBPROJECTS.md); re
 
 | Candidate | Name | Status |
 |---|---|---|
+| [GLF-CAN-130](../BLOCK_REGISTRY.md) | Theme Profile Boundary | **CANDIDATE** |
+| [GLF-CAN-131](../BLOCK_REGISTRY.md) | Semantic Status Projection | **CANDIDATE** |
+| [GLF-CAN-132](../BLOCK_REGISTRY.md) | Operation Lifecycle Presentation Adapter | **CANDIDATE** |
+| [GLF-CAN-133](../BLOCK_REGISTRY.md) | Approval-to-Core Binding Contract | **CANDIDATE** |
+| [GLF-CAN-134](../BLOCK_REGISTRY.md) | Cross-platform Token Binding Contract | **CANDIDATE** |
+| [GLF-CAN-135](../BLOCK_REGISTRY.md) | Accessibility Evidence Matrix | **CANDIDATE** |
+| [GLF-CAN-136](../BLOCK_REGISTRY.md) | Error & Recovery Presentation Contract | **CANDIDATE** |
+| [GLF-CAN-137](../BLOCK_REGISTRY.md) | Localization & Dynamic Layout Contract | **CANDIDATE** |
 | [GLF-CAN-045](../BLOCK_REGISTRY.md) | Tauri window-state plugin | **CANDIDATE** |
 | [GLF-CAN-046](../BLOCK_REGISTRY.md) | Radix UI | **CANDIDATE** |
 | [GLF-CAN-047](../BLOCK_REGISTRY.md) | shadcn/ui | **CANDIDATE** |
