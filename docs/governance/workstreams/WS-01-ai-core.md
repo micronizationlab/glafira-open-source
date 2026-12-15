@@ -32,6 +32,7 @@ No additional NEEDS_ADR block is assigned in the current block table; this does 
 | [GLF-CAN-074](../BLOCK_REGISTRY.md) | Pydantic | **CANDIDATE** |
 | [GLF-CAN-122](../BLOCK_REGISTRY.md) | uuid-utils UUIDv7 | **CANDIDATE** |
 | [GLF-CAN-123](../BLOCK_REGISTRY.md) | filelock | **CANDIDATE** |
+| [GLF-CAN-147](../BLOCK_REGISTRY.md) | pydantic-settings | **CANDIDATE** |
 
 ## Ownership and boundaries
 
