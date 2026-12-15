@@ -30,7 +30,7 @@ Define RPO/RTO and owner-visible recovery for complete host loss, corrupted data
 
 ### Engine gate
 
-restic is the selected file/repository engine. The restore drill must still prove database-consistent SQLite/PostgreSQL snapshots, integrity, key recovery, retention and coordinated restore. Native PostgreSQL snapshot/export remains a consistency prerequisite, not a competing selected engine; Kopia and Borg are rejected, and destination remains unselected.
+restic is the selected file/repository engine. The restore drill must still prove database-consistent SQLite/PostgreSQL snapshots, integrity, key recovery, retention and coordinated restore. Native PostgreSQL snapshot/export remains a consistency prerequisite, not a competing selected engine; Kopia and Borg are rejected. Destination and key custody are selected in the Owner decision section below.
 
 ## Alternatives considered
 
@@ -85,7 +85,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Approval
 
-- Owner decision: Pending.
+- Owner decision: Recorded 2026-12-15 in the Owner decision section; exact release pin and operational evidence remain open.
 - Decision date: Not assigned.
 - Conditions: owner review; no implementation authorization.
 
@@ -131,10 +131,10 @@ A successful file extraction is not a successful recovery. Promotion requires da
 
 ## Decision boundary
 
-restic is selected as the backup engine by ADR-051. Storage destination, encryption library/key service, key custody, retention implementation and production schedule remain unselected. The same drill workload and failure matrix remain mandatory; ADR-0008 retention requirements are inputs, not proof of implementation. This draft remains Proposed; no code, dependency or production-readiness authorization is implied.
+restic is selected as the backup engine by ADR-051. The destination (separate local disk plus offsite media), key custody (owner-held key plus offline escrow), and retention policy (14 daily, 3–5 manual, weekly/monthly tiering) are selected in the Owner decision section. Exact implementation details and production schedule remain unapproved. The same drill workload and failure matrix remain mandatory; ADR-0008 retention requirements are inputs, not proof of implementation. This draft remains Proposed; no code, dependency or production-readiness authorization is implied.
 
 
-## Destination, key custody, retention and restic version options — owner decision pending
+## Destination, key custody, retention and restic version options — owner decision recorded below
 
 The backup engine is fixed as **restic** by ADR-051. This section compares repository destination, custody, retention and release-pinning options only. It does not select a cloud provider, secret manager, schedule or restic release.
 
@@ -160,7 +160,7 @@ Backup encryption keys are distinct from owner recovery keys and device private 
 - **D — Dedicated secret-management service:** key material is retrieved through a narrowly scoped machine identity; requires separate service availability, access policy, audit and recovery plan.
 - **E — Hardware-backed custody:** supported hardware security boundary protects key-encryption material; requires platform compatibility, backup/replacement and disaster-recovery evidence.
 
-For every option specify who can create, use, rotate, escrow and recover keys; whether a compromised host can decrypt historical backups; how lost operators/keys are handled; and how recovery is tested without exposing secrets. Never put plaintext keys in backup archives, source control, logs, ordinary environment dumps or the same failure domain as the only repository copy. No custody option is selected.
+For every option specify who can create, use, rotate, escrow and recover keys; whether a compromised host can decrypt historical backups; how lost operators/keys are handled; and how recovery is tested without exposing secrets. Never put plaintext keys in backup archives, source control, logs, ordinary environment dumps or the same failure domain as the only repository copy. Owner-selected custody is an owner-held key plus offline escrow. The detailed operational procedure and recovery evidence remain to be documented; no secret-management vendor is selected.
 
 ### Retention options
 
@@ -173,7 +173,7 @@ ADR-0008 currently provides a baseline input of **14 automatic daily snapshots a
 | C — Tiered by data class | Separate retention for database, blobs, configuration/manifests and audit evidence | Matches recovery value and legal retention; more policy complexity |
 | D — Immutable window + rolling tiers | Short immutable/offline protection window plus rolling daily/weekly/monthly retention | Better ransomware resistance; storage and operational constraints |
 
-A policy must define snapshot frequency, minimum successful copies, prune/forget ordering, legal-hold behavior, deletion propagation, storage governor, failed-backup alerting, maximum age of last verified restore and retention of sanitized drill evidence. Retention numbers beyond the ADR-0008 baseline remain undecided.
+A policy must define snapshot frequency, minimum successful copies, prune/forget ordering, legal-hold behavior, deletion propagation, storage governor, failed-backup alerting, maximum age of last verified restore and retention of sanitized drill evidence. The owner selected weekly/monthly tiering in addition to the ADR-0008 baseline; exact tier counts, pruning implementation and evidence remain to be documented.
 
 ### Restic release/version options
 
@@ -181,7 +181,7 @@ A policy must define snapshot frequency, minimum successful copies, prune/forget
 - **B — Pin a reviewed source commit and build reproducibly** where release artifact provenance or platform packaging requires it.
 - **C — Pin a distribution-packaged release** only if its version lag, patch provenance, reproducibility and support lifecycle are acceptable and recorded.
 
-The project inventory currently records restic as the selected engine family, while exact release/commit, artifact provenance and license/notice evidence are not confirmed. Compare release cadence, security fixes, supported platforms, repository format compatibility, restore compatibility and reproducible provenance. A version pin must include checksum/signature verification, source URL, release date, license/notice evidence and tested upgrade/rollback path. No release is selected.
+The project inventory currently records restic as the selected engine family, while exact release/commit, artifact provenance and license/notice evidence are not confirmed. Compare release cadence, security fixes, supported platforms, repository format compatibility, restore compatibility and reproducible provenance. A version pin must include checksum/signature verification, source URL, release date, license/notice evidence and tested upgrade/rollback path. The owner selected the rule to pin an exact stable release only after upstream signature and/or checksum verification. The specific version string/commit remains unpinned until provenance evidence is checked.
 
 ### Restore drill variants and required proof
 
@@ -193,7 +193,7 @@ A drill record includes snapshot/repository ID, restic release/build identity, m
 
 ### Non-decisions
 
-Destination topology, named provider, key-custody model, retention policy beyond ADR-0008's stated baseline, exact restic version/commit, backup schedule and production adoption remain unselected. restic remains the fixed engine. Status remains **Proposed**. No secrets, manifests, dependencies, backup jobs or production-readiness claims are introduced by this ADR.
+The owner selected separate local disk plus offsite media, owner-held key plus offline escrow, 14 daily and 3–5 manual snapshots with weekly/monthly tiering, exact stable restic release with signature/checksum verification, and isolated restore with failure injection. No named provider or secret-management vendor is selected. The exact restic version/commit, operational schedule and implementation evidence remain open. restic remains the fixed engine. Status remains **Proposed**. No secrets, manifests, dependencies, backup jobs or production-readiness claims are introduced by this ADR.
 
 
 ## Owner decision — restic operating model (2026-12-15)
