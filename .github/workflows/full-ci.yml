@@ -14,14 +14,57 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  detect-main-changes:
+    name: classify changed components for main push
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_android: ${{ steps.scope.outputs.run_android }}
+      run_core_lite: ${{ steps.scope.outputs.run_core_lite }}
+      run_desktop: ${{ steps.scope.outputs.run_desktop }}
+    steps:
+      - name: Checkout complete history for the pushed revision
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Classify changed paths using the PR Gate scope policy
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$BASE_SHA" =~ ^0{40}$ ]]; then
+            echo "Initial branch push: fail closed to all component builds."
+            {
+              echo "run_android=true"
+              echo "run_core_lite=true"
+              echo "run_desktop=true"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git cat-file -e "${BASE_SHA}^{commit}"
+          git cat-file -e "${HEAD_SHA}^{commit}"
+          python scripts/classify_ci_scope.py --base "$BASE_SHA" --head "$HEAD_SHA" --output "$GITHUB_OUTPUT"
+
   android-full:
     name: Android full build
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    needs: detect-main-changes
+    if: ${{ always() && (github.event_name != 'push' || (needs.detect-main-changes.result == 'success' && needs.detect-main-changes.outputs.run_android == 'true')) }}
     uses: ./.github/workflows/android-build.yml
 
   windows-core-desktop-full:
     name: Windows Core Lite and Tauri full build
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    needs: detect-main-changes
+    if: ${{ always() && (github.event_name != 'push' || (needs.detect-main-changes.result == 'success' && (needs.detect-main-changes.outputs.run_core_lite == 'true' || needs.detect-main-changes.outputs.run_desktop == 'true'))) }}
     uses: ./.github/workflows/mother-core-windows.yml
     with:
       strict_checks: true
+      # Desktop requires the packaged Core Lite runtime, so a Desktop-only
+      # change still builds Core Lite before the Tauri installer.
+      build_desktop: ${{ github.event_name != 'push' || needs.detect-main-changes.outputs.run_desktop == 'true' }}
