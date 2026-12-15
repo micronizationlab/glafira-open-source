@@ -60,6 +60,8 @@ concurrency:
 
 jobs:
   android-apk:
+    # fast-ci.yml is a reusable workflow: path scope is passed by the caller
+    # as run_android; needs.detect-changes exists only in pr-gate.yml.
     if: ${{ inputs.run_android || inputs.generate_android_dependency_candidate }}
     name: Android APK
     runs-on: ubuntu-24.04
