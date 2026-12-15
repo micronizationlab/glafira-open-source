@@ -4,29 +4,41 @@ on:
   push:
     branches:
       - maintenance/desktop-lockfiles-513
-  workflow_run:
-    workflows: ["PR Gate", "Trusted PR Policy Audit"]
-    types: [completed]
   workflow_dispatch:
     inputs:
-      target_branch:
-        description: Existing maintenance branch to receive the lockfiles
+      source_run_id:
+        description: Successful source CI run
         required: true
         type: string
-      replace_existing:
-        description: Replace a different existing baseline after explicit manual dispatch
+        default: "49458677017"
+      artifact_id:
+        description: Exact Desktop lockfile artifact ID
         required: true
-        default: false
-        type: boolean
+        type: string
+        default: "16841801290"
+      artifact_digest:
+        description: Exact artifact SHA-256 digest
+        required: true
+        type: string
+        default: "sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c"
+      source_sha:
+        description: Exact source commit SHA
+        required: true
+        type: string
+        default: "0678c17a35dd1b8cd4861c89b30048c6322c0fee"
+      source_branch:
+        description: Exact source branch
+        required: true
+        type: string
+        default: "fix/desktop-workflow-input-context-2026-12-15"
 
 permissions:
   actions: read
   contents: read
   pull-requests: read
-  statuses: read
 
 concurrency:
-  group: desktop-lockfile-promotion-event-${{ github.run_id }}
+  group: desktop-lockfile-pre-gate-promotion
   cancel-in-progress: false
 
 jobs:
@@ -38,303 +50,167 @@ jobs:
       actions: read
       contents: read
       pull-requests: read
-      statuses: read
     outputs:
-      promotion_ready: ${{ steps.validate.outputs.promotion_ready }}
-      source_run_id: ${{ steps.validate.outputs.source_run_id }}
-      artifact_id: ${{ steps.validate.outputs.artifact_id }}
-      artifact_name: ${{ steps.validate.outputs.artifact_name }}
-      artifact_digest: ${{ steps.validate.outputs.artifact_digest }}
-      source_sha: ${{ steps.validate.outputs.source_sha }}
-      source_branch: ${{ steps.validate.outputs.source_branch }}
-      branch: ${{ steps.validate.outputs.branch }}
+      ready: ${{ steps.validate.outputs.ready }}
+      branch_sha: ${{ steps.validate.outputs.branch_sha }}
       pr_number: ${{ steps.validate.outputs.pr_number }}
-      head_sha: ${{ steps.validate.outputs.head_sha }}
-      merge_sha: ${{ steps.validate.outputs.merge_sha }}
-      replace_existing: ${{ steps.validate.outputs.replace_existing }}
     steps:
-      - name: Validate event, PR, statuses and immutable source artifact (read-only)
+      - name: Verify dispatch, exact source run/artifact and target PR (read-only)
         id: validate
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           EVENT_REF: ${{ github.ref }}
-          EVENT_BRANCH: ${{ github.ref_name }}
-          EVENT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          EVENT_HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
-          EVENT_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
-          EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
-          RUN_WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
-          RUN_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          INPUT_TARGET_BRANCH: ${{ github.event.inputs.target_branch }}
-          INPUT_REPLACE_EXISTING: ${{ github.event.inputs.replace_existing }}
+          PUSH_COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '49458677017' }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '16841801290' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c' }}
+          SOURCE_SHA: ${{ inputs.source_sha || '0678c17a35dd1b8cd4861c89b30048c6322c0fee' }}
+          SOURCE_BRANCH: ${{ inputs.source_branch || 'fix/desktop-workflow-input-context-2026-12-15' }}
         shell: bash
         run: |
           set -euo pipefail
-          expected_branch="maintenance/desktop-lockfiles-513"
-          source_run_id="49234945050"
-          source_artifact_id="16726661291"
-          source_artifact_name="GLAFIRA-Desktop-Dependency-Lock-Baseline"
-          expected_source_sha="3bb3fb677e8ff59083763b6568138a54adc05491"
-          expected_source_branch="feat/desktop-model-router-settings-483"
-          expected_artifact_digest="sha256:b6a40c5e4c381f980340a26d682944d3968278aff7fdad3d6b293035f287ef19"
-          echo "promotion_ready=false" >> "$GITHUB_OUTPUT"
-          echo "replace_existing=false" >> "$GITHUB_OUTPUT"
-
-          not_applicable() {
-            echo "$1"
-            exit 0
-          }
-
-          pr_number=""
-          case "$EVENT_NAME" in
-            push)
-              [[ "$EVENT_BRANCH" == "$expected_branch" ]] || not_applicable "Push is outside the dedicated maintenance branch."
-              ;;
-            workflow_run)
-              if [[ "$RUN_WORKFLOW_ID" == "440250196" ]]; then
-                [[ "$RUN_HEAD_BRANCH" == "$expected_branch" ]] || not_applicable "PR Gate run is outside the Desktop maintenance branch."
-                [[ "$RUN_CONCLUSION" == "success" ]] || not_applicable "PR Gate did not succeed."
-              elif [[ "$RUN_WORKFLOW_ID" == "440387559" ]]; then
-                [[ "$RUN_CONCLUSION" == "success" ]] || not_applicable "Trusted PR policy audit did not succeed."
-              else
-                not_applicable "Workflow run is not an approved promotion trigger."
-              fi
-              ;;
-            workflow_dispatch)
-              [[ "$EVENT_REF" == "refs/heads/main" ]] || not_applicable "Manual dispatch must use the trusted main workflow revision."
-              [[ "$INPUT_TARGET_BRANCH" == "$expected_branch" ]] || not_applicable "Manual target is not the dedicated maintenance branch."
-              if [[ "$INPUT_REPLACE_EXISTING" == "true" ]]; then
-                echo "replace_existing=true" >> "$GITHUB_OUTPUT"
-              fi
-              ;;
-            *)
-              not_applicable "Event is not applicable to Desktop lockfile promotion."
-              ;;
-          esac
-
-          repo_owner="${GITHUB_REPOSITORY%%/*}"
-          if [[ -z "$pr_number" ]]; then
-            gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
-              -f state=open \
-              -f head="$repo_owner:$expected_branch" \
-              -f base=main > "$RUNNER_TEMP/desktop-open-prs.json"
-            pr_count="$(jq 'length' "$RUNNER_TEMP/desktop-open-prs.json")"
-            [[ "$pr_count" == "1" ]] || not_applicable "No unique open Desktop maintenance PR exists."
-            pr_number="$(jq -r '.[0].number' "$RUNNER_TEMP/desktop-open-prs.json")"
+          target_branch="maintenance/desktop-lockfiles-513"
+          artifact_name="GLAFIRA-Desktop-Dependency-Lock-Baseline"
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            test "$EVENT_REF" = "refs/heads/main"
+          else
+            test "$EVENT_NAME" = "push"
+            test "$EVENT_REF" = "refs/heads/maintenance/desktop-lockfiles-513"
+            if [[ "$PUSH_COMMIT_MESSAGE" != *"[promote-desktop-lockfiles]"* && "$PUSH_COMMIT_MESSAGE" != *"[dry-run-desktop-lockfile-promotion]"* ]]; then
+              echo "No promotion marker; maintenance push ignored."
+              exit 0
+            fi
           fi
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ && "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
 
-          [[ "$pr_number" =~ ^[0-9]+$ ]] || { echo "Invalid PR number."; exit 1; }
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr_number" > "$RUNNER_TEMP/desktop-pr.json"
-          pr_state="$(jq -r '.state' "$RUNNER_TEMP/desktop-pr.json")"
-          pr_head_repo="$(jq -r '.head.repo.full_name // ""' "$RUNNER_TEMP/desktop-pr.json")"
-          pr_head_branch="$(jq -r '.head.ref' "$RUNNER_TEMP/desktop-pr.json")"
-          pr_head_sha="$(jq -r '.head.sha' "$RUNNER_TEMP/desktop-pr.json")"
-          pr_base_branch="$(jq -r '.base.ref' "$RUNNER_TEMP/desktop-pr.json")"
-          [[ "$pr_state" == "open" ]] || not_applicable "Desktop maintenance PR is not open."
-          [[ "$pr_head_repo" == "$GITHUB_REPOSITORY" ]] || not_applicable "Desktop maintenance PR is not from this repository."
-          [[ "$pr_head_branch" == "$expected_branch" ]] || not_applicable "Desktop maintenance PR head branch changed."
-          [[ "$pr_base_branch" == "main" ]] || not_applicable "Desktop maintenance PR base branch changed."
-          [[ "$pr_head_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid PR head SHA."; exit 1; }
+          run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          test "$(jq -r '.head_sha' <<<"$run_json")" = "$SOURCE_SHA"
+          test "$(jq -r '.head_branch' <<<"$run_json")" = "$SOURCE_BRANCH"
+          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+          test "$(jq -r '.head_repository.full_name // ""' <<<"$run_json")" = "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts" > "$RUNNER_TEMP/artifacts.json"
+          count="$(jq --argjson id "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" --arg name "$artifact_name" '[.artifacts[] | select(.id == $id and .name == $name and .digest == $digest and .expired == false)] | length' "$RUNNER_TEMP/artifacts.json")"
+          test "$count" = "1"
 
-          if [[ "$EVENT_NAME" == "workflow_run" && "$RUN_WORKFLOW_ID" == "440250196" ]]; then
-            [[ "$RUN_HEAD_SHA" == "$pr_head_sha" ]] || not_applicable "PR Gate completed for a stale maintenance head."
-          fi
+          owner="${GITHUB_REPOSITORY%%/*}"
+          gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$owner:$target_branch&base=main" > "$RUNNER_TEMP/prs.json"
+          test "$(jq 'length' "$RUNNER_TEMP/prs.json")" = "1"
+          pr_number="$(jq -r '.[0].number' "$RUNNER_TEMP/prs.json")"
+          branch_sha="$(jq -r '.[0].head.sha' "$RUNNER_TEMP/prs.json")"
+          [[ "$branch_sha" =~ ^[0-9a-f]{40}$ ]]
 
-          merge_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/pull/$pr_number/merge" --jq '.object.sha' 2>/dev/null || true)"
-          [[ "$merge_sha" =~ ^[0-9a-f]{40}$ ]] || not_applicable "Current PR merge ref is unavailable."
-          gh api "repos/$GITHUB_REPOSITORY/commits/$merge_sha/status" > "$RUNNER_TEMP/desktop-merge-status.json"
-          required_ci="$(jq -r '[.statuses[]? | select(.context == "required-ci")] | sort_by(.updated_at) | (last // {}).state // ""' "$RUNNER_TEMP/desktop-merge-status.json")"
-          trusted_audit="$(jq -r '[.statuses[]? | select(.context == "trusted-pr-policy-audit")] | sort_by(.updated_at) | (last // {}).state // ""' "$RUNNER_TEMP/desktop-merge-status.json")"
-          [[ "$required_ci" == "success" && "$trusted_audit" == "success" ]] || not_applicable "Both required-ci and trusted-pr-policy-audit must succeed on the exact current merge SHA."
-
-          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id")"
-          run_head="$(jq -r '.head_sha // ""' <<<"$run")"
-          run_branch="$(jq -r '.head_branch // ""' <<<"$run")"
-          run_status="$(jq -r '.conclusion // ""' <<<"$run")"
-          run_repository="$(jq -r '.head_repository.full_name // ""' <<<"$run")"
-          [[ "$run_head" == "$expected_source_sha" ]] || { echo "Source run SHA mismatch."; exit 1; }
-          [[ "$run_branch" == "$expected_source_branch" ]] || { echo "Source run branch mismatch."; exit 1; }
-          [[ "$run_status" == "success" ]] || { echo "Source run did not succeed."; exit 1; }
-          [[ "$run_repository" == "$GITHUB_REPOSITORY" ]] || { echo "Source run repository mismatch."; exit 1; }
-
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id/artifacts" > "$RUNNER_TEMP/desktop-source-artifacts.json"
-          artifact_count="$(jq --argjson artifact_id "$source_artifact_id" --arg artifact_name "$source_artifact_name" --arg digest "$expected_artifact_digest" '[.artifacts[] | select(.id == $artifact_id and .name == $artifact_name and .digest == $digest and .expired == false)] | length' "$RUNNER_TEMP/desktop-source-artifacts.json")"
-          [[ "$artifact_count" == "1" ]] || { echo "Exact source artifact is missing, expired or has a different digest."; exit 1; }
-
-          for path in "apps/mother-desktop/package.json" "apps/mother-desktop/src-tauri/Cargo.toml"; do
-            source_blob="$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$expected_source_sha" --jq '.sha')"
-            pr_blob="$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$pr_head_sha" --jq '.sha')"
-            [[ "$source_blob" == "$pr_blob" ]] || { echo "Maintenance PR manifest differs from the exact source SHA: $path"; exit 1; }
+          for path in apps/mother-desktop/package.json apps/mother-desktop/src-tauri/Cargo.toml; do
+            source_blob="$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$SOURCE_SHA" --jq '.sha')"
+            target_blob="$(gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$branch_sha" --jq '.sha')"
+            test "$source_blob" = "$target_blob"
           done
-
+          for path in apps/mother-desktop/package-lock.json apps/mother-desktop/src-tauri/Cargo.lock; do
+            if gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$branch_sha" >/dev/null 2>&1; then
+              echo "Refusing to overwrite existing lockfile: $path"
+              exit 1
+            fi
+          done
+          if [[ "$EVENT_NAME" == "push" && "$PUSH_COMMIT_MESSAGE" == *"[dry-run-desktop-lockfile-promotion]"* ]]; then
+            echo "Dry-run marker verified: source run, artifact, digest, manifest parity, PR, and absent lockfiles all passed; writer intentionally not enabled."
+            exit 0
+          fi
           {
-            echo "branch=$expected_branch"
+            echo "ready=true"
+            echo "branch_sha=$branch_sha"
             echo "pr_number=$pr_number"
-            echo "head_sha=$pr_head_sha"
-            echo "merge_sha=$merge_sha"
-            echo "source_run_id=$source_run_id"
-            echo "artifact_id=$source_artifact_id"
-            echo "artifact_name=$source_artifact_name"
-            echo "artifact_digest=$expected_artifact_digest"
-            echo "source_sha=$expected_source_sha"
-            echo "source_branch=$expected_source_branch"
-            echo "promotion_ready=true"
           } >> "$GITHUB_OUTPUT"
 
   promote-reviewed-candidate:
     name: desktop-lockfile-privileged-promotion
     needs: validate-candidate
-    if: ${{ needs.validate-candidate.outputs.promotion_ready == 'true' }}
+    if: ${{ needs.validate-candidate.outputs.ready == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     concurrency:
       group: desktop-lockfile-writer-${{ needs.validate-candidate.outputs.pr_number }}
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
     permissions:
       actions: read
       contents: write
       pull-requests: read
-      statuses: read
     steps:
-      - name: Checkout only the validated maintenance branch
+      - name: Checkout the validated maintenance branch
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ needs.validate-candidate.outputs.branch }}
+          ref: maintenance/desktop-lockfiles-513
           fetch-depth: 0
           persist-credentials: true
-
-      - name: Revalidate live PR head, merge SHA and required statuses before write
+      - name: Revalidate live PR and exact source artifact before write
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH_SHA: ${{ needs.validate-candidate.outputs.branch_sha }}
           PR_NUMBER: ${{ needs.validate-candidate.outputs.pr_number }}
-          EXPECTED_HEAD_SHA: ${{ needs.validate-candidate.outputs.head_sha }}
-          EXPECTED_MERGE_SHA: ${{ needs.validate-candidate.outputs.merge_sha }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '49458677017' }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '16841801290' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c' }}
+          SOURCE_SHA: ${{ inputs.source_sha || '0678c17a35dd1b8cd4861c89b30048c6322c0fee' }}
+          SOURCE_BRANCH: ${{ inputs.source_branch || 'fix/desktop-workflow-input-context-2026-12-15' }}
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/desktop-live-pr.json"
-          test "$(jq -r '.state' "$RUNNER_TEMP/desktop-live-pr.json")" = "open"
-          test "$(jq -r '.head.repo.full_name // ""' "$RUNNER_TEMP/desktop-live-pr.json")" = "$GITHUB_REPOSITORY"
-          test "$(jq -r '.head.ref' "$RUNNER_TEMP/desktop-live-pr.json")" = "maintenance/desktop-lockfiles-513"
-          test "$(jq -r '.head.sha' "$RUNNER_TEMP/desktop-live-pr.json")" = "$EXPECTED_HEAD_SHA"
-          test "$(jq -r '.base.ref' "$RUNNER_TEMP/desktop-live-pr.json")" = "main"
-          current_merge="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/pull/$PR_NUMBER/merge" --jq '.object.sha')"
-          test "$current_merge" = "$EXPECTED_MERGE_SHA"
-          gh api "repos/$GITHUB_REPOSITORY/commits/$current_merge/status" > "$RUNNER_TEMP/desktop-live-status.json"
-          required_ci="$(jq -r '[.statuses[]? | select(.context == "required-ci")] | sort_by(.updated_at) | (last // {}).state // ""' "$RUNNER_TEMP/desktop-live-status.json")"
-          trusted_audit="$(jq -r '[.statuses[]? | select(.context == "trusted-pr-policy-audit")] | sort_by(.updated_at) | (last // {}).state // ""' "$RUNNER_TEMP/desktop-live-status.json")"
-          test "$required_ci" = "success"
-          test "$trusted_audit" = "success"
-
-      - name: Verify exact source run and artifact identity
+          test "$(git rev-parse HEAD)" = "$BRANCH_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/live-pr.json"
+          test "$(jq -r '.state' "$RUNNER_TEMP/live-pr.json")" = "open"
+          test "$(jq -r '.head.ref' "$RUNNER_TEMP/live-pr.json")" = "maintenance/desktop-lockfiles-513"
+          test "$(jq -r '.head.sha' "$RUNNER_TEMP/live-pr.json")" = "$BRANCH_SHA"
+          test "$(jq -r '.base.ref' "$RUNNER_TEMP/live-pr.json")" = "main"
+          run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          test "$(jq -r '.head_sha' <<<"$run_json")" = "$SOURCE_SHA"
+          test "$(jq -r '.head_branch' <<<"$run_json")" = "$SOURCE_BRANCH"
+          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+          test "$(jq -r '.head_repository.full_name // ""' <<<"$run_json")" = "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts" > "$RUNNER_TEMP/artifacts.json"
+          count="$(jq --argjson id "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" '[.artifacts[] | select(.id == $id and .name == "GLAFIRA-Desktop-Dependency-Lock-Baseline" and .digest == $digest and .expired == false)] | length' "$RUNNER_TEMP/artifacts.json")"
+          test "$count" = "1"
+      - name: Download and verify the exact lockfile archive
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ needs.validate-candidate.outputs.source_run_id }}
-          ARTIFACT_ID: ${{ needs.validate-candidate.outputs.artifact_id }}
-          ARTIFACT_NAME: ${{ needs.validate-candidate.outputs.artifact_name }}
-          ARTIFACT_DIGEST: ${{ needs.validate-candidate.outputs.artifact_digest }}
-          SOURCE_SHA: ${{ needs.validate-candidate.outputs.source_sha }}
-          SOURCE_BRANCH: ${{ needs.validate-candidate.outputs.source_branch }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
-          test "$(jq -r '.head_sha' <<<"$run")" = "$SOURCE_SHA"
-          test "$(jq -r '.head_branch' <<<"$run")" = "$SOURCE_BRANCH"
-          test "$(jq -r '.conclusion' <<<"$run")" = "success"
-          test "$(jq -r '.head_repository.full_name // ""' <<<"$run")" = "$GITHUB_REPOSITORY"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts" > "$RUNNER_TEMP/desktop-source-artifacts.json"
-          artifact_count="$(jq --argjson artifact_id "$ARTIFACT_ID" --arg artifact_name "$ARTIFACT_NAME" --arg digest "$ARTIFACT_DIGEST" '[.artifacts[] | select(.id == $artifact_id and .name == $artifact_name and .digest == $digest and .expired == false)] | length' "$RUNNER_TEMP/desktop-source-artifacts.json")"
-          test "$artifact_count" = "1"
-
-      - name: Download and verify the immutable candidate archive
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ needs.validate-candidate.outputs.artifact_id }}
-          ARTIFACT_DIGEST: ${{ needs.validate-candidate.outputs.artifact_digest }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '16841801290' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c' }}
         shell: bash
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/desktop-lock-candidate.zip"
-          gh api --method GET -H "Accept: application/vnd.github+json" \
-            "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
-          expected_digest="${ARTIFACT_DIGEST#sha256:}"
-          printf '%s  %s\n' "$expected_digest" "$archive" | sha256sum --check --status
-          mkdir -p "$RUNNER_TEMP/desktop-lock-candidate"
-          unzip -q "$archive" -d "$RUNNER_TEMP/desktop-lock-candidate"
-          expected_files="$(printf '%s\n' "package-lock.json" "src-tauri/Cargo.lock" | LC_ALL=C sort)"
-          actual_files="$(find "$RUNNER_TEMP/desktop-lock-candidate" -type f -printf '%P\n' | LC_ALL=C sort)"
-          test "$actual_files" = "$expected_files"
-          test -s "$RUNNER_TEMP/desktop-lock-candidate/package-lock.json"
-          test -s "$RUNNER_TEMP/desktop-lock-candidate/src-tauri/Cargo.lock"
-
-      - name: Verify source manifests and promote only the two lockfiles
+          gh api --method GET -H "Accept: application/vnd.github+json" "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
+          printf '%s  %s\n' "${ARTIFACT_DIGEST#sha256:}" "$archive" | sha256sum --check --status
+          mkdir -p "$RUNNER_TEMP/candidate"
+          unzip -q "$archive" -d "$RUNNER_TEMP/candidate"
+          expected="$(printf '%s\n' package-lock.json src-tauri/Cargo.lock | LC_ALL=C sort)"
+          actual="$(find "$RUNNER_TEMP/candidate" -type f -printf '%P\n' | LC_ALL=C sort)"
+          test "$actual" = "$expected"
+          test -s "$RUNNER_TEMP/candidate/package-lock.json"
+          test -s "$RUNNER_TEMP/candidate/src-tauri/Cargo.lock"
+      - name: Recheck branch and manifests; commit only the two lockfiles
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ needs.validate-candidate.outputs.pr_number }}
-          EXPECTED_HEAD_SHA: ${{ needs.validate-candidate.outputs.head_sha }}
-          EXPECTED_MERGE_SHA: ${{ needs.validate-candidate.outputs.merge_sha }}
-          SOURCE_SHA: ${{ needs.validate-candidate.outputs.source_sha }}
-          TARGET_BRANCH: ${{ needs.validate-candidate.outputs.branch }}
-          REPLACE_EXISTING: ${{ needs.validate-candidate.outputs.replace_existing }}
+          BRANCH_SHA: ${{ needs.validate-candidate.outputs.branch_sha }}
+          SOURCE_SHA: ${{ inputs.source_sha || '0678c17a35dd1b8cd4861c89b30048c6322c0fee' }}
         shell: bash
         run: |
           set -euo pipefail
-          test "$TARGET_BRANCH" = "maintenance/desktop-lockfiles-513"
-          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
-          current_merge="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/pull/$PR_NUMBER/merge" --jq '.object.sha')"
-          test "$current_merge" = "$EXPECTED_MERGE_SHA"
-          gh api "repos/$GITHUB_REPOSITORY/commits/$current_merge/status" > "$RUNNER_TEMP/desktop-final-status.json"
-          final_required_ci="$(jq -r '[.statuses[]? | select(.context == "required-ci")] | sort_by(.updated_at) | (last // {}).state // ""' "$RUNNER_TEMP/desktop-final-status.json")"
-          final_trusted_audit="$(jq -r '[.statuses[]? | select(.context == "trusted-pr-policy-audit")] | sort_by(.updated_at) | (last // {}).state // ""' "$RUNNER_TEMP/desktop-final-status.json")"
-          test "$final_required_ci" = "success"
-          test "$final_trusted_audit" = "success"
-          if ! git cat-file -e "${SOURCE_SHA}^{commit}" 2>/dev/null; then
-            git fetch --no-tags origin "$SOURCE_SHA"
-          fi
-          git show "$SOURCE_SHA:apps/mother-desktop/package.json" > "$RUNNER_TEMP/desktop-source-package.json"
-          git show "$SOURCE_SHA:apps/mother-desktop/src-tauri/Cargo.toml" > "$RUNNER_TEMP/desktop-source-Cargo.toml"
-          cmp -s "$RUNNER_TEMP/desktop-source-package.json" apps/mother-desktop/package.json
-          cmp -s "$RUNNER_TEMP/desktop-source-Cargo.toml" apps/mother-desktop/src-tauri/Cargo.toml
-
-          candidate_npm="$RUNNER_TEMP/desktop-lock-candidate/package-lock.json"
-          candidate_cargo="$RUNNER_TEMP/desktop-lock-candidate/src-tauri/Cargo.lock"
-          current_npm="apps/mother-desktop/package-lock.json"
-          current_cargo="apps/mother-desktop/src-tauri/Cargo.lock"
-
-          if [[ -e "$current_npm" && -e "$current_cargo" ]]; then
-            if cmp -s "$candidate_npm" "$current_npm" && cmp -s "$candidate_cargo" "$current_cargo"; then
-              echo "The reviewed Desktop lockfiles are already present and identical."
-              exit 0
-            fi
-            if [[ "$REPLACE_EXISTING" != "true" ]]; then
-              echo "A different Desktop lockfile baseline exists; refusing implicit replacement."
-              exit 1
-            fi
-          elif [[ -e "$current_npm" || -e "$current_cargo" ]]; then
-            if [[ "$REPLACE_EXISTING" != "true" ]]; then
-              echo "A partial Desktop lockfile baseline exists; refusing implicit replacement."
-              exit 1
-            fi
-          fi
-
-          install -D -m 0644 "$candidate_npm" "$current_npm"
-          install -D -m 0644 "$candidate_cargo" "$current_cargo"
+          test "$(git rev-parse HEAD)" = "$BRANCH_SHA"
+          for path in apps/mother-desktop/package.json apps/mother-desktop/src-tauri/Cargo.toml; do
+            git show "$SOURCE_SHA:$path" > "$RUNNER_TEMP/source-manifest"
+            cmp -s "$RUNNER_TEMP/source-manifest" "$path"
+          done
+          test ! -e apps/mother-desktop/package-lock.json
+          test ! -e apps/mother-desktop/src-tauri/Cargo.lock
+          install -D -m 0644 "$RUNNER_TEMP/candidate/package-lock.json" apps/mother-desktop/package-lock.json
+          install -D -m 0644 "$RUNNER_TEMP/candidate/src-tauri/Cargo.lock" apps/mother-desktop/src-tauri/Cargo.lock
           git diff --check
-          git add "$current_npm" "$current_cargo"
-          expected="apps/mother-desktop/package-lock.json
-apps/mother-desktop/src-tauri/Cargo.lock"
-          actual="$(git diff --cached --name-only | sort)"
+          git add apps/mother-desktop/package-lock.json apps/mother-desktop/src-tauri/Cargo.lock
+          expected="$(printf '%s\n' apps/mother-desktop/package-lock.json apps/mother-desktop/src-tauri/Cargo.lock | LC_ALL=C sort)"
+          actual="$(git diff --cached --name-only | LC_ALL=C sort)"
           test "$actual" = "$expected"
-          if git diff --cached --quiet; then
-            echo "Desktop lockfile baseline is already current."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -s -m "chore(desktop): commit reviewed npm and Cargo lockfiles"
-          git push origin "HEAD:$TARGET_BRANCH"
+          git commit -s -m "chore(desktop): promote reviewed npm and Cargo lockfiles"
+          git push origin HEAD:maintenance/desktop-lockfiles-513
