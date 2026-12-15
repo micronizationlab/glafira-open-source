@@ -31,10 +31,27 @@ class ReuseFirstPreflightTests(unittest.TestCase):
                 "task_file_glob": ".autonomy/tasks/active/*.json",
                 "preflight_globs": [
                     ".autonomy/tasks/active/*.json",
+                    "AGENTS.md",
                     "docs/dependencies/reuse-first-policy.json",
                     "docs/dependencies/GLUE_PACK_MVP.md",
                 ],
-                "implementation_globs": ["apps/**", "scripts/**", ".github/workflows/**"],
+                "task_required": {
+                    "application_code_roots": ["apps/", "src/", "lib/", "packages/"],
+                    "application_code_extensions": [".py", ".kt", ".java", ".ts", ".tsx", ".rs"],
+                    "contract_roots": ["contracts/", "schemas/", "api/"],
+                    "dependency_globs": ["**/package.json", "**/Cargo.toml", "**/Cargo.lock", "**/requirements*.txt", "**/gradle.lockfile"],
+                    "runtime_config_globs": ["config/**", "configs/**", "deploy/**", "infra/**", "**/AndroidManifest.xml"],
+                    "excluded_from_application_source": ["docs/", "scripts/", "tests/", ".github/workflows/"],
+                    "documentation_extensions": [".md", ".rst"]
+                },
+                "preflight_required": {
+                    "application_code_roots": ["apps/", "src/", "lib/", "packages/"],
+                    "application_code_extensions": [".py", ".kt", ".java", ".ts", ".tsx", ".rs"],
+                    "contract_roots": ["contracts/", "schemas/", "api/"],
+                    "dependency_globs": ["**/package.json", "**/Cargo.toml", "**/Cargo.lock", "**/requirements*.txt", "**/gradle.lockfile"],
+                    "excluded_from_application_source": ["docs/", "scripts/", "tests/", ".github/workflows/"],
+                    "documentation_extensions": [".md", ".rst"]
+                },
             },
         )
         self._git("add", ".")
@@ -283,17 +300,62 @@ class ReuseFirstPreflightTests(unittest.TestCase):
         self.assertIn("Workflow-only PR", result.stdout)
         self.assertIn("required-ci, DCO and policy-checks remain mandatory", result.stdout)
 
-    def test_workflow_plus_documentation_is_not_exempt(self):
+    def test_workflow_plus_documentation_does_not_require_task_or_preflight(self):
         self._workflow_implementation(["docs/workflow-note.md"])
         result = self._run_validator()
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("exactly one active task JSON", result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("No task-required paths changed", result.stdout)
 
-    def test_workflow_plus_application_or_script_path_is_not_exempt(self):
+    def test_ci_validator_scripts_and_tests_do_not_require_task_or_preflight(self):
+        self._workflow_implementation([
+            "scripts/validate_reuse_first.py",
+            "scripts/tests/test_validate_reuse_first.py",
+            "tests/test_contract.py",
+        ])
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("No task-required paths changed", result.stdout)
+
+    def test_workflow_plus_application_source_still_requires_task(self):
         self._workflow_implementation(["apps/core/workflow-adjacent.py"])
         result = self._run_validator()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("exactly one active task JSON", result.stderr)
+        self.assertIn("risk-bearing PR must change exactly one active task JSON", result.stderr)
+
+    def test_contract_changes_require_task_and_preflight(self):
+        self._write("contracts/v1/event.schema.json", "{}\n")
+        self._git("add", "contracts/v1/event.schema.json")
+        self._git("commit", "-m", "feat(contracts): add event contract")
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("risk-bearing PR must change exactly one active task JSON", result.stderr)
+
+    def test_dependency_lockfiles_require_task_and_preflight(self):
+        self._write("apps/core/requirements.lock", "example==1.0.0\n")
+        self._git("add", "apps/core/requirements.lock")
+        self._git("commit", "-m", "build(deps): update lockfile")
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("risk-bearing PR must change exactly one active task JSON", result.stderr)
+
+    def test_runtime_configuration_requires_task_but_not_preflight(self):
+        task = self._task(allowed=[TASK_PATH, "config/**"])
+        self._write(TASK_PATH, task)
+        self._write("config/server.yaml", "mode: server\n")
+        self._git("add", TASK_PATH, "config/server.yaml")
+        self._git("commit", "-m", "chore(config): update server runtime configuration")
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("runtime-configuration-only", result.stdout)
+        self.assertIn("Separate reuse-first preflight commit is not required", result.stdout)
+
+    def test_dependency_manifest_under_scripts_still_requires_task(self):
+        self._write("scripts/tool/package.json", '{"dependencies": {}}\n')
+        self._git("add", "scripts/tool/package.json")
+        self._git("commit", "-m", "build(deps): add script tool manifest")
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("risk-bearing PR must change exactly one active task JSON", result.stderr)
 
     def test_legacy_pr_before_enforcement_is_grandfathered(self):
         policy = json.loads((self.repo / POLICY_PATH).read_text(encoding="utf-8"))
