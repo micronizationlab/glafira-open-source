@@ -78,3 +78,35 @@ Windows Core Lite + SQLite is retained only as a development/test harness. It is
 | [0027](0027-android-local-storage-encryption.md) | Proposed SQLCipher-based encryption design for Android private notes and durable outbox; no production dependency or migration yet | Proposed — compatibility POC, recovery policy and reference-device measurements pending |
 
 | [0028](0028-owner-managed-memory-v01.md) | Owner-managed authoritative memory data model with version history, explicit rollback, soft-delete and confirmed purge; Mother Core owns shared state | Accepted within the data-model scope; local SQLite is not shared authority |
+
+## Owner-selected component ADRs — 2026-12-15
+
+The following component selections are recorded in Proposed ADRs. A Proposed ADR records the owner selection but does not authorize dependency addition or implementation; evidence gates remain in each ADR.
+
+| ADR | Owner-selected component / contract | Workstream | Status |
+|---|---|---|---|
+| [0029](0029-openapi-typescript-client-contract.md) | openapi-typescript | WS-01 | Proposed — owner selection recorded |
+| [0030](0030-fabrikt-kotlin-client-contract.md) | Fabrikt | WS-01 | Proposed — owner selection recorded |
+| [0031](0031-pydantic-settings-core-configuration.md) | pydantic-settings | WS-01 | Proposed — owner selection recorded |
+| [0032](0032-uuid-utils-identifier-generation.md) | uuid-utils | WS-01 | Proposed — owner selection recorded |
+| [0033](0033-filelock-core-file-coordination.md) | filelock | WS-01 | Proposed — owner selection recorded |
+| [0034](0034-taskito-workflow-task-scheduling.md) | taskito | WS-04 | Proposed — owner selection recorded |
+| [0035](0035-tenacity-bounded-retries.md) | Tenacity | WS-04 | Proposed — owner selection recorded |
+| [0036](0036-python-keyring-secret-storage.md) | Python keyring | WS-06 | Proposed — owner selection recorded |
+| [0037](0037-tauri-secure-store-plugin.md) | tauri-plugin-secure-store | WS-06 | Proposed — owner selection recorded |
+| [0038](0038-qrcode-enrollment-presentation.md) | qrcode / qrcode.react | WS-07 | Proposed — owner selection recorded |
+| [0039](0039-kotlinx-datetime-bridge-time-contract.md) | kotlinx-datetime | WS-07 | Proposed — owner selection recorded |
+| [0040](0040-alembic-schema-migration-management.md) | Alembic | WS-08 | Proposed — owner selection recorded |
+| [0041](0041-platformdirs-core-path-resolution.md) | platformdirs | WS-08 | Proposed — owner selection recorded |
+| [0042](0042-theme-profile-boundary.md) | Theme Profile Boundary (GLF-CAN-130) | WS-09 | Proposed — owner selection recorded |
+| [0043](0043-semantic-status-projection.md) | Semantic Status Projection (GLF-CAN-131) | WS-09 | Proposed — owner selection recorded |
+| [0044](0044-operation-lifecycle-presentation-adapter.md) | Operation Lifecycle Presentation Adapter (GLF-CAN-132) | WS-09 | Proposed — owner selection recorded |
+| [0045](0045-approval-to-core-binding-contract.md) | Approval-to-Core Binding Contract (GLF-CAN-133) | WS-09 | Proposed — owner selection recorded |
+| [0046](0046-cross-platform-token-binding-contract.md) | Cross-platform Token Binding Contract (GLF-CAN-134) | WS-09 | Proposed — owner selection recorded |
+| [0047](0047-accessibility-evidence-matrix.md) | Accessibility Evidence Matrix (GLF-CAN-135) | WS-09 | Proposed — owner selection recorded |
+| [0048](0048-error-recovery-presentation-contract.md) | Error & Recovery Presentation Contract (GLF-CAN-136) | WS-09 | Proposed — owner selection recorded |
+| [0049](0049-localization-dynamic-layout-contract.md) | Localization & Dynamic Layout Contract (GLF-CAN-137) | WS-09 | Proposed — owner selection recorded |
+| [0050](0050-rust-tracing-subscriber-instrumentation.md) | tracing + tracing-subscriber | WS-11 | Proposed — owner selection recorded |
+| [0051](0051-kermit-kotlin-logging.md) | Kermit | WS-11 | Proposed — owner selection recorded |
+
+Existing controlling drafts also record owner selections for pyhpke (GLF-BLK-032), OkHttp CertificatePinner (GLF-BLK-020), restic (GLF-BLK-047), Bouncy Castle (GLF-BLK-048), OpenTelemetry SDK + structlog (GLF-BLK-045), SQLite FTS5 (GLF-BLK-046) and MCP Python SDK (GLF-BLK-044). Podman deployment selection is tracked in the GLF-BLK-043 draft and its separate PR.
