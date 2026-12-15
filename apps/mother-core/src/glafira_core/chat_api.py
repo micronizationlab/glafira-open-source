@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import re
 import sqlite3
@@ -22,19 +23,26 @@ def _stamp(value: datetime | None = None) -> str:
     return (value or datetime.now(timezone.utc)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def _cursor_encode(device_id: str, conversation_id: str, sequence: int) -> str:
+def _cursor_encode(device_id: str, conversation_id: str, sequence: int, token: str) -> str:
     raw = json.dumps([device_id, conversation_id, sequence], separators=(",", ":")).encode()
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    signature = hmac.new(token.encode(), raw, hashlib.sha256).digest()[:16]
+    return base64.urlsafe_b64encode(raw + signature).decode().rstrip("=")
 
 
-def _cursor_decode(cursor: str | None, device_id: str, conversation_id: str) -> int:
+def _cursor_decode(cursor: str | None, device_id: str, conversation_id: str, token: str) -> int:
     if cursor is None:
         return 0
     if not isinstance(cursor, str) or len(cursor) > 512:
         raise HTTPException(400, "Malformed chat cursor")
     try:
         raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
-        value = json.loads(raw)
+        if len(raw) <= 16:
+            raise ValueError
+        payload, signature = raw[:-16], raw[-16:]
+        expected = hmac.new(token.encode(), payload, hashlib.sha256).digest()[:16]
+        if not hmac.compare_digest(signature, expected):
+            raise ValueError
+        value = json.loads(payload)
         if (not isinstance(value, list) or len(value) != 3
                 or value[0] != device_id or value[1] != conversation_id
                 or isinstance(value[2], bool) or not isinstance(value[2], int)
@@ -79,7 +87,7 @@ def create_chat_router() -> APIRouter:
                     (conversation_id,),
                 ).fetchone()
                 raise HTTPException(403 if exists else 404, "Chat is not visible to this device")
-            after = _cursor_decode(cursor, session["device_id"], conversation_id)
+            after = _cursor_decode(cursor, session["device_id"], conversation_id, token)
             rows = connection.execute(
                 """SELECT message_id, conversation_id, sender_device_id, created_at, sequence, content_json
                    FROM chat_messages WHERE conversation_id=? AND sequence>?
@@ -92,7 +100,7 @@ def create_chat_router() -> APIRouter:
                   "sender_device_id": r["sender_device_id"], "created_at": r["created_at"],
                   "sequence": r["sequence"], "content": json.loads(r["content_json"])} for r in page]
         next_cursor = None if complete or not page else _cursor_encode(
-            session["device_id"], conversation_id, int(page[-1]["sequence"])
+            session["device_id"], conversation_id, int(page[-1]["sequence"]), token
         )
         response.headers["Cache-Control"] = "no-store"
         return {"items": items, "next_cursor": next_cursor, "complete": complete}
