@@ -702,6 +702,265 @@ def create_app(
     app.include_router(create_task_router())
     app.include_router(create_owner_memory_router())
     app.include_router(create_model_router())
+    # Register the body guard inside CORS so trusted origins receive a proper
+    # CORS response even when a request is rejected for exceeding the limit.
+    app.add_middleware(RequestBodyLimitMiddleware)
+
+    # Register CORS first. The local-boundary middleware below is then the
+    # outermost user middleware and rejects untrusted preflights before CORS
+    # can short-circuit the request.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(active_settings.allowed_origins),
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token",
+        "Idempotency-Key"],
+        expose_headers=["X-GLAFIRA-Request-ID"],
+    )
+
+    @app.middleware("http")
+    async def local_boundary(request: Request, call_next):
+        client_host = request.client.host if request.client else None
+        host_values = request.headers.getlist("host")
+        origin_values = request.headers.getlist("origin")
+
+        shutdown_control = request.url.path in {
+            "/internal/bridge/shutdown/challenge",
+            "/internal/bridge/shutdown",
+        }
+        if shutdown_control:
+            server = request.scope.get("server")
+            server_port = (
+                server[1]
+                if isinstance(server, (tuple, list)) and len(server) > 1
+                else None
+            )
+            local_control_port = getattr(request.app.state, "local_control_port", None)
+            if (
+                origin_values
+                or local_control_port is None
+                or server_port != local_control_port
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Desktop shutdown control is local-only"},
+                )
+
+        bridge_session_challenge = (
+            request.method == "POST"
+            and re.fullmatch(
+                r"/bridge/v1/devices/[A-Za-z0-9_-]{16,80}/session/challenge",
+                request.url.path,
+            ) is not None
+        )
+        bridge_route = (
+            (request.method == "GET" and request.url.path == "/bridge/v1/session")
+            or (
+                request.method == "GET"
+                and re.fullmatch(
+                    r"/bridge/v1/operations/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
+                    request.url.path,
+                ) is not None
+            )
+            or (
+                request.method == "GET"
+                and (
+                    re.fullmatch(
+                        r"/bridge/v1/(?:projects|tasks)(?:/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?",
+                        request.url.path,
+                    ) is not None
+                    or re.fullmatch(r"/bridge/v1/changes/(?:projects|tasks)", request.url.path) is not None
+                    or request.url.path == "/bridge/v1/snapshot"
+                    or re.fullmatch(r"/bridge/v1/snapshots/[0-9a-f]{32}", request.url.path) is not None
+                    or re.fullmatch(r"/bridge/v1/snapshots/[0-9a-f]{32}", request.url.path) is not None
+                )
+            )
+            or (
+                request.method == "POST"
+                and request.url.path in {
+                    "/bridge/v1/pairing/claim",
+                    "/bridge/v1/session",
+                    "/bridge/v1/session/renew/challenge",
+                    "/bridge/v1/session/renew",
+                    "/bridge/v1/session/logout",
+                    "/bridge/v1/operations",
+                    "/bridge/v1/snapshots",
+                }
+            )
+            or bridge_session_challenge
+        )
+        remote_bridge_request = (
+            client_host is not None
+            and not _is_loopback_client(client_host)
+            and bridge_route
+        )
+        bridge_no_body_request = (
+            (
+                request.method == "GET"
+                and (
+                    request.url.path == "/bridge/v1/session"
+                    or re.fullmatch(
+                        r"/bridge/v1/operations/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
+                        request.url.path,
+                    ) is not None
+                    or re.fullmatch(
+                        r"/bridge/v1/(?:projects|tasks)(?:/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?",
+                        request.url.path,
+                    ) is not None
+                    or re.fullmatch(r"/bridge/v1/changes/(?:projects|tasks)", request.url.path) is not None
+                    or request.url.path == "/bridge/v1/snapshot"
+                )
+            )
+            or (
+                request.method == "POST"
+                and (
+                    request.url.path in {
+                        "/bridge/v1/session/renew/challenge",
+                        "/bridge/v1/session/logout",
+                        "/bridge/v1/snapshots",
+                    }
+                    or bridge_session_challenge
+                )
+            )
+        )
+        if bridge_no_body_request:
+            content_lengths = request.headers.getlist("content-length")
+            invalid_bridge_framing = (
+                request.headers.get("transfer-encoding") is not None
+                or len(content_lengths) > 1
+            )
+            if content_lengths and not invalid_bridge_framing:
+                raw_length = content_lengths[0]
+                invalid_bridge_framing = (
+                    not raw_length.isascii()
+                    or not raw_length.isdecimal()
+                    or int(raw_length) != 0
+                )
+            if invalid_bridge_framing:
+                return JSONResponse(status_code=403, content={"detail": "Bridge transport denied"})
+
+        if remote_bridge_request:
+            expected_host = active_settings.bridge_host
+            supplied_host = host_values[0] if len(host_values) == 1 else None
+            try:
+                parsed_host = urlsplit("//" + supplied_host) if supplied_host else None
+                expected_port = active_settings.bridge_port
+                host_matches = bool(
+                    parsed_host
+                    and expected_host is not None
+                    and parsed_host.hostname == expected_host
+                    and parsed_host.username is None
+                    and parsed_host.password is None
+                    and parsed_host.path == ""
+                    and parsed_host.query == ""
+                    and parsed_host.fragment == ""
+                    and (
+                        parsed_host.port == expected_port
+                        or (parsed_host.port is None and expected_port == 443)
+                    )
+                )
+            except ValueError:
+                host_matches = False
+            if (
+                request.url.scheme != "https"
+                or not host_matches
+                or origin_values
+                or (
+                    request.method == "POST"
+                    and request.headers.get("transfer-encoding") is not None
+                )
+            ):
+                return JSONResponse(status_code=403, content={"detail": "Bridge transport denied"})
+        elif (
+            len(host_values) != 1
+            or not _is_loopback_client(client_host)
+            or not _is_loopback_host_header(host_values[0] if host_values else None)
+        ):
+            return JSONResponse(status_code=403, content={"detail": "Local access only"})
+
+        if len(origin_values) > 1:
+            return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
+        if origin_values and origin_values[0] not in active_settings.allowed_origins:
+            return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
+
+        if remote_bridge_request:
+            if not bridge_request_slots.acquire(blocking=False):
+                return JSONResponse(status_code=503, content={"detail": "Bridge is busy"})
+            try:
+                bridge_response = await call_next(request)
+                bridge_response.headers["Cache-Control"] = "no-store"
+                return bridge_response
+            finally:
+                bridge_request_slots.release()
+
+        return await call_next(request)
+
+    @app.get("/health/live")
+    async def liveness():
+        return {"status": "alive", "profile": "local"}
+
+    # A synchronous endpoint is dispatched by Starlette to its worker threadpool;
+    # SQLite busy waits therefore cannot stall the event loop or liveness requests.
+    @app.get("/health/ready")
+    def readiness():
+        if (
+            not ready
+            or app.state.shutdown_started
+            or not database.check_ready()
+        ):
+            return JSONResponse(status_code=503, content={"status": "not_ready"})
+        return {"status": "ready", "storage": "sqlite"}
+
+    @app.get("/health/bridge-ready")
+    def bridge_readiness():
+        if (
+            active_settings.bridge_host is None
+            or not app.state.bridge_listener_ready
+            or not ready
+            or app.state.shutdown_started
+        ):
+            return JSONResponse(status_code=503, content={"status": "bridge_not_ready"})
+        return {"status": "ready", "tls": True}
+
+    @app.middleware("http")
+    async def reject_new_work_after_shutdown(request: Request, call_next):
+        if app.state.shutdown_started and request.url.path not in {
+            "/health/live",
+            "/health/ready",
+            "/health/bridge-ready",
+            "/internal/bridge/shutdown/challenge",
+            "/internal/bridge/shutdown",
+        }:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Core is shutting down"},
+                headers={"Retry-After": "1", "Cache-Control": "no-store"},
+            )
+        return await call_next(request)
+
+    @app.middleware("http")
+    async def no_store_model_generation(request: Request, call_next):
+        result = await call_next(request)
+        if (
+            request.url.path == "/owner/v1/model/generate"
+            or request.url.path == "/owner/v1/task-queue"
+            or request.url.path.startswith("/owner/v1/task-queue/")
+            or request.url.path == "/owner/v1/memory"
+            or request.url.path.startswith("/owner/v1/memory/")
+        ):
+            result.headers["Cache-Control"] = "no-store"
+        return result
+
+    app.include_router(create_identity_router(setup_token_state))
+    app.include_router(create_operation_router())
+    app.include_router(create_shared_read_router())
+    app.include_router(create_task_router())
+    app.include_router(create_owner_memory_router())
+    app.include_router(create_model_router())
     app.include_router(backup_api_router)
+
+    # Keep this outermost so even rejected requests receive a correlation ID.
+    from .request_context import RequestContextMiddleware
+    app.add_middleware(RequestContextMiddleware)
 
     return app
