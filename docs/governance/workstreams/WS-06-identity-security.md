@@ -20,13 +20,14 @@
 | [GLF-BLK-019](../BLOCK_REGISTRY.md) | Windows DPAPI / Credential Manager | **REGISTERED** | 0013 |
 | [GLF-BLK-038](../BLOCK_REGISTRY.md) | Tauri owner command guard + auth serialization + active-generation guard | **REGISTERED** | 0023, repository |
 | [GLF-BLK-041](../BLOCK_REGISTRY.md) | Core-owned central Mother identity authority | **REGISTERED** | ADR-049 (owner-selected); lifecycle/security evidence gates remain |
+| [GLF-BLK-048](../BLOCK_REGISTRY.md) | Android Ed25519 API 26–32 — Bouncy Castle, software custody | **REGISTERED** | GLF-BLK-048 Proposed ADR; owner selection 2026-12-15 |
 
 ## Open requirements — NEEDS_ADR
 
 | Block | Requirement | Status | ADR / boundary |
 |---|---|---|---|
 | [GLF-BLK-032](../BLOCK_REGISTRY.md) | Chat E2EE algorithm suite | **NEEDS_ADR** | Draft ADR-032; audited implementation/provider not selected |
-| [GLF-BLK-048](../BLOCK_REGISTRY.md) | Android Ed25519 API compatibility requirement | **NEEDS_ADR** | Draft ADR-048; compatibility/provider not selected |
+
 
 ## Candidate inventory — status unchanged
 
@@ -42,6 +43,7 @@
 | [GLF-CAN-073](../BLOCK_REGISTRY.md) | Tink Java / Android | **CANDIDATE** |
 | [GLF-CAN-081](../BLOCK_REGISTRY.md) | Native platform credential vault APIs | **CANDIDATE** |
 | [GLF-CAN-098](../BLOCK_REGISTRY.md) | pyhpke | **CANDIDATE** |
+| [GLF-CAN-099](../BLOCK_REGISTRY.md) | Bouncy Castle (bcprov) | **CANDIDATE — selected family; exact artifact/version pending** |
 | [GLF-CAN-125](../BLOCK_REGISTRY.md) | rfc9180-py | **CANDIDATE** |
 
 ## Ownership and boundaries
