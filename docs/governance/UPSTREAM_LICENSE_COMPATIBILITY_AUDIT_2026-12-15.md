@@ -1,8 +1,8 @@
 # Upstream version, license and compatibility audit — 2026-12-15
 
-**Scope:** GLF-BLK-001–048 and all ten NEEDS_ADR records (020, 032, 041–048).  
-**Method:** repository-main manifests/locks/ADRs/implementation register plus upstream release, license and platform documentation reviewed on 2026-12-15.  
-**Change boundary:** documentation only. No code, dependency, manifest, Core Lite, Bridge, Desktop, Android, RRS or WS13–WS16 changes.  
+**Scope:** GLF-BLK-001–048 and all ten NEEDS_ADR records (020, 032, 041–048).
+**Method:** repository-main manifests/locks/ADRs/implementation register plus upstream release, license and platform documentation reviewed on 2026-12-15.
+**Change boundary:** documentation only. No code, dependency, manifest, Core Lite, Bridge, Desktop, Android, RRS or WS13–WS16 changes.
 **Meaning of status:** `confirmed` means the recorded pin/revision and license basis were found in project or primary upstream evidence. It does not mean production readiness, full legal clearance, successful deployment or a complete transitive-license audit. `not confirmed` means at least one required fact remains open.
 
 ## A) Inventory: 48 B records
