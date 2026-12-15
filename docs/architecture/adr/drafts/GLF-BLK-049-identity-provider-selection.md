@@ -1,6 +1,6 @@
 # ADR draft — GLF-BLK-049 Identity provider selection for GLF-BLK-041
 
-- Status: Proposed — owner decision pending
+- Status: Proposed — owner selection recorded; evidence and implementation gates remain
 - Date: 2026-12-15
 - Related: GLF-BLK-041 identity authority, enrollment and recovery; ADR-0010, ADR-0013, ADR-0016
 
@@ -14,13 +14,20 @@ The prior owner decisions state that an external IdP is not required for Stage 1
 
 ## Decision
 
-No provider selected. No external IdP adoption is authorized by this ADR. Compare three alternatives:
+**Owner-selected option (2026-12-15): Core-owned identity.**
 
-1. **Core-owned identity (custom GLAFIRA identity)** — native owner authentication and credential lifecycle inside Core, using established cryptographic libraries and reviewed protocols rather than inventing cryptography. This is the baseline/continuity option, not permission to implement new auth code under this ADR.
-2. **Keycloak** — candidate external identity and federation service, connected through a replaceable adapter.
-3. **Authentik** — candidate external identity and federation service, connected through the same adapter contract.
+- **Selected:** Core-owned GLAFIRA identity, with Core retaining the complete owner/device/session/permission/revocation and operation-authorization authority.
+- **Rejected:** Keycloak and Authentik. An external identity provider is not required and is not to be introduced for this design.
+- **External IdP adoption:** Not selected; no external IdP integration is authorized.
 
-Keycloak and Authentik must be compared as concrete releases and deployment profiles. Edition, license, supported protocols, security advisories, upgrade path and platform requirements are not assumed here.
+The alternatives below remain in the historical comparison for traceability only. They are not open candidates for re-selection unless the owner explicitly reopens this decision.
+
+1. **Core-owned identity (selected)** — native owner authentication and credential lifecycle inside Core, using established cryptographic libraries and reviewed protocols rather than inventing cryptography.
+2. **Keycloak (rejected)** — external identity/federation service; not required.
+3. **Authentik (rejected)** — external identity/federation service; not required.
+
+This selection fixes the architecture direction. It does not waive the threat-model, protocol, recovery, implementation review or exact-library/license evidence gates below.
+
 
 ## Non-negotiable invariants
 
@@ -64,9 +71,11 @@ No row is a rating or a selection. Unknown values remain unknown until evidence 
 - Run a replacement/removal drill and verify unchanged GLAFIRA owner/device/permission state.
 - Present measured evidence and unresolved trade-offs for owner decision. Do not infer selection from a recommendation.
 
-## Recommendation (not a decision)
+## Owner selection and implementation conditions
 
-Retain Core-owned identity as the default and treat Keycloak and Authentik as optional external authentication/federation candidates. Do not add an external IdP merely to centralize GLAFIRA authority: that authority already belongs to Core. If an external integration is later requested, compare both candidates using the same deployment, recovery, revocation and exit tests.
+The owner selected Core-owned identity on 2026-12-15. Keycloak and Authentik are rejected and must not be re-proposed as default alternatives. Core remains the sole GLAFIRA authority.
+
+Implementation remains subject to the security and recovery evidence in this ADR, the existing owner/device/session contract, and separate review of any exact cryptographic library or protocol profile. This ADR does not authorize a new dependency, custom cryptography, or a change to the existing authentication contract.
 
 ## Consequences
 
@@ -76,12 +85,13 @@ Retain Core-owned identity as the default and treat Keycloak and Authentik as op
 
 ## Approval
 
-- Owner decision: Pending.
-- Selected option: None.
-- Provider: Not selected.
-- Implementation authorization: Not granted.
-- Decision date: Not assigned.
+- Owner decision: Recorded — 2026-12-15.
+- Selected option: Core-owned identity.
+- Rejected options: Keycloak; Authentik.
+- External IdP: Not required; not selected.
+- Implementation authorization: Subject to the security, recovery and compatibility gates in this ADR; no new dependency is authorized by this selection alone.
+- Decision date: 2026-12-15.
 
 ## Governance boundary
 
-This is a comparison proposal only. No provider, protocol profile, edition, SDK, library or dependency is selected. No code, workflow, RRS, WS13–WS16 or Voice changes. GLF-BLK-041 remains Proposed; it must not be marked REGISTERED by this draft. No production-readiness claim.
+The owner selection is fixed: Core-owned identity. Keycloak and Authentik are rejected; do not reselect or add an external IdP unless the owner explicitly reopens the decision. GLF-BLK-041's broader registration state is not changed by this ADR update. No cryptographic library, protocol profile or dependency is newly approved. No code, workflow, RRS, WS13–WS16 or Voice changes. No production-readiness claim.
