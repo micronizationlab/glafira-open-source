@@ -35,7 +35,9 @@ GLF-BLK-020 is REGISTERED by owner selection of OkHttp CertificatePinner (GLF-CA
 | [GLF-CAN-039](../BLOCK_REGISTRY.md) | Headscale | **CANDIDATE** |
 | [GLF-CAN-040](../BLOCK_REGISTRY.md) | Matrix Synapse | **CANDIDATE** |
 | [GLF-CAN-097](../BLOCK_REGISTRY.md) | OkHttp CertificatePinner | **CANDIDATE** |
-| [GLF-CAN-126](../BLOCK_REGISTRY.md) | hpke-http | **CANDIDATE** |
+| [GLF-CAN-126](../BLOCK_REGISTRY.md) | hpke-http | **CANDIDATE — not selected for GLF-BLK-032** |
+| [GLF-CAN-145](../BLOCK_REGISTRY.md) | qrcode (Python) / qrcode.react (TS) | **CANDIDATE** |
+| [GLF-CAN-146](../BLOCK_REGISTRY.md) | kotlinx-datetime | **CANDIDATE** |
 
 ## Ownership and boundaries
 
