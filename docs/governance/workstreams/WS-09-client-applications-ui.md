@@ -57,7 +57,7 @@ The WBS package IDs below are from [SUBPROJECTS.md](../../../SUBPROJECTS.md); re
 | **09.02 Windows Desktop Hub** | GLF-BLK-003–004; GLF-BLK-030 (cross-workstream WS12 updater); GLF-CAN-045, 116–120 | Tauri/React foundation is registered; updater is registered under WS12; UI plugins remain candidates. |
 | **09.03 Windows Agent** | No separate WS09 block ID is assigned in the current block table. | Per-platform component implementation remains **GAP**; implementation timing and authorization remain with the owner. |
 | **09.04 iOS** | No iOS framework block is registered in WS09. | Platform framework remains undecided and is tracked in the Proposed WS-09 platform-framework ADR; iOS is outside current delivery authorization. |
-| **09.05 Design system** | GLF-UI-001–011 (Block Registry section I); GLF-CAN-046–054, 116 | Existing artifacts retain their individual UNVERIFIED/CANDIDATE statuses; font/icon/token tooling remains candidate or unresolved. |
+| **09.05 Design system** | GLF-UI-001–011 (Block Registry section I); GLF-CAN-046–054, 116 | Existing artifacts retain their individual UNVERIFIED/CANDIDATE statuses; font/icon packages remain CANDIDATE, while token build integration remains GAP 2 as described above. |
 | **09.06 Shared client logic** | GLF-CAN-072 kotlinx.serialization; GLF-BLK-004/008 as platform-specific foundations | Shared serialization/framework selection remains open; no shared client dependency is selected. |
 | **09.07 Repository/build foundations** | No separate WS09 UI runtime block is assigned. | Build governance remains cross-workstream; no build dependency or runtime capability is selected here. |
 
