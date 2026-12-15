@@ -1,9 +1,9 @@
 # Residual cryptography security advisory assessment
 
-**Assessment date:** 2026-12-15  
-**Repository baseline:** `main` after SBOM refresh PR #797  
-**Package:** PyPI `cryptography==46.0.5`  
-**Evidence:** `apps/mother-core/requirements.lock` and `docs/sbom/core-lite.cdx.json` both identify version `46.0.5`.  
+**Assessment date:** 2026-12-15
+**Repository baseline:** `main` after SBOM refresh PR #797
+**Package:** PyPI `cryptography==46.0.5`
+**Evidence:** `apps/mother-core/requirements.lock` and `docs/sbom/core-lite.cdx.json` both identify version `46.0.5`.
 **Disposition:** Record residual exposure; do not change the pin in this report.
 
 ## Executive summary
