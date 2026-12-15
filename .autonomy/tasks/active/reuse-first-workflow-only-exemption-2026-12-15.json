@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "reuse-first-workflow-only-exemption-2026-12-15",
+  "title": "Align reuse-first validator with workflow-only exemption",
+  "module": "ci-reuse-first-policy",
+  "goal": "Make scripts/validate_reuse_first.py honor the existing AGENTS.md exemption when every changed PR path is a CI workflow definition under .github/workflows/. Preserve the complete reuse-first Phase A/B preflight for every mixed PR or any PR containing a path outside that directory.",
+  "inputs": [
+    "AGENTS.md workflow-only exemption, including its exact all-changed-paths condition and mandatory required checks",
+    "scripts/validate_reuse_first.py",
+    "scripts/tests/test_validate_reuse_first.py",
+    "docs/dependencies/reuse-first-policy.json",
+    "PR #701 policy-checks failure showing the validator requires one task JSON for a workflow-only change"
+  ],
+  "outputs": [
+    "Workflow-only path-set detection in the reuse-first validator",
+    "Regression tests proving pure workflow-only PRs bypass component-reuse Phase A/B while mixed changes do not",
+    "No changes to required CI checks, branch protection, application code, dependencies, RRS or Voice"
+  ],
+  "acceptance_criteria": [
+    "A non-empty PR diff where every changed path starts with .github/workflows/ returns the documented workflow-only exemption before task JSON and preflight-commit requirements are evaluated.",
+    "A PR containing a workflow path and any path outside .github/workflows/ receives no exemption and still requires exactly one active task JSON and a valid preflight-only commit.",
+    "Ordinary implementation PR behavior, including task ordering, reuse assessment, external candidate registration and allowed/forbidden path enforcement, remains unchanged.",
+    "Regression tests cover pure workflow-only, workflow plus documentation, and workflow plus application/script paths.",
+    "The validator emits a clear exemption message that states required-ci, DCO and policy-checks remain mandatory.",
+    "The PR changes only this task record, scripts/validate_reuse_first.py and scripts/tests/test_validate_reuse_first.py."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/reuse-first-workflow-only-exemption-2026-12-15.json",
+    "scripts/validate_reuse_first.py",
+    "scripts/tests/test_validate_reuse_first.py"
+  ],
+  "forbidden_paths": [
+    ".github/workflows/**",
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "RRS/**",
+    "Voice/**",
+    "branch protection and repository rulesets",
+    "runtime dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/reuse-first-workflow-only-exemption-2026-12-15.json",
+    "scripts/validate_reuse_first.py",
+    "scripts/tests/test_validate_reuse_first.py"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Existing AGENTS.md workflow-only exemption",
+    "Existing PR Gate reuse-first validator and unittest harness"
+  ],
+  "spec_refs": [
+    "AGENTS.md workflow-only exemption",
+    "docs/dependencies/reuse-first-policy.json"
+  ],
+  "required_checks": [
+    "DCO Sign-off",
+    "policy-checks",
+    "required-ci",
+    "scripts/tests/test_validate_reuse_first.py"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "reuse-first-workflow-only-exemption-2026-12-15-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected AGENTS.md lines defining the exact workflow-only exemption and mandatory checks; the exemption applies only when every changed path is under .github/workflows/.",
+      "Inspected scripts/validate_reuse_first.py: implementation_globs includes .github/workflows/**, followed by unconditional exactly-one-task and two-phase preflight checks.",
+      "Inspected scripts/tests/test_validate_reuse_first.py; it already provides isolated temporary Git repositories suitable for regression coverage."
+    ],
+    "platform_api_review": [
+      "No new GitHub API or service is needed; the validator uses the existing PR base/head git diff and trusted pull_request.created_at input."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes are needed; use existing Python standard library path checks and unittest."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Python path matching and Git diff validator",
+        "upstream": "internal: scripts/validate_reuse_first.py",
+        "version": "current main implementation",
+        "evidence": "The existing validator already reads the exact changed path set and uses fnmatch for implementation path classification; a narrow early branch can express the already-approved all-paths-in-directory exemption.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party code or license changes.",
+        "maintenance_security": "Uses standard library only and preserves fail-closed behavior for mixed path sets.",
+        "platform_compatibility": "Runs in the existing Python CI environment on GitHub Actions.",
+        "resource_impact": "Negligible; one path-set predicate before existing preflight processing.",
+        "architecture_data_boundary_fit": "Read-only repository metadata validation; no application authority, data egress or runtime behavior changes.",
+        "integration_effort": "Small validator change plus focused regression tests in the existing unittest module.",
+        "migration_exit": "Revert the isolated validator/test change without data migration or dependency changes."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing Python path matching and Git diff validator",
+    "integration_boundary": "scripts/validate_reuse_first.py within the existing PR Gate policy-checks validation path.",
+    "rationale": "AGENTS.md already approves a narrowly scoped exemption for pure workflow-definition PRs because they do not select or integrate application components. The validator currently classifies workflow files as implementation paths but fails to apply that exact exemption. Reusing its existing changed-path set and standard-library matching is safer and smaller than adding a task record requirement to workflow-only PRs or changing the accepted governance rule.",
+    "reviewed_at": "2026-12-15T10:00:00Z",
+    "reviewed_before_implementation": true
+  }
+}
