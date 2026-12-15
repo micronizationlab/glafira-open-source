@@ -348,7 +348,7 @@ The compact B-table is the required index. The following trace tables supply the
 | Durable offline operation semantics and reconciliation | GLF-BLK-021, 022, 023 | COVERED_BY_BLOCK |
 | Mandatory provider-neutral Model Router; no mandatory LLM | GLF-BLK-024 | COVERED_BY_BLOCK |
 | Optional local inference | GLF-BLK-025, 029 | COVERED_BY_BLOCK |
-| Server-hosted Mother Core inference runtime and model profiles |
+| Server-hosted Mother Core inference runtime and model profiles | GLF-BLK-026–028 | COVERED_BY_BLOCK |
 | Signed Core Lite release candidate | GLF-BLK-030, 031 | COVERED_BY_BLOCK |
 | Ciphertext-only chat contract and device-scoped key envelopes | GLF-BLK-032, 033 | NEEDS_ADR |
 | Owner-managed persistent memory with version history | GLF-BLK-034 | COVERED_BY_BLOCK |
@@ -357,7 +357,7 @@ The compact B-table is the required index. The following trace tables supply the
 | Audited HPKE/AES implementation and Android API compatibility | none | GAP |
 | Exact PostgreSQL/Ollama/Redis release pins and tested migration/deployment profile | GLF-BLK-006, 007, 026 | GAP |
 | Exact Qwen model artifact digests, tokenizer/config/NOTICE and reproducible weight provenance | GLF-BLK-027–029 | GAP |
-| Central Mother Core identity implementation and lifecycle evidence |
+| Central Mother Core identity implementation and lifecycle evidence | GLF-BLK-041 | COVERED_BY_BLOCK |
 | MCP Python SDK and Core-owned trust/authorization boundary | GLF-BLK-044 | COVERED_BY_BLOCK |
 | Voice/STT/TTS runtime | none | GAP (not selected; outside current implementation scope) |
 | OpenTelemetry SDK + structlog with redaction, retention and consent | GLF-BLK-045 | COVERED_BY_BLOCK |
@@ -383,8 +383,8 @@ A `COVERED_BY_BLOCK` entry means an accepted architecture block addresses the re
 1. **Apache-2.0 compatibility:** project license is Apache-2.0 [ADR-0007]. MIT, BSD, ISC, Apache-2.0 and public-domain components are generally permissive, but every exact version, transitive dependency, NOTICE and distribution artifact still needs a license audit. OR-dual licenses require selecting and recording the chosen option. GPL/AGPL candidates need separate legal review and may be incompatible with intended distribution.
 2. **Model license is not runtime license:** Ollama/llama.cpp code licenses do not determine Qwen weight terms. Preserve exact model snapshot, digest, tokenizer/config, model card, license and NOTICE for each distributed or deployed artifact.
 3. **Cryptographic implementation gap:** ADR-0020/0026 name algorithms but deliberately do not choose an audited HPKE implementation. No custom crypto. Until a compatible library and API support matrix are reviewed, this remains NEEDS_ADR/GAP.
-4. **TLS implementation evidence:**
-5. **Authority boundary:**
+4. **TLS implementation evidence:** Android pinning component is owner-selected; exact artifact, pin values, server TLS profile and physical-device validation remain evidence gates.
+5. **Authority boundary:** Mother Core is the only shared authority; Core Lite and client-local stores are non-authoritative.
 6. **Architecture-label boundary:** Stage 1/Stage 2 are labels, not project phases. Mother Core remains the authority; no Core Lite-to-Mother authority promotion or silent failover is permitted.
 7. **Maintenance/version drift:** several selected blocks have only major/minor pins or no exact patch. Lockfile verification and upgrade policy remain required.
 8. **Evidence quality:** ADR acceptance proves a decision, not a benchmark or real deployment. Physical-device, load, restore, key-recovery and protected-release evidence must be separately produced.
