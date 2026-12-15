@@ -42,7 +42,7 @@ Counts below are taken from the corresponding workstream maps and preserve the c
 | [WS-04 — Workflow & Task Management](workstreams/WS-04-workflow-task-management.md) | 3 | 8 | 0 | не распределён | не размечено |
 | [WS-05 — Integration Hub](workstreams/WS-05-integration-hub.md) | 1 | 5 | 0 | не распределён | не размечено |
 | [WS-06 — Identity & Security](workstreams/WS-06-identity-security.md) | 11 | 14 | 0 | не распределён | не размечено |
-| [WS-07 — Device Bridge & Network](workstreams/WS-07-device-bridge-network.md) | 4 | 10 | 0 | не распределён | не размечено |
+| [WS-07 — Device Bridge & Network](workstreams/WS-07-device-bridge-network.md) | 6 | 12 | 0 | не распределён | не размечено |
 | [WS-08 — Data & Backup](workstreams/WS-08-data-backup.md) | 7 | 6 | 0 | не распределён | не размечено |
 | [WS-09 — Client Applications & UI](workstreams/WS-09-client-applications-ui.md) | 9 | 32 | 0 | 4 | не размечено |
 | [WS-10 — Voice & Multimodal (frozen)](workstreams/WS-10-voice-multimodal.md) | 0 | 5 | 0 | не распределён | не размечено |
@@ -133,6 +133,8 @@ The following candidate IDs exist in the canonical block table but are not liste
 | GLF-BLK-058 | Bounded transient retries — Tenacity | jd/tenacity@exact release/revision не подтверждены | 1, 2 | 04.09 | Exact release license/notices не подтверждены | Bounded retries for transient/idempotent operations; deadlines, cancellation and idempotency remain application contracts | REGISTERED | [ADR-0035] |
 | GLF-BLK-059 | Python OS credential-store adapter — keyring | jaraco/keyring@exact release/revision не подтверждены | 1, 2 | 06.18 | MIT package metadata; exact release and backend licenses/notices require verification | OS credential-store adapter only; Core-owned sessions, policy and identity authority remain authoritative | REGISTERED | [ADR-0036] |
 | GLF-BLK-060 | Tauri Desktop secure-store adapter | Canonical upstream/repository and exact artifact не подтверждены в ADR-0037 | 1, 2 | 06.19 | Exact artifact license/notices не подтверждены | Desktop secret-storage adapter only; does not replace Core identity/session/policy authority | REGISTERED | [ADR-0037] |
+| GLF-BLK-061 | QR enrollment presentation — Python qrcode and qrcode.react | Exact Python/npm upstream repositories and releases не подтверждены | 1, 2 | 07.14 | Exact artifact licenses/notices не подтверждены | QR generation/rendering only; one-time enrollment challenge and pairing trust remain Core-owned | REGISTERED | [ADR-0038] |
+| GLF-BLK-062 | Kotlin Bridge date/time representation — kotlinx-datetime | Kotlin/kotlinx-datetime@exact release/revision не подтверждены | 1, 2 | 07.15 | Exact release license/notices не подтверждены | Kotlin date/time representation; does not independently define or change the wire format or server timestamp semantics | REGISTERED | [ADR-0039] |
 | GLF-BLK-048 | Android Ed25519 API 26–32 compatibility | Bouncy Castle (GLF-CAN-099; exact artifact/version не подтверждено); direct instance; software custody | 1, 2 | 06.16 | Exact artifact license/notices не подтверждено | Ed25519 device signing; no global provider replacement; explicit software-key custody | REGISTERED | [GLF-BLK-048 owner decision 2026-12-15] |
 
 **Primary block arithmetic:** GLF-BLK-001–040 (40) + GLF-BLK-041–043 (3) + GLF-BLK-044–048 (5) = **48 unique primary block records**. Repeated references in secondary tables do not create additional records.
@@ -292,6 +294,8 @@ The following are listed for discovery traceability only. Unless an owner-select
 
 | GLF-CAN-142 | Python keyring | https://github.com/jaraco/keyring | 06/1,2 | MIT metadata; exact release/backend licenses not confirmed | OS credential-store adapter; selected family has a separate REGISTERED block; exact release/provenance/backend license evidence pending | CANDIDATE | [OWNER][ADR-0036] |
 | GLF-CAN-143 | tauri-plugin-secure-store | Canonical upstream/repository not confirmed in ADR-0037 | 06/1,2 | не подтверждено | Tauri secure-store adapter; selected capability has a separate REGISTERED block; upstream/artifact/license evidence pending | CANDIDATE | [OWNER][ADR-0037] |
+| GLF-CAN-145 | Python qrcode / qrcode.react | Exact upstream repositories not confirmed in ADR-0038 | 07/1,2 | не подтверждено | QR presentation libraries; selected capability has a separate REGISTERED block; exact artifacts/releases/licenses pending | CANDIDATE | [OWNER][ADR-0038] |
+| GLF-CAN-146 | kotlinx-datetime | https://github.com/Kotlin/kotlinx-datetime | 07/1,2 | не подтверждено для точного релиза/артефакта | Kotlin date/time representation; selected family has a separate REGISTERED block; exact release/provenance/license pending | CANDIDATE | [OWNER][ADR-0039] |
 > **Owner exclusions:** GLF-CAN-127 (Occular-OCR) is intentionally not allocated or listed: model weights use Modified AI Pubs OpenRAIL-M, which the owner has determined incompatible with the project's Apache-2.0 direction. Tesseract is also intentionally excluded per owner direction; RapidOCR remains the OCR candidate. These exclusions are not candidate records and must not be reintroduced by catalogue synchronization.
 
 
