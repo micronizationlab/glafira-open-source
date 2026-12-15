@@ -461,6 +461,7 @@ def create_app(
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token",
         "Idempotency-Key"],
+        expose_headers=["X-GLAFIRA-Request-ID"],
     )
 
     @app.middleware("http")
@@ -703,5 +704,9 @@ def create_app(
     app.include_router(create_owner_memory_router())
     app.include_router(create_model_router())
     app.include_router(backup_api_router)
+
+    # Keep this outermost so even rejected requests receive a correlation ID.
+    from .request_context import RequestContextMiddleware
+    app.add_middleware(RequestContextMiddleware)
 
     return app
