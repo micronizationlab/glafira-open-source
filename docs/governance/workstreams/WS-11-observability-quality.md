@@ -45,9 +45,9 @@ WS11 owns quality evidence, health/metrics/logging requirements and test/perform
 
 ## Change-control rules
 
-- Candidate remains **CANDIDATE** until a controlling ADR explicitly selects it.
-- NEEDS_ADR remains unresolved until ADR-045 is accepted; a draft or registry PR does not promote it.
-- REGISTERED means selected by an accepted ADR, not installed, integrated, tested end-to-end or production-ready.
+- **CANDIDATE** remains CANDIDATE until the owner explicitly selects the capability in a merged controlling ADR; an exact artifact/version, provenance or license gate may remain open and must be stated separately.
+- **NEEDS_ADR** remains unresolved until an owner selection is recorded in a merged controlling ADR. A draft, or a merged ADR that records no concrete owner selection, does not resolve it.
+- **REGISTERED** means the owner explicitly selected the capability in a merged controlling ADR. The ADR lifecycle may be **Proposed** or **Accepted**; REGISTERED does not change that lifecycle status and does not mean installed, integrated, tested end-to-end, production-ready or authorized for implementation.
 - No telemetry backend, exporter, testing framework or runtime dependency is selected here.
 - No dependencies, manifests, lockfiles, code, workflows, branch protection, required checks, RRS or Voice implementation are changed.
 - Unknown versions, revisions, licenses and compatibility remain unknown as in the canonical registry.
