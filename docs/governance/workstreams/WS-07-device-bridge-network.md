@@ -7,7 +7,7 @@
 - **Scope:** Device pairing, authenticated transport, sync cursors/delivery, reconnect, network and remote-control consent.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** [ADR-0010](../../architecture/adr/0010-*.md), [ADR-0012](../../architecture/adr/0012-*.md), [ADR-0013](../../architecture/adr/0013-*.md), [ADR-0020](../../architecture/adr/0020-*.md), [ADR-0026](../../architecture/adr/0026-*.md), [GLF-BLK-020-tls-pinning](../../architecture/adr/drafts/GLF-BLK-020-tls-pinning.md)
+- **Relevant ADR/evidence:** [ADR-0010](../../architecture/adr/README.md), [ADR-0012](../../architecture/adr/README.md), [ADR-0013](../../architecture/adr/README.md), [ADR-0020](../../architecture/adr/README.md), [ADR-0026](../../architecture/adr/README.md), [GLF-BLK-020-tls-pinning](../../architecture/adr/drafts/GLF-BLK-020-tls-pinning.md)
 
 ## Registered blocks
 
