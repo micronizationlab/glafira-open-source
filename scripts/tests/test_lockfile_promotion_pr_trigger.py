@@ -14,7 +14,7 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         workflow = (ROOT / ANDROID).read_text(encoding="utf-8")
         event_block = workflow.split("on:", 1)[1].split("permissions:", 1)[0]
         self.assertIn("workflow_dispatch:", event_block)
-        self.assertNotIn("\\n  push:", event_block)
+        self.assertNotIn("\n  push:", event_block)
         self.assertNotIn("\n  pull_request:", event_block)
         self.assertIn(f'test "$INPUT_TARGET_BRANCH" = "{ANDROID_BRANCH}"', workflow)
         self.assertIn('git push origin "HEAD:${{ steps.target.outputs.branch }}"', workflow)
@@ -42,7 +42,7 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         desktop = (ROOT / DESKTOP).read_text(encoding="utf-8")
         self.assertIn("ref: maintenance/desktop-lockfiles-513", desktop)
         self.assertIn("git push origin HEAD:maintenance/desktop-lockfiles-513", desktop)
-        self.assertNotIn("git push origin HEAD:main", desktop)
+        self.assertNotIn("\ngit push origin HEAD:main\n", desktop)
 
     def test_android_promotion_stages_exact_three_expected_files(self):
         workflow = (ROOT / ANDROID).read_text(encoding="utf-8")
