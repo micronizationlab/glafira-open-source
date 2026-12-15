@@ -71,7 +71,7 @@ Stage 1: GLAFIRA Server Desktop (Tauri 2 + React/TypeScript) hosts the separate 
 
 **RRS is out of scope until v1.0. WS13–WS16 are frozen and archived under docs/experimental/rrs; they are not active roadmap or implementation work.** See [Product Scope Freeze](docs/architecture/PRODUCT_SCOPE_FREEZE.md) and [ADR-0006](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md).
 
-Entries in the OSS catalogue remain research candidates and are not approved by listing. The v0.1 selections explicitly recorded in ADRs are accepted only within their stated scope and conditions. The project-level license direction is **Apache-2.0**, recorded in ADR-0007. Before publishing the LICENSE file or distributing releases, complete the dependency compatibility and notices audit. No production-readiness or compatibility claim is made.
+Entries in the OSS catalogue remain research candidates and are not approved by listing. The v0.1 selections explicitly recorded in ADRs are accepted only within their stated scope and conditions. The repository is licensed under **Apache-2.0** (ADR-0007); see the root [LICENSE](LICENSE). The dependency compatibility and notices audit remains in progress; publication of the project license does not imply that third-party dependencies or assets have been cleared. No production-readiness or compatibility claim is made.
 
 ## Help design the architecture
 
