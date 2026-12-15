@@ -37,9 +37,9 @@ Counts below are taken from the corresponding workstream maps and preserve the c
 | [WS-01 — AI Core](workstreams/WS-01-ai-core.md) | 2 | 8 | 0 | не распределён | не размечено |
 | [WS-02 — AI Engines](workstreams/WS-02-ai-engines.md) | 8 | 4 | 0 | не распределён | не размечено |
 | [WS-03 — Memory & Knowledge](workstreams/WS-03-memory-knowledge.md) | 2 | 13 | 0 | не распределён | не размечено |
-| [WS-04 — Workflow & Task Management](workstreams/WS-04-workflow-task-management.md) | 1 | 8 | 0 | не распределён | не размечено |
+| [WS-04 — Workflow & Task Management](workstreams/WS-04-workflow-task-management.md) | 1 | 6 | 0 | не распределён | не размечено |
 | [WS-05 — Integration Hub](workstreams/WS-05-integration-hub.md) | 1 | 5 | 0 | не распределён | не размечено |
-| [WS-06 — Identity & Security](workstreams/WS-06-identity-security.md) | 8 | 13 | 1 | не распределён | не размечено |
+| [WS-06 — Identity & Security](workstreams/WS-06-identity-security.md) | 8 | 12 | 1 | не распределён | не размечено |
 | [WS-07 — Device Bridge & Network](workstreams/WS-07-device-bridge-network.md) | 4 | 10 | 0 | не распределён | не размечено |
 | [WS-08 — Data & Backup](workstreams/WS-08-data-backup.md) | 7 | 6 | 0 | не распределён | не размечено |
 | [WS-09 — Client Applications & UI](workstreams/WS-09-client-applications-ui.md) | 9 | 32 | 0 | 4 | не размечено |
@@ -48,7 +48,7 @@ Counts below are taken from the corresponding workstream maps and preserve the c
 
 
 
-**Canonical totals (primary block table, unique IDs): 46 REGISTERED, 134 CANDIDATE and 2 NEEDS_ADR.** WS-01…WS-11 account for 43 REGISTERED, 116 CANDIDATE and 1 NEEDS_ADR. WS-12 contributes 3 REGISTERED (GLF-BLK-030, 031, 037) and 1 NEEDS_ADR (GLF-BLK-043). GLF-BLK-030 is cross-referenced in WS-09 but excluded from WS-09 status counts and counted only under WS-12. Four WS-09 decision gaps remain unnumbered and count only as GAP. Candidate allocation is 116 mapped candidates plus 18 explicitly unallocated candidates = 134 unique CANDIDATE records.
+**Canonical totals (primary block table, unique IDs): 46 REGISTERED, 134 CANDIDATE and 2 NEEDS_ADR.** WS-01…WS-11 account for 43 REGISTERED, 116 CANDIDATE and 1 NEEDS_ADR. WS-12 contributes 3 REGISTERED (GLF-BLK-030, 031, 037) and 1 NEEDS_ADR (GLF-BLK-043). GLF-BLK-030 is cross-referenced in WS-09 but excluded from WS-09 status counts and counted only under WS-12. Four WS-09 decision gaps remain unnumbered and count only as GAP. Candidate allocation is 116 unique mapped candidates plus 18 explicitly unallocated candidates = 134 unique CANDIDATE records. Multi-slot candidates GLF-CAN-132, 133 and 136 are listed as cross-workstream references; they are counted once in the canonical total, not again in secondary workstream totals.
 
 ## A2) Candidate allocation — 18 unallocated to WS-01…WS-11
 
