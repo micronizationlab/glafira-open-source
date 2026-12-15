@@ -132,3 +132,65 @@ A successful file extraction is not a successful recovery. Promotion requires da
 ## Decision boundary
 
 restic is selected as the backup engine by ADR-051. Storage destination, encryption library/key service, key custody, retention implementation and production schedule remain unselected. The same drill workload and failure matrix remain mandatory; ADR-0008 retention requirements are inputs, not proof of implementation. This draft remains Proposed; no code, dependency or production-readiness authorization is implied.
+
+
+## Destination, key custody, retention and restic version options — owner decision pending
+
+The backup engine is fixed as **restic** by ADR-051. This section compares repository destination, custody, retention and release-pinning options only. It does not select a cloud provider, secret manager, schedule or restic release.
+
+### Destination options
+
+| Option | Topology | Advantages | Risks / evidence needed |
+|---|---|---|---|
+| A — Local-only repository | Separate local disk/volume, not the live data volume | Simple, low latency, no external service dependency | Same-site loss, theft, ransomware or operator error can destroy both source and backup; verify physical/logical separation |
+| B — Local + offsite removable | Local repository plus encrypted, rotated offline/offsite media | Offline recovery copy; independent failure domain | Media handling, rotation discipline, custody, restore access and stale-copy exposure |
+| C — Local + remote self-hosted | Local repository plus independently administered remote host/repository | Control over location and access; can separate credentials and failure domains | Remote host hardening, network exposure, admin separation, monitoring and cost |
+| D — Local + cloud object storage | Local repository plus remote object storage with versioning/immutability where supported | Geographic separation and elastic capacity | Provider/account dependency, egress/cost, lifecycle semantics, credential compromise, legal/data-residency review |
+| E — Offsite-only | Remote repository without local copy | Fewer local storage requirements | Network dependency and slower recovery; no local fallback |
+
+A destination is not considered independent merely because it is a different directory, bucket or account name. The owner must decide threat model, geographic/legal constraints, operator access, recovery bandwidth, cost ceiling and whether offline immutability is required. No named provider is proposed as selected.
+
+### Key custody options
+
+Backup encryption keys are distinct from owner recovery keys and device private keys.
+
+- **A — Owner-held recovery secret:** owner controls an offline recovery copy; operational automation receives only the minimum repository credential needed for scheduled backup.
+- **B — Host-held secret with offline owner escrow:** service host stores a protected operational secret; owner retains a separately verified offline recovery copy under controlled access.
+- **C — Split custody:** separate operators/locations hold independently required components; recovery requires the documented quorum. Strong separation, higher operational complexity and risk of lockout.
+- **D — Dedicated secret-management service:** key material is retrieved through a narrowly scoped machine identity; requires separate service availability, access policy, audit and recovery plan.
+- **E — Hardware-backed custody:** supported hardware security boundary protects key-encryption material; requires platform compatibility, backup/replacement and disaster-recovery evidence.
+
+For every option specify who can create, use, rotate, escrow and recover keys; whether a compromised host can decrypt historical backups; how lost operators/keys are handled; and how recovery is tested without exposing secrets. Never put plaintext keys in backup archives, source control, logs, ordinary environment dumps or the same failure domain as the only repository copy. No custody option is selected.
+
+### Retention options
+
+ADR-0008 currently provides a baseline input of **14 automatic daily snapshots and 3–5 manual snapshots**. This ADR does not silently replace that baseline. Candidate policies for owner review:
+
+| Option | Policy shape | Trade-off |
+|---|---|---|
+| A — Baseline-only | 14 daily plus 3–5 manual snapshots | Simple and consistent with ADR-0008; limited long-horizon recovery |
+| B — Daily + weekly + monthly | 14 daily, selected weekly checkpoints and a bounded monthly history | Better recovery from delayed discovery; greater storage |
+| C — Tiered by data class | Separate retention for database, blobs, configuration/manifests and audit evidence | Matches recovery value and legal retention; more policy complexity |
+| D — Immutable window + rolling tiers | Short immutable/offline protection window plus rolling daily/weekly/monthly retention | Better ransomware resistance; storage and operational constraints |
+
+A policy must define snapshot frequency, minimum successful copies, prune/forget ordering, legal-hold behavior, deletion propagation, storage governor, failed-backup alerting, maximum age of last verified restore and retention of sanitized drill evidence. Retention numbers beyond the ADR-0008 baseline remain undecided.
+
+### Restic release/version options
+
+- **A — Pin an exact stable release and verified upstream checksum/signature** in a future versioned tool manifest; document platform artifacts and upgrade/rollback procedure.
+- **B — Pin a reviewed source commit and build reproducibly** where release artifact provenance or platform packaging requires it.
+- **C — Pin a distribution-packaged release** only if its version lag, patch provenance, reproducibility and support lifecycle are acceptable and recorded.
+
+The project inventory currently records restic as the selected engine family, while exact release/commit, artifact provenance and license/notice evidence are not confirmed. Compare release cadence, security fixes, supported platforms, repository format compatibility, restore compatibility and reproducible provenance. A version pin must include checksum/signature verification, source URL, release date, license/notice evidence and tested upgrade/rollback path. No release is selected.
+
+### Restore drill variants and required proof
+
+1. **A — Isolated periodic restore:** restore a representative snapshot into a clean isolated environment; verify manifest, repository integrity, database integrity, owner isolation and operation/memory invariants.
+2. **B — Failure-injection drill:** additionally inject wrong/missing key, missing pack/chunk, truncated transfer, interrupted restore, unavailable destination, corrupted database, schema mismatch and revoked-device-in-snapshot cases.
+3. **C — Full recovery exercise:** simulate loss of the primary host and credentials; recover key material through the selected custody process, restore all required data classes, re-establish one authority and measure end-to-end RPO/RTO.
+
+A drill record includes snapshot/repository ID, restic release/build identity, manifest/schema versions, data volume, checksum/integrity results, key identifiers (never values), restore environment, elapsed time by phase, peak disk usage, measured RPO/RTO, injected failures, owner/device/permission state, operation IDs/ACKs/tombstones, memory provenance/deletion, audit continuity and explicit promotion decision. Restore into isolation first; never overwrite the source as the initial test.
+
+### Non-decisions
+
+Destination topology, named provider, key-custody model, retention policy beyond ADR-0008's stated baseline, exact restic version/commit, backup schedule and production adoption remain unselected. restic remains the fixed engine. Status remains **Proposed**. No secrets, manifests, dependencies, backup jobs or production-readiness claims are introduced by this ADR.
