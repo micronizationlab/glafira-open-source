@@ -1,0 +1,110 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "strict-task-output-gate-2026-12-15",
+  "title": "Fail closed when PR task outputs are missing",
+  "module": "ci-task-output-integrity",
+  "goal": "Prevent task-only or incomplete pull requests from merging when their task contract promises repository file outputs that are absent from the effective PR diff and head tree. Require explicit schema 1.3.0 output declarations for every changed active task record, with no legacy or creation-time bypass.",
+  "inputs": [
+    "AGENTS.md mandatory reuse-first and task-output rules",
+    "scripts/validate_task_outputs.py",
+    "scripts/tests/test_validate_task_outputs.py",
+    "docs/dependencies/task-output-presence-policy.json",
+    "Merged PR #620 and its exact PR Gate run 49306364832",
+    "Open PR #668 task record and current output-presence validator behavior"
+  ],
+  "outputs": [
+    "Remove blanket grandfathering from task output validation",
+    "Reject changed legacy task records unless migrated to schema 1.3.0 with required_output_paths",
+    "Fail closed when a changed task has no inferable or explicit output contract",
+    "Regression tests for old PR timestamps, legacy task schemas, and descriptive outputs without file paths",
+    "Update task-output presence policy to require explicit output contracts"
+  ],
+  "acceptance_criteria": [
+    "Every changed active task record in a PR must use schema 1.3.0 and include required_output_paths, including an empty array only when no repository files are produced.",
+    "No PR is grandfathered from output-presence validation based on creation timestamp or commit timestamp.",
+    "Every declared required output path must be safe, allowed, not forbidden, a regular file in the PR head tree, and included in the effective PR diff unless it already exists in the base tree.",
+    "Legacy task schemas may remain in main unchanged but cannot be newly changed in a PR without migration to schema 1.3.0.",
+    "A task record with prose-only outputs and no required_output_paths fails rather than passing with a no-output warning.",
+    "Regression tests cover missing files, legacy schemas, empty explicit output list, old PR creation timestamps, path safety, allow/deny paths, symlinks, directories, and ordinary PRs with no changed task record.",
+    "DCO, PR Gate, task-output validation, reuse-first preflight, and required-ci pass on the exact final PR head SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/strict-task-output-gate-2026-12-15.json",
+    "scripts/validate_task_outputs.py",
+    "scripts/tests/test_validate_task_outputs.py",
+    "docs/dependencies/task-output-presence-policy.json"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    ".github/**"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/strict-task-output-gate-2026-12-15.json",
+    "scripts/validate_task_outputs.py",
+    "scripts/tests/test_validate_task_outputs.py",
+    "docs/dependencies/task-output-presence-policy.json"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Existing PR Gate task-output validation",
+    "Autonomy task schema 1.3.0"
+  ],
+  "spec_refs": [
+    "AGENTS.md mandatory reuse-first preflight",
+    "docs/dependencies/task-output-presence-policy.json"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "required-ci",
+    "task-output regression tests"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "strict-task-output-gate-2026-12-15-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected the current task-output validator, policy and regression tests; identified the pre-enforcement PR bypass and legacy prose-only output bypass.",
+      "Inspected PR #620 effective diff and PR Gate run 49306364832; only the task JSON changed and task-output validation was absent from that historical workflow run.",
+      "Inspected PR #668 task record; its legacy schema and descriptive output prose do not provide explicit machine-checkable output paths."
+    ],
+    "platform_api_review": [
+      "Reuse existing GitHub pull_request metadata, exact base/head git diff, Git tree inspection and existing PR Gate job; no additional API or service is required."
+    ],
+    "approved_dependency_review": [
+      "No new dependency is required; retain Python standard library and existing pinned jsonschema validator."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Python/Git tree-validation primitives",
+        "upstream": "internal: scripts/validate_task_outputs.py and Git CLI",
+        "version": "Python 3.12 / Git 2.x (existing CI runtime)",
+        "evidence": "The existing validator already uses Git diff, ls-tree and cat-file to verify exact commit-tree outputs; the fix tightens the contract without introducing a new dependency.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "No new third-party package or source code is added; this reuses an existing platform/runtime capability.",
+        "maintenance_security": "Maintained existing platform capability; no additional dependency or update surface is introduced.",
+        "platform_compatibility": "Compatible with the existing Ubuntu GitHub Actions runner and Python 3.12 policy-checks job.",
+        "resource_impact": "No additional runtime service or CI job; negligible resource impact in the existing validation job.",
+        "architecture_data_boundary": "Read-only validation of repository metadata and exact commit trees; no application data or external egress.",
+        "integration_effort": "Extend the current validator and its unittest suite; no new package or workflow service.",
+        "migration_exit": "The focused change can be reverted independently without changing application data, dependency versions or runtime behavior."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing Python/Git tree-validation primitives",
+    "integration_boundary": "The existing PR Gate policy-checks job validates changed active task records before required-ci is published; no application runtime or external service is changed.",
+    "rationale": "The defect is a fail-open policy condition in an existing validator, not a missing external capability. The smallest safe repair is to require explicit task schema 1.3.0 output paths and remove timestamp-based bypasses while retaining the existing exact Git-tree checks. No external package improves this narrow repository-integrity gate.",
+    "reviewed_at": "2026-12-15T03:50:00Z",
+    "reviewed_before_implementation": true
+  }
+}
