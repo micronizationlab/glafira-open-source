@@ -158,10 +158,9 @@ def _matches_any(path: str, patterns: object) -> bool:
 
 def validate_task_outputs(root: str, base: str, head: str, pr_created_at: str) -> list[str]:
     policy = _read_json_at(root, head, POLICY_PATH)
-    enforce_after = _parse_time(policy.get("enforce_after", ""), "policy.enforce_after")
-    created_at = _parse_time(pr_created_at, "GitHub PR created_at")
-    if policy.get("grandfather_preexisting_prs") is True and created_at < enforce_after:
-        return ["PR predates task-output enforcement by GitHub server creation time and is grandfathered."]
+    # Validate the server timestamp, but never let PR age or commit dates bypass
+    # the explicit output contract.
+    _parse_time(pr_created_at, "GitHub PR created_at")
 
     changed = _changed_paths(root, base, head)
     task_files = _task_paths(changed)
@@ -179,27 +178,24 @@ def validate_task_outputs(root: str, base: str, head: str, pr_created_at: str) -
     schema_version = task.get("schema_version")
     explicit_field = policy.get("explicit_output_paths_field", "required_output_paths")
 
-    if schema_version == policy.get("new_task_schema_version"):
-        outputs = task.get(explicit_field)
-        if not isinstance(outputs, list):
-            raise OutputValidationError(
-                f"{task_path}: schema {schema_version} requires {explicit_field} array"
-            )
-        if any(not isinstance(path, str) for path in outputs):
-            raise OutputValidationError(f"{task_path}: {explicit_field} must contain strings")
-        if len(outputs) != len(set(outputs)):
-            raise OutputValidationError(f"{task_path}: {explicit_field} contains duplicate paths")
-        output_paths = outputs
-    elif schema_version in policy.get("legacy_schema_versions", []):
-        if policy.get("legacy_output_inference") is not True:
-            output_paths = []
-        else:
-            output_paths = _infer_legacy_paths(task.get("outputs", []))
-    else:
-        raise OutputValidationError(f"{task_path}: unsupported task schema version {schema_version!r}")
-
+    if schema_version != policy.get("new_task_schema_version"):
+        raise OutputValidationError(
+            f"{task_path}: changed active task records must migrate to schema "
+            f"{policy.get('new_task_schema_version')} with an explicit {explicit_field} array; "
+            f"found {schema_version!r}"
+        )
+    outputs = task.get(explicit_field)
+    if not isinstance(outputs, list):
+        raise OutputValidationError(
+            f"{task_path}: schema {schema_version} requires {explicit_field} array"
+        )
+    if any(not isinstance(path, str) for path in outputs):
+        raise OutputValidationError(f"{task_path}: {explicit_field} must contain strings")
+    if len(outputs) != len(set(outputs)):
+        raise OutputValidationError(f"{task_path}: {explicit_field} contains duplicate paths")
+    output_paths = outputs
     if not output_paths:
-        return [f"{task_path}: no repository file outputs are declared or inferable."]
+        return [f"{task_path}: explicitly declares no repository file outputs."]
 
     allowed = task.get("allowed_paths", [])
     forbidden = task.get("forbidden_paths", [])
