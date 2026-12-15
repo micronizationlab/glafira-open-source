@@ -227,3 +227,51 @@ The owner has answered all five P questions. These are binding product/security 
 ## Governance boundary
 
 Requirements/evidence draft; provider direction is fixed by ADR-049. No code, dependencies, manifests, workflows, RRS or WS13–WS16 changes. Voice remains frozen. No production-readiness claim.
+
+
+## Implementation component options — owner decision pending
+
+The authority choice is closed: identity lifecycle and authorization remain Core-owned. This section compares implementation approaches only. It does not reopen identity-provider selection, authorize a new dependency, or change the Proposed status.
+
+| Capability | Option A — stdlib / existing stack | Option B — focused library or framework | Evaluation questions; no selection |
+|---|---|---|---|
+| Session management | Core-owned opaque session records, cryptographically random token material, expiry/revocation/version checks; Python `secrets`, `hashlib`, `hmac`, `datetime`, and existing persistence/transaction layer | Authlib session/token primitives or a narrowly scoped session package; framework middleware only as an adapter, never as authority | Token format, verifier storage, rotation, revocation latency, concurrency, cookie/bearer transport boundaries, license and maintenance |
+| Permission checks | Explicit policy functions and typed domain records in Core; deny-by-default checks inside the transaction/operation service | Casbin (Python) or Oso as policy engine, with Core remaining policy owner and enforcement point | Policy expressiveness vs. reviewability, policy versioning, transaction-bound checks, auditability, policy migration, dependency footprint |
+| Enrollment challenge | `secrets.token_urlsafe()` / `secrets.token_bytes()`, monotonic/UTC expiry handling, unique database row and atomic consume transaction | No dedicated package necessarily; a protocol/validation library only if canonical transcript encoding or schema validation warrants it | Entropy, challenge binding, single-use atomicity, replay/concurrency tests, expiry clock behavior |
+| Recovery key | Core-generated high-entropy one-time recovery material; store verifier/hash rather than recoverable secret; existing `hashlib`/`hmac` or current `cryptography` primitives where needed | `cryptography` for envelope/signature/KDF primitives if the required operation is not already covered by accepted dependencies; dedicated secret manager only if operational custody requires it | Recovery-factor independence, verifier parameters, rotation, offline custody, key-loss behavior, secret redaction |
+| Proof-of-possession | Existing accepted Ed25519 contract and current `cryptography` dependency where applicable; protocol transcript and signature verification remain Core domain logic | Alternative Ed25519 implementations only as candidates if platform/packaging evidence shows a gap; no replacement chosen | Existing Android key compatibility, canonical transcript, algorithm agility, constant-time/library guarantees, provenance and licenses |
+
+### Boundary and reuse inventory
+
+- Python standard-library candidates: `secrets` (challenge/session entropy), `hashlib` and `hmac` (verifiers and comparisons), `dataclasses` / typing (domain records), `datetime` / `time` (expiry semantics), `uuid` only where an identifier format is required. These do not provide persistence, policy lifecycle, or cryptographic protocol design by themselves.
+- Existing repository decisions include Python 3.12, FastAPI, PostgreSQL/SQLite, Argon2id via `argon2-cffi`, and `cryptography` for the accepted Ed25519 verification path. Their presence does not prove that a separate session or policy library is needed.
+- FastAPI dependency injection/middleware may transport an authenticated principal to Core services; it must not become an independent authorization authority.
+- SQL transactions and uniqueness constraints may provide atomic challenge consumption and durable session revocation. Any implementation must demonstrate race-safe semantics across concurrent requests.
+- Argon2id remains the accepted password-hashing foundation under ADR-0016; it is not a session manager, authorization engine, or substitute for independent recovery proof.
+
+### Comparison and evidence required before selecting components
+
+1. Produce a capability-to-requirement matrix proving whether stdlib plus current dependencies covers each capability without bespoke cryptographic construction.
+2. For every proposed third-party package, record exact package/artifact, version, transitive tree, license/notices, maintenance/security history, Python 3.12 compatibility, platform support and reproducible lock evidence.
+3. Threat-model session theft/replay, token database disclosure, concurrent revocation, permission TOCTOU, challenge replay, recovery abuse, device-key loss and authority migration.
+4. Test atomic challenge consumption, session expiry/revocation under concurrency, permission change racing with commit, replayed proof transcript, recovery rate limits and audit redaction.
+5. Compare operational burden and attack surface against the stdlib/current-dependency option. Do not add a dependency merely to wrap a small, auditable domain operation.
+6. Preserve the rule that all privileged operation checks execute in Core against current authoritative state; library middleware or cached claims cannot grant authority.
+
+### Non-decisions
+
+No library, framework, token format, session duration, recovery factor, key-custody product or additional dependency is selected here. Keycloak and Authentik remain rejected. Core-owned identity remains fixed. Status remains **Proposed** pending owner choice and evidence.
+
+
+## Owner decision — implementation components (2026-12-15)
+
+**Selected by the project owner; do not reopen or substitute these choices.**
+
+- Session management: Core-owned sessions implemented with Python stdlib and the existing stack. Authlib is rejected.
+- Permission checks: Core-owned policy functions. Casbin and Oso are rejected.
+- Enrollment challenge: stdlib `secrets` plus an atomic database transaction. Dedicated protocol components are rejected.
+- Recovery key: Core-generated recovery material plus stored verifier. No external cryptographic library is to be introduced for this capability.
+- Proof-of-possession: Ed25519 using the existing `cryptography` dependency. Alternative implementations are rejected.
+- Overall: Core-owned identity on stdlib plus the existing stack; no new dependencies. Keycloak and Authentik remain rejected.
+
+This records the owner's component decisions; it does not authorize implementation in this ADR change, dependency changes, or a production-readiness claim. The ADR lifecycle status remains **Proposed**; no Accepted status is assigned.
