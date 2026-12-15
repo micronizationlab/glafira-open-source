@@ -24,18 +24,18 @@
 | [GLF-BLK-013](../BLOCK_REGISTRY.md) | Lifecycle Runtime Compose | **REGISTERED** | 0022 |
 | [GLF-BLK-014](../BLOCK_REGISTRY.md) | AndroidX Lifecycle ViewModel | **REGISTERED** | 0022 |
 
-## Open requirements — NEEDS_ADR
+## Open coverage gaps — 0 NEEDS_ADR / 4 GAP
 
-The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records four unresolved decision gaps. These are coverage requirements, not allocated GLF-BLK records; no block IDs are invented here.
+The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records **0 NEEDS_ADR and 4 GAP**. The four entries below remain coverage gaps; they are not GLF-BLK records and are not reclassified as NEEDS_ADR. GAP 1–3 now have separate Proposed ADR drafts under review. GAP 4 remains an implementation gap pending a separate owner decision.
 
-| Decision gap (no GLF-BLK ID assigned) | Status | Boundary |
+| Coverage gap (no GLF-BLK ID assigned) | Registry classification | Current traceability / boundary |
 |---|---|---|
-| Platform-framework decisions not already controlled by accepted ADRs | **NEEDS_ADR** | Does not reopen the accepted Android Compose/Material 3 or Tauri baseline; any remaining platform decision requires its own evidence and ADR. |
-| Design-token compiler / token build integration | **NEEDS_ADR** | Existing token source/schema is not a selected compiler or complete platform binding. |
-| Font and icon package selection | **NEEDS_ADR** | GLF-CAN-049–054 remain candidates; asset-level provenance and notices remain required. |
-| Per-platform component implementation | **NEEDS_ADR** | Design contracts/artifacts do not prove all screens/components exist in runtime. |
+| **GAP 1 — Platform-framework decisions** | **GAP**; related candidates remain CANDIDATE | [Proposed ADR draft — platform framework options](../../architecture/adr/drafts/ws09-platform-framework-options.md). GLF-CAN-083 Compose Multiplatform and GLF-CAN-084 Flutter remain CANDIDATE. The existing Android Compose/Material 3 and Windows Tauri/React foundations are not reopened. iOS framework approach remains undecided and outside current delivery authorization. |
+| **GAP 2 — Design-token compiler / token build integration** | **GAP**; GLF-CAN-052 remains CANDIDATE | [Proposed ADR draft — design-token build integration](../../architecture/adr/drafts/ws09-design-token-build-integration.md). Existing token source/schema and validator do not constitute a selected compiler or complete platform bindings. |
+| **GAP 3 — Font and icon package selection** | **GAP**; related candidates remain CANDIDATE | [Proposed ADR draft — font and icon package options](../../architecture/adr/drafts/ws09-font-and-icon-package-options.md). GLF-CAN-049–051 and GLF-CAN-053–054 remain CANDIDATE; no package or font is selected. |
+| **GAP 4 — Per-platform component implementation** | **GAP**; implementation coverage gap | GLF-UI-009 and GLF-UI-011 are proposals/contracts, not proof of runtime implementation on each platform. Implementation timing and authorization remain with the owner; no code is authorized by this map. |
 
-These gaps remain requirements only; this registry sheet does not create ADR decisions or select components.
+These four entries remain counted only in GAP. The three Proposed ADR drafts do not change their registry classification or select a provider. No GAP_CODE is assigned.
 
 ## Cross-workstream registered coverage
 
@@ -55,8 +55,8 @@ The WBS package IDs below are from [SUBPROJECTS.md](../../../SUBPROJECTS.md); re
 |---|---|---|
 | **09.01 Android** | GLF-BLK-008–014; GLF-CAN-072, 114, 121 | Registered Android UI foundation; candidates remain unselected. |
 | **09.02 Windows Desktop Hub** | GLF-BLK-003–004; GLF-BLK-030 (cross-workstream WS12 updater); GLF-CAN-045, 116–120 | Tauri/React foundation is registered; updater is registered under WS12; UI plugins remain candidates. |
-| **09.03 Windows Agent** | No separate WS09 block ID is assigned in the current block table. | Per-platform component implementation remains **NEEDS_ADR**; this sheet does not infer implementation from specifications elsewhere. |
-| **09.04 iOS** | No iOS framework block is registered in WS09. | Platform framework remains undecided; iOS is outside current Stage 1 delivery scope and is not authorized by this registry. |
+| **09.03 Windows Agent** | No separate WS09 block ID is assigned in the current block table. | Per-platform component implementation remains **GAP**; implementation timing and authorization remain with the owner. |
+| **09.04 iOS** | No iOS framework block is registered in WS09. | Platform framework remains undecided and is tracked in the Proposed WS-09 platform-framework ADR; iOS is outside current delivery authorization. |
 | **09.05 Design system** | GLF-UI-001–011 (Block Registry section I); GLF-CAN-046–054, 116 | Existing artifacts retain their individual UNVERIFIED/CANDIDATE statuses; font/icon/token tooling remains candidate or unresolved. |
 | **09.06 Shared client logic** | GLF-CAN-072 kotlinx.serialization; GLF-BLK-004/008 as platform-specific foundations | Shared serialization/framework selection remains open; no shared client dependency is selected. |
 | **09.07 Repository/build foundations** | No separate WS09 UI runtime block is assigned. | Build governance remains cross-workstream; no build dependency or runtime capability is selected here. |
