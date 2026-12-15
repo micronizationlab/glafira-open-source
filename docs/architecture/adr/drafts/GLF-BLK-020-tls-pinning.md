@@ -60,8 +60,8 @@ The final TLS minimum and cipher policy are pending current platform/upstream co
 
 | Alternative | Advantages | Disadvantages / risks | Evidence / current status |
 |---|---|---|---|
-| Windows Schannel + Android platform TLS/Conscrypt | Reuses maintained OS/provider stacks; avoids a second TLS implementation | Different provider behavior, trust stores, pin APIs and platform-version behavior require parity tests | Candidate; exact API/provider versions and complete compatibility matrix not confirmed |
-| Rustls | Rust-owned transport behavior and explicit dependency boundary | May duplicate platform TLS already used by clients; adds version, packaging and provider maintenance | Candidate; exact revision, license inventory and need not yet confirmed |
+| Windows Schannel + Android platform TLS with OkHttp CertificatePinner | Reuses platform TLS while applying the owner-selected Android pinning component | Exact Windows TLS profile and Android pin artifact/version still require validation | Owner-selected pinning boundary; no global TLS provider replacement |
+| Rustls | Rust-owned transport behavior | Duplicates the platform TLS boundary and adds a separate provider stack | Not selected by owner |
 | OpenSSL | Broad interoperability and mature ecosystem | Separate crypto/TLS stack, packaging and update surface; may duplicate platform capability | Contingency only; exact version, build configuration and license evidence not confirmed |
 | BoringSSL | Used by some platform/network stacks; can be suitable where already supplied | Not a general-purpose drop-in distribution choice; update and redistribution boundary needs exact review | Contingency only; exact revision, integration route and license/notice requirements not confirmed |
 | Do nothing / defer pinning | No immediate integration cost | Violates ADR-0013's authenticated pairing trust requirement for networked use | Rejected for networked pairing; temporary local-only tests must remain isolated |
@@ -71,8 +71,8 @@ The final TLS minimum and cipher policy are pending current platform/upstream co
 | Candidate | Exact version/revision | License / notices | Platform evidence |
 |---|---|---|---|
 | Windows Schannel | OS API; exact supported Windows builds not yet recorded | Windows platform terms; not treated as an OSS package | Windows target; exact minimum OS and pin API behavior to verify |
-| Android platform TLS / Conscrypt | Provider and Android API versions not selected | Exact provider artifact/license and transitive notices not confirmed | Android minSdk 26; verify each supported API level and OEM/provider behavior |
-| rustls | Not selected | Exact revision and direct/transitive license inventory not confirmed in this draft | Rust targets; verify Windows integration and Android relevance before considering |
+| Android platform TLS + OkHttp CertificatePinner | Platform TLS remains the transport; OkHttp CertificatePinner supplies Android pin verification | Exact pinning artifact version/license and supported API behavior remain unverified | Owner-selected pinning component; Conscrypt is not selected as a replacement provider |
+| rustls | Not selected | Not applicable unless separately reconsidered | Not selected |
 | OpenSSL | Not selected | Exact version/build/license and notice obligations not confirmed | Potential Windows/Android; no need established |
 | BoringSSL | Not selected | Exact revision and redistribution/notice obligations not confirmed | Potential platform integration; no standalone adoption assumed |
 
