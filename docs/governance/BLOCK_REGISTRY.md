@@ -18,7 +18,7 @@
 9. Package identifiers use `WW.PP`: `WW` is the workstream number from the Cross-stage Map (00–16), `PP` is a registry grouping within that workstream. The repository does not currently publish an authoritative package-subnumber taxonomy; PP values below are registry-local grouping labels, not a claim that an implementation package already exists.
 10. Source tags: [ADR] controlling architecture decision with an explicit owner selection (including a merged Proposed ADR whose choice is fixed); [КАТАЛОГ] OSS candidate catalogue; [КАРТА] Owner Architecture Blocks / Cross-stage Reusable Block Integration Map; [REPO] repository implementation or lockfile; [DOC] supporting architecture/specification document.
 
-**Selected-block inventory completeness:** the canonical primary block table currently contains **46 unique REGISTERED records**, each with a controlling ADR/evidence reference. This is an inventory count, not an implementation or production-readiness claim.
+**Selected-block inventory completeness:** the canonical primary block table currently contains **48 unique REGISTERED records**, each with a controlling ADR/evidence reference. This is an inventory count, not an implementation or production-readiness claim.
 
 ## A) Scope
 
@@ -34,21 +34,21 @@ Counts below are taken from the corresponding workstream maps and preserve the c
 
 | Направление | REGISTERED | CANDIDATE | NEEDS_ADR | GAP | P0/P1/P2 |
 |---|---:|---:|---:|---:|---|
-| [WS-01 — AI Core](workstreams/WS-01-ai-core.md) | 2 | 8 | 0 | не распределён | не размечено |
+| [WS-01 — AI Core](workstreams/WS-01-ai-core.md) | 2 | 9 | 0 | не распределён | не размечено |
 | [WS-02 — AI Engines](workstreams/WS-02-ai-engines.md) | 8 | 4 | 0 | не распределён | не размечено |
 | [WS-03 — Memory & Knowledge](workstreams/WS-03-memory-knowledge.md) | 2 | 13 | 0 | не распределён | не размечено |
-| [WS-04 — Workflow & Task Management](workstreams/WS-04-workflow-task-management.md) | 1 | 6 | 0 | не распределён | не размечено |
+| [WS-04 — Workflow & Task Management](workstreams/WS-04-workflow-task-management.md) | 1 | 8 | 0 | не распределён | не размечено |
 | [WS-05 — Integration Hub](workstreams/WS-05-integration-hub.md) | 1 | 5 | 0 | не распределён | не размечено |
-| [WS-06 — Identity & Security](workstreams/WS-06-identity-security.md) | 8 | 12 | 1 | не распределён | не размечено |
-| [WS-07 — Device Bridge & Network](workstreams/WS-07-device-bridge-network.md) | 4 | 10 | 0 | не распределён | не размечено |
-| [WS-08 — Data & Backup](workstreams/WS-08-data-backup.md) | 7 | 6 | 0 | не распределён | не размечено |
-| [WS-09 — Client Applications & UI](workstreams/WS-09-client-applications-ui.md) | 9 | 32 | 0 | 4 | не размечено |
+| [WS-06 — Identity & Security](workstreams/WS-06-identity-security.md) | 9 | 14 | 0 | не распределён | не размечено |
+| [WS-07 — Device Bridge & Network](workstreams/WS-07-device-bridge-network.md) | 4 | 12 | 0 | не распределён | не размечено |
+| [WS-08 — Data & Backup](workstreams/WS-08-data-backup.md) | 7 | 7 | 0 | не распределён | не размечено |
+| [WS-09 — Client Applications & UI](workstreams/WS-09-client-applications-ui.md) | 9 | 34 | 0 | 1 | не размечено |
 | [WS-10 — Voice & Multimodal (frozen)](workstreams/WS-10-voice-multimodal.md) | 0 | 5 | 0 | не распределён | не размечено |
-| [WS-11 — Observability & Quality](workstreams/WS-11-observability-quality.md) | 1 | 14 | 0 | не распределён | не размечено |
+| [WS-11 — Observability & Quality](workstreams/WS-11-observability-quality.md) | 1 | 15 | 0 | не распределён | не размечено |
 
 
 
-**Canonical totals (primary block table, unique IDs): 46 REGISTERED, 134 CANDIDATE and 2 NEEDS_ADR.** WS-01…WS-11 account for 43 REGISTERED, 116 CANDIDATE and 1 NEEDS_ADR. WS-12 contributes 3 REGISTERED (GLF-BLK-030, 031, 037) and 1 NEEDS_ADR (GLF-BLK-043). GLF-BLK-030 is cross-referenced in WS-09 but excluded from WS-09 status counts and counted only under WS-12. Four WS-09 decision gaps remain unnumbered and count only as GAP. Candidate allocation is 116 unique mapped candidates plus 18 explicitly unallocated candidates = 134 unique CANDIDATE records. Multi-slot candidates GLF-CAN-132, 133 and 136 are listed as cross-workstream references; they are counted once in the canonical total, not again in secondary workstream totals.
+**Canonical totals (primary block table, unique IDs): 48 REGISTERED, 145 CANDIDATE and 0 NEEDS_ADR.** WS-01…WS-11 account for 45 REGISTERED, 127 CANDIDATE and 0 NEEDS_ADR. WS-12 contributes 4 REGISTERED (GLF-BLK-030, 031, 037, 043) and 0 NEEDS_ADR. GLF-BLK-030 is cross-referenced in WS-09 but excluded from WS-09 status counts and counted only under WS-12. GAP 1–3 are owner-resolved; GAP 4 remains the sole open WS-09 gap. Candidate allocation is 127 unique mapped candidates plus 18 explicitly unallocated candidates = 145 unique CANDIDATE records. Multi-slot candidates GLF-CAN-132, 133 and 136 are listed as cross-workstream references; they are counted once in the canonical total, not again in secondary workstream totals.
 
 ## A2) Candidate allocation — 18 unallocated to WS-01…WS-11
 
@@ -110,7 +110,7 @@ The following candidate IDs exist in the canonical block table but are not liste
 | GLF-BLK-029 | Qwen2.5-1.5B-Instruct-GGUF | Qwen/Qwen2.5-1.5B-Instruct-GGUF@snapshot 91cad51170dc346986eccefdc2dd33a9da36ead9 | 1 optional Android-local inference | 02.06 | Apache-2.0 model metadata recorded; exact quantized artifact license/NOTICE not independently confirmed | Conditional Android local inference profile; resource-gated and disabled unless device gates pass | REGISTERED | [ADR-0001] |
 | GLF-BLK-030 | Tauri updater / Minisign signing and verification | tauri-apps/tauri@2.x (exact version not confirmed); rsign2@0.6.6 | 1, 2 | 12.01 | Tauri Apache-2.0 OR MIT; rsign2 license not confirmed | Sign updater artifacts; verify signatures and trusted comments; authenticated release assets; WS-12 ownership | REGISTERED | [ADR-0024][ADR-0007] |
 | GLF-BLK-031 | Signed Core Lite release candidate packaging | GLAFIRA repo@ADR-0024; implementation commit not confirmed | 1, 2 | 12.02 | Project code Apache-2.0; root LICENSE published; third-party audit in progress | Deterministic signed release-candidate packaging for non-authoritative Core Lite dev/test harness; not product authority or production release evidence | REGISTERED | [ADR-0024] |
-| GLF-BLK-032 | Chat E2EE algorithm suite | AES-256-GCM + HPKE X25519/HKDF-SHA256/AES-128-GCM; audited implementation repository@version не выбраны | 1, 2 | 06.06 | Algorithm standards do not establish implementation license; not confirmed | Ciphertext-only message bodies; per-device wrapped content keys; device revocation/key rotation | NEEDS_ADR | [ADR-0020][ADR-0026] |
+| GLF-BLK-032 | Chat E2EE algorithm suite | AES-256-GCM + RFC 9180 HPKE; Python pyhpke (GLF-CAN-098), exact release not pinned | 1, 2 | 06.06 | MIT per owner decision; exact release/transitives/notices require verification | Ciphertext-only message bodies; X25519/HKDF-SHA256/AES-128-GCM; per-device wrapped content keys; device revocation/key rotation | REGISTERED | [GLF-BLK-032 Proposed ADR; owner selection 2026-12-15][ADR-0020][ADR-0026] |
 | GLF-BLK-033 | Chat Bridge contract / JSON Schema | GLAFIRA repo@Contracts v1; exact contract commit not confirmed | 1, 2 | 07.04 | Project code: Apache-2.0 project-license direction per LICENSE_POLICY.md / ADR-0007 decision 39; root LICENSE published (Apache-2.0); third-party dependency/notices audit in progress | Versioned chat wire shapes; ciphertext envelope; scoped permissions; bounded pagination; idempotent receipts; 90-day operation retention; 30-day Trash semantics | REGISTERED | [ADR-0020][ADR-0026] |
 | GLF-BLK-034 | Owner-managed memory data model | GLAFIRA repo@ADR-0028; schema migration v20; implementation commit not confirmed | 1, 2 | 03.01 | Project code Apache-2.0 per ADR-0007 | Mother Core owns authoritative memory; client SQLite may retain only permitted local cache/drafts/outbox; owner-only CRUD/versioning/deletion; no automatic extraction/RAG | REGISTERED | [ADR-0028][ADR-0010] |
 | GLF-BLK-035 | Encrypted backup archive / protected data set | GLAFIRA repo@existing backup contract; exact archive implementation/version not confirmed | 1, 2 | 08.04 | Project code Apache-2.0 per ADR-0007; cryptographic implementation license not confirmed | Encrypted backup/restore of authoritative Mother Core data and permitted client-local state; Core Lite harness data is non-authoritative | REGISTERED | [ADR-0008][ADR-0028][ADR-051] |
@@ -122,7 +122,7 @@ The following candidate IDs exist in the canonical block table but are not liste
 | GLF-BLK-040 | Core Lite loopback model health probe | micronizationlab/glafira-open-source@repo commit не подтверждено | 1, 2 | 02.11 | Project license direction Apache-2.0; root LICENSE published; third-party dependency/notices audit in progress | Development/test harness-only GET health check; no product authority, external endpoint or cloud fallback | REGISTERED | [ADR-0023][REPO] |
 | GLF-BLK-041 | Central Mother identity authority — Core-owned | GLAFIRA Core-owned identity; implementation repo@commit не подтверждено | 1, 2 | 06.15 | Project license direction Apache-2.0; exact implementation/license evidence not confirmed | One Core-owned owner identity authority across Desktop/Android/server; device enrollment, session lifecycle, revocation, recovery and authorization delegation; no external IdP required; no client-side authority split | REGISTERED | [ADR-049][ADR-0013][ADR-0016][ADR-0001] |
 | GLF-BLK-042 | SQLite → PostgreSQL migration — project-owned idempotent runner | GLAFIRA-owned, tool-neutral idempotent runner; implementation repo@commit не подтверждено | 1, 2 | 08.10 | Project code license direction Apache-2.0 per ADR-0007; exact implementation provenance not confirmed | Versioned mappings, deterministic dry-runs, idempotent batches/checkpoints, reconciliation and reports; preserve owner/device/session/operation IDs, ACKs, tombstones, memory history and rollback; no third-party migration framework selected | REGISTERED | [ADR-050][ADR-0010][ADR-0015][ADR-0028] |
-| GLF-BLK-043 | Project-wide server deployment profile | PostgreSQL/Redis/Ollama selected blocks GLF-BLK-006/007/026; deployment/supervisor/IaC repo@version не выбраны | 1, 2 | 12.08 | не подтверждено для deployment tooling and upstream images | Reproducible server-hosted Mother Core profile: pinned PostgreSQL/Redis/Ollama versions, secrets, TLS, backup/restore, health/readiness, resource limits, upgrade/rollback | NEEDS_ADR | [ADR-0010][ADR-0001][ADR-0014][ADR-0015] |
+| GLF-BLK-043 | Project-wide server deployment profile | Podman (rootless/daemonless OCI container engine); exact release/image digests not pinned | 1, 2 | 12.08 | Apache-2.0 per owner decision; verify exact release and bundled components | Reproducible server-hosted Mother Core profile; Podman selected, Docker/Kubernetes/Ansible rejected; pins, secrets/TLS, backup/restore, health/readiness, limits and rollback remain evidence gates | REGISTERED | [GLF-BLK-043 Proposed ADR; owner selection 2026-12-15][ADR-0010][ADR-0001][ADR-0014][ADR-0015] |
 | GLF-BLK-044 | MCP Python SDK / plugin runtime | modelcontextprotocol/python-sdk (GLF-CAN-022; exact release не подтверждено) | 1, 2 | 05.01 | Exact artifact license/notices не подтверждено | MCP integration; Core-owned manifest trust, authorization, permissions and sandbox | REGISTERED | [GLF-BLK-044 owner decision 2026-12-15] |
 | GLF-BLK-045 | OpenTelemetry SDK + structlog observability | OpenTelemetry SDK (GLF-CAN-096) + structlog (GLF-CAN-075); exact releases не подтверждены | 1, 2 | 11.01 | Exact artifact licenses/notices не подтверждены | Correlated logs/traces; redaction; bounded retention; explicit consent | REGISTERED | [GLF-BLK-045 owner decision 2026-12-15] |
 | GLF-BLK-046 | Retrieval baseline / vector-need assessment | SQLite FTS5 (GLF-CAN-094; exact build не подтверждено); no vector DB selected | 1, 2 | 03.02 | SQLite public domain; exact build evidence не подтверждено | FTS5 + structured retrieval baseline; need-evidence before any vector DB | REGISTERED | [GLF-BLK-046 owner decision 2026-12-15] |
@@ -280,6 +280,17 @@ The following are listed for discovery traceability only. Unless an owner-select
 | GLF-CAN-135 | Accessibility Evidence Matrix | Project-owned architecture contract; no external provider/repository selected | 1/2 | 09.05 | Not applicable to a conceptual contract; no external dependency selected | Trace token/component/platform checks and evidence; distinguish automated HEX-pair calculations from rendered UI, assistive technology and native accessibility evidence. | CANDIDATE | [OWNER][PROPOSED] |
 | GLF-CAN-136 | Error & Recovery Presentation Contract | Project-owned architecture contract; no external provider/repository selected | 1/2 | 04.01 / 09.05 | Not applicable to a conceptual contract; no external dependency selected | Map Core/Bridge failures to user messages and safe actions; distinguish transient/permanent failures, retry eligibility, idempotent replay and verified recovery. | CANDIDATE | [OWNER][PROPOSED] |
 | GLF-CAN-137 | Localization & Dynamic Layout Contract | Project-owned architecture contract; no external provider/repository selected | 1/2 | 09.05 | Not applicable to a conceptual contract; no external dependency selected | Specify localization, long-text, font scaling and responsive behavior for statuses, confirmation controls and warnings; no localization provider selected. | CANDIDATE | [OWNER][PROPOSED] |
+| GLF-CAN-138 | openapi-typescript | https://github.com/openapi-ts/openapi-typescript | 09/1,2 | Exact release/license not verified | Generate TypeScript API types from OpenAPI; verify generated compatibility and license. | CANDIDATE | [OWNER] |
+| GLF-CAN-139 | Fabrikt | https://github.com/fabrikt-io/fabrikt | 09/1,2 | Exact release/license not verified | Kotlin OpenAPI client generation; verify upstream, Kotlin compatibility and license. | CANDIDATE | [OWNER] |
+| GLF-CAN-140 | taskito | Upstream repository not yet verified | 04/1,2 | Not verified | Workflow/task candidate; canonical upstream, maintenance and license verification required. | CANDIDATE | [OWNER] |
+| GLF-CAN-141 | pulse-queue | Upstream repository not yet verified | 04/1,2 | Not verified | Queue candidate; canonical upstream, semantics, maintenance and license verification required. | CANDIDATE | [OWNER] |
+| GLF-CAN-142 | keyring (Python) | https://github.com/jaraco/keyring | 06/1,2 | MIT; exact release and backend licenses require verification | OS credential-store abstraction; assess backend behavior and secret custody. | CANDIDATE | [OWNER] |
+| GLF-CAN-143 | tauri-plugin-secure-store | Upstream repository not yet verified | 06/1,2 | Not verified | Tauri secure-storage candidate; verify canonical upstream, platform semantics and license. | CANDIDATE | [OWNER] |
+| GLF-CAN-144 | tracing + tracing-subscriber | https://github.com/tokio-rs/tracing | 11/1,2 | Exact release/features and notices require verification | Rust structured tracing; redaction and export boundaries remain mandatory. | CANDIDATE | [OWNER] |
+| GLF-CAN-145 | qrcode (Python) / qrcode.react (TS) | https://github.com/lincolnloop/python-qrcode ; https://github.com/zpao/qrcode.react | 07/1,2 | Exact licenses/releases require verification | QR enrollment presentation; payload must not expose reusable secrets. | CANDIDATE | [OWNER] |
+| GLF-CAN-146 | kotlinx-datetime | https://github.com/Kotlin/kotlinx-datetime | 07/1,2 | Apache-2.0; exact artifact/release requires verification | Kotlin date/time representation for Bridge contract compatibility. | CANDIDATE | [OWNER] |
+| GLF-CAN-147 | pydantic-settings | https://github.com/pydantic/pydantic-settings | 01/1,2 | MIT; exact release/transitives require verification | Typed Core configuration; secret values must remain redacted and out of logs. | CANDIDATE | [OWNER] |
+| GLF-CAN-148 | alembic | https://github.com/sqlalchemy/alembic | 08/1,2 | MIT; exact release/transitives require verification | Schema migration candidate; does not replace the owner-selected project migration/import runner. | CANDIDATE | [OWNER] |
 
 > **Owner exclusions:** GLF-CAN-127 (Occular-OCR) is intentionally not allocated or listed: model weights use Modified AI Pubs OpenRAIL-M, which the owner has determined incompatible with the project's Apache-2.0 direction. Tesseract is also intentionally excluded per owner direction; RapidOCR remains the OCR candidate. These exclusions are not candidate records and must not be reintroduced by catalogue synchronization.
 
@@ -403,16 +414,14 @@ A `COVERED_BY_BLOCK` entry means an accepted architecture block addresses the re
 
 ## F) NEEDS_ADR / decision queue
 
-The following items are not approved dependencies and must not be represented as such:
+No primary block remains classified NEEDS_ADR after the owner selections recorded on 2026-12-15. Separate evidence gates, GAP 4, exact release pins, license/provenance checks and implementation work remain open.
 
-1. **TLS and certificate pinning:** Android OkHttp CertificatePinner is owner-selected; intermediate certificate, backup pin, bounded rotation and fail-closed kill switch remain evidence gates. Server TLS deployment profile remains under GLF-BLK-043.
-2. **Chat E2EE library:** choose an audited implementation of AES-256-GCM and HPKE X25519/HKDF-SHA256/AES-128-GCM; confirm Android API support, key lifecycle, rotation, backup/recovery and license. ADR-0020/0026 explicitly prohibit custom crypto and defer the library choice.
-3. **Stage 2 Redis vs Valkey:** ADRs permit Redis/Valkey as optional ephemeral coordination but do not select one exact implementation/version for deployment.
-4. **Exact PostgreSQL and Ollama pins:** architecture choices exist, but release pins, deployment profile and server verification are not fixed.
-5. **Model artifact lock:** full immutable Qwen digests and exact model-license/NOTICE evidence are missing; no mutable tag alone is a reproducible artifact pin.
-6. **Central Mother identity implementation:** owner-selected Core-owned identity is recorded; concrete implementation/version and lifecycle evidence remain open, not a Stage 2 migration decision.
+1. **TLS and certificate pinning:** Android OkHttp CertificatePinner is owner-selected; intermediate certificate, backup pin, bounded rotation and fail-closed kill switch remain evidence gates.
+2. **Exact PostgreSQL, Redis and Ollama pins:** release pins and deployment verification remain open.
+3. **Model artifact lock:** full immutable Qwen digests and exact model-license/NOTICE evidence are missing.
+4. **Central Mother identity implementation:** concrete implementation/version and lifecycle evidence remain open.
 
-No ADR numbers are assigned here. This list only identifies decisions that need a future focused ADR or an explicitly authorized selection record.
+No P0/P1/P2 or GAP_CODE is assigned.
 
 ## G) Missing for an ideal registry
 
@@ -560,7 +569,7 @@ This section records traceability only. Every GLF-CAN item below remains **CANDI
 |---|---|---|
 | GLF-BLK-020 — TLS and pairing-time pinning | GLF-CAN-097 | Owner-selected Android pinning component: OkHttp CertificatePinner. Intermediate certificate, backup pin, bounded rotation, fail-closed kill switch and exact artifact/license remain evidence gates. |
 | GLF-BLK-020 — TLS and pairing-time pinning | GLF-CAN-033–040 | Adjacent network/synchronization transport candidates only. They may affect transport topology, but none is treated as a TLS/pinning implementation or a replacement for the authenticated Bridge contract. |
-| GLF-BLK-032 — chat E2EE / HPKE | GLF-CAN-032, GLF-CAN-073, GLF-CAN-098, GLF-CAN-125 | Crypto primitive/library candidates for evaluation. CAN-098 and CAN-125 are competing Python HPKE candidates; CAN-032 and CAN-073 are broader crypto candidates. Exact RFC 9180 suite compatibility, interop, key custody and licenses remain unverified. |
+| GLF-BLK-032 — chat E2EE / HPKE | GLF-CAN-098 selected; GLF-CAN-125, GLF-CAN-032 and GLF-CAN-073 not selected | pyhpke selected for Python Mother Core HPKE; alternatives not selected. Exact release, vectors, interoperability, key lifecycle and license verification remain evidence gates. |
 
 | GLF-BLK-032 — chat E2EE / HPKE integration | GLF-CAN-126 | HTTP-layer HPKE middleware candidate for FastAPI/aiohttp/httpx. Evaluate only as a transport/integration wrapper around an independently selected and validated HPKE profile; it is not itself proof of RFC 9180 primitive correctness, key custody, TLS pinning, or Bridge authorization. Exact provenance, release and license remain unverified. |
 | GLF-BLK-041 — central Mother identity/provider boundary | GLF-CAN-026, GLF-CAN-027 | Owner selected Core-owned identity in ADR-049; Keycloak and Authentik are rejected and retained only as historical catalogue records. Lifecycle, recovery, revocation and implementation evidence remain required. |
