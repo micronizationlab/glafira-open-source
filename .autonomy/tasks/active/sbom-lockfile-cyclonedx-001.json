@@ -1,0 +1,140 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "sbom-lockfile-cyclonedx-001",
+  "title": "Generate lockfile-derived CycloneDX inventories for Stage 1 packages",
+  "module": "supply-chain-sbom",
+  "goal": "Add a reproducible CI-only cdxgen pipeline that produces checked-in CycloneDX JSON inventories from the exact locked Python, Node.js, Rust and Android Gradle dependency sets without changing application runtime dependencies or lockfile-baseline workflows.",
+  "inputs": [
+    "apps/mother-core/requirements.lock",
+    "apps/android/app/gradle.lockfile",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "Verified Desktop lockfile artifact 16726661291 from run 49234945050",
+    "docs/sbom/README.md",
+    ".github/workflows/sbom-generate.yml"
+  ],
+  "outputs": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/sbom/README.md",
+    ".github/workflows/sbom-generate.yml",
+    "docs/sbom/core-lite.cdx.json",
+    "docs/sbom/desktop-node.cdx.json",
+    "docs/sbom/desktop-rust.cdx.json",
+    "docs/sbom/android-gradle.cdx.json"
+  ],
+  "acceptance_criteria": [
+    "OWASP cdxgen is the single SBOM generator and is pinned to version 13.7.0 in CI only.",
+    "Python Core Lite SBOM is generated from the checked-in requirements lock without installing or resolving dependencies.",
+    "Desktop Node and Rust SBOMs are generated from package-lock.json and Cargo.lock retrieved only from the verified immutable baseline artifact.",
+    "The Desktop artifact run SHA, artifact ID, artifact name and SHA-256 digest are checked before generation; generation stops on any mismatch or expiry.",
+    "Android SBOM is generated from apps/android/app/gradle.lockfile with Gradle lockfile preference enabled and no dependency resolution.",
+    "All generated documents use CycloneDX JSON 1.7 and are validated by cdxgen before a separate PR is opened.",
+    "No runtime dependency, application source code, RRS, Voice, branch protection or lockfile-baseline workflow is changed.",
+    "The generated SBOM PR updates this active task contract with the four generated output paths."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/sbom-lockfile-cyclonedx-001.json",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    ".github/workflows/sbom-generate.yml",
+    "docs/sbom/README.md",
+    "docs/sbom/core-lite.cdx.json",
+    "docs/sbom/desktop-node.cdx.json",
+    "docs/sbom/desktop-rust.cdx.json",
+    "docs/sbom/android-gradle.cdx.json"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "RRS/**",
+    "Voice/**",
+    ".github/workflows/android-gradle-lockfile-baseline.yml",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "apps/mother-core/requirements.lock",
+    "apps/android/app/gradle.lockfile",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "branch protection and repository rulesets",
+    "runtime dependency manifests"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Desktop lockfile artifact 16726661291 from successful run 49234945050",
+    "Desktop artifact source SHA 3bb3fb677e8ff59083763b6568138a54adc05491",
+    "ADR-0007 project license direction"
+  ],
+  "spec_refs": [
+    "docs/sbom/README.md",
+    "LICENSE_POLICY.md",
+    "AGENTS.md",
+    "GitHub Actions run 49234945050"
+  ],
+  "required_checks": [
+    "required-ci",
+    "policy-checks",
+    "DCO Sign-off",
+    "CycloneDX JSON validation"
+  ],
+  "data_classification": "public",
+  "external_egress": "explicitly_approved",
+  "idempotency_key": "sbom-lockfile-cyclonedx-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected the existing repository CI workflows, dependency manifests and lockfiles, and check-licenses.yml; no existing complete CycloneDX generation pipeline was present.",
+      "Confirmed Python requirements.lock and Android app/gradle.lockfile are tracked on main; Desktop lockfiles are available only in a verified immutable Actions artifact."
+    ],
+    "platform_api_review": [
+      "Uses existing GitHub Actions runner, workflow token, artifact API and GitHub pull-request API; no new platform service is required."
+    ],
+    "approved_dependency_review": [
+      "cdxgen is installed only in the isolated CI runner at a fixed version; it is not added to Python, npm, Cargo or Gradle runtime dependencies.",
+      "Generation disables dependency installation and uses the lockfile-only Gradle feature."
+    ],
+    "external_candidates": [
+      {
+        "name": "OWASP cdxgen",
+        "upstream": "https://github.com/CycloneDX/cdxgen",
+        "version": "13.7.0",
+        "evidence": "Official CLI documentation and project support for Python requirements lock, npm package-lock.json, Cargo.lock and Gradle gradle.lockfile; Gradle lockfile preference avoids resolving a new graph.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Open-source project; exact tool distribution license and transitive tool dependencies remain subject to the repository's separate dependency/notices audit.",
+        "maintenance_security": "Pinned release 13.7.0; installed only in ephemeral CI; no runtime deployment.",
+        "platform_compatibility": "Node-based CLI available on ubuntu-24.04; supports all required ecosystems and CycloneDX JSON.",
+        "resource_impact": "One ephemeral CI installation and four bounded lockfile scans; no application runtime footprint.",
+        "architecture_data_boundary_fit": "Reads repository lockfiles and a verified GitHub Actions artifact; no application data or secrets are sent to a third-party SBOM service.",
+        "integration_effort": "Single CLI with per-ecosystem type selection and no additional Gradle plugin.",
+        "migration_exit": "Generated CycloneDX JSON is tool-neutral; cdxgen can be replaced without changing runtime packages."
+      },
+      {
+        "name": "sbomify-action",
+        "upstream": "https://github.com/sbomify/sbomify-action",
+        "version": "current documented action",
+        "evidence": "Official source documentation shows a multi-generator router for Python, Rust, Gradle and JavaScript.",
+        "fit": "partial",
+        "disposition": "rejected",
+        "license_provenance": "Action and bundled generator licenses would require their own review.",
+        "maintenance_security": "Adds an orchestration layer and several generator tools to the CI supply chain.",
+        "platform_compatibility": "Supports required lockfiles but routes to multiple native generators.",
+        "resource_impact": "More generator/tooling components than a single CLI.",
+        "architecture_data_boundary_fit": "Can operate without upload, but is more infrastructure than required.",
+        "integration_effort": "Simpler as a hosted action, but does not satisfy the chosen single-generator constraint.",
+        "migration_exit": "CycloneDX output remains portable, but action-specific configuration would need replacement."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "OWASP cdxgen 13.7.0, CI-only",
+    "integration_boundary": "GitHub Actions workflow .github/workflows/sbom-generate.yml and generated CycloneDX documents under docs/sbom/",
+    "rationale": "The repository needs one generator that can consume the Python, npm, Cargo and Gradle lockfile formats. cdxgen supports all four directly, including a lockfile-only Gradle mode, and avoids introducing a separate Gradle plugin or a multi-generator orchestration layer. It runs only in CI and dependency installation is disabled.",
+    "reviewed_at": "2026-12-15T11:10:00Z",
+    "reviewed_before_implementation": true
+  },
+  "required_output_paths": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    ".github/workflows/sbom-generate.yml",
+    "docs/sbom/README.md"
+  ]
+}
