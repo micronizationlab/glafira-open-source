@@ -55,7 +55,7 @@
 
 ### Mandatory pre-implementation reuse-first gate
 
-For every PR that changes application code, contracts/schemas, dependencies/lockfiles, build tooling, CI workflows or executable scripts, use a two-phase branch history. A reuse assessment written after implementation has started is not accepted.
+For every PR that changes application code, contracts/schemas, dependencies/lockfiles, build tooling or executable scripts, use a two-phase branch history. A reuse assessment written after implementation has started is not accepted. **Workflow-only PRs are exempt from the full component-reuse Phase A/B gate** because CI/workflow maintenance does not select or integrate an application component. They must still use one task per PR and include a concise pre-implementation rationale in the PR description or task record covering: the failure or operational need, affected workflow/event and required checks, permissions/secrets exposure, trigger scope, and how the change preserves branch protection and required status names. Workflow changes must not weaken or bypass `required-ci`, DCO, `policy-checks`, or other required protections. If a workflow-only PR also changes application code, contracts, dependencies/lockfiles, build tooling or executable scripts, the full Phase A/B gate applies.
 
 **Phase A — preflight commit (must come first):**
 1. Create exactly one active task record using schema version `1.3.0`; include `required_output_paths` (an empty array when no repository files are produced).
