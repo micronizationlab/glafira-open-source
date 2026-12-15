@@ -260,7 +260,7 @@ jobs:
           git diff --check
           git add "$current_npm" "$current_cargo"
           expected="apps/mother-desktop/package-lock.json
-apps/mother-desktop/src-tauri/Cargo.lock"
+          apps/mother-desktop/src-tauri/Cargo.lock"
           actual="$(git diff --cached --name-only | sort)"
           test "$actual" = "$expected"
           if git diff --cached --quiet; then
