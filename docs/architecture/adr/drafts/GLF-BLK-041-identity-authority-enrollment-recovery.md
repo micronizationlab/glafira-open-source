@@ -228,7 +228,7 @@ The owner has answered all five P questions. These are binding product/security 
 
 Requirements/evidence draft; provider direction is fixed by ADR-049. No code, dependencies, manifests, workflows, RRS or WS13–WS16 changes. Voice remains frozen. No production-readiness claim.
 
- 
+
 ## Implementation component options — owner decision pending
 
 The authority choice is closed: identity lifecycle and authorization remain Core-owned. This section compares implementation approaches only. It does not reopen identity-provider selection, authorize a new dependency, or change the Proposed status.
@@ -262,7 +262,7 @@ The authority choice is closed: identity lifecycle and authorization remain Core
 
 No library, framework, token format, session duration, recovery factor, key-custody product or additional dependency is selected here. Keycloak and Authentik remain rejected. Core-owned identity remains fixed. Status remains **Proposed** pending owner choice and evidence.
 
- 
+
 ## Owner decision — implementation components (2026-12-15)
 
 **Selected by the project owner; do not reopen or substitute these choices.**
