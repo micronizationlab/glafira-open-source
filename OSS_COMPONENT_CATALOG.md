@@ -3,7 +3,7 @@
 > **Selected-block decisions are recorded separately:** see [BLOCK_REGISTRY.md](docs/governance/BLOCK_REGISTRY.md). This catalogue remains a candidate/research inventory; catalogue listing is not selection or approval.
 
 
-**This catalogue contains research candidates and an owner-approved staged integration map.** Candidate entries are not approved dependencies; verify exact upstream version, license, maintenance, security and platform support before implementation or distribution.
+**This catalogue contains research candidates and a project-wide integration map.** Candidate entries are not approved dependencies; verify exact upstream version, license, maintenance, security and platform support before implementation or distribution.
 
 | Area | Candidate projects |
 |---|---|
