@@ -8,7 +8,7 @@
 ## Registry rules and source precedence
 
 1. `REGISTERED` means a concrete block/capability is explicitly selected by the owner in a merged controlling ADR. The ADR may remain `Proposed` where technical evidence or implementation gates remain, provided the owner choice is explicit and fixed. `REGISTERED` does **not** mean the dependency is installed, integrated, approved for distribution, or production-ready.
-2. `CANDIDATE` means it appears in `OSS_COMPONENT_CATALOG.md` or an integration map but is not selected by a controlling accepted ADR.
+2. `CANDIDATE` means a catalogue item whose exact artifact/version/edition or use is not selected. A family-level owner selection may coexist with `CANDIDATE` where the exact release, provenance or license evidence remains unverified; explicitly rejected alternatives remain historical records, not open choices.
 3. `NEEDS_ADR` means an accepted decision establishes a requirement/boundary but does not select a concrete implementation, exact version or library needed to safely fulfil it.
 4. `BLOCKED` is reserved for a candidate with a documented incompatibility or unresolved blocking condition.
 5. `UNVERIFIED` records a repository-owned design/specification/asset or research artifact whose existence is evidenced but whose implementation readiness, exact release/license clearance, or production applicability is not established. It is an inventory state, not approval.
@@ -18,7 +18,7 @@
 9. Package identifiers use `WW.PP`: `WW` is the workstream number from the Cross-stage Map (00–16), `PP` is a registry grouping within that workstream. The repository does not currently publish an authoritative package-subnumber taxonomy; PP values below are registry-local grouping labels, not a claim that an implementation package already exists.
 10. Source tags: [ADR] controlling architecture decision with an explicit owner selection (including a merged Proposed ADR whose choice is fixed); [КАТАЛОГ] OSS candidate catalogue; [КАРТА] Owner Architecture Blocks / Cross-stage Reusable Block Integration Map; [REPO] repository implementation or lockfile; [DOC] supporting architecture/specification document.
 
-**Selected-block inventory completeness:** [НЕТ ДАННЫХ] — repository has no single complete list of all chosen blocks. This register reconstructs selections from controlling accepted ADRs only; unselected catalogue/map items remain candidates. Frozen RRS and WS13–WS16 are excluded from implementation decisions; their top-level coverage is mapped in section H for traceability only.
+**Selected-block inventory completeness:** [НЕТ ДАННЫХ] — repository has no single complete list of all chosen blocks. This register reconstructs selections from merged controlling ADRs with explicit owner decisions; catalogue/map entries without an owner-selected use or exact approved artifact remain candidates. Frozen RRS and WS13–WS16 are excluded from implementation decisions; their top-level coverage is mapped in section H for traceability only.
 
 ## A) Scope
 
@@ -104,7 +104,7 @@ Counts below are taken from the corresponding workstream maps and preserve the c
 
 ### Catalogue/map-only candidates (not ADR-selected)
 
-The following are registered for discovery traceability only. Unless an accepted ADR above explicitly selects them, they remain `CANDIDATE`; exact release, commit and license are not inferred. The catalogue's own license notes are preserved where present.
+The following are listed for discovery traceability only. Unless an owner-selected use is recorded in a merged controlling ADR, they remain `CANDIDATE`; a family-level selection does not pin an exact release, commit or license. The catalogue's own license notes are preserved where present.
 
 | ID | Название | Repo@version | Stage | Package | Лицензия | Capabilities | Статус | Источник |
 |---|---|---|---|---|---|---|---|---|
@@ -148,7 +148,7 @@ The following are registered for discovery traceability only. Unless an accepted
 | GLF-CAN-038 | WebRTC | webrtc-mirror/webrtc@не подтверждено | 2 | 07.10 | не подтверждено | Real-time peer transport | CANDIDATE | [КАТАЛОГ][КАРТА] |
 | GLF-CAN-039 | Headscale | juanfont/headscale@не подтверждено | 2 | 07.11 | не подтверждено | Self-hosted coordination for private networking | CANDIDATE | [КАТАЛОГ] |
 | GLF-CAN-040 | Matrix Synapse | matrix-org/synapse@не подтверждено | 2 | 07.12 | не подтверждено | Federated messaging server | CANDIDATE | [КАТАЛОГ] |
-| GLF-CAN-041 | restic | restic/restic@не подтверждено | 1/2 | 08.05 | BSD-2-Clause (catalogue correction; exact release unverified) | Encrypted backup/restore tool | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-041 | restic | restic/restic@не подтверждено | 1/2 | 08.05 | BSD-2-Clause (catalogue correction; exact release unverified) | Owner-selected backup engine family for GLF-BLK-047; exact artifact/version pin remains unverified | CANDIDATE — exact release not pinned | [КАТАЛОГ][КАРТА][ADR-051] |
 | GLF-CAN-042 | Kopia | kopia/kopia@не подтверждено | 1/2 | 08.06 | не подтверждено | Backup/snapshot tool | CANDIDATE | [КАТАЛОГ][КАРТА] |
 | GLF-CAN-043 | BorgBackup | borgbackup/borg@не подтверждено | 1/2 | 08.07 | не подтверждено | Deduplicated backup tool | CANDIDATE | [КАТАЛОГ][КАРТА] |
 | GLF-CAN-044 | MinIO | minio/minio@не подтверждено | 2 | 08.08 | source/edition license не подтверждены | Object storage | CANDIDATE | [КАТАЛОГ] |
@@ -413,7 +413,7 @@ No ADR numbers are assigned here. This list only identifies decisions that need 
 
 ## Provenance
 
-- **Source of record:** accepted controlling ADRs, OSS catalogue and two architecture-block maps in this repository.
+- **Source of record:** merged controlling ADRs with explicit owner decisions, OSS catalogue and two architecture-block maps in this repository.
 - **Proposed by:** repository owner direction in the current task; no external contributor attribution inferred.
 - **Registration date:** 2026-12-15.
 - **Method:** static repository review and cross-reference; no code, dependency, runtime or platform changes were made.
