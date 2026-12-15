@@ -44,7 +44,9 @@ Synthetic secrets/PII must be absent from logs, traces, metrics, crash reports a
 
 ## Рекомендация (не решение)
 
-Предлагается принять именно описанную последовательность как обязательный порядок исследования; конкретный провайдер, инструмент, стек или технология не выбираются этим Draft ADR. Окончательное решение остаётся за владельцем.
+Предлагается **contract-first structured telemetry** с локальным хранилищем и явным экспортом; OpenTelemetry можно оценивать как vendor-neutral instrumentation API, но не как автоматическое разрешение собирать payload. Backend выбирать только после redaction/retention tests. Prometheus/Grafana/Loki сравнивать по конкретным artifacts/editions и лицензиям; hosted telemetry по умолчанию не рекомендовать.
+
+Окончательный выбор технологии и решение по переходу к следующей стадии остаются за владельцем. Версии и лицензии — **не подтверждено**.
 
 ## Component and license evidence
 
