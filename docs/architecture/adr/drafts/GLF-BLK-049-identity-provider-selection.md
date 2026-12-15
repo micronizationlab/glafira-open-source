@@ -8,7 +8,7 @@
 
 ## Context and decision boundary
 
-GLF-BLK-041 establishes one GLAFIRA domain authority per deployment: Windows Core Lite in Stage 1 and server-hosted Mother Core in Stage 2. The authority owns GLAFIRA owner/device lifecycle, sessions, permissions, revocation and operation authorization. An identity provider, if adopted, may authenticate an external principal or provide federation only; it must not become a competing GLAFIRA authority.
+GLF-BLK-041 establishes one GLAFIRA domain authority: the server-hosted Mother Core. It owns GLAFIRA owner/device lifecycle, sessions, permissions, revocation and operation authorization across all authenticated clients. Windows Core Lite is a development/test harness only and never an identity authority. An identity provider, if adopted, may authenticate an external principal or provide federation only; it must not become a competing GLAFIRA authority.
 
 The prior owner decisions state that an external IdP is not required for Stage 1 or Stage 2. External IdP integration is optional, only on owner request, and requires a separate decision. This draft evaluates the alternatives without reversing that decision.
 
@@ -34,7 +34,7 @@ This selection fixes the architecture direction. It does not waive the threat-mo
 - Core remains the only GLAFIRA authority for owner, device enrollment, permission grants, session acceptance, revocation and operation authorization.
 - Provider assertions are authentication inputs, not permission grants. Core maps a verified external subject to an explicitly owner-approved GLAFIRA owner identity.
 - Provider outage, deletion, compromise, misconfiguration or timeout fails closed; no implicit local fallback or authority transfer.
-- Stage 1 must continue to work without an external IdP. Stage 2 must also be deployable without one unless the owner separately opts in.
+- The Mother Core authority must operate without an external IdP unless the owner separately opts in. Core Lite harness tests must not create an alternate identity authority.
 - Provider replacement/removal must not change stable owner IDs, device IDs, permission semantics, audit provenance or recovery policy.
 - No provider receives Mother Core data authority, device private keys, recovery secrets or unrestricted access to Core APIs.
 - Federation, account linking, MFA policy, logout/revocation propagation and break-glass recovery require explicit contract and test evidence.
@@ -79,7 +79,7 @@ Implementation remains subject to the security and recovery evidence in this ADR
 
 ## Consequences
 
-**Positive:** preserves the single-authority model, keeps Stage 1/2 independent of an external service and makes provider replacement testable.
+**Positive:** preserves the single Mother Core authority independent of an external identity service and makes any optional federation adapter replaceable.
 
 **Trade-offs:** Core-owned identity retains project responsibility for authentication lifecycle; external IdPs add deployment, upgrade, backup and integration burden.
 
