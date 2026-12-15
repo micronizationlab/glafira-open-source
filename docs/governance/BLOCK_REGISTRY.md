@@ -1,8 +1,8 @@
 # GLAFIRA Block Registry — Stage 1 / Stage 2
 
-**Registry date:** 2026-12-15  
-**Project license evidence:** Apache-2.0 is the selected project-level license direction under ADR-0007 decision 39 and LICENSE_POLICY.md; the inspected repository tree has no root LICENSE file, so publication of the project license file remains outstanding. OSS_COMPONENT_CATALOG.md still says project license TBD and must be treated as stale/conflicting metadata until reconciled.  
-**Repository:** micronizationlab/glafira-open-source  
+**Registry date:** 2026-12-15
+**Project license evidence:** Apache-2.0 is the selected project-level license direction under ADR-0007 decision 39 and LICENSE_POLICY.md; the inspected repository tree has no root LICENSE file, so publication of the project license file remains outstanding. OSS_COMPONENT_CATALOG.md still says project license TBD and must be treated as stale/conflicting metadata until reconciled.
+**Repository:** micronizationlab/glafira-open-source
 **Purpose:** record reusable blocks explicitly selected by controlling ADRs and keep catalogue-only candidates separate. This registry is not an approval, integration, deployment, production-readiness or legal-compliance declaration.
 
 ## Registry rules and source precedence
