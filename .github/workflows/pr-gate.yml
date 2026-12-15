@@ -193,10 +193,10 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \\
-            -f state=pending \\
-            -f context=required-ci \\
-            -f description="Merge queue CI is validating this commit" \\
+          gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \
+            -f state=pending \
+            -f context=required-ci \
+            -f description="Merge queue CI is validating this commit" \
             -f target_url="${RUN_URL}"
 
       - name: Checkout exact triggering revision without persisting credentials
@@ -347,13 +347,13 @@ jobs:
           set -euo pipefail
           if [[ "$CHANGES_RESULT" != "success" || "$POLICY_RESULT" != "success" || "$FAST_RESULT" != "success" ]]; then
             echo "Required merge-group checks did not succeed."
-            gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \\
-              -f state=failure -f context=required-ci \\
+            gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \
+              -f state=failure -f context=required-ci \
               -f description="A required merge-group check failed" -f target_url="${RUN_URL}"
             exit 1
           fi
-          gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \\
-            -f state=success -f context=required-ci \\
+          gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \
+            -f state=success -f context=required-ci \
             -f description="All required merge-group checks passed" -f target_url="${RUN_URL}"
 
       - name: Publish required-ci failure status on merge-group commit
@@ -365,8 +365,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \\
-            -f state=failure -f context=required-ci \\
+          gh api --method POST "repos/${GH_REPO}/statuses/${MERGE_GROUP_SHA}" \
+            -f state=failure -f context=required-ci \
             -f description="A required merge-group check failed" -f target_url="${RUN_URL}"
 
       - name: Publish required-ci failure status on PR head and validated merge ref
