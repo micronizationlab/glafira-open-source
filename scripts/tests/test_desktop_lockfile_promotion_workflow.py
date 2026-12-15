@@ -15,13 +15,16 @@ class DesktopLockfilePromotionWorkflowTests(unittest.TestCase):
         )[0]
         cls.writer = cls.workflow.split("  promote-reviewed-candidate:\n", 1)[1]
 
-    def test_manual_dispatch_is_the_only_promotion_trigger(self):
+    def test_manual_dispatch_and_guarded_maintenance_push_are_promotion_triggers(self):
         events = self.workflow.split("on:\n", 1)[1].split("permissions:\n", 1)[0]
         self.assertIn("workflow_dispatch:", events)
         self.assertNotIn("workflow_run:", events)
-        self.assertNotIn("\n  push:", events)
+        self.assertIn("push:", events)
         self.assertNotIn("\n  pull_request:", events)
         self.assertIn('EVENT_REF" = "refs/heads/main"', self.validation)
+        self.assertIn('EVENT_REF" = "refs/heads/maintenance/desktop-lockfiles-513"', self.validation)
+        self.assertIn("[promote-desktop-lockfiles]", self.validation)
+        self.assertIn("[dry-run-desktop-lockfile-promotion]", self.validation)
 
     def test_dispatch_pins_the_exact_reviewed_source_candidate(self):
         for value in (
@@ -52,7 +55,7 @@ class DesktopLockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertIn("pulls?state=open", self.validation)
         self.assertIn("test \"$(jq 'length'", self.validation)
         self.assertIn("Refusing to overwrite existing lockfile", self.validation)
-        self.assertIn("promotion_ready", self.workflow)
+        self.assertIn('echo "ready=true"', self.workflow)
 
     def test_writer_is_separately_permission_scoped_and_gated(self):
         self.assertIn("needs: validate-candidate", self.writer)
@@ -64,7 +67,7 @@ class DesktopLockfilePromotionWorkflowTests(unittest.TestCase):
 
     def test_writer_revalidates_live_pr_and_source_before_write(self):
         for value in (
-            "EXPECTED_BRANCH_SHA", "PR_NUMBER", "SOURCE_RUN_ID", "ARTIFACT_ID",
+            "BRANCH_SHA", "PR_NUMBER", "SOURCE_RUN_ID", "ARTIFACT_ID",
             "ARTIFACT_DIGEST", "SOURCE_SHA", "SOURCE_BRANCH",
             'test "$(jq -r \'.head.sha\' "$RUNNER_TEMP/live-pr.json")" = "$BRANCH_SHA"',
             "GLAFIRA-Desktop-Dependency-Lock-Baseline",
