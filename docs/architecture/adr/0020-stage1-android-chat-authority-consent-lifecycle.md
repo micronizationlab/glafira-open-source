@@ -1,4 +1,4 @@
-# ADR-0020 — Stage 1 Android Chat Authority, Consent and Message Lifecycle
+# ADR-0020 — current architecture Android Chat Authority, Consent and Message Lifecycle
 
 - **Status:** Accepted by project owner
 - **Date:** 2026-12-14
@@ -7,13 +7,13 @@
 
 ## Purpose and normative precedence
 
-This ADR defines the Stage 1 boundaries required before implementing Android chat. It does not claim that chat, E2EE, synchronization or the related APIs are implemented.
+This ADR defines the architecture and security boundaries for Android chat. It does not claim that chat, E2EE, synchronization or the related APIs are implemented, and it does not authorize code changes.
 
-For Stage 1, ADR-0010 through ADR-0016 are the normative authority, Core Lite, offline-sync, pairing/session, Model Router, component and owner-authentication decisions. They supersede conflicting historical server-hosted topology statements in ADR-0006–ADR-0009 and older summaries. In particular, Windows Core Lite + SQLite is the shared authority; Android is an authenticated client, not a second Core. This ADR does not change that topology or invent API paths.
+ADR-0006/0007 and PRODUCT_SCOPE_FREEZE.md define the current server-authoritative topology: Mother Core is the sole shared-data and identity authority; Android and Server Desktop are authenticated clients. This ADR supplements that topology with chat-specific authority, consent and lifecycle rules. The former Windows Mother Core + SQLite shared-authority description in ADR-0010–ADR-0016 is superseded. Stage 1/alternate architecture label are architecture labels, not project phases or a delivery sequence.
 
 ## Proposed Stage 1 boundaries
 
-The following chat-specific decisions were explicitly authorized by the repository owner on 2026-12-14 in response to Issue #522. They supplement, and do not weaken, accepted ADR-0010–ADR-0016.
+The following chat-specific decisions were explicitly authorized by the repository owner on 2026-12-14 in response to Issue #522. They supplement, and do not weaken, the accepted security, synchronization and privacy boundaries.
 
 ### 1. Authority and device access
 
@@ -62,7 +62,7 @@ Owner decision (2026-12-14): use a 30-day trash period, followed by automatic pe
 
 ### 5. Model and execution boundary
 
-- Stage 1 Core Lite may run with no model or one approved local adapter. Chat must start and remain usable as a UI without an installed LLM; model-backed responses report unavailable when no approved adapter exists.
+- Mother Core may run with no model adapter or with an explicitly approved local/server adapter. Chat must start and remain usable as a UI without an installed LLM; model-backed responses report unavailable when no approved adapter exists.
 - No silent cloud fallback, automatic model download or arbitrary provider selection.
 - Model output is untrusted and cannot authorize device operations, change permissions, create agents or mutate shared state without a separately authorized typed operation.
 - Android-local inference remains optional/experimental and disabled by default under ADR-0015; it is not a prerequisite for chat, pairing or synchronization.
@@ -105,10 +105,10 @@ These choices resolve the owner-decision gate. The exact wire schemas, endpoint 
 
 ## Migration and exit strategy
 
-Stage 2 may replace the SQLite/Core Lite persistence adapter with Mother Core/PostgreSQL, but must preserve message IDs, operation IDs, idempotency outcomes, durable acknowledgements, tombstones, consent provenance and device authorization semantics. Transport, storage and identity adapters may change without changing the authority and privacy guarantees.
+The Stage 1 / Stage 2 labels do not describe a migration sequence. Mother Core/PostgreSQL remains the shared authority; any permitted client SQLite storage is local cache/draft/outbox only. Message IDs, operation IDs, idempotency outcomes, durable acknowledgements, tombstones, consent provenance and device authorization semantics must remain stable across supported deployment profiles.
 
 ## Approval
 
 - **Current status:** Accepted by project owner on 2026-12-14; Issue #522 owner decisions 1–6 are resolved.
-- **Implementation:** authorized to proceed within Stage 1 after the versioned API/Bridge contract is added and validated. Cryptographic dependency adoption remains subject to audited implementation, compatibility, license and provenance checks.
+- **Implementation authorization:** this ADR records owner-approved requirements and boundaries only. It does not authorize code or dependency changes; the current explicit owner instruction requires separate authorization before implementation. Cryptographic dependency adoption remains subject to audited implementation, compatibility, license and provenance checks.
 - **No external egress:** per-message consent authorizes local Core analysis only; it does not authorize third-party providers.
