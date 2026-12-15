@@ -51,9 +51,9 @@ No blanket claim may be made for all Android API 26+ devices. A physical-device 
 | Alternative | Advantages | Disadvantages / risks | Evidence / current status |
 |---|---|---|---|
 | Android Keystore Ed25519 API 33+ | Native API capability on newer platform versions | Not selected for API 26–32; outside this compatibility decision | No API 26–32 provider selection |
-| Conscrypt | Android/JVM crypto provider option; may fill provider gaps | Exact Ed25519 generation/signing, Android API coverage, Keystore key interoperability and artifact compatibility need proof | Candidate only; exact version, capability and license evidence not confirmed |
+| Conscrypt | Android/JVM crypto provider option | Not selected by owner for API 26–32 | Not selected |
 | Bouncy Castle (GLF-CAN-099) | Java Ed25519 implementation | Explicit software custody; direct instance avoids global provider mutation | Owner-selected for API 26–32; exact artifact/version/license and physical-device evidence remain gates |
-| Google Tink | High-level crypto API and keyset abstractions | Exact Ed25519 signing primitive support and ability to meet existing identity format must be verified; may not directly solve Keystore-backed Ed25519 | Candidate only; exact version/capability/license not confirmed |
+| Google Tink | High-level crypto API and keyset abstractions | Not selected by owner for API 26–32 | Not selected |
 | Do nothing / retain API 33 gate | No new crypto provider or storage code | API 26–32 devices cannot enroll; conflicts with current minSdk compatibility expectation | Not acceptable as final resolution; temporary explicit limitation only |
 
 ## Component and license evidence
