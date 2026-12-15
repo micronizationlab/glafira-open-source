@@ -40,7 +40,7 @@
 
 ## Ownership and boundaries
 
-Bridge transports operations; it is not identity, permission or domain authority. WS03 owns memory semantics; WS08 owns backup/restore. Sync is not backup.
+Bridge transports operations; it is not identity, permission or domain authority. WS03 owns memory semantics; WS08 owns backup/restore. Sync is not backup. The TLS/pinning requirement GLF-BLK-020 is tracked in an unnumbered working draft; its controlling accepted requirements are ADR-0013 and ADR-0002. ADR-0020 is a separate accepted chat authority/consent decision, not the TLS pinning decision.
 
 ## Change-control rules
 
