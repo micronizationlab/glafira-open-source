@@ -1,4 +1,4 @@
-# GLAFIRA Block Registry — Stage 1 / Stage 2
+# GLAFIRA Block Registry — project-wide inventory
 
 **Registry date:** 2026-12-15
 **Project license evidence:** Apache-2.0 is the selected project-level license direction under ADR-0007 decision 39 and LICENSE_POLICY.md; the inspected repository tree has no root LICENSE file, so publication of the project license file remains outstanding. OSS_COMPONENT_CATALOG.md still says project license TBD and must be treated as stale/conflicting metadata until reconciled.
@@ -20,9 +20,9 @@
 
 ## A) Scope
 
-- **Stage 1:** Windows Desktop shell + separate Python Core Lite/SQLite authority; Android as authenticated native client; local identity, offline operation semantics, Model Router boundary, chat and owner-memory architecture; release signing blocks explicitly reused by ADR-0024.
-- **Stage 2:** PostgreSQL authoritative persistence, optional Redis/Valkey ephemeral coordination, central Mother identity migration, Ollama server inference and Qwen model profiles behind the mandatory Model Router.
-- **Cross-stage permanent semantics:** operation identity/idempotency/durable ACK/tombstones; owner/device/session/permission boundaries; Model Router contract; migration of identity and persistence adapters.
+- **Project scope:** Windows Desktop, Python Core, Android authenticated client, PostgreSQL central persistence, Redis transient coordination, Ollama server inference, Qwen model profiles, central owner/device/session identity, SQLite-to-PostgreSQL migration, Bridge/API, backup/restore and project-wide deployment. These are parts of one project and are evaluated in parallel.
+- **Stage attribute:** Stage describes the deployment context of a block only; it is not a priority gate, work queue or reason to postpone evaluation. Stage 2-tagged blocks are in scope now.
+- **Cross-cutting permanent semantics:** operation identity/idempotency/durable ACK/tombstones; owner/device/session/permission boundaries; Model Router contract; migration of identity and persistence adapters.
 - **Workstreams with ADR-selected blocks:** 01 Core; 02 Model engines/routing; 03 Memory; 04 Workflow/operation semantics; 06 Identity/security; 07 Bridge/sync; 08 Data/backup; 09 Android/Desktop; 12 Updates/release. Workstreams 00, 05, 10 and 11 have catalogue/map candidates but no concrete block selected by the controlling ADR set reviewed here.
 - **Excluded:** RRS and WS13–WS16. No content or scope changes are made to those areas.
 
@@ -205,7 +205,7 @@ The compact B-table is the required index. The following trace tables supply the
 | Block ID(s) | Requirements addressed | Existing candidates/components replaced or complemented |
 |---|---|---|
 | GLF-BLK-001–005 | Stage 1 local authority and desktop host boundary | Replaces the older server-hosted Stage 1 deployment assumption; complements Android as client. SQLite is a temporary Stage 1 adapter, not the Stage 2 database. |
-| GLF-BLK-006–007 | Stage 2 durable authority and transient coordination | PostgreSQL replaces Stage 1 SQLite for shared persistence; Redis/Valkey complements PostgreSQL for ephemeral coordination and must not replace durable records. |
+| GLF-BLK-006–007 | Project-wide durable authority and transient coordination | PostgreSQL replaces Stage 1 SQLite for shared persistence; Redis/Valkey complements PostgreSQL for ephemeral coordination and must not replace durable records. |
 | GLF-BLK-008–014 | Native Android presentation and lifecycle | Compose/Material/Navigation replace the bespoke Views/navigation direction; AndroidX components complement the existing Kotlin client and do not add a second UI framework. |
 | GLF-BLK-015–019 | Owner authentication, device identity and key protection | Argon2id replaces custom/weak password hashing; cryptography provides the selected Ed25519 verifier; platform vaults complement key handling. No key migration/export is authorized. |
 | GLF-BLK-020–023 | Authenticated transport, offline operation delivery and authority boundary | TLS/pinning complements Bridge; durable Operation Log and Android outbox preserve protocol semantics; no SyncForge/Syncular/offline-sync-sdk candidate is selected as a replacement. |
@@ -219,11 +219,11 @@ The compact B-table is the required index. The following trace tables supply the
 
 | Block ID(s) | Documentary evidence | Test evidence | Benchmark evidence | Real deployment evidence | Provenance |
 |---|---|---|---|---|---|
-| GLF-BLK-001–007 | ADR-0001, 0010, 0011, 0015 | ADRs define validation/adapter tests; executed run evidence not linked in this registry | Not confirmed | Stage 1 architecture selected; Stage 2 deployment not confirmed | Owner-accepted ADRs; 2026-12-04 to 2026-12-06 |
+| GLF-BLK-001–007 | ADR-0001, 0010, 0011, 0015 | ADRs define validation/adapter tests; executed run evidence not linked in this registry | Not confirmed | Stage 1 architecture selected; project deployment not confirmed | Owner-accepted ADRs; 2026-12-04 to 2026-12-06 |
 | GLF-BLK-008–014 | ADR-0002, 0022; exact versions listed in ADR-0022 | ADR-0022 specifies Compose navigation/note UI tests and CI compile/test gates; passing run evidence not linked | Physical-device performance explicitly not claimed in ADR-0022 | UI foundation selected; physical-device acceptance not confirmed | Owner-accepted ADR-0022; 2026-12-14 |
 | GLF-BLK-015–019 | ADR-0013, 0016; exact Argon2/cryptography versions and parameters in ADR-0016 | ADR-0016 specifies password/session/concurrency/security test categories; passing run evidence not linked | Argon2 memory bound documented; no latency benchmark supplied | Implementation/deployment state not inferred from ADR acceptance | Owner-accepted ADR-0013/0016; 2026-12-06 |
 | GLF-BLK-020–023 | ADR-0002, 0012, 0013, 0015 | Protocol validation categories described; end-to-end evidence not confirmed | Not confirmed | Local Bridge deployment/acceptance not confirmed by this registry | Owner-accepted ADRs; 2026-12-06 |
-| GLF-BLK-024–029 | ADR-0001, 0014, 0015 | Deterministic no-model and adapter test requirements described; passing CI evidence not linked | Qwen size estimate appears in ADR-0001; current hardware capacity benchmark not confirmed | Ollama/model deployment not confirmed for Stage 2 | Owner-accepted ADR-0001/0014; 2026-12-04 to 2026-12-06 |
+| GLF-BLK-024–029 | ADR-0001, 0014, 0015 | Deterministic no-model and adapter test requirements described; passing CI evidence not linked | Qwen size estimate appears in ADR-0001; current hardware capacity benchmark not confirmed | Ollama/model deployment not confirmed | Owner-accepted ADR-0001/0014; 2026-12-04 to 2026-12-06 |
 | GLF-BLK-030–031 | ADR-0024; rsign2 0.6.6 explicitly referenced | Packaging/workflow tests specified; protected signing run is explicitly a later release acceptance gate | Not confirmed | Signed Core Lite production release not confirmed | Owner-accepted ADR-0024; 2026-12-14 |
 | GLF-BLK-032–033 | ADR-0020, 0026; Contracts v1 and JSON Schema | Positive/negative contract fixtures described; runtime E2EE and API test pass evidence not confirmed | Not confirmed | Chat runtime deployment not confirmed | Owner decision recorded in ADR-0020/0026; 2026-12-14 |
 | GLF-BLK-034–035 | ADR-0028; schema migration v20 and existing encrypted backup archive described | ADR-0028 states regression tests verify memory/version backup/restore; exact CI run evidence not linked | Restore time/size benchmark not confirmed | Live DB encryption explicitly absent; production restore drill not confirmed | Owner-accepted ADR-0028; 2026-12-14 |
