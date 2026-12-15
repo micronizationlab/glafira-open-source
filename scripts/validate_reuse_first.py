@@ -159,17 +159,28 @@ def validate_reuse_first(root: Path, base: str, head: str, pr_created_at: str | 
     changed = _git(root, "diff", "--name-only", f"{base_sha}...{head_sha}").splitlines()
     changed = [path for path in changed if path]
 
-    task_required_paths = [
-        path for path in changed
-        if _requires_task(path, task_policy, include_runtime_config=True)
-    ]
+    # During the policy-migration PR itself, the trusted base still has the
+    # v1 implementation_globs schema. Preserve its stricter enforcement until
+    # the v2 category policy is on main; never interpret missing v2 fields as
+    # permission to bypass the base policy.
+    if "task_required" not in policy or "preflight_required" not in policy:
+        legacy_globs = policy.get("implementation_globs", [])
+        if not isinstance(legacy_globs, list):
+            raise ReuseFirstError("legacy reuse-first implementation_globs must be an array")
+        task_required_paths = [path for path in changed if _matches(path, legacy_globs)]
+        preflight_required_paths = task_required_paths
+    else:
+        task_required_paths = [
+            path for path in changed
+            if _requires_task(path, task_policy, include_runtime_config=True)
+        ]
+        preflight_required_paths = [
+            path for path in changed
+            if _requires_task(path, preflight_policy, include_runtime_config=False)
+        ]
+
     if not task_required_paths:
         return ["No task-required paths changed; task JSON and reuse-first preflight are not required."]
-
-    preflight_required_paths = [
-        path for path in changed
-        if _requires_task(path, preflight_policy, include_runtime_config=False)
-    ]
     task_files = [path for path in changed if fnmatch.fnmatchcase(path, task_glob)]
     if len(task_files) != 1:
         raise ReuseFirstError(
