@@ -7,7 +7,7 @@
 - **Scope:** Device pairing, authenticated transport, sync cursors/delivery, reconnect, network and remote-control consent.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** [ADR-0010](../../architecture/adr/README.md), [ADR-0012](../../architecture/adr/README.md), [ADR-0013](../../architecture/adr/README.md), [ADR-0020](../../architecture/adr/README.md), [ADR-0026](../../architecture/adr/README.md), [GLF-BLK-020-tls-pinning](../../architecture/adr/drafts/GLF-BLK-020-tls-pinning.md)
+- **Relevant ADR/evidence:** [ADR-0002](../../architecture/adr/README.md), [ADR-0010](../../architecture/adr/README.md), [ADR-0012](../../architecture/adr/README.md), [ADR-0013](../../architecture/adr/README.md), [ADR-0020](../../architecture/adr/README.md), [ADR-0026](../../architecture/adr/README.md), [GLF-BLK-020-tls-pinning](../../architecture/adr/drafts/GLF-BLK-020-tls-pinning.md)
 
 ## Registered blocks
 
@@ -21,7 +21,7 @@
 
 | Block | Requirement | Status | ADR / boundary |
 |---|---|---|---|
-| [GLF-BLK-020](../BLOCK_REGISTRY.md) | TLS + pairing-time certificate/key pinning | **NEEDS_ADR** | Draft ADR-020; concrete pinning implementation not selected |
+| [GLF-BLK-020](../BLOCK_REGISTRY.md) | TLS + pairing-time certificate/key pinning | **NEEDS_ADR** | [Unnumbered GLF-BLK-020 TLS pinning working draft](../../architecture/adr/drafts/GLF-BLK-020-tls-pinning.md); governing accepted requirements: ADR-0013 and ADR-0002; concrete implementation not selected |
 
 ## Candidate inventory — status unchanged
 
