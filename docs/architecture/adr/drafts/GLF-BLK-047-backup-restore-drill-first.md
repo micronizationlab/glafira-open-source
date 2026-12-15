@@ -47,7 +47,9 @@ Successful isolated restore; corrupted archive, wrong key, missing chunk, interr
 
 ## Рекомендация (не решение)
 
-Предлагается принять именно описанную последовательность как обязательный порядок исследования; конкретный провайдер, инструмент, стек или технология не выбираются этим Draft ADR. Окончательное решение остаётся за владельцем.
+Предлагается сначала выполнить **tool-neutral restore drill**, затем сравнить native PostgreSQL backup для согласованных DB snapshots с restic как возможным файловым/внешним backup adapter. Это разделяет DB consistency и portable file backup. Kopia/Borg сравнивать только по выявленным требованиям; MinIO рассматривать как destination, не как backup engine. Текущие версии/лицензии не подтверждены.
+
+Окончательный выбор технологии и решение по переходу к следующей стадии остаются за владельцем. Версии и лицензии — **не подтверждено**.
 
 ## Component and license evidence
 
