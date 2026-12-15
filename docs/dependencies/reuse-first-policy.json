@@ -60,7 +60,23 @@
       "**/go.mod",
       "**/go.sum",
       "**/composer.json",
-      "**/composer.lock"
+      "**/composer.lock",
+      "package.json",
+      "package-lock.json",
+      "pnpm-lock.yaml",
+      "yarn.lock",
+      "pyproject.toml",
+      "requirements.txt",
+      "requirements.lock",
+      "Cargo.toml",
+      "Cargo.lock",
+      "gradle.lockfile",
+      "libs.versions.toml",
+      "pom.xml",
+      "go.mod",
+      "go.sum",
+      "composer.json",
+      "composer.lock"
     ],
     "runtime_config_globs": [
       "config/**",
@@ -83,7 +99,18 @@
       "**/nginx.conf",
       "**/Caddyfile",
       ".env.example",
-      "**/.env.example"
+      "**/.env.example",
+      "**/config/**",
+      "**/configs/**",
+      "**/deploy/**",
+      "**/infra/**",
+      "Dockerfile",
+      "docker-compose*.yml",
+      "docker-compose*.yaml",
+      "compose*.yml",
+      "compose*.yaml",
+      "AndroidManifest.xml",
+      "Info.plist"
     ]
   },
   "preflight_required": {
@@ -142,7 +169,23 @@
       "**/go.mod",
       "**/go.sum",
       "**/composer.json",
-      "**/composer.lock"
+      "**/composer.lock",
+      "package.json",
+      "package-lock.json",
+      "pnpm-lock.yaml",
+      "yarn.lock",
+      "pyproject.toml",
+      "requirements.txt",
+      "requirements.lock",
+      "Cargo.toml",
+      "Cargo.lock",
+      "gradle.lockfile",
+      "libs.versions.toml",
+      "pom.xml",
+      "go.mod",
+      "go.sum",
+      "composer.json",
+      "composer.lock"
     ]
   },
   "preflight_globs": [
