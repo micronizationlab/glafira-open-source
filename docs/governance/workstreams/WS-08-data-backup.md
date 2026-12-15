@@ -31,6 +31,7 @@
 | [GLF-CAN-044](../BLOCK_REGISTRY.md) | MinIO | **CANDIDATE** |
 | [GLF-CAN-077](../BLOCK_REGISTRY.md) | platformdirs | **CANDIDATE** |
 | [GLF-CAN-091](../BLOCK_REGISTRY.md) | Valkey | **CANDIDATE** |
+| [GLF-CAN-148](../BLOCK_REGISTRY.md) | alembic | **CANDIDATE** |
 
 ## Ownership and boundaries
 
