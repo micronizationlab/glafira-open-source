@@ -85,7 +85,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 ## Approval
 
-- Owner decision: Pending.
+- Owner decision: Recorded 2026-12-15 in the Owner decision section; technical evidence and lifecycle status remain open.
 - Decision date: Not assigned.
 - Conditions: owner review; no implementation authorization.
 
@@ -134,7 +134,7 @@ For each mapping row record: stable source key; target key; owner partition; par
 The migration report must include source/target schema revisions, snapshot identifier, mapping version, per-owner/per-entity counts, checksum totals, quarantined records, conflicts, operation reconciliation, elapsed time, disk/WAL headroom, freeze duration, RPO/RTO observations and rollback outcome. Any unresolved data loss, owner-isolation discrepancy, missing tombstone or unproven reverse mapping blocks cutover. The owner-selected runner is recorded in ADR-050; this requirements draft remains Proposed while mapping and rollback evidence gates remain. No migration execution, cutover or dependency addition is authorized.
 
 
-## Mapping, reconciliation and rollback options — owner decision pending
+## Mapping, reconciliation and rollback options — owner decision recorded below
 
 The migration executor is fixed: the project-owned idempotent runner selected in ADR-050. The alternatives below concern data semantics and migration control only; they do not reopen tool selection or authorize execution/cutover.
 
@@ -176,7 +176,7 @@ No last-write-wins policy is assumed. Conflicts require a deterministic domain r
 - **B — Encrypted export bundle:** serialize an allowlisted snapshot into an authenticated encrypted archive, with separately delivered key material and a signed manifest.
 - **C — Hybrid:** TLS transfer of an encrypted, checksummed bundle; verify manifest and ciphertext hashes before import.
 
-Never export private device keys, bearer/session tokens, password plaintext, recovery secrets or active challenges. Opaque encrypted payloads are checked through authenticated metadata and ciphertext hashes; decryption is not required for migration integrity. Key custody and exact transport/archive implementation remain unselected.
+Never export private device keys, bearer/session tokens, password plaintext, recovery secrets or active challenges. Opaque encrypted payloads are checked through authenticated metadata and ciphertext hashes; decryption is not required for migration integrity. TLS transport plus an encrypted bundle are selected. The exact encrypted-bundle format and its key-handling procedure remain evidence/implementation details; no external migration framework or new dependency is selected.
 
 ### Rollback options
 
@@ -197,7 +197,7 @@ Each fixture has expected canonical target rows, checksums, quarantine outcomes 
 
 ### Non-decisions and cutover gate
 
-Mapping strategy, schema versioning, reconciliation mode, encrypted transfer format and rollback option remain unselected. The idempotent runner remains the only selected executor. No migration, cutover, dependency addition or dual-write is authorized. Status remains **Proposed** until the owner selects the options and the evidence package is complete.
+The owner selected the complete mapping, hybrid schema ledger plus versioned manifest, snapshot plus ordered change journal, TLS plus encrypted bundle, and snapshot restore plus forward-fix. The project-owned idempotent runner remains the executor. Dual-write is prohibited; operation IDs, idempotency keys, ACKs and tombstones must be preserved. No migration or cutover is authorized. The ADR lifecycle status remains **Proposed** while mapping fixtures, reconciliation and rollback evidence are outstanding.
 
 
 ## Owner decision — migration semantics (2026-12-15)
