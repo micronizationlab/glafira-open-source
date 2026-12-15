@@ -2,26 +2,26 @@
 
 - Status: Proposed — owner decision pending
 - Date: 2026-12-15
-- Related: ADR-0010, ADR-0013, ADR-0016; GLF-BLK-017–020
+- Related: ADR-0010, ADR-0012, ADR-0013, ADR-0016; GLF-BLK-017–020, GLF-BLK-041, GLF-BLK-048
 
 > Unnumbered draft. Authority and lifecycle contract must be decided before selecting an identity provider.
 
 ## Context and requirements
 
-Stage 1/2 clients must converge on one server-authoritative owner identity. Desktop, Android and server processes are not independent identity authorities. ADR-0013 defines Owner → Device → Session → Permission → Operation and explicit owner-approved enrollment; ADR-0016 defines Stage 1 owner authentication. Local caches and provider accounts must never become competing authority.
+Stage 1 and Stage 2 must preserve one logical owner/device identity authority while the authoritative host changes. Under accepted ADR-0010, Windows Core Lite is the sole authority in Stage 1; in Stage 2, that authority moves to server-hosted Mother Core. Android, Desktop UI, local caches and external identity providers are never competing domain authorities. ADR-0013 defines Owner → Device → Session → Permission → Operation and explicit owner-approved enrollment; ADR-0016 defines the accepted Stage 1 owner-authentication foundation. ADR-0020 and the GLF-BLK-048 draft separately address Android chat authority/consent and Ed25519 key compatibility; neither changes this authority boundary.
 
 ## Decision
 
 No provider selected. First approve the following authority, enrollment and recovery contract.
 
-1. Mother Core is the sole authority for owner, device enrollment, session validity, permission grants and revocation in server mode.
-2. Clients hold device credentials and short-lived sessions only; cached identity is informational and grants no server authority offline.
-3. Enrollment is owner-initiated, uses a single-use expiring challenge and device proof-of-possession, and grants explicit initial scopes only.
-4. Mother authorizes every operation at execution/commit; queued operations are reauthorized on reconnect.
-5. Online revocation is authoritative immediately. Offline clients cannot claim current authorization and cannot silently accept stale revocation state.
-6. Recovery after loss of all sessions requires a separately defined owner proof path, revokes/replaces lost credentials and records an auditable event. Never restore bearer tokens or export private keys.
-7. Migration maps owner/device/public-key metadata and grants; sessions are reissued, not migrated.
-8. An optional provider may authenticate principals or federation, but cannot own GLAFIRA operation permissions, device trust or Mother data authority. Provider outage never causes fail-open.
+1. **Exactly one active authority per deployment.** Stage 1: Windows Core Lite. Stage 2: server-hosted Mother Core. The Stage 2 Mother Core is the sole authority for owner, device enrollment, session validity, permission grants and revocation. A migration must not leave both hosts writable or allow clients to elect an authority.
+2. Clients hold device credentials and short-lived sessions only; cached identity and cached grants are informational and grant no server authority offline. A client may perform only explicitly device-local operations while disconnected.
+3. Enrollment is owner-initiated and owner-confirmed, uses a cryptographically random single-use expiring challenge bound to the intended authority and device public key, and requires device proof-of-possession. Challenge consumption is atomic; replay, expiry, duplicate enrollment and authority mismatch fail closed. Enrollment grants explicit minimal initial scopes only.
+4. The active authority authorizes every operation at execution and durable commit. Queued operations are reauthenticated and reauthorized on reconnect against current device status, session validity and permission policy; the original enqueue-time grant is not sufficient.
+5. Revocation is committed by the active authority and takes effect for subsequent authorization checks. Every privileged operation checks current authority state at the authorization/commit boundary. Offline clients cannot claim current authorization, extend a session locally, or silently accept stale revocation state.
+6. Recovery after loss of all usable sessions requires an independent owner proof path that is not itself a lost session, device credential or provider assertion alone. Recovery is rate-limited, replay-resistant, auditable and requires explicit owner confirmation. It revokes affected sessions and credentials before or atomically with issuing replacement enrollment authority. Never restore bearer tokens, copy private keys, or silently reinstate a revoked device.
+7. Stage 1→Stage 2 migration transfers stable owner identifiers, device identifiers, public-key identities, device status, explicit permission grants and required audit provenance through a versioned, integrity-checked migration. It does not transfer bearer/session tokens, private keys, password plaintext, active challenges or transient recovery material. Sessions are invalidated and reissued by the new authority. Cutover has a single-writer boundary and a verified rollback plan; rollback must not resurrect revoked credentials or duplicate accepted operations.
+8. An optional provider may authenticate an external principal or federation subject through a replaceable adapter, but cannot own GLAFIRA owner/device lifecycle, operation permissions, device trust or Mother data authority. Provider outage, timeout, misconfiguration or account deletion never causes fail-open or implicit local fallback.
 
 ## Alternatives considered
 
@@ -75,6 +75,141 @@ Fail closed, least privilege, отсутствие секретов в лога�
 ## Migration and exit strategy
 
 Сохранять versioned contracts и обратимый путь; замена компонента не должна менять authority, данные или гарантии безопасности. Rollback должен учитывать уже принятые операции и не терять подтверждённые записи.
+
+
+
+## Authority and lifecycle model
+
+### Authority by stage
+
+| Stage | Active authority | Client role | Offline rule |
+|---|---|---|---|
+| Stage 1 (ADR-0010) | One Windows Core Lite instance | Android and Desktop UI are authenticated clients; Core Lite owns shared identity and policy | Android may use device-local data and queue eligible operations; no shared authority promotion |
+| Stage 2 | One server-hosted Mother Core deployment | Android and Server Desktop are authenticated clients; Bridge/API is transport only | No server-authoritative operation without a currently validated authority/session |
+
+The authority identity is a logical deployment identity, not an IP address, hostname, process ID, LAN discovery result or provider account. A deployment transition must explicitly bind clients to the new authority through the approved migration/pairing trust path. Discovery alone never changes authority.
+
+### Entity states and invariants
+
+- **Owner:** provisioned → active → recovery-locked (when recovery abuse controls trigger) → active after owner proof; deactivation/closure is an explicit owner-authorized lifecycle event. No client or provider can create a second owner authority by claiming the same external subject.
+- **Device:** pending-enrollment → active → revoked. A revoked device is terminal for that public-key identity; re-entry requires a new owner-approved enrollment and a new key identity. Lost/replaced keys do not inherit the old device's trust.
+- **Session:** issued → active → expired or revoked. Expired/revoked sessions are terminal and cannot be renewed. Renewal requires current device proof-of-possession and current owner/device status.
+- **Permission grant:** absent → granted with explicit subject/resource/action/scope and bounded validity → revoked or expired. Default is deny; grants are not inferred from role names, provider groups or previous sessions.
+- **Challenge:** issued → consumed, expired or revoked. Exactly one terminal transition is allowed; concurrent/replayed consumption must not produce multiple enrollments.
+
+All transitions are serialized by the active authority and produce durable, privacy-safe audit events. Wall-clock timestamps alone do not establish ordering or authority; use authority-assigned identifiers/versions and transaction ordering.
+
+### Enrollment contract
+
+1. The owner starts enrollment from an already trusted administrative session or the independently approved first-owner provisioning/recovery path.
+2. The authority issues a random, single-use challenge with explicit expiry, deployment/authority binding, intended device context and nonce. It contains no bearer token, private key or reusable password material.
+3. The client proves possession of the corresponding Ed25519 private key over a canonical, versioned challenge transcript. The public key, algorithm, key identifier and transcript version are bound to the enrollment record.
+4. The owner reviews the device identity and requested scopes and explicitly approves or rejects. Approval is not implied by scanning a QR code, network reachability, provider login or successful signature alone.
+5. Challenge consumption, device creation and initial grants commit atomically. Failure leaves no partially trusted device or reusable challenge.
+6. Duplicate requests are idempotently resolved by the enrollment transaction identifier; a retry cannot create a second device or broaden scopes.
+
+The concrete QR/wire representation, cryptographic transcript encoding and UI sequence remain subject to the transport and Android key-compatibility evidence in ADR-020 and GLF-BLK-048. This ADR does not select a provider or cryptographic library.
+
+### Session and operation authorization
+
+- A session is bound to owner ID, device ID, authority deployment ID, issued scopes, issue/expiry times and a server-side revocation state.
+- Session credentials are opaque, high-entropy, short-lived bearer material only where the transport contract requires it; clients store them in platform-protected storage. The authority stores only a verifier/hash where applicable, never a recoverable raw bearer token.
+- Renewal requires proof of possession by the enrolled device key and re-checks owner status, device status, policy version and any required step-up condition.
+- Every command is checked against current session, device, owner and permission state at execution and again at the durable commit boundary where a state change could race with revocation.
+- The durable operation record carries identity references and authorization provenance, never session tokens or private keys. Queued work is reauthorized when delivered; stale or revoked work is rejected or quarantined with a durable reason.
+- Session caps, password throttling and Stage 1 password recovery details remain governed by ADR-0016; this ADR does not silently alter those accepted parameters.
+
+### Revocation and offline behavior
+
+Revocation is an authority-side state transition, not a client-side cache deletion. The authority records actor, target, reason class, authority version and timestamp without logging secrets. Subsequent operations and session renewals are denied. Connected clients may be notified, but notification delivery is not the security control: every request is checked against authoritative state.
+
+An offline client must not:
+- perform shared or privileged operations as though its cached session/grants were current;
+- renew or extend server-issued sessions using local time;
+- clear a pin, replace an authority, or accept a new device identity automatically;
+- replay queued operations without current reauthorization.
+
+Device-local drafts and settings remain available according to ADR-0010. Shared mutations remain pending until the active authority validates them.
+
+### Owner recovery contract
+
+Recovery is a distinct, high-risk owner lifecycle operation, not ordinary login and not a provider password-reset shortcut.
+
+- The recovery proof must be independent of all sessions and device credentials declared lost. Acceptable proof mechanisms are deliberately **not selected** here; they require a separate owner decision after threat-model and operational evidence.
+- Provider authentication alone, email possession alone, LAN access, possession of a QR code, or an unauthenticated support request is insufficient proof of GLAFIRA owner authority.
+- Recovery initiation is rate-limited and creates a short-lived, single-use recovery transaction. Replays and concurrent attempts cannot issue multiple replacement authorities.
+- The owner must review the affected devices and confirm revocation/re-enrollment consequences. If the owner cannot be reliably authenticated, recovery fails closed; no support/operator backdoor is implied.
+- Commit revokes the selected lost sessions/devices and all credentials explicitly covered by the recovery scope, increments the owner security version, and emits an audit event. Replacement enrollment follows the normal owner-approved enrollment flow.
+- Recovery never restores old bearer tokens or exports/reconstructs private keys. A lost device is re-enrolled as a new device identity.
+- Recovery after a suspected owner-account compromise may require broader session/device revocation. The exact blast radius and any recovery delay remain open owner decisions.
+
+### Stage migration and cutover
+
+1. Freeze identity writes on the Stage 1 authority for the migration window; clients may retain local queues but cannot mutate shared identity state during cutover.
+2. Export a versioned, allowlisted identity snapshot: owner IDs/status, device IDs/status/public keys/algorithms, permission grants and required audit sequence/provenance. Exclude secrets and ephemeral challenges/sessions.
+3. Verify snapshot integrity, schema version, record counts, uniqueness constraints, foreign-key relationships and monotonic authority version before import.
+4. Import into Stage 2 Mother Core in a non-authoritative staging state; validate owner/device/grant relationships and revocation tombstones.
+5. Perform an explicit cutover that activates exactly one writer. Rebind clients to the new authority using the approved authenticated transport/pinning flow; issue fresh sessions and reauthorize pending operations.
+6. Reconcile queued operations using the existing ADR-0012 operation IDs, idempotency outcomes, tombstones and durable ACK rules. Do not mint new operation IDs merely because authority moved.
+7. Retain a protected, integrity-verified pre-cutover snapshot and migration manifest for the approved rollback window. Rollback is a controlled authority transition, never simultaneous dual-write. Any rollback must preserve revocations and already committed operation receipts.
+8. Close the migration only after reconciliation evidence is recorded. This sequence is a design contract, not evidence that migration or backup/restore is implemented.
+
+### Audit event minimum
+
+The authority must emit append-only, privacy-safe events for owner provisioning/recovery, enrollment request/approval/rejection, device activation/revocation, session issuance/renewal/revocation/expiry, permission grant/revocation/expiry, authority cutover and migration outcome. Each event records event ID, authority/deployment ID, monotonic sequence/version, actor and target references, event type, outcome/reason class and correlation ID. Never record passwords, bearer tokens, private keys, recovery secrets, full challenge contents or sensitive payloads.
+
+## Threats and failure behavior
+
+| Threat/failure | Required behavior |
+|---|---|
+| Replayed, expired or cross-authority enrollment challenge | Reject; no device or grant is created |
+| Duplicate/concurrent enrollment request | One atomic outcome; no duplicate device or scope expansion |
+| Device key loss or compromise | Revoke old identity; new owner-approved enrollment; never export old key |
+| Stale/offline session or cached permission | Deny server-authoritative operation until revalidated |
+| Revocation races with queued operation | Re-check at commit; reject/quarantine if no longer authorized |
+| External IdP outage or account deletion | No fail-open; local domain authority and recovery policy remain explicit |
+| Stage migration interrupted before cutover | Keep Stage 1 as sole writer; discard/repair staging import |
+| Migration interrupted after cutover | One authority only; resume or controlled rollback preserving revocations/receipts |
+| Recovery proof unavailable or ambiguous | Fail closed; no operator backdoor or automatic downgrade |
+| Audit sink/storage failure | Security-sensitive transition fails closed unless durable audit is committed atomically |
+
+## Required evidence before owner decision
+
+Before an owner can decide on recovery mechanisms or provider comparison, produce:
+- state-transition and sequence diagrams for first-owner provisioning, device enrollment, session renewal, revocation, owner recovery and Stage 1→2 cutover;
+- canonical challenge transcript and replay/concurrency tests;
+- explicit recovery threat model, proof-factor independence analysis, rate limits and lockout/availability trade-offs;
+- migration schema/mapping with integrity checks, authority-version fencing, revocation preservation and rollback drills;
+- audit-event schema, retention/access controls and secret-redaction tests;
+- provider adapter boundary and outage/federation behavior, without assigning authority to the provider;
+- compatibility evidence against ADR-0013, ADR-0016, ADR-0020, ADR-0012 and the proposed GLF-BLK-020 / GLF-BLK-048 constraints.
+
+## Acceptance criteria
+
+The draft is ready for owner review only when each item has reproducible evidence or is explicitly marked as an unresolved owner choice:
+1. There is exactly one active writer/authority in every stage and during cutover.
+2. Enrollment challenges are single-use, expiring, authority-bound and resistant to replay and concurrent consumption.
+3. Device proof-of-possession is bound to the exact canonical challenge and public-key identity.
+4. Owner approval is explicit and initial scopes are least-privilege.
+5. Sessions are device-bound, short-lived, revocable and never migrated as identity.
+6. Every privileged operation rechecks current authority, session, device and permission state.
+7. Offline clients cannot claim current authorization or promote cached identity.
+8. Recovery proof is independent of lost credentials, rate-limited, auditable and fail-closed; the actual proof method remains an owner decision.
+9. Migration preserves stable identity, grants, revocations, audit provenance and operation receipts without copying secrets or creating dual writers.
+10. Provider failure never transfers domain authority or opens access.
+11. No private key, bearer token, password or recovery secret appears in logs, exports or audit events.
+12. No code/dependency/provider choice or production-readiness claim is implied by this draft.
+
+## Unresolved owner decisions (P)
+
+The following are intentionally not decided in this ADR:
+- Which independent proof mechanism(s) authorize recovery after all sessions/devices are lost.
+- Whether recovery requires a cooling-off period, notification to previously trusted channels, or multi-step confirmation.
+- The maximum session lifetime/renewal window and whether step-up authentication is required for sensitive scopes.
+- The recovery blast radius: selected-device revocation versus all-device/session revocation in suspected compromise.
+- Whether an external identity provider is needed at all; if so, which provider and what federation claims may be accepted.
+
+No defaults are silently selected for these items. Owner answers are required before the draft can be marked Accepted.
 
 ## Approval
 
