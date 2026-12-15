@@ -10,6 +10,11 @@
 
 ## Context and requirements
 
+## Scope boundary with GLF-BLK-032
+
+This ADR governs **transport-channel TLS, peer authentication, pairing-time pinning, and certificate/key rotation for the channel**. It does not define message payload encryption, conversation content keys, HPKE envelopes, or E2EE key recovery. Those are exclusively covered by the separate GLF-BLK-032 draft. TLS protects the connection; it is not a substitute for end-to-end message encryption.
+
+
 ADR-0013 requires authenticated encrypted transport and pairing-time pinning. QR pairing carries a short-lived challenge and a server certificate/public-key fingerprint; LAN presence is not trust. The selected transport must preserve explicit owner approval, fail-closed authentication, revocable sessions, and migration from the current Stage 1 boundary without creating a second independent TLS stack.
 
 Requirements:
