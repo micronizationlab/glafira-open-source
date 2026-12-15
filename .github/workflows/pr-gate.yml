@@ -168,9 +168,9 @@ jobs:
     needs: detect-changes
     uses: ./.github/workflows/fast-ci.yml
     with:
-      run_android: ${{ needs.detect-changes.outputs.android == 'true' }}
-      run_core_lite: ${{ needs.detect-changes.outputs.core == 'true' }}
-      run_desktop: ${{ needs.detect-changes.outputs.desktop == 'true' }}
+      android: ${{ needs.detect-changes.outputs.android == 'true' }}
+      core: ${{ needs.detect-changes.outputs.core == 'true' }}
+      desktop: ${{ needs.detect-changes.outputs.desktop == 'true' }}
 
   full-builds:
     name: Full CI when requested
