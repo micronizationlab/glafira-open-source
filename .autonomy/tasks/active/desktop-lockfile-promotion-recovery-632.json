@@ -13,8 +13,8 @@
     "Source SHA 3bb3fb677e8ff59083763b6568138a54adc05491"
   ],
   "outputs": [
-    "Promote the exact, previously reviewed npm dependency lockfile artifact into the dedicated Desktop maintenance branch.",
-    "Promote the exact, previously reviewed Cargo dependency lockfile artifact into the dedicated Desktop maintenance branch."
+    "Promote the exact reviewed npm dependency lockfile artifact into the dedicated Desktop maintenance branch",
+    "Promote the exact reviewed Cargo dependency lockfile artifact into the dedicated Desktop maintenance branch"
   ],
   "acceptance_criteria": [
     "Use only the exact reviewed artifact GLAFIRA-Desktop-Dependency-Lock-Baseline from successful run 49234945050, source branch feat/desktop-model-router-settings-483, exact SHA 3bb3fb677e8ff59083763b6568138a54adc05491 and digest sha256:b6a40c5e4c381f980340a26d682944d3968278aff7fdad3d6b293035f287ef19.",
