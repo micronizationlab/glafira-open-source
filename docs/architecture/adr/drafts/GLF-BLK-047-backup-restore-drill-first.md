@@ -195,7 +195,7 @@ A drill record includes snapshot/repository ID, restic release/build identity, m
 
 Destination topology, named provider, key-custody model, retention policy beyond ADR-0008's stated baseline, exact restic version/commit, backup schedule and production adoption remain unselected. restic remains the fixed engine. Status remains **Proposed**. No secrets, manifests, dependencies, backup jobs or production-readiness claims are introduced by this ADR.
 
- 
+
 ## Owner decision — restic operating model (2026-12-15)
 
 **Selected by the project owner; do not reopen or substitute these choices.**
