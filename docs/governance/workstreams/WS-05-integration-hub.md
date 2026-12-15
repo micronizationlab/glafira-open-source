@@ -11,27 +11,27 @@
 
 ## Registered blocks
 
-No ADR-selected production/implementation block is registered for this workstream in the current block table.
-
-## Open requirements — NEEDS_ADR
-
-| Block | Requirement | Status | ADR / boundary |
+| Block | Capability | Status | Controlling ADR / evidence |
 |---|---|---|---|
-| [GLF-BLK-044](../BLOCK_REGISTRY.md) | MCP / plugin runtime requirement | **NEEDS_ADR** | Draft ADR-044; runtime/sandbox/trust not selected |
+| [GLF-BLK-044](../BLOCK_REGISTRY.md) | MCP Python SDK with Core-owned trust and sandbox boundary | **REGISTERED** | GLF-BLK-044 Proposed ADR; owner selection 2026-12-15 |
+
+## No additional NEEDS_ADR blocks
+
+GLF-BLK-044 is REGISTERED by owner selection of MCP Python SDK; Core-owned trust, authorization, manifest validation and sandbox requirements remain mandatory evidence/implementation gates.
 
 ## Candidate inventory — status unchanged
 
 | Candidate | Name | Status |
 |---|---|---|
-| [GLF-CAN-022](../BLOCK_REGISTRY.md) | MCP SDK / protocol | **CANDIDATE** |
-| [GLF-CAN-023](../BLOCK_REGISTRY.md) | FastMCP | **CANDIDATE** |
+| [GLF-CAN-022](../BLOCK_REGISTRY.md) | MCP Python SDK | **CANDIDATE — selected family; exact release pending** |
+| [GLF-CAN-023](../BLOCK_REGISTRY.md) | FastMCP | **CANDIDATE — not selected** |
 | [GLF-CAN-024](../BLOCK_REGISTRY.md) | Apache APISIX | **CANDIDATE** |
 | [GLF-CAN-025](../BLOCK_REGISTRY.md) | Envoy | **CANDIDATE** |
 | [GLF-CAN-082](../BLOCK_REGISTRY.md) | Dify | **CANDIDATE** |
 
 ## Ownership and boundaries
 
-MCP/protocol transport does not grant Core authority. Core authorization, manifest trust, install/update permissions, isolation and lifecycle remain explicit requirements; candidates are not chosen.
+MCP Python SDK (GLF-CAN-022) is owner-selected; FastMCP (GLF-CAN-023) is not selected. MCP transport does not grant Core authority. Core-owned authorization, signed-manifest trust, install/update permissions, isolation and lifecycle remain mandatory. Exact SDK release/license remain unpinned.
 
 ## Change-control rules
 

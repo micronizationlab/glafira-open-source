@@ -14,12 +14,11 @@
 | Block | Capability | Status | Controlling ADR / evidence |
 |---|---|---|---|
 | [GLF-BLK-034](../BLOCK_REGISTRY.md) | Owner-managed memory data model | **REGISTERED** | 0028, 0010 |
+| [GLF-BLK-046](../BLOCK_REGISTRY.md) | SQLite FTS5 retrieval baseline; vector DB deferred pending need-evidence | **REGISTERED** | GLF-BLK-046 Proposed ADR; owner selection 2026-12-15 |
 
-## Open requirements — NEEDS_ADR
+## Retrieval boundary
 
-| Block | Requirement | Status | ADR / boundary |
-|---|---|---|---|
-| [GLF-BLK-046](../BLOCK_REGISTRY.md) | Vector search / RAG requirement | **NEEDS_ADR** | Draft ADR-046; no engine selected |
+SQLite FTS5 (GLF-CAN-094) is the owner-selected lexical baseline. Need-evidence must be gathered on owner-approved tasks before any vector DB is considered. No vector DB or automatic memory extraction is selected.
 
 ## Candidate inventory — status unchanged
 
@@ -33,7 +32,7 @@
 | [GLF-CAN-014](../BLOCK_REGISTRY.md) | pgvector | **CANDIDATE** |
 | [GLF-CAN-015](../BLOCK_REGISTRY.md) | LlamaIndex | **CANDIDATE** |
 | [GLF-CAN-016](../BLOCK_REGISTRY.md) | RAGFlow | **CANDIDATE** |
-| [GLF-CAN-094](../BLOCK_REGISTRY.md) | SQLite FTS5 | **CANDIDATE** |
+| [GLF-CAN-094](../BLOCK_REGISTRY.md) | SQLite FTS5 | **CANDIDATE — selected baseline family; exact build evidence pending** |
 | [GLF-CAN-100](../BLOCK_REGISTRY.md) | MarkItDown | **CANDIDATE** |
 | [GLF-CAN-102](../BLOCK_REGISTRY.md) | fastembed | **CANDIDATE** |
 | [GLF-CAN-104](../BLOCK_REGISTRY.md) | RapidOCR | **CANDIDATE** |

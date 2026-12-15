@@ -16,12 +16,11 @@
 | [GLF-BLK-022](../BLOCK_REGISTRY.md) | Android durable operation outbox | **REGISTERED** | 0012, 0015, 0002 |
 | [GLF-BLK-023](../BLOCK_REGISTRY.md) | Bridge/API transport boundary | **REGISTERED** | 0010, 0012, 0013, 0002 |
 | [GLF-BLK-033](../BLOCK_REGISTRY.md) | Chat Bridge contract / JSON Schema | **REGISTERED** | 0020, 0026 |
+| [GLF-BLK-020](../BLOCK_REGISTRY.md) | TLS pinning — OkHttp CertificatePinner for Android | **REGISTERED** | GLF-BLK-020 Proposed draft; owner selection 2026-12-15 |
 
-## Open requirements — NEEDS_ADR
+## No additional NEEDS_ADR blocks
 
-| Block | Requirement | Status | ADR / boundary |
-|---|---|---|---|
-| [GLF-BLK-020](../BLOCK_REGISTRY.md) | TLS + pairing-time certificate/key pinning | **NEEDS_ADR** | [Unnumbered GLF-BLK-020 TLS pinning working draft](../../architecture/adr/drafts/GLF-BLK-020-tls-pinning.md); governing accepted requirements: ADR-0013 and ADR-0002; concrete implementation not selected |
+GLF-BLK-020 is REGISTERED by owner selection of OkHttp CertificatePinner (GLF-CAN-097). Intermediate-certificate validation, backup pin, bounded rotation and a fail-closed kill switch remain validation requirements.
 
 ## Candidate inventory — status unchanged
 
@@ -40,7 +39,7 @@
 
 ## Ownership and boundaries
 
-Bridge transports operations; it is not identity, permission or domain authority. WS03 owns memory semantics; WS08 owns backup/restore. Sync is not backup. The TLS/pinning requirement GLF-BLK-020 is tracked in an unnumbered working draft; its controlling accepted requirements are ADR-0013 and ADR-0002. ADR-0020 is a separate accepted chat authority/consent decision, not the TLS pinning decision.
+Bridge transports operations; it is not identity, permission or domain authority. WS03 owns memory semantics; WS08 owns backup/restore. Sync is not backup. GLF-BLK-020 selects OkHttp CertificatePinner for Android; intermediate certificate, backup pin and fail-closed kill switch remain mandatory.
 
 ## Change-control rules
 

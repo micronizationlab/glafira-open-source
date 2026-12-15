@@ -12,13 +12,13 @@
 
 ## Registered blocks
 
-No external observability stack is selected in the current block table. Existing local diagnostics, CI and test infrastructure are not evidence that an external telemetry backend has been selected or that production observability is complete.
-
-## Open requirements — NEEDS_ADR
-
-| Block | Requirement | Status | ADR / boundary |
+| Block | Capability | Status | Controlling ADR / evidence |
 |---|---|---|---|
-| [GLF-BLK-045](../BLOCK_REGISTRY.md) | Project-wide observability requirement | **NEEDS_ADR** | Draft ADR-045; telemetry/logging stack, redaction, retention and export policy not selected |
+| [GLF-BLK-045](../BLOCK_REGISTRY.md) | OpenTelemetry SDK + structlog with redaction, retention and consent controls | **REGISTERED** | GLF-BLK-045 Proposed ADR; owner selection 2026-12-15 |
+
+## No additional NEEDS_ADR blocks
+
+GLF-BLK-045 is REGISTERED by owner selection of OpenTelemetry SDK (GLF-CAN-096) + structlog (GLF-CAN-075); privacy controls remain mandatory.
 
 ## Candidate inventory — status unchanged
 
@@ -41,7 +41,7 @@ No external observability stack is selected in the current block table. Existing
 
 ## Ownership and boundaries
 
-WS11 owns quality evidence, health/metrics/logging requirements and test/performance evaluation. Application domains own their business events and authorization. Telemetry collection/export must remain privacy-safe, redacted, retention-bounded and explicitly consented where data leaves the local boundary. Candidate tooling is not approved for runtime use.
+WS11 owns quality evidence, health/metrics/logging requirements and test/performance evaluation. OpenTelemetry SDK (GLF-CAN-096) + structlog (GLF-CAN-075) are owner-selected families; Prometheus/Grafana/Loki are not selected. Application domains own business events and authorization. Redaction, retention and explicit consent remain mandatory; exact releases and implementation are not authorized.
 
 ## Change-control rules
 

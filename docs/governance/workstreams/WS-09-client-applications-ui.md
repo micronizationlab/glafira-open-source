@@ -26,7 +26,7 @@
 
 ## Open coverage gaps — 0 NEEDS_ADR / 4 GAP
 
-The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records **0 NEEDS_ADR and 4 GAP**. The four entries below remain coverage gaps; they are not GLF-BLK records and are not reclassified as NEEDS_ADR. GAP 1–3 now have separate Proposed ADR drafts under review. GAP 4 remains an implementation gap pending a separate owner decision.
+The canonical WS-09 coverage row in [BLOCK_REGISTRY.md](../BLOCK_REGISTRY.md) records **9 REGISTERED, 0 NEEDS_ADR and 4 GAP**. GLF-BLK-030 is a cross-workstream dependency only and is excluded from WS-09 status counts; it is counted once under WS-12. The four entries below remain coverage gaps; they are not GLF-BLK records and are not reclassified as NEEDS_ADR. GAP 1–3 now have separate Proposed ADR drafts under review. GAP 4 remains an implementation gap pending a separate owner decision.
 
 | Coverage gap (no GLF-BLK ID assigned) | Registry classification | Current traceability / boundary |
 |---|---|---|
@@ -41,7 +41,7 @@ These four entries remain counted only in GAP. The three Proposed ADR drafts do 
 
 | Block | Capability | Status | Controlling ADR / evidence |
 |---|---|---|---|
-| [GLF-BLK-030](../BLOCK_REGISTRY.md) | Signed Tauri updater path (owned by WS12 Deployment & Lifecycle; covers the WS09 Desktop client) | **REGISTERED** | [ADR-0024](../../architecture/adr/README.md); listed here as a cross-workstream dependency, not reassigned to WS09 |
+| [GLF-BLK-030](../BLOCK_REGISTRY.md) | Signed Tauri updater path (owned and counted by WS12; referenced here as a dependency only) | **REGISTERED — cross-reference, excluded from WS-09 count** | [ADR-0024](../../architecture/adr/README.md) |
 
 ## Design/UI artifacts
 
