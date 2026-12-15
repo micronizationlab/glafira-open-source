@@ -9,7 +9,9 @@ on:
       - 'apps/mother-core/requirements.lock'
       - 'apps/android/app/gradle.lockfile'
       - 'apps/mother-desktop/package.json'
+      - 'apps/mother-desktop/package-lock.json'
       - 'apps/mother-desktop/src-tauri/Cargo.toml'
+      - 'apps/mother-desktop/src-tauri/Cargo.lock'
   workflow_dispatch:
 
 permissions:
@@ -42,40 +44,43 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          run_id=49234945050
-          artifact_id=16726661291
-          expected_source_sha=3bb3fb677e8ff59083763b6568138a54adc05491
-          expected_digest=b6a40c5e4c381f980340a26d682944d3968278aff7fdad3d6b293035f287ef19
-          expected_name=GLAFIRA-Desktop-Dependency-Lock-Baseline
+          if [[ -s apps/mother-desktop/package-lock.json && -s apps/mother-desktop/src-tauri/Cargo.lock ]]; then
+            echo "Using the committed Desktop npm and Cargo lockfiles."
+          else
+            run_id=49234945050
+            artifact_id=16726661291
+            expected_source_sha=3bb3fb677e8ff59083763b6568138a54adc05491
+            expected_digest=b6a40c5e4c381f980340a26d682944d3968278aff7fdad3d6b293035f287ef19
+            expected_name=GLAFIRA-Desktop-Dependency-Lock-Baseline
 
-          run_json="$(gh api "repos/$GH_REPO/actions/runs/$run_id")"
-          test "$(jq -r '.head_sha' <<<"$run_json")" = "$expected_source_sha"
-          test "$(jq -r '.head_branch' <<<"$run_json")" = "feat/desktop-model-router-settings-483"
-          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
-          git fetch --no-tags --depth=1 origin "$expected_source_sha"
-          for path in apps/mother-desktop/package.json apps/mother-desktop/src-tauri/Cargo.toml; do
-            git show "$expected_source_sha:$path" > "$RUNNER_TEMP/source-manifest"
-            cmp --silent "$RUNNER_TEMP/source-manifest" "$path"
-          done
+            run_json="$(gh api "repos/$GH_REPO/actions/runs/$run_id")"
+            test "$(jq -r '.head_sha' <<<"$run_json")" = "$expected_source_sha"
+            test "$(jq -r '.head_branch' <<<"$run_json")" = "feat/desktop-model-router-settings-483"
+            test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+            git fetch --no-tags --depth=1 origin "$expected_source_sha"
+            for path in apps/mother-desktop/package.json apps/mother-desktop/src-tauri/Cargo.toml; do
+              git show "$expected_source_sha:$path" > "$RUNNER_TEMP/source-manifest"
+              cmp --silent "$RUNNER_TEMP/source-manifest" "$path"
+            done
 
-          artifact_json="$(gh api "repos/$GH_REPO/actions/runs/$run_id/artifacts")"
-          artifact="$(jq -cer --argjson id "$artifact_id" --arg name "$expected_name" '.artifacts[] | select(.id == $id and .name == $name and .expired == false)' <<<"$artifact_json")"
-          test "$(jq -r '.digest' <<<"$artifact")" = "sha256:$expected_digest"
+            artifact_json="$(gh api "repos/$GH_REPO/actions/runs/$run_id/artifacts")"
+            artifact="$(jq -cer --argjson id "$artifact_id" --arg name "$expected_name" '.artifacts[] | select(.id == $id and .name == $name and .expired == false)' <<<"$artifact_json")"
+            test "$(jq -r '.digest' <<<"$artifact")" = "sha256:$expected_digest"
 
-          mkdir -p "$RUNNER_TEMP/desktop-locks"
-          curl --fail --silent --show-error --location \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$GH_REPO/actions/artifacts/$artifact_id/zip" \
-            -o "$RUNNER_TEMP/desktop-locks.zip"
-          echo "$expected_digest  $RUNNER_TEMP/desktop-locks.zip" | sha256sum --check
-          unzip -q "$RUNNER_TEMP/desktop-locks.zip" -d "$RUNNER_TEMP/desktop-locks"
+            mkdir -p "$RUNNER_TEMP/desktop-locks"
+            curl --fail --silent --show-error --location \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GH_REPO/actions/artifacts/$artifact_id/zip" \
+              -o "$RUNNER_TEMP/desktop-locks.zip"
+            echo "$expected_digest  $RUNNER_TEMP/desktop-locks.zip" | sha256sum --check
+            unzip -q "$RUNNER_TEMP/desktop-locks.zip" -d "$RUNNER_TEMP/desktop-locks"
 
-          test -s "$RUNNER_TEMP/desktop-locks/package-lock.json"
-          test -s "$RUNNER_TEMP/desktop-locks/src-tauri/Cargo.lock"
-          install -m 0644 "$RUNNER_TEMP/desktop-locks/package-lock.json" apps/mother-desktop/package-lock.json
-          install -m 0644 "$RUNNER_TEMP/desktop-locks/src-tauri/Cargo.lock" apps/mother-desktop/src-tauri/Cargo.lock
-
+            test -s "$RUNNER_TEMP/desktop-locks/package-lock.json"
+            test -s "$RUNNER_TEMP/desktop-locks/src-tauri/Cargo.lock"
+            install -m 0644 "$RUNNER_TEMP/desktop-locks/package-lock.json" apps/mother-desktop/package-lock.json
+            install -m 0644 "$RUNNER_TEMP/desktop-locks/src-tauri/Cargo.lock" apps/mother-desktop/src-tauri/Cargo.lock
+          fi
       - name: Generate Python Core Lite SBOM
         run: |
           set -euo pipefail
