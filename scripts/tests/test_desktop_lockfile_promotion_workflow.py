@@ -104,6 +104,11 @@ class DesktopLockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertIn('git push origin "HEAD:$TARGET_BRANCH"', self.writer)
         self.assertNotIn('target_branch="main"', self.workflow)
 
+    def test_dispatch_inputs_use_event_safe_context_for_every_trigger(self):
+        self.assertIn("github.event.inputs.target_branch", self.workflow)
+        self.assertIn("github.event.inputs.replace_existing", self.workflow)
+        self.assertNotIn("${{ inputs.", self.workflow)
+
     def test_existing_baseline_is_idempotent_and_replacement_requires_manual_dispatch(self):
         self.assertIn("already present and identical", self.writer)
         self.assertIn("partial Desktop lockfile baseline exists", self.writer)
