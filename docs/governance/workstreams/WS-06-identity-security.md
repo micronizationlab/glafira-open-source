@@ -7,7 +7,7 @@
 - **Scope:** Owner/device identity, sessions, authorization, data protection, key lifecycle, execution security and incident response.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** [ADR-0013](../../architecture/adr/0013-*.md), [ADR-0016](../../architecture/adr/0016-*.md), [ADR-0020](../../architecture/adr/0020-*.md), [ADR-0026](../../architecture/adr/0026-*.md), [GLF-BLK-032-chat-e2ee](../../architecture/adr/drafts/GLF-BLK-032-chat-e2ee.md), [GLF-BLK-041-identity-authority-enrollment-recovery](../../architecture/adr/drafts/GLF-BLK-041-identity-authority-enrollment-recovery.md), [GLF-BLK-048-android-ed25519](../../architecture/adr/drafts/GLF-BLK-048-android-ed25519.md)
+- **Relevant ADR/evidence:** [ADR-0013](../../architecture/adr/README.md), [ADR-0016](../../architecture/adr/README.md), [ADR-0020](../../architecture/adr/README.md), [ADR-0026](../../architecture/adr/README.md), [GLF-BLK-032-chat-e2ee](../../architecture/adr/drafts/GLF-BLK-032-chat-e2ee.md), [GLF-BLK-041-identity-authority-enrollment-recovery](../../architecture/adr/drafts/GLF-BLK-041-identity-authority-enrollment-recovery.md), [GLF-BLK-048-android-ed25519](../../architecture/adr/drafts/GLF-BLK-048-android-ed25519.md)
 
 ## Registered blocks
 
