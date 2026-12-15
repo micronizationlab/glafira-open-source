@@ -1,0 +1,132 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "desktop-lockfile-promotion-startup-662",
+  "title": "Split Desktop lockfile promotion into read-only validation and gated writer jobs",
+  "module": "desktop-lockfile-promotion",
+  "goal": "Replace the single event-filtered privileged Desktop lockfile promotion job with an always-started, read-only validation job and a separate contents:write job gated on validated outputs. Use only push, workflow_run and trusted workflow_dispatch events; do not use pull_request_target because GitHub's public-repository event policy blocks it as of December 2, 2026. Preserve the maintenance-only write boundary and exact two-lockfile output set.",
+  "inputs": [
+    "Issue #662 acceptance criteria and startup_failure evidence from workflow run 49364907198",
+    "Issue #632 exact Desktop candidate artifact provenance",
+    "PR #668 deferred-output deadlock and exact current maintenance PR state",
+    "AGENTS.md Stage 1 CI policy and autonomy task schema 1.3.0",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "scripts/tests/test_desktop_lockfile_promotion_workflow.py",
+    "docs/dependencies/task-output-presence-policy.json",
+    "GitHub Actions workflow_run, push, workflow_dispatch, job outputs and per-job permissions contracts"
+  ],
+  "outputs": [
+    "Desktop lockfile promotion workflow with an always-started read-only validation job",
+    "Separate contents:write promotion job gated only by validated read-only job outputs",
+    "Regression tests in both focused Desktop workflow test modules proving event applicability, read-only validation boundary, writer dependency, maintenance-branch restriction and exact two-file write set",
+    "Active task record with explicit required output paths",
+    "Preflight registration of the selected native GitHub Actions capability in the component register"
+  ],
+  "acceptance_criteria": [
+    "The read-only validation job starts for each configured push, workflow_run and workflow_dispatch event and exits successfully as not-applicable for unrelated events before any checkout or write permission is available.",
+    "The read-only job has no contents:write permission, does not checkout PR code, and validates event type, repository identity, exact maintenance branch, current open PR, exact head and merge SHA, required-ci and trusted-pr-policy-audit statuses, source workflow run, source SHA/branch, artifact ID/name/digest/expiry, and package/Cargo manifest parity.",
+    "The privileged writer job is skipped unless the read-only job exports a complete validated candidate; it must depend on that job and must not repeat an independent event allow-list as its only gate.",
+    "The writer checks out only maintenance/desktop-lockfiles-513, revalidates the live PR head/merge SHA/statuses and exact artifact identity before writing, and never checks out or executes PR-head content.",
+    "The downloaded artifact archive is checked against its exact SHA-256 digest and contains exactly package-lock.json and src-tauri/Cargo.lock.",
+    "The writer may commit only apps/mother-desktop/package-lock.json and apps/mother-desktop/src-tauri/Cargo.lock; it cannot target main or any other branch.",
+    "Unrelated workflow_run events, unrelated source branches, stale source runs, stale PR heads, missing statuses, expired artifacts and mismatched digests exit safely without invoking the writer.",
+    "Regression tests prove the writer cannot run before read-only validation and that unrelated events cannot access a write token.",
+    "The exact task record, workflow and both focused Desktop workflow regression test files are the only changed paths.",
+    "Active task validation, task-output validation, focused workflow tests, PR Gate, trusted policy audit, DCO and license/provenance checks pass on the exact PR head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-promotion-startup-662.json",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "scripts/tests/test_desktop_lockfile_promotion_workflow.py",
+    "scripts/tests/test_lockfile_promotion_pr_trigger.py",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "package.json",
+    "Cargo.toml",
+    "production lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-promotion-startup-662.json",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "scripts/tests/test_desktop_lockfile_promotion_workflow.py",
+    "scripts/tests/test_lockfile_promotion_pr_trigger.py",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #662",
+    "Issue #632",
+    "PR #668",
+    "Verified source run 49234945050 / artifact 16726661291"
+  ],
+  "spec_refs": [
+    "Issue #662",
+    "Issue #632",
+    "AGENTS.md Stage 1 CI policy",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "GitHub Actions per-job permissions and needs.outputs documentation"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python scripts/validate_task_outputs.py --base origin/main --head HEAD",
+    "python -m unittest scripts.tests.test_desktop_lockfile_promotion_workflow",
+    "PR Gate",
+    "Trusted PR Policy Audit",
+    "DCO Check",
+    "License and Provenance Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "desktop-lockfile-promotion-startup-662-v1",
+  "approval_reason": "This task changes a privileged GitHub Actions workflow. The writer will retain contents:write only in a separate job after the read-only validation gate, and the repository's workflow/security attestation policy still requires owner approval before merge.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Reviewed the current Desktop promotion workflow and the prior PR #661 simplification; the workflow still combines event validation and privileged writing in one job and has produced zero-job startup_failure runs.",
+      "Reviewed Issue #662, run 49364907198, PR #668 and Issue #632; the exact Desktop artifact already exists and is independently verifiable, so this task must not regenerate lockfiles or alter manifests.",
+      "Reviewed the existing workflow regression tests and current task-output policy; the implementation is limited to workflow orchestration and test coverage, not application or dependency changes.",
+      "Reviewed GitHub's December 2026 public-repository event policy: pull_request_target is blocked by default after December 2, 2026; removed it and retained workflow_run, push and trusted manual dispatch instead."
+    ],
+    "platform_api_review": [
+      "Reuse GitHub Actions native event contexts, job outputs, needs dependencies and per-job permissions to make the trust boundary explicit.",
+      "Use the already-available GitHub CLI and GitHub REST API from ubuntu-24.04 runners for live PR, status, run and artifact validation; do not checkout or execute PR content in the read-only job.",
+      "Keep actions/checkout pinned to the repository's existing immutable commit only inside the gated writer job, and checkout only the dedicated maintenance branch.",
+      "Do not rely on pull_request_target in this public repository. Promotion is triggered after PR Gate / Trusted PR Policy Audit complete via workflow_run; this avoids elevated pull_request_target context entirely."
+    ],
+    "approved_dependency_review": [
+      "No new package, action, service or dependency is required; reuse the existing pinned checkout action, GitHub-hosted runner, gh CLI, jq, sha256sum and existing workflow test harness.",
+      "The exact source artifact is already pinned by run ID, source SHA/branch, artifact ID/name and SHA-256 digest; no lockfile regeneration or manual file construction is permitted."
+    ],
+    "external_candidates": [
+      {
+        "name": "GitHub Actions native job outputs and per-job permissions",
+        "upstream": "https://docs.github.com/en/actions",
+        "version": "GitHub-hosted workflow platform; no separately pinned runtime dependency",
+        "evidence": "The existing workflow already uses GitHub Actions events and job steps; native needs.<job>.outputs gating and job-scoped permissions provide the required separation without another CI system.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "First-party hosted platform capability; no third-party source code or package is added to the repository.",
+        "maintenance_security": "Maintained by GitHub; per-job permissions and explicit needs dependencies are standard security controls. The writer remains narrowly scoped.",
+        "platform_compatibility": "Compatible with the repository's existing GitHub Actions workflow syntax, ubuntu-24.04 runner and gh CLI usage.",
+        "resource_impact": "Adds one short read-only validation job; the privileged writer runs only when the candidate passes every gate.",
+        "architecture_data_boundary_fit": "The read-only job handles untrusted event metadata without executing PR content; only the dedicated writer can mutate the maintenance branch.",
+        "integration_effort": "Refactor one existing workflow and extend its focused Python regression tests; no new workflow service or dependency.",
+        "migration_exit": "Revert the workflow and test changes if the job separation fails; the existing artifact remains immutable and no lockfile or application state is altered."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "GitHub Actions native read-only validation job, job outputs and per-job permissions",
+    "integration_boundary": ".github/workflows/desktop-lockfile-baseline.yml and its focused workflow regression test",
+    "rationale": "The current single-job workflow has an unresolved zero-job startup_failure despite the prior expression simplification. Splitting event intake and exact source validation into an unprivileged job, then gating a dedicated writer with its validated outputs, directly addresses the failure mode while strengthening least privilege. The exact reviewed artifact already exists, so regenerating or hand-editing lockfiles would add risk and duplicate work.",
+    "reviewed_at": "2026-12-15T03:01:13.102Z",
+    "reviewed_before_implementation": true
+  }
+}
