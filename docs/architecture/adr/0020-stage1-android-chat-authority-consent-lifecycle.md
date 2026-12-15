@@ -17,8 +17,8 @@ The following chat-specific decisions were explicitly authorized by the reposito
 
 ### 1. Authority and device access
 
-- Core Lite is authoritative for synchronized conversations, accepted messages, message state transitions, shared chat events and durable acknowledgements.
-- Android owns only device-local drafts, local presentation state and bounded pending operations until Core Lite accepts them durably.
+- Mother Core is authoritative for synchronized conversations, accepted messages, message state transitions, shared chat events and durable acknowledgements.
+- Android owns only device-local drafts, local presentation state and bounded pending operations until Mother Core accepts them durably.
 - An offline draft or queued message is not a sent, delivered or accepted shared message. Android must not promote local state to shared authority when Core Lite is unreachable.
 - Pairing and device enrollment do not grant blanket chat access. Permissions are default-deny and must be scoped to an explicitly selected conversation and typed operation.
 - A device session must never be treated as an owner session or allowed to call owner-only chat routes. Core Lite revalidates device, session, conversation scope, consent and revocation at operation acceptance/commit.
@@ -43,8 +43,8 @@ The following are semantic states, not approved wire-level enum names:
 
 1. **Local draft:** editable content held on the device; not visible as a shared message.
 2. **Queued locally:** a stable operation ID and idempotency key are persisted in the bounded Android outbox; no durable Core acceptance is implied.
-3. **Submitted:** Core Lite has received the operation but has not yet returned a verified durable acknowledgement.
-4. **Accepted:** Core Lite has committed the message, idempotency outcome and required state change durably; only then may Android mark it accepted and retire the outbox item.
+3. **Submitted:** Mother Core has received the operation but has not yet returned a verified durable acknowledgement.
+4. **Accepted:** Mother Core has committed the message, idempotency outcome and required state change durably; only then may Android mark it accepted and retire the outbox item.
 5. **Retryable failure / terminal rejection:** the UI distinguishes transient transport or service failures from authorization, validation, expiry and policy rejection. Unknown outcomes are reconciled with the same operation identity before retry.
 6. **Cancelled:** cancellation is shown only when the owning service confirms the permitted transition. A local UI action alone does not claim that an accepted server operation was cancelled.
 
