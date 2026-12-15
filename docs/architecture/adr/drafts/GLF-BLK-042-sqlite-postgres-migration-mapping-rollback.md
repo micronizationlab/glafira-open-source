@@ -1,10 +1,10 @@
 # ADR draft — GLF-BLK-042 SQLite to PostgreSQL data and identity migration
 
-- Status: Proposed — owner decision pending
+- Status: Proposed — idempotent runner selected in ADR-050; mapping and rollback evidence gates remain
 - Date: 2026-12-15
 - Related: ADR-0010, ADR-0012, ADR-0015, ADR-0028; GLF-BLK-006, 035, 041
 
-> Unnumbered draft. Mapping, consistency and rollback come before migration tool selection.
+> Requirements draft. The owner selected a project-owned, tool-neutral idempotent runner in ADR-050; mapping, consistency and rollback requirements remain.
 
 ## Context and requirements
 
@@ -12,7 +12,7 @@ Migration must preserve owner data, operation history, permissions, tombstones, 
 
 ## Decision
 
-No migration tool selected. First approve a canonical source-to-target mapping and rollback contract.
+The owner selected a **project-owned, tool-neutral idempotent migration runner** in ADR-050. This draft retains the canonical source-to-target mapping, consistency and rollback contract; selection does not authorize migration or cutover.
 
 ### Mapping artifact (required per table/entity)
 
@@ -43,13 +43,11 @@ Rollback is not a connection-string switch. Before cutover, restore source snaps
 
 ## Required evidence before tool comparison
 
-Complete mapping matrix; representative dataset; write-freeze/change-capture choice; conflict rules; interrupted-run resume; pre/post-cutover rollback drill; measured downtime, disk headroom, WAL growth, RPO/RTO. Candidate native dump/restore, logical replication, application migration runner and frameworks remain unselected.
+Complete mapping matrix; representative dataset; write-freeze/change-capture choice; conflict rules; interrupted-run resume; pre/post-cutover rollback drill; measured downtime, disk headroom, WAL growth, RPO/RTO. The project-owned idempotent runner is selected; native DB utilities as executor, CDC and general ETL frameworks are rejected by ADR-050.
 
 ## Рекомендация (не решение)
 
-Предлагается начать с **versioned mapping + tool-neutral idempotent migration runner**, а не с одноразового ETL. Для первичной выгрузки можно проверить штатные PostgreSQL dump/restore, но они сами по себе не решают identity mapping, tombstones, concurrent outbox и post-cutover rollback. Logical replication/CDC рассматривать только если измеренный downtime этого потребует. Ни один инструмент пока не выбран.
-
-Окончательный выбор технологии и решение по переходу к следующей стадии остаются за владельцем. Версии и лицензии — **не подтверждено**.
+Зафиксированный выбор владельца — **собственный tool-neutral idempotent migration runner** (ADR-050). Native DB utilities как исполнитель, CDC и general ETL framework отклонены. Mapping matrix, идемпотентность, reconciliation, checksums, interruption recovery и rollback остаются обязательными доказательными gates. Выбор не разрешает запуск миграции, cutover или добавление зависимостей.
 
 ## Component and license evidence
 
@@ -133,4 +131,4 @@ For each mapping row record: stable source key; target key; owner partition; par
 
 ## Evidence and owner gate
 
-The migration report must include source/target schema revisions, snapshot identifier, mapping version, per-owner/per-entity counts, checksum totals, quarantined records, conflicts, operation reconciliation, elapsed time, disk/WAL headroom, freeze duration, RPO/RTO observations and rollback outcome. Any unresolved data loss, owner-isolation discrepancy, missing tombstone or unproven reverse mapping blocks cutover. This ADR remains Proposed until owner review; no migration framework or dependency is selected.
+The migration report must include source/target schema revisions, snapshot identifier, mapping version, per-owner/per-entity counts, checksum totals, quarantined records, conflicts, operation reconciliation, elapsed time, disk/WAL headroom, freeze duration, RPO/RTO observations and rollback outcome. Any unresolved data loss, owner-isolation discrepancy, missing tombstone or unproven reverse mapping blocks cutover. The owner-selected runner is recorded in ADR-050; this requirements draft remains Proposed while mapping and rollback evidence gates remain. No migration execution, cutover or dependency addition is authorized.
