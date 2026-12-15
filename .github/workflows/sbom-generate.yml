@@ -50,7 +50,13 @@ jobs:
 
           run_json="$(gh api "repos/$GH_REPO/actions/runs/$run_id")"
           test "$(jq -r '.head_sha' <<<"$run_json")" = "$expected_source_sha"
+          test "$(jq -r '.head_branch' <<<"$run_json")" = "feat/desktop-model-router-settings-483"
           test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+          git fetch --no-tags --depth=1 origin "$expected_source_sha"
+          for path in apps/mother-desktop/package.json apps/mother-desktop/src-tauri/Cargo.toml; do
+            git show "$expected_source_sha:$path" > "$RUNNER_TEMP/source-manifest"
+            cmp --silent "$RUNNER_TEMP/source-manifest" "$path"
+          done
 
           artifact_json="$(gh api "repos/$GH_REPO/actions/runs/$run_id/artifacts")"
           artifact="$(jq -cer --argjson id "$artifact_id" --arg name "$expected_name" '.artifacts[] | select(.id == $id and .name == $name and .expired == false)' <<<"$artifact_json")"
@@ -101,13 +107,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.7" and (.components | type == "array")' docs/sbom/*.cdx.json >/dev/null
+          for bom in docs/sbom/*.cdx.json; do
+            jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.7" and (.components | type == "array")' "$bom" >/dev/null
+          done
           branch="automation/sbom-refresh-${GITHUB_RUN_ID}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
           task_path=".autonomy/tasks/active/sbom-lockfile-cyclonedx-001.json"
-          jq '.outputs += ["docs/sbom/core-lite.cdx.json", "docs/sbom/desktop-node.cdx.json", "docs/sbom/desktop-rust.cdx.json", "docs/sbom/android-gradle.cdx.json"] | .required_output_paths += ["docs/sbom/core-lite.cdx.json", "docs/sbom/desktop-node.cdx.json", "docs/sbom/desktop-rust.cdx.json", "docs/sbom/android-gradle.cdx.json"] | .acceptance_criteria += ["All four checked-in SBOM files validate as CycloneDX 1.7 JSON and are generated from the exact reviewed lockfiles."]' "$task_path" > "$RUNNER_TEMP/sbom-task.json"
+          jq '(.outputs += ["docs/sbom/core-lite.cdx.json", "docs/sbom/desktop-node.cdx.json", "docs/sbom/desktop-rust.cdx.json", "docs/sbom/android-gradle.cdx.json"]) | (.outputs |= unique) | (.required_output_paths += ["docs/sbom/core-lite.cdx.json", "docs/sbom/desktop-node.cdx.json", "docs/sbom/desktop-rust.cdx.json", "docs/sbom/android-gradle.cdx.json"]) | (.required_output_paths |= unique) | (.acceptance_criteria += ["All four checked-in SBOM files validate as CycloneDX 1.7 JSON and are generated from the exact reviewed lockfiles."]) | (.acceptance_criteria |= unique)' "$task_path" > "$RUNNER_TEMP/sbom-task.json"
           mv "$RUNNER_TEMP/sbom-task.json" "$task_path"
           git add docs/sbom/*.cdx.json "$task_path"
           if git diff --cached --quiet; then
