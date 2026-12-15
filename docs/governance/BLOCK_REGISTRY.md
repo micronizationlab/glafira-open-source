@@ -20,7 +20,7 @@
 9. Package identifiers use `WW.PP`: `WW` is the workstream number from the Cross-stage Map (00–16), `PP` is a registry grouping within that workstream. The repository does not currently publish an authoritative package-subnumber taxonomy; PP values below are registry-local grouping labels, not a claim that an implementation package already exists.
 10. Source tags: [ADR] controlling architecture decision with an explicit owner selection (including a merged Proposed ADR whose choice is fixed); [КАТАЛОГ] OSS candidate catalogue; [КАРТА] Owner Architecture Blocks / Cross-stage Reusable Block Integration Map; [REPO] repository implementation or lockfile; [DOC] supporting architecture/specification document.
 
-**Selected-block inventory completeness:** the canonical primary block table currently contains **46 unique REGISTERED records**, each with a controlling ADR/evidence reference. This is an inventory count, not an implementation or production-readiness claim.
+**Selected-block inventory completeness:** the canonical primary block table currently contains **75 unique REGISTERED records**, each with a controlling ADR/evidence reference. This is an inventory count, not an implementation or production-readiness claim.
 
 ## A) Scope
 
@@ -36,7 +36,7 @@ Counts below are taken from the corresponding workstream maps and preserve the c
 
 | Направление | REGISTERED | CANDIDATE | NEEDS_ADR | GAP | P0/P1/P2 |
 |---|---:|---:|---:|---:|---|
-| [WS-01 — AI Core](workstreams/WS-01-ai-core.md) | 2 | 8 | 0 | не распределён | не размечено |
+| [WS-01 — AI Core](workstreams/WS-01-ai-core.md) | 7 | 11 | 0 | не распределён | не размечено |
 | [WS-02 — AI Engines](workstreams/WS-02-ai-engines.md) | 8 | 4 | 0 | не распределён | не размечено |
 | [WS-03 — Memory & Knowledge](workstreams/WS-03-memory-knowledge.md) | 2 | 13 | 0 | не распределён | не размечено |
 | [WS-04 — Workflow & Task Management](workstreams/WS-04-workflow-task-management.md) | 3 | 8 | 0 | не распределён | не размечено |
@@ -44,17 +44,17 @@ Counts below are taken from the corresponding workstream maps and preserve the c
 | [WS-06 — Identity & Security](workstreams/WS-06-identity-security.md) | 11 | 14 | 0 | не распределён | не размечено |
 | [WS-07 — Device Bridge & Network](workstreams/WS-07-device-bridge-network.md) | 6 | 12 | 0 | не распределён | не размечено |
 | [WS-08 — Data & Backup](workstreams/WS-08-data-backup.md) | 9 | 7 | 0 | не распределён | не размечено |
-| [WS-09 — Client Applications & UI](workstreams/WS-09-client-applications-ui.md) | 21 | 32 | 0 | 4 | не размечено |
+| [WS-09 — Client Applications & UI](workstreams/WS-09-client-applications-ui.md) | 21 | 33 | 0 | 4 | не размечено |
 | [WS-10 — Voice & Multimodal (frozen)](workstreams/WS-10-voice-multimodal.md) | 0 | 5 | 0 | не распределён | не размечено |
 | [WS-11 — Observability & Quality](workstreams/WS-11-observability-quality.md) | 3 | 15 | 0 | не распределён | не размечено |
 
 
 
-**Canonical totals (primary block table, unique IDs): 46 REGISTERED, 134 CANDIDATE and 2 NEEDS_ADR.** WS-01…WS-11 account for 43 REGISTERED, 116 CANDIDATE and 1 NEEDS_ADR. WS-12 contributes 4 REGISTERED (GLF-BLK-030, 031, 037, 043) and 0 NEEDS_ADR. GLF-BLK-030 is cross-referenced in WS-09 but excluded from WS-09 status counts and counted only under WS-12. Four WS-09 decision gaps remain unnumbered and count only as GAP. Candidate allocation is 116 unique mapped candidates plus 18 explicitly unallocated candidates = 134 unique CANDIDATE records. Multi-slot candidates GLF-CAN-132, 133 and 136 are listed as cross-workstream references; they are counted once in the canonical total, not again in secondary workstream totals.
+**Canonical totals (primary block table, unique IDs): 75 REGISTERED, 145 CANDIDATE and 0 NEEDS_ADR.** WS-01…WS-11 account for 71 REGISTERED, 127 CANDIDATE and 0 NEEDS_ADR. WS-12 contributes 4 REGISTERED (GLF-BLK-030, 031, 037, 043) and 0 NEEDS_ADR. GLF-BLK-030 is cross-referenced in WS-09 but excluded from WS-09 status counts and counted only under WS-12. Four WS-09 coverage gaps remain unnumbered and count only as GAP. Candidate allocation is 127 unique mapped candidates across WS-01…WS-11 plus 18 candidates outside those eleven maps = 145 unique CANDIDATE records; GLF-CAN-095 is separately allocated to WS-00.03, while the other 17 entries have no confirmed WS-01…WS-11 mapping. Multi-slot candidates GLF-CAN-132, 133 and 136 are cross-workstream references and are counted once in the canonical total.
 
-## A2) Candidate allocation — 18 unallocated to WS-01…WS-11
+## A2) Candidate allocation — 18 candidates outside WS-01…WS-11
 
-The following candidate IDs exist in the canonical block table but are not listed in any of the eleven WS-01…WS-11 workstream maps. They are explicitly marked **UNALLOCATED — direction mapping not confirmed**. This is an allocation note only: no workstream, package, capability, priority or GAP_CODE is invented, and no candidate status is changed.
+The following candidate IDs are outside the eleven WS-01…WS-11 workstream maps. GLF-CAN-095 is separately allocated to WS-00.03; the remaining entries are unallocated because their direction mapping is not confirmed. This is an allocation note only: no workstream, package, capability, priority or GAP_CODE is invented, and no candidate status is changed.
 
 | Candidate | Allocation status |
 |---|---|
@@ -67,7 +67,7 @@ The following candidate IDs exist in the canonical block table but are not liste
 | GLF-CAN-090 | UNALLOCATED — direction mapping not confirmed |
 | GLF-CAN-092 | UNALLOCATED — direction mapping not confirmed |
 | GLF-CAN-093 | UNALLOCATED — direction mapping not confirmed |
-| GLF-CAN-095 | GitHub Actions reusable workflow kit | micronizationlab/glafira-open-source@main (snapshot e9f8e1d) | 1/2 | 00.03 | Project license direction Apache-2.0; root LICENSE published; third-party audit in progress | Reusable CI workflow patterns for trusted build, verification, attestations and maintenance boundaries | CANDIDATE | [КАРТА][REPO] |
+| GLF-CAN-095 | Allocated to WS-00.03 — GitHub Actions reusable workflow kit; outside WS-01…WS-11 maps |
 | GLF-CAN-105 | UNALLOCATED — direction mapping not confirmed |
 | GLF-CAN-106 | UNALLOCATED — direction mapping not confirmed |
 | GLF-CAN-107 | UNALLOCATED — direction mapping not confirmed |
@@ -129,6 +129,12 @@ The following candidate IDs exist in the canonical block table but are not liste
 | GLF-BLK-045 | OpenTelemetry SDK + structlog observability | OpenTelemetry SDK (GLF-CAN-096) + structlog (GLF-CAN-075); exact releases не подтверждены | 1, 2 | 11.01 | Exact artifact licenses/notices не подтверждены | Correlated logs/traces; redaction; bounded retention; explicit consent | REGISTERED | [GLF-BLK-045 owner decision 2026-12-15] |
 | GLF-BLK-046 | Retrieval baseline / vector-need assessment | SQLite FTS5 (GLF-CAN-094; exact build не подтверждено); no vector DB selected | 1, 2 | 03.02 | SQLite public domain; exact build evidence не подтверждено | FTS5 + structured retrieval baseline; need-evidence before any vector DB | REGISTERED | [GLF-BLK-046 owner decision 2026-12-15] |
 | GLF-BLK-047 | Backup / restore — restic engine selected | restic/restic@exact version/commit не подтверждены; owner-selected engine | 1, 2 | 08.11 | BSD-2-Clause per catalogue note; exact release/provenance/notices not independently confirmed | Portable encrypted backup using restic; local disk + offsite media; owner key + offline escrow; no cloud destination; DB consistency and restore evidence remain gates | REGISTERED | [ADR-051][GLF-BLK-047] |
+| GLF-BLK-048 | Android Ed25519 API 26–32 compatibility | Bouncy Castle (GLF-CAN-099; exact artifact/version не подтверждено); direct instance; software custody | 1, 2 | 06.16 | Exact artifact license/notices не подтверждено | Ed25519 device signing; no global provider replacement; explicit software-key custody | REGISTERED | [GLF-BLK-048 owner decision 2026-12-15] |
+| GLF-BLK-052 | TypeScript OpenAPI type generation — openapi-typescript | openapi-ts/openapi-typescript@exact release/revision не подтверждены | 1, 2 | 01.09 | Exact release license/notices не подтверждены | Generate TypeScript types from authoritative OpenAPI contracts; generated types do not own authorization or API semantics | REGISTERED | [ADR-0029] |
+| GLF-BLK-053 | Kotlin OpenAPI client generation — Fabrikt | fabrikt-io/fabrikt@exact release/revision не подтверждены | 1, 2 | 01.10 | Exact release license/notices не подтверждены | Generate Kotlin client contract types from authoritative OpenAPI; generated client does not own permissions or business policy | REGISTERED | [ADR-0030] |
+| GLF-BLK-054 | Typed Python Core configuration — pydantic-settings | pydantic/pydantic-settings@exact release/revision не подтверждены | 1, 2 | 01.11 | Exact release license/notices не подтверждены | Typed and validated Core settings with explicit source precedence; secret fields require redaction | REGISTERED | [ADR-0031] |
+| GLF-BLK-055 | UUIDv7 identifier generation — uuid-utils | aminalaee/uuid-utils@exact release/revision не подтверждены | 1, 2 | 01.12 | Exact release license/notices не подтверждены | Selected Python UUIDv7 generation utility; existing persisted identifiers remain immutable | REGISTERED | [ADR-0032] |
+| GLF-BLK-056 | Core file coordination — filelock | tox-dev/filelock@exact release/revision не подтверждены | 1, 2 | 01.13 | Exact release license/notices не подтверждены | Bounded cross-platform file-level mutual exclusion; not a database transaction or distributed lock | REGISTERED | [ADR-0033] |
 | GLF-BLK-057 | Workflow task scheduling — taskito | Canonical upstream/repository and exact artifact не подтверждены в ADR-0034 | 1, 2 | 04.08 | Exact release license/notices не подтверждены | Scoped workflow/task scheduling; Mother Core durable operation log remains authoritative; no second durable operation store | REGISTERED | [ADR-0034] |
 | GLF-BLK-058 | Bounded transient retries — Tenacity | jd/tenacity@exact release/revision не подтверждены | 1, 2 | 04.09 | Exact release license/notices не подтверждены | Bounded retries for transient/idempotent operations; deadlines, cancellation and idempotency remain application contracts | REGISTERED | [ADR-0035] |
 | GLF-BLK-059 | Python OS credential-store adapter — keyring | jaraco/keyring@exact release/revision не подтверждены | 1, 2 | 06.18 | MIT package metadata; exact release and backend licenses/notices require verification | OS credential-store adapter only; Core-owned sessions, policy and identity authority remain authoritative | REGISTERED | [ADR-0036] |
@@ -151,13 +157,12 @@ The following candidate IDs exist in the canonical block table but are not liste
 | GLF-BLK-076 | Localization & Dynamic Layout Contract — GLF-CAN-137 | Project-owned GLAFIRA contract; implementation/version not applicable/not authorized | 1, 2 | 09.39 | Project documentation Apache-2.0; third-party asset audit separate | Define localization, long-text, font-scaling and responsive behavior for statuses, confirmations and warnings | REGISTERED | [ADR-0049] |
 | GLF-BLK-077 | Rust structured instrumentation — tracing + tracing-subscriber | tokio-rs/tracing@exact crate releases/features не подтверждены | 1, 2 | 11.12 | Exact crate licenses/notices не подтверждены | Rust structured instrumentation/subscriber pair; complements OpenTelemetry/structlog; no exporter or backend selected | REGISTERED | [ADR-0050] |
 | GLF-BLK-078 | Kotlin logging facade — Kermit | touchlab/Kermit@exact release/revision не подтверждены | 1, 2 | 11.13 | Exact release license/notices не подтверждены | Kotlin client logging facade; complements existing observability boundary; no telemetry backend or unrestricted export selected | REGISTERED | [ADR-0051] |
-| GLF-BLK-048 | Android Ed25519 API 26–32 compatibility | Bouncy Castle (GLF-CAN-099; exact artifact/version не подтверждено); direct instance; software custody | 1, 2 | 06.16 | Exact artifact license/notices не подтверждено | Ed25519 device signing; no global provider replacement; explicit software-key custody | REGISTERED | [GLF-BLK-048 owner decision 2026-12-15] |
 
-**Primary block arithmetic:** GLF-BLK-001–040 (40) + GLF-BLK-041–043 (3) + GLF-BLK-044–048 (5) = **48 unique primary block records**. Repeated references in secondary tables do not create additional records.
+**Primary block arithmetic:** GLF-BLK-001–040 (40) + GLF-BLK-041–043 (3) + GLF-BLK-044–048 (5) + GLF-BLK-052–078 (27) = **75 unique primary block records**. Repeated references in secondary tables do not create additional records.
 
-### Catalogue/map-only candidates (not ADR-selected)
+### Catalogue/map-only candidates (artifact records remain CANDIDATE)
 
-The following are listed for discovery traceability only. Unless an owner-selected use is recorded in a merged controlling ADR, they remain `CANDIDATE`; a family-level selection does not pin an exact release, commit or license. The catalogue's own license notes are preserved where present.
+These rows track package/artifact candidates, not capability status. A family-level use may be owner-selected in a merged controlling ADR and represented by a separate `REGISTERED` GLF-BLK record; the corresponding GLF-CAN row remains `CANDIDATE` until exact release, provenance, direct/transitive licenses and notices are verified. No package installation or implementation is implied. The catalogue's own license notes are preserved where present.
 
 | ID | Название | Repo@version | Stage | Package | Лицензия | Capabilities | Статус | Источник |
 |---|---|---|---|---|---|---|---|---|
@@ -304,16 +309,19 @@ The following are listed for discovery traceability only. Unless an owner-select
 | GLF-CAN-135 | Accessibility Evidence Matrix | Project-owned architecture contract; no external provider/repository selected | 1/2 | 09.05 | Not applicable to a conceptual contract; no external dependency selected | Trace token/component/platform checks and evidence; distinguish automated HEX-pair calculations from rendered UI, assistive technology and native accessibility evidence. | CANDIDATE | [OWNER][PROPOSED] |
 | GLF-CAN-136 | Error & Recovery Presentation Contract | Project-owned architecture contract; no external provider/repository selected | 1/2 | 04.01 / 09.05 | Not applicable to a conceptual contract; no external dependency selected | Map Core/Bridge failures to user messages and safe actions; distinguish transient/permanent failures, retry eligibility, idempotent replay and verified recovery. | CANDIDATE | [OWNER][PROPOSED] |
 | GLF-CAN-137 | Localization & Dynamic Layout Contract | Project-owned architecture contract; no external provider/repository selected | 1/2 | 09.05 | Not applicable to a conceptual contract; no external dependency selected | Specify localization, long-text, font scaling and responsive behavior for statuses, confirmation controls and warnings; no localization provider selected. | CANDIDATE | [OWNER][PROPOSED] |
-
+| GLF-CAN-138 | openapi-typescript | https://github.com/openapi-ts/openapi-typescript | 01/1,2 | не подтверждено для точного релиза/артефакта | TypeScript OpenAPI type generation; selected capability has a separate REGISTERED block; exact release/provenance/license remain open | CANDIDATE | [OWNER][ADR-0029] |
+| GLF-CAN-139 | Fabrikt | https://github.com/fabrikt-io/fabrikt | 01/1,2 | не подтверждено для точного релиза/артефакта | Kotlin OpenAPI client generation; selected capability has a separate REGISTERED block; exact release/provenance/license remain open | CANDIDATE | [OWNER][ADR-0030] |
 | GLF-CAN-140 | taskito | Upstream/repository not confirmed in ADR-0034 | 04/1,2 | не подтверждено | Workflow task scheduling; selected capability has a separate REGISTERED block; exact upstream, release and license remain open | CANDIDATE | [OWNER][ADR-0034] |
 | GLF-CAN-141 | pulse-queue | Upstream/repository not confirmed | 04/1,2 | не подтверждено | Alternative queue candidate; explicitly unselected by owner | CANDIDATE | [КАТАЛОГ] |
-
 | GLF-CAN-142 | Python keyring | https://github.com/jaraco/keyring | 06/1,2 | MIT metadata; exact release/backend licenses not confirmed | OS credential-store adapter; selected family has a separate REGISTERED block; exact release/provenance/backend license evidence pending | CANDIDATE | [OWNER][ADR-0036] |
 | GLF-CAN-143 | tauri-plugin-secure-store | Canonical upstream/repository not confirmed in ADR-0037 | 06/1,2 | не подтверждено | Tauri secure-store adapter; selected capability has a separate REGISTERED block; upstream/artifact/license evidence pending | CANDIDATE | [OWNER][ADR-0037] |
+| GLF-CAN-144 | tracing + tracing-subscriber | https://github.com/tokio-rs/tracing | 11/1,2 | не подтверждено для точных crate releases | Rust structured instrumentation; selected capability has a separate REGISTERED block; exact crates/features/license evidence pending | CANDIDATE | [OWNER][ADR-0050] |
 | GLF-CAN-145 | Python qrcode / qrcode.react | Exact upstream repositories not confirmed in ADR-0038 | 07/1,2 | не подтверждено | QR presentation libraries; selected capability has a separate REGISTERED block; exact artifacts/releases/licenses pending | CANDIDATE | [OWNER][ADR-0038] |
 | GLF-CAN-146 | kotlinx-datetime | https://github.com/Kotlin/kotlinx-datetime | 07/1,2 | не подтверждено для точного релиза/артефакта | Kotlin date/time representation; selected family has a separate REGISTERED block; exact release/provenance/license pending | CANDIDATE | [OWNER][ADR-0039] |
+| GLF-CAN-147 | pydantic-settings | https://github.com/pydantic/pydantic-settings | 01/1,2 | не подтверждено для точного релиза/артефакта | Typed Python Core settings; selected capability has a separate REGISTERED block; exact release/provenance/license remain open | CANDIDATE | [OWNER][ADR-0031] |
 | GLF-CAN-148 | Alembic | https://github.com/sqlalchemy/alembic | 08/1,2 | MIT metadata; exact release/transitive licenses not confirmed | SQLAlchemy schema migration management; selected capability has a separate REGISTERED block; exact release/provenance/license evidence pending | CANDIDATE | [OWNER][ADR-0040] |
-| GLF-CAN-144 | tracing + tracing-subscriber | https://github.com/tokio-rs/tracing | 11/1,2 | не подтверждено для точных crate releases | Rust structured instrumentation; selected capability has a separate REGISTERED block; exact crates/features/license evidence pending | CANDIDATE | [OWNER][ADR-0050] |
+
+
 > **Owner exclusions:** GLF-CAN-127 (Occular-OCR) is intentionally not allocated or listed: model weights use Modified AI Pubs OpenRAIL-M, which the owner has determined incompatible with the project's Apache-2.0 direction. Tesseract is also intentionally excluded per owner direction; RapidOCR remains the OCR candidate. These exclusions are not candidate records and must not be reintroduced by catalogue synchronization.
 
 
@@ -376,6 +384,7 @@ The compact B-table is the required index. The following trace tables supply the
 | GLF-BLK-036–040 | ADR-0023; PR #475 is identified as prerequisite | Rust/Python/Desktop test categories described in ADR-0023; passing run evidence not linked | Health-check latency/restart resource benchmark not confirmed | Protected model runtime deployment not confirmed | Owner-accepted ADR-0023; 2026-12-14 |
 
 **Candidate evidence rule:** GLF-CAN-001–090 have only catalogue/map discovery provenance unless a specific row says otherwise. Exact platform compatibility, offline behavior, resource use, tests, benchmarks and deployments are **не подтверждено** until a source-specific review or proof exists. Candidate rows do not inherit evidence from a similarly named registered block.
+
 
 ## C) Requirements coverage
 
