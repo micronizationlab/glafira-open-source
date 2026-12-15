@@ -44,7 +44,6 @@
 | [GLF-CAN-081](../BLOCK_REGISTRY.md) | Native platform credential vault APIs | **CANDIDATE** |
 | [GLF-CAN-098](../BLOCK_REGISTRY.md) | pyhpke | **CANDIDATE** |
 | [GLF-CAN-099](../BLOCK_REGISTRY.md) | Bouncy Castle (bcprov) | **CANDIDATE — selected family; exact artifact/version pending** |
-| [GLF-CAN-099](../BLOCK_REGISTRY.md) | Bouncy Castle (bcprov) | **CANDIDATE — selected family; exact artifact/version pending** |
 | [GLF-CAN-125](../BLOCK_REGISTRY.md) | rfc9180-py | **CANDIDATE** |
 
 ## Ownership and boundaries
