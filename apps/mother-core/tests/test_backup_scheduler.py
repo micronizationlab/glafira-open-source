@@ -67,9 +67,10 @@ class BackupSchedulerTests(unittest.TestCase):
         self.assertEqual(self.scheduler._verify_manifest(manifest_path, self.key)["backup_id"], outcome.backup_id)
 
     def test_automatic_schedule_runs_once_per_local_calendar_day(self) -> None:
-        self.now = datetime(2026, 12, 11, 1, 59, tzinfo=timezone.utc)
+        local_tz = datetime.now().astimezone().tzinfo
+        self.now = datetime(2026, 12, 11, 1, 59, tzinfo=local_tz)
         self.assertIsNone(self.scheduler.run_due_once())
-        self.now = datetime(2026, 12, 11, 2, 0, tzinfo=timezone.utc)
+        self.now = datetime(2026, 12, 11, 2, 0, tzinfo=local_tz)
         first = self.scheduler.run_due_once()
         self.assertIsNotNone(first)
         self.assertEqual(first.kind, "automatic")
