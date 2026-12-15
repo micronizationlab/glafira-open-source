@@ -45,30 +45,6 @@ def _cursor_decode(cursor: str | None, device_id: str, conversation_id: str) -> 
         raise HTTPException(400, "Malformed or conversation-mismatched chat cursor") from None
 
 
-def _session_and_grant(connection: sqlite3.Connection, token: str | None,
-                       conversation_id: str, scope: str) -> dict:
-    session = IdentityStore.__new__(IdentityStore)
-    # Use the same Database instance bound by the caller; the connection-scoped
-    # validator keeps session and conversation grant in one SQLite snapshot.
-    store = getattr(connection, "_glafira_identity_store", None)
-    if store is None:
-        raise HTTPException(401, "Trusted device session missing, expired or revoked")
-    current = store.get_device_session_in_connection(connection, token or "")
-    if current is None:
-        raise HTTPException(401, "Trusted device session missing, expired or revoked")
-    grant = connection.execute(
-        """SELECT 1 FROM chat_permissions
-           WHERE device_id=? AND conversation_id=? AND revoked_at IS NULL
-             AND expires_at>? AND EXISTS (
-               SELECT 1 FROM json_each(chat_permissions.scopes_json) s WHERE s.value=?
-             ) LIMIT 1""",
-        (current["device_id"], conversation_id, _stamp(), scope),
-    ).fetchone()
-    if grant is None:
-        raise HTTPException(403, f"No {scope} grant for this device and conversation")
-    return current
-
-
 def create_chat_router() -> APIRouter:
     router = APIRouter()
 
