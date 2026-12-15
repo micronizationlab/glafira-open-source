@@ -7,7 +7,8 @@
 - **Scope:** Registry-only inventory of the frozen Voice & Multimodal workstream; no implementation or voice specification work is included.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); this sheet preserves its current statuses and does not independently promote candidates.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
-- **Relevant ADR/evidence:** `Product Scope Freeze`, `OSS_COMPONENT_CATALOG.md`
+- **Scope freeze:** [Product Scope Freeze](../../architecture/PRODUCT_SCOPE_FREEZE.md).
+- **Candidate source:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md).
 
 ## Registered blocks
 
