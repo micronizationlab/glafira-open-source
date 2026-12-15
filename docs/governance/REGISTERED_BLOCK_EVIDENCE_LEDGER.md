@@ -7,7 +7,7 @@
 
 ## Owner-confirmed project-wide policy
 
-- Platforms: Windows 10/11 x64; Android API 26–33+ with minSdk 26 and targetSdk 33+.
+- Platforms: Windows 10/11 x64; Android minSdk 26 and targetSdk 35 on current main (satisfies the owner target of 33+).
 - Offline is mandatory for the Core Lite development/test harness, Bridge pairing, and backup/restore. These are requirements; acceptance evidence is tracked separately and is not implied by the requirement.
 - Qwen weights: internal evaluation/inference only. Distribution, bundling, mirroring, and redistribution of model weights are **not approved**.
 - Redis: CANDIDATE / not used. No version or license model is selected.
