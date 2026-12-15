@@ -128,6 +128,8 @@ The following entries remain **CANDIDATE** and are linked for evaluation only:
 - **GLF-CAN-081 — native platform credential vault APIs:** relevant to Android Keystore/key-wrapping and platform custody. It does not itself prove Ed25519 signing availability below API 33.
 - **GLF-CAN-099 — Bouncy Castle:** intentionally not allocated as a separate candidate ID because it is already discussed as an alternative in this draft. It remains an unselected alternative, not a REGISTERED block.
 
+- **GLF-CAN-126 — hpke-http:** not applicable to device-signing identity; HTTP-layer HPKE middleware does not supply Ed25519 key generation, signing or private-key custody. It remains linked only to the separate GLF-BLK-032 integration assessment.
+
 Conscrypt is discussed as a research alternative in this draft but has no separate candidate ID in the current registry; do not invent one or imply registry status. All candidate links are traceability only and do not authorize dependency changes.
 
 ## Approval
