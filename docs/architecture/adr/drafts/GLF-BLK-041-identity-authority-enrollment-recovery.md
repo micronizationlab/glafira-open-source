@@ -133,7 +133,7 @@ Device-local drafts and settings remain available according to ADR-0010. Shared 
 
 Recovery is a distinct, high-risk owner lifecycle operation, not ordinary login and not a provider password-reset shortcut.
 
-- The recovery proof must be independent of all sessions and device credentials declared lost. Acceptable proof mechanisms are deliberately **not selected** here; they require a separate owner decision after threat-model and operational evidence.
+- The recovery proof must be independent of all sessions and device credentials declared lost. The owner selected Core-generated recovery material with a stored verifier; no external cryptographic library is introduced for this capability. Recovery-flow threat-model, rate-limit and failure-injection evidence remains required before implementation.
 - Provider authentication alone, email possession alone, LAN access, possession of a QR code, or an unauthenticated support request is insufficient proof of GLAFIRA owner authority.
 - Recovery initiation is rate-limited and creates a short-lived, single-use recovery transaction. Replays and concurrent attempts cannot issue multiple replacement authorities.
 - The owner must review the affected devices and confirm revocation/re-enrollment consequences. If the owner cannot be reliably authenticated, recovery fails closed; no support/operator backdoor is implied.
@@ -192,7 +192,7 @@ The draft is ready for owner review only when each item has reproducible evidenc
 5. Sessions are device-bound, short-lived, revocable and never migrated as identity.
 6. Every privileged operation rechecks current authority, session, device and permission state.
 7. Offline clients cannot claim current authorization or promote cached identity.
-8. Recovery proof is independent of lost credentials, rate-limited, auditable and fail-closed; the actual proof method remains an owner decision.
+8. Recovery proof is independent of lost credentials, rate-limited, auditable and fail-closed; Core-generated recovery material and stored verifier are the owner-selected mechanism. Operational evidence remains open.
 9. Migration preserves stable identity, grants, revocations, audit provenance and operation receipts without copying secrets or creating dual writers.
 10. Provider failure never transfers domain authority or opens access.
 11. No private key, bearer token, password or recovery secret appears in logs, exports or audit events.
@@ -229,7 +229,7 @@ The owner has answered all five P questions. These are binding product/security 
 Requirements/evidence draft; provider direction is fixed by ADR-049. No code, dependencies, manifests, workflows, RRS or WS13–WS16 changes. Voice remains frozen. No production-readiness claim.
 
 
-## Implementation component options — owner decision pending
+## Implementation component options — owner decision recorded below
 
 The authority choice is closed: identity lifecycle and authorization remain Core-owned. This section compares implementation approaches only. It does not reopen identity-provider selection, authorize a new dependency, or change the Proposed status.
 
@@ -260,7 +260,7 @@ The authority choice is closed: identity lifecycle and authorization remain Core
 
 ### Non-decisions
 
-No library, framework, token format, session duration, recovery factor, key-custody product or additional dependency is selected here. Keycloak and Authentik remain rejected. Core-owned identity remains fixed. Status remains **Proposed** pending owner choice and evidence.
+The owner-selected implementation components are recorded in the following section: stdlib/current-stack sessions and enrollment challenge, Core policy functions, Core-generated recovery material with stored verifier, and Ed25519 via the existing `cryptography` dependency. Authlib, Casbin, Oso, dedicated protocol components, external crypto libraries for recovery, Keycloak and Authentik are rejected. Core-owned identity remains fixed. The ADR lifecycle status remains **Proposed**; implementation and security evidence gates remain open.
 
 
 ## Owner decision — implementation components (2026-12-15)
