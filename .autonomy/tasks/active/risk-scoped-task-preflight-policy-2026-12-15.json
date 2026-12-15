@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "risk-scoped-task-preflight-policy-2026-12-15",
+  "title": "Scope task and reuse-first gates to implementation risk",
+  "module": "ci-governance",
+  "goal": "Simplify reuse-first enforcement so task JSON is required only for application code, contracts, dependencies and runtime configuration, while the two-phase preflight is required only for application code, contracts and dependencies. Documentation, CI workflows, CI validator scripts and tests must not require a task record or preflight. Keep contract validation, forbidden dependency/provenance checks, required-ci, DCO and branch protection unchanged.",
+  "inputs": [
+    "Current AGENTS.md reuse-first gate and docs/dependencies/reuse-first-policy.json",
+    "scripts/validate_reuse_first.py and scripts/tests/test_validate_reuse_first.py",
+    ".github/workflows/pr-gate.yml policy-checks job",
+    "scripts/validate_active_tasks.py and scripts/validate_task_outputs.py behavior",
+    "PR #701 and #702 CI results demonstrating task/preflight checks block workflow-only work"
+  ],
+  "outputs": [
+    "Risk-based task-required and preflight-required path classification",
+    "Regression coverage for docs, workflow, CI scripts, tests, application code, contracts, dependencies and runtime configuration",
+    "Policy-checks validation of changed task records only, plus existing contract and forbidden dependency checks",
+    "AGENTS.md and machine-readable policy aligned with the simplified gate"
+  ],
+  "acceptance_criteria": [
+    "Task JSON is required only when a PR changes application source, contracts/schemas/API contracts, dependency manifests/lockfiles or runtime configuration.",
+    "Docs, .github/workflows, scripts used as CI validators, and tests do not require a task JSON; mixed PRs still require one task if any path is task-required.",
+    "Two-phase preflight is required only when a PR changes application source, contracts or dependencies; runtime-configuration-only PRs require one task JSON but no separate preflight commit.",
+    "The validator retains exact-one-task, task schema, reuse assessment, preflight ordering, allowed_paths and forbidden_paths enforcement for the categories where each applies.",
+    "Policy-checks validates active task JSON only when the PR changes an active task record or the task schema; unrelated docs/workflow/script/test PRs are not blocked by unrelated active task records.",
+    "Architecture/contract validation and forbidden dependency/provenance checks remain selected for relevant changes.",
+    "required-ci, DCO, branch protection, required status names and CI enforcement are unchanged.",
+    "Tests cover all path categories and mixed PR boundaries."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/risk-scoped-task-preflight-policy-2026-12-15.json",
+    "AGENTS.md",
+    "docs/dependencies/reuse-first-policy.json",
+    "scripts/validate_reuse_first.py",
+    "scripts/tests/test_validate_reuse_first.py",
+    ".github/workflows/pr-gate.yml"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "RRS/**",
+    "Voice/**",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/pyproject.toml",
+    "**/requirements*.txt",
+    "**/gradle.lockfile",
+    "**/*.gradle",
+    "**/*.gradle.kts",
+    "branch protection and repository rulesets"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/risk-scoped-task-preflight-policy-2026-12-15.json",
+    "AGENTS.md",
+    "docs/dependencies/reuse-first-policy.json",
+    "scripts/validate_reuse_first.py",
+    "scripts/tests/test_validate_reuse_first.py",
+    ".github/workflows/pr-gate.yml"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Existing PR Gate and Python unittest infrastructure",
+    "Existing architecture contract and license/provenance validators"
+  ],
+  "spec_refs": [
+    "AGENTS.md Reuse-first component integration policy",
+    "docs/dependencies/reuse-first-policy.json"
+  ],
+  "required_checks": [
+    "DCO Sign-off",
+    "policy-checks",
+    "required-ci",
+    "scripts.tests.test_validate_reuse_first"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "risk-scoped-task-preflight-policy-2026-12-15-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected current validator: implementation_globs incorrectly includes scripts/** and .github/workflows/** and forces one task plus preflight for all of them.",
+      "Inspected policy-checks: active-task schema validation currently runs for every PR even when no task record changes.",
+      "Inspected task-output validator: it already validates only changed active task records and does not require task JSON when none changed.",
+      "Inspected CI scope classifier and architecture/license checks to preserve contract and forbidden dependency checks."
+    ],
+    "platform_api_review": [
+      "No new platform API or external service is needed; classification uses the existing exact Git diff and GitHub PR base/head SHAs."
+    ],
+    "approved_dependency_review": [
+      "No new dependencies; use Python standard library, existing unittest and current GitHub Actions."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing risk-aware path classifiers and validators",
+        "upstream": "internal: scripts/validate_reuse_first.py and scripts/classify_ci_scope.py",
+        "version": "main@061d52efe49b13df58293f0807346f05f247165c",
+        "evidence": "The repository already has path-aware CI selection, task-output validation, architecture contracts and license/provenance checks. The defect is overbroad task/preflight gating, not a missing external component.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party code or license change.",
+        "maintenance_security": "Standard-library path classification with explicit policy categories; mixed changes fail closed into the stricter category.",
+        "platform_compatibility": "Existing Python 3.12 GitHub Actions runner.",
+        "resource_impact": "Negligible; changed-path classification and a conditional schema validation step.",
+        "architecture_data_boundary_fit": "CI-only repository policy; no application authority, runtime behavior or data egress changes.",
+        "integration_effort": "Focused validator, workflow policy-check and regression test updates.",
+        "migration_exit": "Revert the policy, validator, workflow and tests together; no data migration or runtime dependency change."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing risk-aware path classifiers and validators",
+    "integration_boundary": "scripts/validate_reuse_first.py and policy-checks in .github/workflows/pr-gate.yml.",
+    "rationale": "The current policy treats CI scripts and workflow definitions as application implementation. Narrowing enforcement to actual application, contract, dependency and runtime-configuration risks preserves the substantive controls while removing irrelevant task/preflight blockers from documentation and CI maintenance.",
+    "reviewed_at": "2026-12-15T11:36:00Z",
+    "reviewed_before_implementation": true
+  }
+}
