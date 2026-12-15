@@ -2,7 +2,7 @@
 
 - **Status:** Proposed — owner decision recorded 2026-12-15; validation gates remain
 - **Date:** 2026-12-15
-- **Decision owner:** Repository owner (decision not yet requested)
+- **Decision owner:** Project owner
 - **Related:** ADR-0013, ADR-0020, ADR-0026; `docs/governance/UPSTREAM_LICENSE_COMPATIBILITY_AUDIT_2026-12-15.md`
 
 > This is an unnumbered working draft. It is not an accepted ADR, implementation authorization, dependency selection, or production-readiness statement.
@@ -144,3 +144,8 @@ No candidate status changes, dependency selection or implementation authorizatio
 - **Owner decision:** Recorded 2026-12-15 — OkHttp CertificatePinner (GLF-CAN-097).
 - **Decision date:** 2026-12-15.
 - **Conditions:** Complete platform/provider evidence, pin/rotation/recovery threat review, license/notice verification, negative tests, and resource measurements. No code or dependency changes are authorized by this draft.
+
+
+## Owner selection confirmation — 2026-12-15
+
+The owner selection of Android OkHttp CertificatePinner (GLF-CAN-097) is fixed. This is not an invitation to compare or reselect a TLS pinning provider. Exact artifact version, certificate-versus-SPKI pin representation, intermediate-chain behavior, backup-pin rotation, fail-closed recovery and license/notices remain evidence gates. No dependency or implementation is authorized.
