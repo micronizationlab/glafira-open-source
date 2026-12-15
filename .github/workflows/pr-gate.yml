@@ -97,8 +97,7 @@ jobs:
           done <<< "$changed_paths"
           echo "changed=$task_changed" >> "$GITHUB_OUTPUT"
 
-      - name: Install pinned active-task schema validator
-        if: github.event_name != 'pull_request' || steps.task_scope.outputs.changed == 'true'
+      - name: Install pinned JSON Schema dependency for CI test discovery
         run: python -m pip install --disable-pip-version-check "jsonschema==4.23.0"
 
       - name: Validate every active autonomy task
