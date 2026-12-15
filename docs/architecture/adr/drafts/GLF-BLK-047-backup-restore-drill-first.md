@@ -47,7 +47,7 @@ Successful isolated restore; corrupted archive, wrong key, missing chunk, interr
 
 ## Рекомендация (не решение)
 
-Зафиксированный выбор владельца — **restic** (ADR-051). Kopia, Borg и комбинированный native-PostgreSQL-plus-file-backup workflow отклонены. Требуются согласованные DB snapshots/exports, изолированный restore drill, проверка целостности, key recovery, retention и измерение RPO/RTO. Destination, exact version, key custody и production schedule не выбраны.
+Зафиксированный выбор владельца — **restic** (ADR-051). Kopia, Borg и комбинированный native-PostgreSQL-plus-file-backup workflow отклонены. Требуются согласованные DB snapshots/exports, изолированный restore drill, проверка целостности, key recovery, retention и измерение RPO/RTO. Destination и key custody выбраны: отдельный локальный диск + offsite media; ключ владельца + offline escrow. Exact version и production schedule остаются открытыми.
 
 ## Component and license evidence
 
