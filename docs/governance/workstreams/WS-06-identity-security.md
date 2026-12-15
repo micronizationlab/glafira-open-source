@@ -33,7 +33,7 @@
 
 | Candidate | Name | Status |
 |---|---|---|
-| [GLF-CAN-133](../BLOCK_REGISTRY.md) | Approval-to-Core Binding Contract | **CANDIDATE** |
+| [GLF-CAN-133](../BLOCK_REGISTRY.md) | Approval-to-Core Binding Contract | **CANDIDATE — cross-workstream reference; canonical count under WS-09** |
 | [GLF-CAN-026](../BLOCK_REGISTRY.md) | Keycloak | **CANDIDATE** |
 | [GLF-CAN-027](../BLOCK_REGISTRY.md) | Authentik | **CANDIDATE** |
 | [GLF-CAN-028](../BLOCK_REGISTRY.md) | OpenBao | **CANDIDATE** |
