@@ -38,7 +38,9 @@ State machine for owner/device/session/permission; enrollment/revocation/recover
 
 ## Рекомендация (не решение)
 
-Предлагается принять именно описанную последовательность как обязательный порядок исследования; конкретный провайдер, инструмент, стек или технология не выбираются этим Draft ADR. Окончательное решение остаётся за владельцем.
+Предлагается сохранить **Mother Core как единственную authority**, а внешний identity provider — только как сменный authentication/federation adapter, если будет доказана необходимость. Это лучше, чем отдавать провайдеру GLAFIRA permission/operation semantics: они должны оставаться в Core. Keycloak и Authentik — кандидаты для сравнения, не рекомендации к немедленному внедрению; сначала закрыть enrollment, revocation и owner recovery.
+
+Окончательный выбор технологии и решение по переходу к следующей стадии остаются за владельцем. Версии и лицензии — **не подтверждено**.
 
 ## Component and license evidence
 
