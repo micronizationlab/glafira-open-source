@@ -111,8 +111,15 @@ Measure key generation, signing/verification latency, encrypted-key load/store c
 
 Keep the device-signing interface independent of the provider. Store algorithm and provider metadata with the public-key identity record, but never expose provider-specific private-key objects in contracts. Provider replacement must support controlled re-enrollment or secure key migration only where export policy permits; otherwise revoke and enroll a new key under owner authorization. No silent identity substitution. Roll back by disabling new enrollment on the affected provider while preserving existing valid public-key verification until owner-directed re-enrollment.
 
-## Approval
+## Рекомендация (не решение)
 
+**Предлагаемая схема-кандидат:** API 33+ — native Android Keystore Ed25519, если тесты подтверждают генерацию/подпись и фактический уровень защиты. API 26–32 — проверить Conscrypt/provider interop; если полного native custody нет, оценить Bouncy Castle с private key, хранимым только как authenticated ciphertext под отдельным Keystore-protected wrapping key.
+
+**Почему:** сохраняются minSdk 26 и Ed25519 identity contract; native путь используется там, где платформа его предоставляет. Для старых API не делается ложное обещание hardware-backed: wrapping software key защищает данные at rest, но не эквивалентен hardware signing и не защищает от компрометации работающего процесса.
+
+Нужны физические устройства API 26–32, proof Keystore wrapping availability, export/backup tests, attestation evidence и provider/license inventory. Если защищённое wrapping недоступно, enrollment fail closed либо отдельное owner-approved исключение. Окончательный выбор за владельцем; версии/лицензии — **не подтверждено**.
+
+## Approval
 - **Owner decision:** Pending. No provider selected.
 - **Decision date:** Not assigned.
 - **Conditions:** API 26–32 physical-device proof, secure fallback key custody, honest hardware-backed capability reporting, migration/recovery validation, and exact license/provenance review. No code or dependency changes are authorized by this draft.
