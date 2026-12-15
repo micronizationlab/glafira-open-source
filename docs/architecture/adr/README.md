@@ -67,7 +67,7 @@ Windows Core Lite + SQLite is retained only as a development/test harness. It is
 | [0021](0021-owner-memory-encryption-at-rest.md) | Stage 1 owner-memory encryption at rest, DPAPI portability and recovery proposal | Proposed — owner decisions outstanding |
 | [0025](0025-pr-gate-live-merge-status.md) | Publish required-ci on the validated live PR merge ref without weakening merge gates | Accepted — within the standing Stage 1 delegation in AGENTS.md |
 
-| [0024](0024-signed-core-lite-candidate.md) | Separately signed Core Lite release candidate; reuses the protected Tauri signing pipeline | Accepted — within the standing Stage 1 delegation in AGENTS.md |
+| [0024](0024-signed-core-lite-candidate.md) | Signed Core Lite dev/test harness release candidate; not a product authority or production release | Accepted — within the recorded scope |
 
 | [0022](0022-android-compose-ui-foundation.md) | Jetpack Compose, Material 3, Navigation Compose, Activity Compose and lifecycle-aware ViewModel for the Android application shell | Accepted for Stage 1 Android UI implementation |
 
@@ -77,4 +77,4 @@ Windows Core Lite + SQLite is retained only as a development/test harness. It is
 
 | [0027](0027-android-local-storage-encryption.md) | Proposed SQLCipher-based encryption design for Android private notes and durable outbox; no production dependency or migration yet | Proposed — compatibility POC, recovery policy and reference-device measurements pending |
 
-| [0028](0028-owner-managed-memory-v01.md) | Owner-only Core Lite memory store with version history, explicit rollback, soft-delete and confirmed purge | Accepted — Stage 1 implementation in #485 |
+| [0028](0028-owner-managed-memory-v01.md) | Owner-managed authoritative memory data model with version history, explicit rollback, soft-delete and confirmed purge; Mother Core owns shared state | Accepted within the data-model scope; local SQLite is not shared authority |
