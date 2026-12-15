@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "android-tink-chat-e2ee-591",
+  "title": "Integrate Tink Android HPKE and AEAD for chat envelope cryptography",
+  "module": "android-chat-e2ee",
+  "goal": "Implement the accepted Android chat cryptography adapter with Google Tink HPKE X25519/HKDF-SHA256/AES-128-GCM NO_PREFIX, AEAD message protection, and Android Keystore-backed encrypted private keyset persistence; validate all dependencies with exact Gradle lock and verification metadata before merge.",
+  "inputs": [
+    "ADR-0020 chat envelope contract",
+    "Issue #591",
+    "Existing Android Compose/Kotlin app and minSdk 26 / Java 17 baseline",
+    "Google Tink Android 1.24.0 official release and Maven provenance"
+  ],
+  "outputs": [
+    "TinkChatCrypto adapter and typed failure behavior",
+    "Android Keystore-protected keyset storage with reload, rotation and fail-closed behavior",
+    "HPKE/AEAD positive and negative tests",
+    "Exact Gradle dependency lock, verification metadata and SHA-256 fingerprint manifest",
+    "Component selection and license/provenance records"
+  ],
+  "acceptance_criteria": [
+    "Use Google Tink Android 1.24.0 APIs; do not implement X25519, HKDF, AES-GCM or custom keyset serialization.",
+    "HPKE uses the contract's DHKEM X25519 / HKDF-SHA256 / AES-128-GCM suite and NO_PREFIX output so the encapsulated key remains a separate 32-byte field.",
+    "AEAD binds conversation/device context through authenticated associated data; wrong context, wrong device and tampered ciphertext fail closed.",
+    "Private keysets are encrypted with Android Keystore AES-256-GCM, stored only under noBackupFilesDir, and never exported or sent to Core Lite.",
+    "Missing or invalidated Keystore master keys fail closed; key rotation preserves historical key versions.",
+    "Contract fixture interoperability and JVM crypto tests pass.",
+    "Android Keystore instrumentation tests pass on an API 35 emulator, including persistence/reload, interrupted provisioning recovery, rotation and missing-key failure.",
+    "The exact Gradle lockfile, verification metadata and fingerprint manifest include the Tink 1.24.0 dependency graph and pass strict dependency verification.",
+    "License/provenance audit and required-ci pass on the final PR SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-tink-chat-e2ee-591.json",
+    "COMPONENT_SELECTION.md",
+    "OSS_COMPONENT_CATALOG.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "apps/android/app/build.gradle",
+    "apps/android/gradle/libs.versions.toml",
+    "apps/android/app/src/main/java/com/glafira/mobile/chat/crypto/TinkChatCrypto.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/chat/crypto/AndroidHpkeKeysetStore.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/chat/crypto/TinkChatCryptoTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/chat/crypto/AndroidHpkeKeysetStoreTest.kt",
+    "apps/android/app/gradle.lockfile",
+    "apps/android/gradle/verification-metadata.xml",
+    "apps/android/gradle/dependency-metadata.sha256"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/android-tink-chat-e2ee-591.json",
+    "COMPONENT_SELECTION.md",
+    "OSS_COMPONENT_CATALOG.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "apps/android/app/build.gradle",
+    "apps/android/gradle/libs.versions.toml",
+    "apps/android/app/src/main/java/com/glafira/mobile/chat/crypto/TinkChatCrypto.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/chat/crypto/AndroidHpkeKeysetStore.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/chat/crypto/TinkChatCryptoTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/chat/crypto/AndroidHpkeKeysetStoreTest.kt",
+    "apps/android/app/gradle.lockfile",
+    "apps/android/gradle/verification-metadata.xml",
+    "apps/android/gradle/dependency-metadata.sha256"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Google Tink Android 1.24.0",
+    "Android Keystore",
+    "ADR-0020 accepted chat envelope contract"
+  ],
+  "spec_refs": [
+    "ADR-0020",
+    "Issue #591",
+    "COMPONENT_SELECTION.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python scripts/check_licenses.py --strict",
+    "Android Gradle strict dependency verification",
+    "TinkChatCryptoTest",
+    "AndroidHpkeKeysetStoreTest on API 35 emulator",
+    "PR Gate",
+    "required-ci"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "android-tink-chat-e2ee-591-v2",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Reviewed existing Android Kotlin/Compose architecture and ADR-0020 envelope contract.",
+      "Reviewed the failed #639 Android build log and identified the exact four missing Gradle lock entries; the crypto tests did not start on that SHA.",
+      "Confirmed the existing Android maintenance workflow generates and fingerprints exact Gradle lock/verification metadata from the approved toolchain."
+    ],
+    "platform_api_review": [
+      "Reuse Google Tink Android 1.24.0 HPKE, AEAD and protobuf keyset APIs; reuse Android Keystore AES-GCM integration for non-exportable local key protection.",
+      "Keep Core Lite outside private-key and plaintext boundaries; it receives only public keysets and opaque ciphertext."
+    ],
+    "approved_dependency_review": [
+      "Google Tink Android 1.24.0 is Apache-2.0 and supports Android API 24+; GLAFIRA minSdk is 26 and Java toolchain 17.",
+      "Transitive dependencies jsr305 3.0.2, gson 2.13.2 and error_prone_annotations 2.41.0 require exact lock and license records generated by Gradle, not hand-written."
+    ],
+    "external_candidates": [
+      {
+        "name": "Google Tink Android",
+        "upstream": "https://github.com/tink-crypto/tink-java",
+        "version": "1.24.0",
+        "evidence": "Official Tink Java release v1.24.0 and Maven Central artifact com.google.crypto.tink:tink-android:1.24.0.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Apache-2.0; exact artifact coordinates and upstream release are recorded in component selection and dependency ledger.",
+        "maintenance_security": "Maintained cryptographic library; use documented HPKE/AEAD primitives and retain explicit Android Keystore instrumentation and fail-closed tests.",
+        "platform_compatibility": "Android API 24+ and Java 11+; compatible with GLAFIRA minSdk 26 and Java 17.",
+        "resource_impact": "Small in-process library; no external service, provider call or background runtime.",
+        "architecture_data_boundary_fit": "Private keys and plaintext remain on Android; Core Lite sees only public keysets and opaque ciphertext/envelopes.",
+        "integration_effort": "Narrow Kotlin adapter plus Android Keystore keyset store; no custom cryptographic primitives.",
+        "migration_exit": "Keep Tink behind TinkChatCrypto and versioned keyset interfaces so a future audited provider can replace it without changing chat domain contracts."
+      }
+    ],
+    "decision": "adopt",
+    "selected_component": "Google Tink Android 1.24.0",
+    "integration_boundary": "Android chat cryptography adapter only; Android Keystore-protected private keysets stay local; Core Lite handles public keysets and ciphertext.",
+    "rationale": "Tink provides the exact accepted HPKE/AEAD primitives and keyset serialization while avoiding custom cryptography. Alternatives such as libsodium do not provide the exact protobuf keyset/Keystore lifecycle; libsignal is AGPL-3.0 and rejected.",
+    "reviewed_at": "2026-12-15T06:39:00Z",
+    "reviewed_before_implementation": true
+  }
+}
