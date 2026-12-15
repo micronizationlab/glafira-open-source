@@ -1,6 +1,6 @@
 # ADR draft — GLF-BLK-048 Android Ed25519 API compatibility
 
-- **Status:** Proposed — research and owner decision pending
+- **Status:** Proposed — owner decision recorded 2026-12-15; device validation and custody evidence remain
 - **Date:** 2026-12-15
 - **Decision owner:** Repository owner (decision not yet requested)
 - **Related:** ADR-0013, ADR-0016, ADR-0020; RFC 8032; `docs/governance/UPSTREAM_LICENSE_COMPATIBILITY_AUDIT_2026-12-15.md`
@@ -16,7 +16,7 @@ The gap must be closed without raising minSdk and without replacing Ed25519 with
 Requirements:
 
 - Generate and use Ed25519 keys on Android API 26–32 while preserving minSdk 26 and the Ed25519 identity contract.
-- Prefer platform-protected key custody; if a provider requires software-held private key bytes, encrypt/wrap them with a separately protected key and document the residual risk.
+- For API 26–32, use explicit software custody for the selected Bouncy Castle Ed25519 private key. Document the software-key threat model; do not claim hardware-backed or Android Keystore custody.
 - Separate signing identity from HPKE/encryption keys under ADR-0020.
 - Document what is and is not hardware-backed, StrongBox-backed, TEE-backed, or software-only for each API/provider/device class.
 - Define key migration, re-enrollment, backup and recovery without plaintext private-key export.
@@ -25,7 +25,7 @@ Requirements:
 
 ## Decision
 
-**No provider is selected in this draft.** The design must preserve Ed25519 and minSdk 26. Evaluate Android Keystore on API 33+ as the preferred native path, and evaluate Conscrypt, Bouncy Castle and Tink for API 26–32 only after proving the exact Ed25519 key-generation/signing capability and secure key-custody design.
+**Owner-selected provider for API 26–32: Bouncy Castle (GLF-CAN-099).** Instantiate the required Ed25519 implementation directly; do not register or replace the platform Bouncy Castle provider globally. Do not use Android Keystore as the Ed25519 provider for this compatibility path. Software custody is explicit. Preserve Ed25519 and minSdk 26.
 
 The key question is not merely whether a provider can compute Ed25519 signatures. It must also support safe private-key creation/import, persistence, process-restart use, rotation and recovery under Android's actual API and provider constraints.
 
@@ -42,7 +42,7 @@ The key question is not merely whether a provider can compute Ed25519 signatures
 The implementation and UI must distinguish:
 1. **Hardware-backed attested:** key is generated and used in hardware-backed Keystore/TEE/StrongBox with verifiable attestation and documented device support.
 2. **Keystore-protected software key:** private key material is wrapped by a Keystore-protected key but signature operations occur in software; this is not equivalent to hardware-backed Ed25519.
-3. **Software-only fallback:** private key material is not hardware-backed; this is not accepted as the default without explicit owner decision and a threat-model exception.
+3. **Software custody (owner-selected for API 26–32):** private key material is not hardware-backed. This is the explicit selected custody model; no hardware-backed guarantee may be claimed.
 
 No blanket claim may be made for all Android API 26+ devices. A physical-device matrix must verify actual behavior.
 
@@ -65,7 +65,7 @@ No blanket claim may be made for all Android API 26+ devices. A physical-device 
 | Bouncy Castle | Not selected | Exact artifact, direct/transitive license and notices not confirmed | Ed25519 key persistence strategy, provider compatibility, API 26–32 behavior and secure erase limitations |
 | Tink | Not selected | Exact artifact, direct/transitive license and notices not confirmed | Exact Ed25519 primitive and compatibility with existing public-key/signature encoding; Keystore integration |
 
-No provider version or license is asserted as confirmed. Root project LICENSE remains absent; Apache-2.0 is project direction only and does not clear a provider or its transitive artifacts.
+No provider version or license is asserted as confirmed. The root project LICENSE is published under Apache-2.0. The selected Bouncy Castle artifact and transitive dependencies still require exact version, license and notices verification.
 
 ## Consequences
 
@@ -110,14 +110,13 @@ Measure key generation, signing/verification latency, encrypted-key load/store c
 
 Keep the device-signing interface independent of the provider. Store algorithm and provider metadata with the public-key identity record, but never expose provider-specific private-key objects in contracts. Provider replacement must support controlled re-enrollment or secure key migration only where export policy permits; otherwise revoke and enroll a new key under owner authorization. No silent identity substitution. Roll back by disabling new enrollment on the affected provider while preserving existing valid public-key verification until owner-directed re-enrollment.
 
-## Рекомендация (не решение)
+## Owner decision — Android Ed25519 API 26–32 (2026-12-15)
 
-**Предлагаемая схема-кандидат:** API 33+ — native Android Keystore Ed25519, если тесты подтверждают генерацию/подпись и фактический уровень защиты. API 26–32 — проверить Conscrypt/provider interop; если полного native custody нет, оценить Bouncy Castle с private key, хранимым только как authenticated ciphertext под отдельным Keystore-protected wrapping key.
-
-**Почему:** сохраняются minSdk 26 и Ed25519 identity contract; native путь используется там, где платформа его предоставляет. Для старых API не делается ложное обещание hardware-backed: wrapping software key защищает данные at rest, но не эквивалентен hardware signing и не защищает от компрометации работающего процесса.
-
-Нужны физические устройства API 26–32, proof Keystore wrapping availability, export/backup tests, attestation evidence и provider/license inventory. Если защищённое wrapping недоступно, enrollment fail closed либо отдельное owner-approved исключение. Окончательный выбор за владельцем; версии/лицензии — **не подтверждено**.
-
+- **Selected:** Bouncy Castle (GLF-CAN-099) for Ed25519 on API 26–32.
+- **Provider use:** instantiate directly; do not globally register Bouncy Castle or replace platform provider resolution.
+- **Key custody:** explicit software custody; do not claim hardware-backed or Android Keystore custody for this path.
+- **Not selected:** Android Keystore as API 26–32 Ed25519 provider, Conscrypt and Tink.
+- Preserve Ed25519 and minSdk 26. Exact artifact/version, license/notices, secure persistence, physical-device compatibility, rotation and recovery remain validation gates. No dependency or implementation change is authorized.
 
 ## Candidate register cross-reference
 
@@ -133,6 +132,6 @@ The following entries remain **CANDIDATE** and are linked for evaluation only:
 Conscrypt is discussed as a research alternative in this draft but has no separate candidate ID in the current registry; do not invent one or imply registry status. All candidate links are traceability only and do not authorize dependency changes.
 
 ## Approval
-- **Owner decision:** Pending. No provider selected.
-- **Decision date:** Not assigned.
-- **Conditions:** API 26–32 physical-device proof, secure fallback key custody, honest hardware-backed capability reporting, migration/recovery validation, and exact license/provenance review. No code or dependency changes are authorized by this draft.
+- **Owner decision:** Recorded 2026-12-15 — Bouncy Castle (GLF-CAN-099), direct instance, explicit software custody.
+- **Decision date:** 2026-12-15.
+- **Conditions:** API 26–32 physical-device proof, explicit software-custody threat model, secure persistence and recovery validation, and exact license/provenance review. No code or dependency changes are authorized by this draft.
