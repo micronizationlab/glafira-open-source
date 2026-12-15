@@ -1,0 +1,455 @@
+# GLAFIRA Block Registry — project-wide inventory
+
+**Registry date:** 2026-12-15
+**Project license evidence:** Apache-2.0 is the selected project-level license direction under ADR-0007 decision 39 and LICENSE_POLICY.md; the inspected repository tree has no root LICENSE file, so publication of the project license file remains outstanding. OSS_COMPONENT_CATALOG.md still says project license TBD and must be treated as stale/conflicting metadata until reconciled.
+**Repository:** micronizationlab/glafira-open-source
+**Purpose:** record reusable blocks explicitly selected by controlling ADRs and keep catalogue-only candidates separate. This registry is not an approval, integration, deployment, production-readiness or legal-compliance declaration.
+
+## Registry rules and source precedence
+
+1. `REGISTERED` means a concrete block/capability is explicitly selected in an accepted controlling ADR. It does **not** mean the dependency is installed, integrated, approved for distribution, or production-ready.
+2. `CANDIDATE` means it appears in `OSS_COMPONENT_CATALOG.md` or an integration map but is not selected by a controlling accepted ADR.
+3. `NEEDS_ADR` means an accepted decision establishes a requirement/boundary but does not select a concrete implementation, exact version or library needed to safely fulfil it.
+4. `BLOCKED` is reserved for a candidate with a documented incompatibility or unresolved blocking condition.
+5. `UNVERIFIED` records a repository-owned design/specification/asset or research artifact whose existence is evidenced but whose implementation readiness, exact release/license clearance, or production applicability is not established. It is an inventory state, not approval.
+6. A missing version/license is written as **не подтверждено**; it never causes an evidenced candidate or artifact to be omitted.
+7. Every capability is registered once. Where two distinct selected blocks overlap, both are retained and marked **capability overlap**; this is not silently treated as a duplicate.
+8. Version, commit, license or evidence not confirmed in repository sources is explicitly marked **не подтверждено**.
+9. Package identifiers use `WW.PP`: `WW` is the workstream number from the Cross-stage Map (00–16), `PP` is a registry grouping within that workstream. The repository does not currently publish an authoritative package-subnumber taxonomy; PP values below are registry-local grouping labels, not a claim that an implementation package already exists.
+10. Source tags: [ADR] accepted architecture decision; [КАТАЛОГ] OSS candidate catalogue; [КАРТА] Owner Architecture Blocks / Cross-stage Reusable Block Integration Map; [REPO] repository implementation or lockfile; [DOC] supporting architecture/specification document.
+
+**Selected-block inventory completeness:** [НЕТ ДАННЫХ] — repository has no single complete list of all chosen blocks. This register reconstructs selections from controlling accepted ADRs only; unselected catalogue/map items remain candidates. Frozen RRS and WS13–WS16 are excluded from implementation decisions; their top-level coverage is mapped in section H for traceability only.
+
+## A) Scope
+
+- **Project scope:** Windows Desktop shell, Python Core, Android authenticated client, PostgreSQL-backed central authority, Redis transient coordination, Ollama server inference, Qwen model profiles, owner/device/session/permission identity, offline operation semantics, migration of local SQLite data and identity to central services, Bridge/API transport, chat, owner-memory, deployment and release controls. These capabilities belong to one project inventory and are evaluated in parallel.
+- **Stage attribute:** the Stage column describes the deployment/integration context of a block; it is not a priority gate, work queue, approval boundary or reason to postpone evaluation. A block tagged 2 is in project scope now.
+- **Cross-cutting permanent semantics:** operation identity/idempotency/durable ACK/tombstones; owner/device/session/permission boundaries; Model Router contract; migration of identity and persistence adapters.
+- **Workstreams with ADR-selected blocks:** 01 Core; 02 Model engines/routing; 03 Memory; 04 Workflow/operation semantics; 06 Identity/security; 07 Bridge/sync; 08 Data/backup; 09 Android/Desktop; 12 Updates/release. Workstreams 00, 05, 10 and 11 also belong to the project inventory; unresolved implementation choices remain explicit candidates or NEEDS_ADR.
+- **Excluded from this task:** RRS and WS13–WS16. No content or scope changes are made to those areas.
+
+## B) Block table
+
+| ID | Название | Repo@version | Stage | Package | Лицензия | Capabilities | Статус | Источник |
+|---|---|---|---|---|---|---|---|---|
+| GLF-BLK-001 | Python runtime | python/cpython@3.12 (patch/build не подтверждено) | 1, 2 | 01.01 | PSF License | Core process runtime; modular monolith; deterministic execution | REGISTERED | [ADR-0010][ADR-0011][ADR-0001] |
+| GLF-BLK-002 | FastAPI | fastapi/fastapi@0.165.1 (manifest + lock pin) | 1, 2 | 01.02 | MIT | HTTP API; typed request/response boundary; API routing | REGISTERED | [ADR-0010][ADR-0011][ADR-0001] |
+| GLF-BLK-003 | Tauri | @tauri-apps/api + CLI@2.13.0; Rust core crate exact pin не подтверждён | 1, 2 | 09.01 | Apache-2.0 OR MIT | Windows UI shell; narrow OS integration; process lifecycle/supervision | REGISTERED | [ADR-0010][ADR-0011][ADR-0015] |
+| GLF-BLK-004 | React + TypeScript | facebook/react@19.3.1; microsoft/TypeScript@7.0.2 | 1, 2 | 09.02 | React: MIT; TypeScript: не подтверждено в ADR | Desktop presentation; typed UI layer | REGISTERED | [ADR-0010][ADR-0011] |
+| GLF-BLK-005 | SQLite | sqlite/sqlite@версия не подтверждена | 1 | 08.01 | Public domain | Core Lite durable local persistence; transactional writes; schema migrations | REGISTERED | [ADR-0010][ADR-0011][ADR-0015] |
+| GLF-BLK-006 | PostgreSQL | postgres/postgres@версия не подтверждена | 2 | 08.02 | не подтверждено в controlling ADR/lockfile | Authoritative Mother persistence; durable task/operation records; migration target | REGISTERED | [ADR-0010][ADR-0015][ADR-0001] |
+| GLF-BLK-007 | Redis | redis/redis@версия не подтверждена | 2 | 08.03 | не подтверждено для выбранной версии/редакции | Project-wide optional ephemeral locks; rate limits; presence/transient coordination only; never durable authority | REGISTERED | [ADR-0001][ADR-0012][ADR-0015] |
+| GLF-BLK-008 | Kotlin | JetBrains/kotlin@2.0.21 (compiler pin in ADR-0022; language/runtime exact build not confirmed) | 1, 2 | 09.03 | не подтверждено в controlling ADR | Native Android client implementation; Compose compiler alignment | REGISTERED | [ADR-0002][ADR-0022] |
+| GLF-BLK-009 | Jetpack Compose UI | androidx.compose.ui:ui@1.7.7 (BOM 2025.01.01) | 1, 2 | 09.04 | не подтверждено в controlling ADR; artifact notice review required | Declarative Android UI; composable screen foundation | REGISTERED | [ADR-0022] |
+| GLF-BLK-010 | Material 3 | androidx.compose.material3:material3@1.3.1 | 1, 2 | 09.05 | не подтверждено в controlling ADR; artifact notice review required | Standard controls; layout; theming | REGISTERED | [ADR-0022] |
+| GLF-BLK-011 | Navigation Compose | androidx.navigation:navigation-compose@2.8.8 | 1, 2 | 09.06 | не подтверждено в controlling ADR; artifact notice review required | Screen destinations; back stack; route navigation | REGISTERED | [ADR-0022] |
+| GLF-BLK-012 | Activity Compose | androidx.activity:activity-compose@1.10.1 | 1, 2 | 09.07 | не подтверждено в controlling ADR; artifact notice review required | ComponentActivity.setContent host; Compose Activity integration | REGISTERED | [ADR-0022] |
+| GLF-BLK-013 | Lifecycle Runtime Compose | androidx.lifecycle:lifecycle-runtime-compose@2.8.7 | 1, 2 | 09.08 | не подтверждено в controlling ADR; artifact notice review required | Lifecycle-aware StateFlow collection | REGISTERED | [ADR-0022] |
+| GLF-BLK-014 | AndroidX Lifecycle ViewModel | androidx.lifecycle ViewModel@version не подтверждена отдельно | 1, 2 | 09.09 | не подтверждено в controlling ADR; artifact notice review required | Presentation state model; configuration-change retention without secret persistence | REGISTERED | [ADR-0022] |
+| GLF-BLK-015 | Argon2id / argon2-cffi | hynek/argon2-cffi@25.1.0 | 1; migration path to 2 | 06.01 | MIT | Owner password hashing and verification; bounded password-hash concurrency | REGISTERED | [ADR-0016] |
+| GLF-BLK-016 | cryptography (Python) | pyca/cryptography@46.0.3 | 1; migration path to 2 | 06.02 | Apache-2.0 OR BSD-3-Clause | Ed25519 device pairing-claim signature verification | REGISTERED | [ADR-0016] |
+| GLF-BLK-017 | Ed25519 device identity | RFC 8032 algorithm; concrete client library/repo@version не подтверждено | 1, 2 | 06.03 | Algorithm specification; implementation license не подтверждено | Device signing identity; proof of possession; signature verification; signing-only, not encryption | REGISTERED | [ADR-0013][ADR-0016][ADR-0020] |
+| GLF-BLK-018 | Android Keystore | Android platform API@API level-specific version not pinned | 1, 2 | 06.04 | Android platform terms; OSS license not applicable/не подтверждено | Generate/protect Android device keys; prevent plaintext private-key export | REGISTERED | [ADR-0013][ADR-0020][ADR-0002] |
+| GLF-BLK-019 | Windows DPAPI / Credential Manager | Windows platform APIs@OS version не подтверждено | 1, 2 | 06.05 | Windows platform terms; OSS license not applicable/не подтверждено | Protect Windows device keys and credentials | REGISTERED | [ADR-0013] |
+| GLF-BLK-020 | TLS + pairing-time certificate/key pinning | Protocol/platform stack; concrete implementation repo@version не подтверждено | 1, 2 | 07.01 | Не подтверждено для concrete TLS implementation | Authenticated encrypted transport; server identity pinning; downgrade resistance | NEEDS_ADR | [ADR-0013][ADR-0002] |
+| GLF-BLK-021 | Durable Operation Log / LocalTaskQueue semantics | GLAFIRA repo@implementation commit не подтверждено | 1 SQLite adapter; 2 PostgreSQL adapter | 04.01 | Project code: Apache-2.0 project-license direction per LICENSE_POLICY.md / ADR-0007 decision 39; repository LICENSE file not published/confirmed | Stable operation ID; idempotency; durable ACK; receipts; tombstones; retries; reconciliation; conflict semantics | REGISTERED | [ADR-0012][ADR-0015][ADR-0007] |
+| GLF-BLK-022 | Android durable operation outbox | GLAFIRA repo@implementation commit не подтверждено | 1, 2 | 07.02 | Project code: Apache-2.0 project-license direction per LICENSE_POLICY.md / ADR-0007 decision 39; repository LICENSE file not published/confirmed; exact implementation provenance not verified | Persist pending operations; stable retry identity; ACK-based retirement; bounded offline queue | REGISTERED | [ADR-0012][ADR-0015][ADR-0002] |
+| GLF-BLK-023 | Bridge/API transport boundary | GLAFIRA repo@contract version v1; exact commit не подтверждено | 1 local authenticated Bridge; 2 central Mother Bridge/API | 07.03 | Project code: Apache-2.0 project-license direction per LICENSE_POLICY.md / ADR-0007 decision 39; repository LICENSE file not published/confirmed | Versioned REST commands/queries; optional SSE/WebSocket where needed; transport separated from authority | REGISTERED | [ADR-0010][ADR-0012][ADR-0013][ADR-0002] |
+| GLF-BLK-024 | Model Router interface | GLAFIRA repo@ADR-0014; implementation commit не подтверждено | 1, 2 | 02.01 | Project code: Apache-2.0 project-license direction per LICENSE_POLICY.md / ADR-0007 decision 39; repository LICENSE file not published/confirmed | Mandatory provider-neutral routing; zero adapters valid; capability checks; timeout/cancel; normalized errors; telemetry; policy remains in Core | REGISTERED | [ADR-0014][ADR-0015] |
+| GLF-BLK-025 | llama.cpp adapter | ggml-org/llama.cpp@версия/commit не подтверждены | 1 optional local; 2 optional/local profile | 02.02 | MIT | Optional local inference adapter; bounded on-device inference; no mandatory LLM | REGISTERED | [ADR-0001][ADR-0014] |
+| GLF-BLK-026 | Ollama server runtime | ollama/ollama@версия не подтверждена | 2 | 02.03 | MIT (verify exact release/edition) | Project-wide self-hosted server inference runtime; model serving behind Model Router | REGISTERED | [ADR-0001][ADR-0014] |
+| GLF-BLK-027 | Qwen2.5-14B-Instruct | Qwen/Qwen2.5-14B-Instruct@immutable snapshot/digest не подтверждены; Ollama tag qwen2.5:14b-instruct-q4_K_M; digest prefix 7cdf5a0187d5 only | 2 | 02.04 | Apache-2.0 model metadata recorded; exact artifact license/NOTICE and full digest не подтверждены | Primary general-purpose Mother model profile; Q4_K_M | REGISTERED | [ADR-0001][ADR-0014] |
+| GLF-BLK-028 | Qwen2.5-Coder-14B / 7B | Qwen model repositories@immutable snapshots/digests не подтверждены | 2 | 02.05 | Apache-2.0 model metadata recorded; exact artifact license/NOTICE and full digests не подтверждены | Specialized coding model profiles; owner-configurable task specialization | REGISTERED | [ADR-0001][ADR-0014] |
+| GLF-BLK-029 | Qwen2.5-1.5B-Instruct-GGUF | Qwen/Qwen2.5-1.5B-Instruct-GGUF@snapshot 91cad51170dc346986eccefdc2dd33a9da36ead9 | 1 optional Android-local inference | 02.06 | Apache-2.0 model metadata recorded; exact quantized artifact license/NOTICE not independently confirmed | Conditional Android local inference profile; resource-gated and disabled unless device gates pass | REGISTERED | [ADR-0001] |
+| GLF-BLK-030 | Tauri updater / Minisign signing and verification | tauri-apps/tauri@2.x (exact version not confirmed); rsign2@0.6.6 | 1, 2 | 12.01 | Tauri: Apache-2.0 OR MIT; rsign2: license not confirmed in controlling ADR | Sign updater artifacts; verify signatures and trusted comments; authenticated release assets | REGISTERED | [ADR-0024][ADR-0007] |
+| GLF-BLK-031 | Core Lite signed release candidate packaging | GLAFIRA repo@ADR-0024; implementation commit not confirmed | 1, 2 | 12.02 | Project code/workflow: Apache-2.0 project-license direction per LICENSE_POLICY.md / ADR-0007 decision 39; repository LICENSE file not published/confirmed; upstream tool licenses separate | Deterministic ZIP; file manifest; SHA-256; signed version binding; verify before publish | REGISTERED | [ADR-0024] |
+| GLF-BLK-032 | Chat E2EE algorithm suite | AES-256-GCM + HPKE X25519/HKDF-SHA256/AES-128-GCM; audited implementation repository@version не выбраны | 1, 2 | 06.06 | Algorithm standards do not establish implementation license; not confirmed | Ciphertext-only message bodies; per-device wrapped content keys; device revocation/key rotation | NEEDS_ADR | [ADR-0020][ADR-0026] |
+| GLF-BLK-033 | Chat Bridge contract / JSON Schema | GLAFIRA repo@Contracts v1; exact contract commit not confirmed | 1, 2 | 07.04 | Project code: Apache-2.0 project-license direction per LICENSE_POLICY.md / ADR-0007 decision 39; repository LICENSE file not published/confirmed | Versioned chat wire shapes; ciphertext envelope; scoped permissions; bounded pagination; idempotent receipts; 90-day operation retention; 30-day Trash semantics | REGISTERED | [ADR-0020][ADR-0026] |
+| GLF-BLK-034 | Owner-managed memory data model | GLAFIRA repo@ADR-0028; schema migration v20; implementation commit not confirmed | 1; ADR-0028 covers the current SQLite memory model; project-wide SQLite-to-PostgreSQL migration is tracked separately in GLF-BLK-042 | 03.01 | Project code Apache-2.0 per ADR-0007 | Owner-only CRUD/version history/rollback/soft-delete/purge; SQLite persistence; PostgreSQL migration is tracked in GLF-BLK-042; no automatic extraction/RAG | REGISTERED | [ADR-0028][ADR-0010] |
+| GLF-BLK-035 | Encrypted Core Lite backup archive | GLAFIRA repo@existing backup contract; exact archive implementation/version not confirmed | 1, 2 migration path | 08.04 | Project code Apache-2.0 per ADR-0007; cryptographic implementation license not confirmed here | Authenticated AES-256-GCM encrypted backup; restore of SQLite data including memory tables | REGISTERED | [ADR-0028][ADR-0008] |
+
+| GLF-BLK-036 | ModelEnvironment loopback validation + environment allowlist | micronizationlab/glafira-open-source@f7b72e37435f6e6f2a1f5b0cba0a0f5d890afb3b (PR #475 merge commit) | 1, 2 | 02.10 | Project license direction Apache-2.0; exact published LICENSE not confirmed | Validate literal IPv4 loopback endpoint; allowlisted environment forwarding; prevent arbitrary endpoint configuration | REGISTERED | [ADR-0023][REPO] |
+| GLF-BLK-037 | CoreSupervisor | micronizationlab/glafira-open-source@f7b72e37435f6e6f2a1f5b0cba0a0f5d890afb3b (PR #475 merge commit) | 1, 2 | 12.07 | Project license direction Apache-2.0; exact published LICENSE not confirmed | Supervise Core Lite startup/readiness; bounded restart; rollback failed model-settings restart | REGISTERED | [ADR-0023][REPO] |
+| GLF-BLK-038 | Tauri owner command guard + auth serialization + active-generation guard | micronizationlab/glafira-open-source@repo commit не подтверждено | 1, 2 | 06.14 | Project license direction Apache-2.0; exact published LICENSE not confirmed | Owner-session authorization; serialized privileged operations; block settings mutation during active generation/Bridge lifecycle | REGISTERED | [ADR-0023][REPO] |
+| GLF-BLK-039 | Atomic pending-record replacement helper | micronizationlab/glafira-open-source@repo commit не подтверждено | 1, 2 | 08.09 | Project license direction Apache-2.0; exact published LICENSE not confirmed | Atomic settings/recovery-record persistence; safe replacement reuse | REGISTERED | [ADR-0023][REPO] |
+| GLF-BLK-040 | Core Lite loopback model health probe | micronizationlab/glafira-open-source@repo commit не подтверждено | 1, 2 | 02.11 | Project license direction Apache-2.0; exact published LICENSE not confirmed | Owner-initiated GET-only health check; no prompt submission; reuses validated local adapter opener | REGISTERED | [ADR-0023][REPO] |
+| GLF-BLK-041 | Central Mother identity requirement and provider boundary | GLAFIRA architecture requirement; provider repo@version не выбран | 1, 2 | 06.15 | не подтверждено для выбранной реализации; project license direction does not license upstream provider | One owner identity authority across Desktop/Android/server; device enrollment, session lifecycle, revocation, recovery and authorization delegation; no client-side authority split | NEEDS_ADR | [ADR-0013][ADR-0016][ADR-0001] |
+| GLF-BLK-042 | SQLite → PostgreSQL data and identity migration requirement | GLAFIRA migration contract/tool repo@version не выбран | 1, 2 | 08.10 | не подтверждено для выбранного migration tool; project code license direction per ADR-0007 | Preserve owner/device/session/operation IDs, idempotency, ACKs, tombstones, memory history, backup/restore and rollback across local SQLite and central PostgreSQL; explicit cutover/reconciliation contract | NEEDS_ADR | [ADR-0010][ADR-0015][ADR-0028] |
+| GLF-BLK-043 | Project-wide server deployment profile | PostgreSQL/Redis/Ollama selected blocks GLF-BLK-006/007/026; deployment/supervisor/IaC repo@version не выбраны | 1, 2 | 12.08 | не подтверждено для deployment tooling and upstream images | Reproducible server profile: pinned PostgreSQL/Redis/Ollama versions and image digests, secrets, TLS, backups, health/readiness, resource limits, upgrade/rollback and restore drills | NEEDS_ADR | [ADR-0001][ADR-0010][ADR-0014][ADR-0015] |
+| GLF-BLK-044 | MCP / plugin runtime requirement | modelcontextprotocol; candidate runtimes GLF-CAN-022/023/082; exact repo@version не выбран | 1, 2 | 05.01 | не подтверждено для выбранного runtime/edition | Extensible tool/plugin integration; Core-authoritative permission checks; isolation; trusted manifests; auditable invocation | NEEDS_ADR | [OSS_COMPONENT_CATALOG.md] GLF-CAN-022, 023, 082; architecture requirement, no accepted ADR selects runtime |
+| GLF-BLK-045 | Project-wide observability requirement | OpenTelemetry/Prometheus/Grafana/Loki candidates GLF-CAN-061–066, 075, 078–089, 096; exact repo@version не выбран | 1, 2 | 11.01 | не подтверждено для selected artifacts/editions | Correlated logs, metrics, traces and health diagnostics with redaction, local retention and explicit export consent | NEEDS_ADR | [OSS_COMPONENT_CATALOG.md] GLF-CAN-061–066, 075, 078–089, 096; architecture requirement, no accepted ADR selects stack |
+| GLF-BLK-046 | Vector search / RAG requirement | sqlite-vec/LanceDB/Qdrant/Milvus/pgvector candidates GLF-CAN-009–016, 094; exact repo@version не выбран | 1, 2 | 03.02 | не подтверждено для selected versions; SQLite FTS5 is public domain | Owner-authorized semantic retrieval with provenance, deletion propagation, embedding/model license and backup semantics; no automatic memory extraction | NEEDS_ADR | [OSS_COMPONENT_CATALOG.md] GLF-CAN-009–016, 094; architecture requirement, no accepted ADR selects vector store |
+| GLF-BLK-047 | Backup / restore adapter selection requirement | restic/Kopia/Borg/MinIO candidates GLF-CAN-041–044; exact repo@version не выбран | 1, 2 | 08.11 | restic BSD-2-Clause per catalogue note; others/editions не подтверждены | Portable encrypted backup, retention, integrity validation, consistent PostgreSQL snapshots and tested restore across local and central data | NEEDS_ADR | [OSS_COMPONENT_CATALOG.md] GLF-CAN-041–044; architecture requirement, no accepted ADR selects adapter |
+| GLF-BLK-048 | Android Ed25519 API compatibility requirement | Android Keystore/platform provider; compatible provider repo@version не выбран | 1, 2 | 06.16 | Android platform terms; compatible provider license не подтверждено | Device signing identity across declared minSdk 26; resolve API 26–32 compatibility without silently raising minSdk or changing algorithm | NEEDS_ADR | [ADR-0013][ADR-0016][ADR-0020]; implementation compatibility gap identified by registry audit |
+
+**Primary block arithmetic:** GLF-BLK-001–040 (40) + GLF-BLK-041–043 (3) + GLF-BLK-044–048 (5) = **48 unique primary block records**. Repeated references in secondary tables do not create additional records.
+
+### Catalogue/map-only candidates (not ADR-selected)
+
+The following are registered for discovery traceability only. Unless an accepted ADR above explicitly selects them, they remain `CANDIDATE`; exact release, commit and license are not inferred. The catalogue's own license notes are preserved where present.
+
+| ID | Название | Repo@version | Stage | Package | Лицензия | Capabilities | Статус | Источник |
+|---|---|---|---|---|---|---|---|---|
+| GLF-CAN-001 | LangGraph | langchain-ai/langgraph@не подтверждено | 1/2 | 01.03 | не подтверждено | Agent orchestration; graph workflows | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-002 | Microsoft Semantic Kernel | microsoft/semantic-kernel@не подтверждено | 1/2 | 01.04 | не подтверждено | Agent orchestration; planners/connectors | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-003 | Agno | agno-agi/agno@не подтверждено | 1/2 | 01.05 | не подтверждено | Agent framework/orchestration | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-004 | Haystack | deepset-ai/haystack@не подтверждено | 1/2 | 01.06 | не подтверждено | Retrieval and RAG pipelines | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-005 | Koog | JetBrains/koog@не подтверждено | 1/2 | 01.07 | не подтверждено | Kotlin agent framework | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-006 | vLLM | vllm-project/vllm@не подтверждено | 2 | 02.07 | не подтверждено | Server model inference/serving | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-007 | LocalAI | mudler/LocalAI@не подтверждено | 2 | 02.08 | не подтверждено | Self-hosted model serving | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-008 | LiteLLM | BerriAI/litellm@не подтверждено | 2 | 02.09 | edition/version license не подтверждены | Model proxy/router; potential external provider adapter | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-009 | sqlite-vec | asg017/sqlite-vec@не подтверждено | 1/2 | 03.02 | не подтверждено | SQLite vector search | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-010 | LanceDB | lancedb/lancedb@не подтверждено | 1/2 | 03.03 | не подтверждено | Embedded/vector retrieval; mobile compatibility unproven | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-011 | Mem0 | mem0ai/mem0@не подтверждено | 1/2 | 03.04 | не подтверждено | Memory management/extraction | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-012 | Qdrant | qdrant/qdrant@не подтверждено | 2 | 03.05 | не подтверждено | Vector search service | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-013 | Milvus | milvus-io/milvus@не подтверждено | 2 | 03.06 | не подтверждено | Vector database | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-014 | pgvector | pgvector/pgvector@не подтверждено | 2 | 03.07 | не подтверждено | PostgreSQL vector extension | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-015 | LlamaIndex | run-llama/llama_index@не подтверждено | 1/2 | 03.08 | не подтверждено | Retrieval/index orchestration | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-016 | RAGFlow | infiniflow/ragflow@не подтверждено | 2 | 03.09 | edition/version license не подтверждены | RAG/document pipeline | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-017 | Temporal | temporalio/temporal@не подтверждено | 2 | 04.02 | не подтверждено | Durable workflow engine | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-018 | n8n | n8n-io/n8n@не подтверждено | 1/2 | 04.03 | source/edition license не подтверждены | Workflow automation | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-019 | Node-RED | node-red/node-red@не подтверждено | 1/2 | 04.04 | не подтверждено | Event-driven automation | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-020 | NATS | nats-io/nats-server@не подтверждено | 2 | 04.05 | не подтверждено | Messaging/event transport | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-021 | RabbitMQ | rabbitmq/rabbitmq-server@не подтверждено | 2 | 04.06 | не подтверждено | Message broker | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-022 | MCP SDK / protocol | modelcontextprotocol@не подтверждено | 1/2 | 05.01 | не подтверждено | Tool integration protocol; transport only, not authority | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-023 | FastMCP | jlowin/fastmcp@не подтверждено | 1/2 | 05.02 | не подтверждено | MCP server/client tooling | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-024 | Apache APISIX | apache/apisix@не подтверждено | 2 | 05.03 | не подтверждено | API gateway | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-025 | Envoy | envoyproxy/envoy@не подтверждено | 2 | 05.04 | не подтверждено | Proxy/gateway/data plane | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-026 | Keycloak | keycloak/keycloak@не подтверждено | 2 | 06.07 | не подтверждено | Central identity provider | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-027 | Authentik | goauthentik/authentik@не подтверждено | 2 | 06.08 | edition/version license не подтверждены | Identity provider | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-028 | OpenBao | openbao/openbao@не подтверждено | 2 | 06.09 | не подтверждено | Secrets management | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-029 | OPA | open-policy-agent/opa@не подтверждено | 1/2 | 06.10 | не подтверждено | Policy evaluation | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-030 | Casbin | casbin/casbin@не подтверждено | 1/2 | 06.11 | не подтверждено | Authorization policy library | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-031 | age | FiloSottile/age@не подтверждено | 1/2 | 06.12 | не подтверждено | File encryption format/tooling | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-032 | libsodium | jedisct1/libsodium@не подтверждено | 1/2 | 06.13 | не подтверждено | Cryptographic primitives | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-033 | SyncForge | Arsenoal/syncforge@не подтверждено | 1 | 07.05 | Apache-2.0 (catalogue metadata; release artifact unverified) | Kotlin Multiplatform offline sync; ACK/tombstone evaluation | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-034 | Syncular | syncular/syncular@не подтверждено | 1/2 | 07.06 | Apache-2.0 (catalogue metadata; exact release unverified) | Offline-first sync engine; upstream self-hosted server requirement | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-035 | offline-sync-sdk | PyPI offline-sync-sdk@не подтверждено | 1 | 07.07 | MIT (PyPI metadata; source provenance unconfirmed) | Python SQLite outbox/gateway | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-036 | Syncthing | syncthing/syncthing@не подтверждено | 2 | 07.08 | MPL-2.0 (catalogue correction; exact release unverified) | File synchronization adapter | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-037 | libp2p | libp2p/go-libp2p@не подтверждено | 2 | 07.09 | не подтверждено | Peer-to-peer networking | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-038 | WebRTC | webrtc-mirror/webrtc@не подтверждено | 2 | 07.10 | не подтверждено | Real-time peer transport | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-039 | Headscale | juanfont/headscale@не подтверждено | 2 | 07.11 | не подтверждено | Self-hosted coordination for private networking | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-040 | Matrix Synapse | matrix-org/synapse@не подтверждено | 2 | 07.12 | не подтверждено | Federated messaging server | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-041 | restic | restic/restic@не подтверждено | 1/2 | 08.05 | BSD-2-Clause (catalogue correction; exact release unverified) | Encrypted backup/restore tool | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-042 | Kopia | kopia/kopia@не подтверждено | 1/2 | 08.06 | не подтверждено | Backup/snapshot tool | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-043 | BorgBackup | borgbackup/borg@не подтверждено | 1/2 | 08.07 | не подтверждено | Deduplicated backup tool | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-044 | MinIO | minio/minio@не подтверждено | 2 | 08.08 | source/edition license не подтверждены | Object storage | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-045 | Tauri window-state plugin | tauri-apps/plugins-workspace@2.5.1 (map reference; exact package repository/tag verification pending) | 1 | 09.10 | не подтверждено | Persist/restore window geometry, position and state | CANDIDATE | [КАРТА] |
+| GLF-CAN-046 | Radix UI | radix-ui/primitives@не подтверждено | 1/2 | 09.11 | не подтверждено | Accessible React primitives | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-047 | shadcn/ui | shadcn-ui/ui@не подтверждено | 1/2 | 09.12 | not a single package license; component/source notices require review | React component source patterns | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-048 | Tailwind CSS | tailwindlabs/tailwindcss@не подтверждено | 1/2 | 09.13 | не подтверждено | Utility-first CSS styling | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-049 | Lucide | lucide-icons/lucide@не подтверждено | 1/2 | 09.14 | не подтверждено | Icon library | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-050 | Tabler Icons | tabler/tabler-icons@не подтверждено | 1/2 | 09.15 | не подтверждено | Icon library | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-051 | Phosphor Icons | phosphor-icons/core@не подтверждено | 1/2 | 09.16 | не подтверждено | Icon library | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-052 | Style Dictionary | amzn/style-dictionary@не подтверждено | 1/2 | 09.17 | не подтверждено | Design token transformation/build tooling | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-053 | Inter font | rsms/inter@не подтверждено | 1/2 | 09.18 | не подтверждено | UI typography | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-054 | JetBrains Mono | JetBrains/JetBrainsMono@не подтверждено | 1/2 | 09.19 | не подтверждено | Monospaced UI typography | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-055 | Vico | patrykandpatrick/vico@не подтверждено | 1/2 | 09.20 | не подтверждено | Native Android charts | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-056 | Recharts | recharts/recharts@не подтверждено | 1/2 | 09.21 | не подтверждено | React charts | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-057 | Chart.js | chartjs/Chart.js@не подтверждено | 1/2 | 09.22 | не подтверждено | Canvas/SVG charts | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-058 | TanStack Table | TanStack/table@не подтверждено | 1/2 | 09.23 | не подтверждено | Data table/headless table | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-059 | Whisper.cpp | ggml-org/whisper.cpp@не подтверждено | frozen until v1.0 | 10.01 | не подтверждено | Local speech-to-text | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-060 | sherpa-onnx | k2-fsa/sherpa-onnx@не подтверждено | frozen until v1.0 | 10.02 | не подтверждено | Local speech/audio inference | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-061 | OpenTelemetry Collector | open-telemetry/opentelemetry-collector@не подтверждено | 1/2 | 11.01 | не подтверждено | Telemetry collection/export | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-062 | Prometheus | prometheus/prometheus@не подтверждено | 2 | 11.02 | не подтверждено | Metrics collection | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-063 | Grafana | grafana/grafana@не подтверждено | 2 | 11.03 | edition/version license не подтверждены | Dashboards/observability | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-064 | Loki | grafana/loki@не подтверждено | 2 | 11.04 | edition/version license не подтверждены | Log aggregation | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-065 | k6 | grafana/k6@не подтверждено | 1/2 | 11.05 | не подтверждено | Load/performance testing | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-066 | Testcontainers | testcontainers/testcontainers-java@не подтверждено | 1/2 | 11.06 | не подтверждено | Integration test infrastructure | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-067 | Renovate | renovatebot/renovate@не подтверждено | 1/2 | 00.01 | AGPL-3.0 (verify exact release/hosted offering) | Dependency update automation | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-068 | Cosign | sigstore/cosign@не подтверждено | 1/2 | 12.03 | не подтверждено | Artifact signing/verification | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-069 | Podman | containers/podman@не подтверждено | 2 | 12.04 | не подтверждено | Container runtime for future server profile | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-070 | Ansible | ansible/ansible@не подтверждено | 2 | 12.05 | не подтверждено | Server configuration automation | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-071 | Caddy | caddyserver/caddy@не подтверждено | 2 | 12.06 | не подтверждено | Server reverse proxy/HTTPS termination | CANDIDATE | [КАТАЛОГ][КАРТА] |
+
+| GLF-CAN-072 | kotlinx.serialization | Kotlin/kotlinx.serialization@не подтверждено | 1 | 09.24 | Apache-2.0 (catalogue metadata; exact release unverified) | Typed Kotlin serialization; possible contract payload/settings serializer | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-073 | Tink Java / Android | google/tink@не подтверждено | 1 | 06.15 | Apache-2.0 (catalogue metadata; exact release unverified) | Audited cryptographic primitives; envelope encryption candidate only | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-074 | Pydantic | pydantic/pydantic@2.14.4 (transitive pin recorded; source repo tag verification pending) | 1 | 01.08 | MIT (catalogue metadata) | Existing FastAPI transitive request/schema validation; direct dependency not selected | CANDIDATE | [КАТАЛОГ][REPO] |
+| GLF-CAN-075 | structlog | hynek/structlog@не подтверждено | 1 | 11.07 | MIT OR Apache-2.0 (catalogue metadata; exact release unverified) | Structured local logging with redaction-friendly event fields | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-076 | Tenacity | jd/tenacity@не подтверждено | 1 | 04.07 | Apache-2.0 (catalogue metadata; exact release unverified) | Bounded retries for transient idempotent operations | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-077 | platformdirs | tox-dev/platformdirs@не подтверждено | 1 | 08.10 | MIT (catalogue metadata; exact release unverified) | Windows per-user config/state/data directory resolution | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-078 | pytest | pytest-dev/pytest@не подтверждено | 1 | 11.08 | MIT (catalogue metadata; exact release unverified) | Deterministic Python test runner; test-only, not runtime | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-079 | local-engine-router | rxxusp/local-engine-router@не подтверждено | 1 | 02.12 | MIT (catalogue metadata; exact tag unverified) | Optional local model process/router candidate | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-080 | AndroidX Gradle dependency locking / verification | Gradle build tooling@version не подтверждена | 1 | 00.02 | не подтверждено | Dependency lock and artifact verification controls | CANDIDATE | [КАРТА] |
+| GLF-CAN-081 | Native platform credential vault APIs | Android Keystore / Windows DPAPI-CNG / Apple Keychain@version не подтверждена | 1/2 | 06.16 | не подтверждено; platform terms, OSS license not applicable | Native credential/key protection alternatives and adapters | CANDIDATE | [КАРТА] |
+
+| GLF-CAN-082 | Dify | langgenius/dify@не подтверждено | 1/2 | 05.05 | не подтверждено | AI application/workflow platform; integration hub | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-083 | Compose Multiplatform | JetBrains/compose-multiplatform@не подтверждено | 1/2 | 09.25 | не подтверждено | Cross-platform UI framework; alternative to native AndroidX baseline | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-084 | Flutter | flutter/flutter@не подтверждено | 1/2 | 09.26 | не подтверждено | Cross-platform UI framework alternative | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-085 | fl_chart | imaNNeo/fl_chart@не подтверждено | 1/2 | 09.27 | не подтверждено | Flutter charting | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-086 | Whisper | openai/whisper@не подтверждено | frozen until v1.0 | 10.03 | не подтверждено | Speech-to-text model/software; model artifacts separately licensed | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-087 | Vosk | alphacep/vosk-api@не подтверждено | frozen until v1.0 | 10.04 | не подтверждено | Offline speech recognition | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-088 | Piper | OHF-Voice/piper1-gpl@не подтверждено | frozen until v1.0 | 10.05 | не подтверждено; exact version/license/voice assets require verification | Local text-to-speech | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-089 | Kermit | touchlab/Kermit@не подтверждено | 1/2 | 11.09 | не подтверждено | Kotlin logging facade | CANDIDATE | [КАТАЛОГ][КАРТА] |
+| GLF-CAN-090 | Moby | moby/moby@не подтверждено | 2 | 12.08 | не подтверждено | Container engine candidate for future server profile | CANDIDATE | [КАТАЛОГ][КАРТА] |
+
+
+
+| GLF-CAN-091 | Valkey | valkey-io/valkey@не подтверждено | 2 | 08.03 | не подтверждено для выбранной версии/редакции | Alternative ephemeral coordination store; evaluate separately from Redis; never durable authority | CANDIDATE | [КАРТА][ADR-0001] |
+| GLF-CAN-092 | Maigret | soxoj/maigret@не подтверждено | gated | 13.03 | не подтверждено | OSINT username/source research adapter; no automated collection enabled | CANDIDATE | [КАТАЛОГ] |
+| GLF-CAN-093 | Holehe | megadose/holehe@не подтверждено | gated | 13.03 | не подтверждено | Account-existence research tool; high-abuse capability; no automated use enabled | CANDIDATE | [КАТАЛОГ] |
+
+| GLF-CAN-094 | SQLite FTS5 | sqlite/sqlite@same SQLite runtime family; exact deployed build not confirmed | 1/2 | 03.10 | SQLite public-domain project; exact extension/build evidence not confirmed | Local full-text search baseline for owner memory/knowledge before vector retrieval | CANDIDATE | [КАРТА][КАТАЛОГ] |
+| GLF-CAN-095 | GitHub Actions reusable workflow kit | micronizationlab/glafira-open-source@main (snapshot e9f8e1d) | 1/2 | 00.03 | Project license direction Apache-2.0; root LICENSE absent in inspected main | Reusable CI workflow patterns for trusted build, verification, attestations and maintenance boundaries | CANDIDATE | [КАРТА][REPO] |
+| GLF-CAN-096 | OpenTelemetry SDKs (Python / Java) | open-telemetry/opentelemetry-python + open-telemetry/opentelemetry-java@не подтверждено | 1/2 | 11.10 | не подтверждено для exact SDK artifacts/versions in repository evidence | Application instrumentation SDKs; local structured events and optional exporter adapters | CANDIDATE | [КАРТА][КАТАЛОГ] |
+
+**Candidate boundary:** WS13–WS16 are frozen for production/implementation. Maigret and Holehe are individually inventoried as gated research candidates only; they are not authorized for automated collection. Voice/multimodal entries are later-gated research candidates, not Stage 1 or Stage 2 implementation selections.
+
+
+## Block-level mandatory metadata detail
+
+The compact B-table is the required index. The following trace tables supply the remaining mandatory per-block fields without expanding the index into an unreadable 10+ column table. A range applies only to the listed IDs.
+
+### Platforms, offline/local behavior and resource profile
+
+| Block ID(s) | Platforms / deployment | Offline / local behavior | Resource notes |
+|---|---|---|---|
+| GLF-BLK-001–002 | Windows x64 Core Lite Stage 1; Stage 2 Mother host OS not fixed | Stage 1 local process; API available while Core Lite runs; no cloud dependency required | Python runtime/Core Lite target 4 GB-class device not specified; exact process/RAM benchmark not confirmed |
+| GLF-BLK-003–004 | Windows Desktop; Tauri webview shell | Local UI; no authority in renderer; Core Lite separate process | UI/runtime footprint benchmark not confirmed |
+| GLF-BLK-005 | Windows Core Lite host | Local SQLite file; offline from external network; one host owns writes | Single-host DB; schema and WAL/disk resource limits not benchmarked here |
+| GLF-BLK-006–007 | Project-wide server host; OS/deployment profile not confirmed | PostgreSQL is durable authority; Redis/Valkey is transient only; neither is Stage 1 requirement | Server sizing, concurrency and memory budget not confirmed |
+| GLF-BLK-008–014 | Android client; Android API/minSdk 26 context from ADR-0022 | UI and local presentation operate device-side; no authority for shared state | Compose adds runtime/APK size; ADR-0022 requires measurement on Realme 8i 4 GB RAM; benchmark evidence not confirmed |
+| GLF-BLK-015–016 | Python 3.12 Windows Core Lite | Local verification; no paid/external identity provider | Argon2id uses 64 MiB per verification; two-slot gate caps hash memory at about 128 MiB excluding process overhead; cryptography cost not benchmarked |
+| GLF-BLK-017–019 | Android + Windows Stage 1; central Mother identity Stage 2 | Keys remain device-local/protected; bearer sessions are not durable identity | Lightweight signature operations; key-store latency and hardware compatibility evidence not confirmed |
+| GLF-BLK-020–023 | Android ↔ Windows Core Lite local network Stage 1; central Mother Bridge/API Stage 2 | Offline outbox retains pending operations; server-authoritative work waits for reconnect; transport does not grant authority | Payload/batch limits are contract-specific; end-to-end throughput/latency benchmarks not confirmed |
+| GLF-BLK-024 | Core domain boundary, Windows Stage 1 and server Stage 2 | Valid with zero model adapters; deterministic Core does not require network/model access | Router overhead and adapter latency not benchmarked |
+| GLF-BLK-025 | Optional local adapter; desktop/Android platform target depends on approved build | Local inference only; disabled unless explicitly configured and resource/license gates pass | Android target around 1B parameters; Qwen 1.5B is conditional exception; device memory/thermal/battery evidence not confirmed |
+| GLF-BLK-026–028 | Stage 2 owner-controlled server | Self-hosted local network runtime behind Model Router; external APIs disabled by default | Qwen2.5-14B Q4_K_M estimated about 9 GB in ADR-0001; concurrent workloads depend on measured RAM/VRAM/CPU/GPU; current capacity proof not confirmed |
+| GLF-BLK-029 | Android-local optional inference | On-device; no server authority; disabled unless resource gates pass | Exact model memory/thermal/battery measurements not confirmed |
+| GLF-BLK-030–031 | Windows release build and GitHub release pipeline | Offline verification possible after artifact/signature/public key are available; publishing requires network | Release packaging/signing runtime and artifact-size benchmarks not confirmed |
+| GLF-BLK-032–033 | Android + Windows Core Lite Stage 1; Mother clients Stage 2 | Ciphertext-only transport; selected conversation sync only; plaintext analysis requires separate one-time consent | Ciphertext/message payload cap 1 MiB; crypto throughput, battery and key-rotation benchmarks not confirmed |
+| GLF-BLK-034–035 | Windows Core Lite local SQLite and backup archive | Owner memory remains local; backup archive encrypted; no automatic cloud sync/RAG | Memory is bounded by store limits; live SQLite is not encrypted at rest by ADR-0028; backup/restore timing evidence not supplied here |
+| GLF-BLK-036–040 | Windows Tauri/Core Lite local process | Loopback-only local model settings/health; no external endpoint or cloud fallback | Bounded restart and settings size are defined in ADR-0023; measured resource/latency evidence not confirmed |
+
+### Requirements, replacement and complement mapping
+
+| Block ID(s) | Requirements addressed | Existing candidates/components replaced or complemented |
+|---|---|---|
+| GLF-BLK-001–005 | Stage 1 local authority and desktop host boundary | Replaces the older server-hosted Stage 1 deployment assumption; complements Android as client. SQLite is a temporary Stage 1 adapter, not the Stage 2 database. |
+| GLF-BLK-006–007 | Project-wide durable authority and transient coordination | PostgreSQL replaces Stage 1 SQLite for shared persistence; Redis/Valkey complements PostgreSQL for ephemeral coordination and must not replace durable records. |
+| GLF-BLK-008–014 | Native Android presentation and lifecycle | Compose/Material/Navigation replace the bespoke Views/navigation direction; AndroidX components complement the existing Kotlin client and do not add a second UI framework. |
+| GLF-BLK-015–019 | Owner authentication, device identity and key protection | Argon2id replaces custom/weak password hashing; cryptography provides the selected Ed25519 verifier; platform vaults complement key handling. No key migration/export is authorized. |
+| GLF-BLK-020–023 | Authenticated transport, offline operation delivery and authority boundary | TLS/pinning complements Bridge; durable Operation Log and Android outbox preserve protocol semantics; no SyncForge/Syncular/offline-sync-sdk candidate is selected as a replacement. |
+| GLF-BLK-024–029 | Provider-independent inference and optional model capability | Model Router replaces direct provider calls from domain services; llama.cpp is optional local adapter; Ollama/Qwen are project-wide server runtime/model blocks, not a second authority. |
+| GLF-BLK-030–031 | Authenticated update/release artifacts | Reuses Tauri signer and rsign2; explicitly rejects unsigned CI artifacts and creating a second signing key. |
+| GLF-BLK-032–033 | Private chat transport, selected sync and typed wire compatibility | Adds chat-specific contract shapes to Contracts v1; does not replace general operation/idempotency semantics. |
+| GLF-BLK-034–035 | Owner-controlled persistent memory and recovery | Reuses SQLite and existing encrypted backup archive; explicitly excludes vector DB/RAG and automatic extraction. |
+| GLF-BLK-036–040 | Safe owner-managed local model settings | Reuses ModelEnvironment, CoreSupervisor, owner command guards and atomic replacement; avoids a new HTTP client, storage plugin or custom endpoint parser. |
+
+### Evidence and provenance per selected block
+
+| Block ID(s) | Documentary evidence | Test evidence | Benchmark evidence | Real deployment evidence | Provenance |
+|---|---|---|---|---|---|
+| GLF-BLK-001–007 | ADR-0001, 0010, 0011, 0015 | ADRs define validation/adapter tests; executed run evidence not linked in this registry | Not confirmed | Stage 1 architecture selected; project deployment not confirmed | Owner-accepted ADRs; 2026-12-04 to 2026-12-06 |
+| GLF-BLK-008–014 | ADR-0002, 0022; exact versions listed in ADR-0022 | ADR-0022 specifies Compose navigation/note UI tests and CI compile/test gates; passing run evidence not linked | Physical-device performance explicitly not claimed in ADR-0022 | UI foundation selected; physical-device acceptance not confirmed | Owner-accepted ADR-0022; 2026-12-14 |
+| GLF-BLK-015–019 | ADR-0013, 0016; exact Argon2/cryptography versions and parameters in ADR-0016 | ADR-0016 specifies password/session/concurrency/security test categories; passing run evidence not linked | Argon2 memory bound documented; no latency benchmark supplied | Implementation/deployment state not inferred from ADR acceptance | Owner-accepted ADR-0013/0016; 2026-12-06 |
+| GLF-BLK-020–023 | ADR-0002, 0012, 0013, 0015 | Protocol validation categories described; end-to-end evidence not confirmed | Not confirmed | Local Bridge deployment/acceptance not confirmed by this registry | Owner-accepted ADRs; 2026-12-06 |
+| GLF-BLK-024–029 | ADR-0001, 0014, 0015 | Deterministic no-model and adapter test requirements described; passing CI evidence not linked | Qwen size estimate appears in ADR-0001; current hardware capacity benchmark not confirmed | Ollama/model deployment not confirmed | Owner-accepted ADR-0001/0014; 2026-12-04 to 2026-12-06 |
+| GLF-BLK-030–031 | ADR-0024; rsign2 0.6.6 explicitly referenced | Packaging/workflow tests specified; protected signing run is explicitly a later release acceptance gate | Not confirmed | Signed Core Lite production release not confirmed | Owner-accepted ADR-0024; 2026-12-14 |
+| GLF-BLK-032–033 | ADR-0020, 0026; Contracts v1 and JSON Schema | Positive/negative contract fixtures described; runtime E2EE and API test pass evidence not confirmed | Not confirmed | Chat runtime deployment not confirmed | Owner decision recorded in ADR-0020/0026; 2026-12-14 |
+| GLF-BLK-034–035 | ADR-0028; schema migration v20 and existing encrypted backup archive described | ADR-0028 states regression tests verify memory/version backup/restore; exact CI run evidence not linked | Restore time/size benchmark not confirmed | Live DB encryption explicitly absent; production restore drill not confirmed | Owner-accepted ADR-0028; 2026-12-14 |
+| GLF-BLK-036–040 | ADR-0023; PR #475 is identified as prerequisite | Rust/Python/Desktop test categories described in ADR-0023; passing run evidence not linked | Health-check latency/restart resource benchmark not confirmed | Protected model runtime deployment not confirmed | Owner-accepted ADR-0023; 2026-12-14 |
+
+**Candidate evidence rule:** GLF-CAN-001–090 have only catalogue/map discovery provenance unless a specific row says otherwise. Exact platform compatibility, offline behavior, resource use, tests, benchmarks and deployments are **не подтверждено** until a source-specific review or proof exists. Candidate rows do not inherit evidence from a similarly named registered block.
+
+## C) Requirements coverage
+
+| Requirement | Block(s) | Status |
+|---|---|---|
+| Stage 1 single shared authority hosted by Windows Core Lite; Android is client | GLF-BLK-001–006, 023 | COVERED_BY_BLOCK |
+| Stage 2 Mother authority with PostgreSQL persistence | GLF-BLK-001, 002, 006 | COVERED_BY_BLOCK |
+| Desktop shell must not own business authority | GLF-BLK-003, 004 | COVERED_BY_BLOCK |
+| Native Android UI and lifecycle-safe presentation | GLF-BLK-008–014 | COVERED_BY_BLOCK |
+| Owner password hashing and device signature verification | GLF-BLK-015–017 | COVERED_BY_BLOCK |
+| Protected device private keys | GLF-BLK-018, 019 | COVERED_BY_BLOCK |
+| Authenticated transport and certificate pinning | GLF-BLK-020 | NEEDS_ADR |
+| Durable offline operation semantics and reconciliation | GLF-BLK-021, 022, 023 | COVERED_BY_BLOCK |
+| Mandatory provider-neutral Model Router; no mandatory LLM | GLF-BLK-024 | COVERED_BY_BLOCK |
+| Optional local inference | GLF-BLK-025, 029 | COVERED_BY_BLOCK |
+| Stage 2 server inference runtime and model profiles | GLF-BLK-026–028 | COVERED_BY_BLOCK |
+| Signed Core Lite release candidate | GLF-BLK-030, 031 | COVERED_BY_BLOCK |
+| Ciphertext-only chat contract and device-scoped key envelopes | GLF-BLK-032, 033 | NEEDS_ADR |
+| Owner-managed persistent memory with version history | GLF-BLK-034 | COVERED_BY_BLOCK |
+| Encrypted backup/restore with verifiable recovery | GLF-BLK-035 | COVERED_BY_BLOCK |
+| Exact TLS/pinning library and supported Windows/Android versions | none | GAP |
+| Audited HPKE/AES implementation and Android API compatibility | none | GAP |
+| Exact PostgreSQL/Ollama/Redis release pins and tested migration/deployment profile | GLF-BLK-006, 007, 026 | GAP |
+| Exact Qwen model artifact digests, tokenizer/config/NOTICE and reproducible weight provenance | GLF-BLK-027–029 | GAP |
+| Stage 2 central identity implementation and migration rehearsal | GLF-BLK-017–019 (semantics only) | GAP |
+| Integration Hub / MCP plugin execution with per-call Core authorization | none | GAP |
+| Voice/STT/TTS runtime | none | GAP (not selected; outside current implementation scope) |
+| Privacy-safe observability/export stack | none | GAP (no external telemetry block selected) |
+| Production readiness / actual deployment evidence | none | GAP |
+
+A `COVERED_BY_BLOCK` entry means an accepted architecture block addresses the requirement. It is not evidence that implementation or acceptance tests have passed.
+
+## D) Duplicates and conflicts
+
+- **One entry for one capability:** Compose UI, Material 3, Navigation Compose, Activity Compose, Lifecycle Runtime Compose and ViewModel are separate packages with separate capabilities, not duplicate UI frameworks.
+- **Model runtime overlap:** llama.cpp and Ollama both provide inference runtimes, but their ADR-defined scopes differ (optional local adapter vs Stage 2 server runtime). Retain both; mark capability overlap, not duplication.
+- **SQLite/PostgreSQL:** same persistence capability family but explicitly stage-separated adapters; SQLite is Stage 1 only, PostgreSQL Stage 2 authority.
+- **Redis/Valkey:** alternative implementations of ephemeral coordination; one logical block entry, no durable authority role.
+- **Cryptography:** Ed25519 identity signatures and AES/HPKE message encryption are distinct purposes. Never reuse Ed25519 signing keys as encryption keys.
+- **Candidate duplication:** SyncForge, Syncular and offline-sync-sdk overlap offline-sync capabilities; remain separate candidates for comparative evaluation and do not replace accepted operation semantics.
+- **Vector retrieval candidates:** sqlite-vec, LanceDB, Qdrant, Milvus and pgvector overlap retrieval capability. None is selected by controlling ADRs.
+- **Catalog vs ADR:** the catalogue's broad list is not promoted to REGISTERED merely because the Cross-stage Map calls it an integration track.
+- **Historical topology conflict:** ADR-0001/0002 predate ADR-0010–0016 and contain earlier server-hosted Stage 1 assumptions. Current controlling Stage 1 topology is Windows Core Lite + SQLite; the older server topology is treated as superseded for Stage 1, while PostgreSQL/Ollama remain Stage 2 targets.
+- **Potential licence conflict:** Ansible (GPL-3.0-or-later) and k6 (AGPL-3.0) are catalogue candidates only; their inclusion does not authorize dependency adoption under the project's Apache-2.0 distribution model.
+
+## E) Risks
+
+1. **Apache-2.0 compatibility:** project license is Apache-2.0 [ADR-0007]. MIT, BSD, ISC, Apache-2.0 and public-domain components are generally permissive, but every exact version, transitive dependency, NOTICE and distribution artifact still needs a license audit. OR-dual licenses require selecting and recording the chosen option. GPL/AGPL candidates need separate legal review and may be incompatible with intended distribution.
+2. **Model license is not runtime license:** Ollama/llama.cpp code licenses do not determine Qwen weight terms. Preserve exact model snapshot, digest, tokenizer/config, model card, license and NOTICE for each distributed or deployed artifact.
+3. **Cryptographic implementation gap:** ADR-0020/0026 name algorithms but deliberately do not choose an audited HPKE implementation. No custom crypto. Until a compatible library and API support matrix are reviewed, this remains NEEDS_ADR/GAP.
+4. **TLS implementation gap:** ADR-0013 defines TLS and pinning semantics but does not pin the exact TLS library/runtime implementation or supported OS versions.
+5. **Stage 1 authority boundary:** Tauri/React and Android remain clients/presentation. Only Core Lite owns shared SQLite and accepts authoritative mutations. Bridge is transport, never authority. No Android cache, local model or offline outbox can silently become shared authority.
+6. **Stage 2 migration:** PostgreSQL, central identity and server model deployment are architecture targets, not evidence of a completed migration, deployed server or validated failover.
+7. **Maintenance/version drift:** several selected blocks have only major/minor pins or no exact patch. Lockfile verification and upgrade policy remain required.
+8. **Evidence quality:** ADR acceptance proves a decision, not a benchmark or real deployment. Physical-device, load, restore, key-recovery and protected-release evidence must be separately produced.
+9. **Data at rest:** ADR-0028 explicitly states live SQLite is not encrypted at rest by that change; encrypted backup is not live-database encryption.
+10. **Workstream scope:** WS13–WS16 and RRS are excluded and remain untouched.
+
+## F) NEEDS_ADR / decision queue
+
+The following items are not approved dependencies and must not be represented as such:
+
+1. **TLS and certificate pinning implementation:** choose a maintained concrete stack for Windows Core Lite and Android, define certificate/key rotation and compatibility. Existing ADR-0013 specifies semantics only.
+2. **Chat E2EE library:** choose an audited implementation of AES-256-GCM and HPKE X25519/HKDF-SHA256/AES-128-GCM; confirm Android API support, key lifecycle, rotation, backup/recovery and license. ADR-0020/0026 explicitly prohibit custom crypto and defer the library choice.
+3. **Stage 2 Redis vs Valkey:** ADRs permit Redis/Valkey as optional ephemeral coordination but do not select one exact implementation/version for deployment.
+4. **Exact Stage 2 PostgreSQL and Ollama pins:** architecture choices exist, but release pins, deployment profile and migration verification are not fixed.
+5. **Model artifact lock:** full immutable Qwen digests and exact model-license/NOTICE evidence are missing; no mutable tag alone is a reproducible artifact pin.
+6. **Central Mother identity implementation:** Stage 2 migration semantics are accepted, but concrete identity service implementation/version and migration rollout are not selected.
+
+No ADR numbers are assigned here. This list only identifies decisions that need a future focused ADR or an explicitly authorized selection record.
+
+## G) Missing for an ideal registry
+
+- [НЕТ ДАННЫХ] one canonical, owner-maintained complete selected-block list covering every stage.
+- Authoritative package sub-number taxonomy for `WW.PP`; this registry uses clearly marked local grouping numbers.
+- Exact commit/tag and immutable artifact digest for every selected upstream dependency.
+- A machine-verifiable direct/transitive license ledger, SPDX identifiers, NOTICE inventory and SBOM links for exact release artifacts.
+- Exact versions for Python patch, FastAPI, Tauri, React, SQLite, PostgreSQL, Redis/Valkey, Ollama, llama.cpp and AndroidX ViewModel.
+- Full Qwen model snapshot hashes, quantization artifacts, tokenizer/config provenance and per-artifact license proof.
+- Test evidence links and reproducible benchmark data (Windows host, Android reference device, memory/CPU/thermal/battery, startup, latency and storage).
+- Deployment and restore evidence for Stage 2 PostgreSQL, identity migration and backup recovery.
+- Evidence linking each accepted block to current executable implementation paths and passing CI jobs; ADR acceptance alone is not implementation proof.
+
+## Evidence and provenance index
+
+| Source | What it establishes |
+|---|---|
+| [ADR-0001] `docs/architecture/adr/0001-mvp-stack-and-models.md` | Python/FastAPI, PostgreSQL, Redis ephemeral-only, Ollama, Qwen profiles, optional llama.cpp and model metadata |
+| [ADR-0002] `docs/architecture/adr/0002-python-backend-kotlin-android-client.md` | Python backend/Kotlin Android boundary, Compose, HTTPS/SSE/WebSocket, platform APIs |
+| [ADR-0007 decision 39] `docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md` and `LICENSE_POLICY.md` | Apache-2.0 project-license direction; repository LICENSE file is not present in the inspected tree |
+| [ADR-0010] `docs/architecture/adr/0010-stage1-authority-model.md` | Windows Core Lite authority, Android authenticated client, Stage 2 PostgreSQL |
+| [ADR-0011] `docs/architecture/adr/0011-core-lite-profile.md` | Tauri 2/React/TypeScript, Python 3.12/FastAPI, SQLite; component licenses |
+| [ADR-0012] `docs/architecture/adr/0012-offline-sync-protocol.md` | Operation Log, idempotency, durable ACK, tombstones, PostgreSQL/Redis boundary |
+| [ADR-0013] `docs/architecture/adr/0013-device-pairing-and-session-model.md` | QR, Ed25519, TLS/pinning, device sessions and platform key protection |
+| [ADR-0014] `docs/architecture/adr/0014-model-router-boundary.md` | Mandatory Model Router, optional llama.cpp, Stage 2 Qwen/Ollama |
+| [ADR-0015] `docs/architecture/adr/0015-temporary-component-policy.md` | Temporary/permanent adapter classification and Stage 2 migration |
+| [ADR-0016] `docs/architecture/adr/0016-stage1-owner-authentication-cryptography.md` | argon2-cffi 25.1.0 and cryptography 46.0.3; direct/transitive license evidence |
+| [ADR-0020] `docs/architecture/adr/0020-stage1-android-chat-authority-consent-lifecycle.md` | Chat authority, selected sync, consent, E2EE algorithm constraints and key separation |
+| [ADR-0022] `docs/architecture/adr/0022-android-compose-ui-foundation.md` | Exact Compose/Material/Navigation/Activity/Lifecycle versions and UI selection |
+| [ADR-0023] `docs/architecture/adr/0023-desktop-local-model-settings.md` | Existing ModelEnvironment/CoreSupervisor/owner-auth/atomic-write reuse; no new external block selected |
+| [ADR-0024] `docs/architecture/adr/0024-signed-core-lite-candidate.md` | Existing Tauri signer, rsign2 0.6.6, deterministic Core Lite release candidate |
+| [ADR-0026] `docs/architecture/adr/0026-chat-bridge-wire-contract.md` | Contracts v1 / JSON Schema, chat wire shapes, bounded operations, algorithm identifiers |
+| [ADR-0028] `docs/architecture/adr/0028-owner-managed-memory-v01.md` | SQLite owner memory, versioning, encrypted backup inclusion and at-rest limitation |
+| [КАРТА] `docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md` | Workstreams 00–16, shortlist, reusable blocks and candidate disposition |
+| [КАРТА] `docs/governance/OWNER_ARCHITECTURE_BLOCKS_INTEGRATION.md` | Existing artifact reuse, conflicts and governance process |
+| [КАТАЛОГ] `OSS_COMPONENT_CATALOG.md` | Candidate inventory and explicit candidate/license caveats |
+| [REPO] dependency manifests/lockfiles | Exact installed versions and package hashes where present; each pin must be independently checked against the current default branch before release |
+
+## Provenance
+
+- **Source of record:** accepted controlling ADRs, OSS catalogue and two architecture-block maps in this repository.
+- **Proposed by:** repository owner direction in the current task; no external contributor attribution inferred.
+- **Registration date:** 2026-12-15.
+- **Method:** static repository review and cross-reference; no code, dependency, runtime or platform changes were made.
+- **Evidence limitation:** this registry does not claim independent upstream release/license verification beyond the facts explicitly recorded in the cited ADR/catalogue. Unverified facts remain marked.
+
+
+## H) Subprojects — coverage map
+
+This section maps every top-level workstream in `SUBPROJECTS.md` to registered blocks, candidate blocks and explicit decision gaps. It is a coverage index, not a declaration that every WBS leaf is implemented. `GAP_CODE` is used only where the repository has no reusable block and no pending decision that covers the capability; no confirmed `GAP_CODE` is asserted by this inventory. Frozen WS13–WS16 remain frozen.
+
+| SUBPROJECTS.md | Registered blocks covering it | Candidate / unverified blocks | Status and remaining GAP / NEEDS_ADR |
+|---|---|---|---|
+| 00 Project Governance | GLF-BLK-030–031 (signed release path); registry rules and provenance | GLF-CAN-067 Renovate; GLF-CAN-068 Cosign; GLF-CAN-080 Gradle locking; GLF-CAN-095 reusable workflow kit | PARTIAL. NEEDS_ADR: governance automation/SBOM/provenance implementation selection. No GAP_CODE confirmed; repository policies and workflows already exist. |
+| 01 AI Core | GLF-BLK-001–002 Python/FastAPI; GLF-BLK-021 operation journal; GLF-BLK-038 owner command guard | GLF-CAN-001–005 agent frameworks; GLF-CAN-074 Pydantic | COVERED_BASELINE. NEEDS_ADR only if a separate planner/agent framework is required; no framework adoption implied. No GAP_CODE confirmed. |
+| 02 AI Engines | GLF-BLK-024 Model Router; GLF-BLK-025 llama.cpp; GLF-BLK-026 Ollama; GLF-BLK-027–029 Qwen profiles; GLF-BLK-036/040 model environment and health probe | GLF-CAN-006–008 vLLM/LocalAI/LiteLLM; GLF-CAN-079 local-engine-router | COVERED_BY_BLOCK for runtime boundary. Candidate adapters remain optional; no GAP_CODE confirmed. |
+| 03 Memory & Knowledge | GLF-BLK-034 owner-managed memory; GLF-BLK-005 SQLite persistence | GLF-CAN-009–016 vector/RAG/memory options; GLF-CAN-094 FTS5 baseline | PARTIAL. NEEDS_ADR before any vector/RAG engine is adopted; FTS5/vector retrieval evidence must be benchmarked against an actual requirement. No GAP_CODE confirmed. |
+| 04 Workflow & Task Management | GLF-BLK-021 durable operation log/idempotency/ACK/tombstones; GLF-BLK-037 CoreSupervisor | GLF-CAN-017–021 workflow/messaging; GLF-CAN-076 Tenacity | COVERED_BY_BLOCK for durable operation semantics. NEEDS_ADR only for a separate workflow engine/broker; do not duplicate Core journal. No GAP_CODE confirmed. |
+| 05 Integration Hub | GLF-BLK-023 Bridge/API boundary; GLF-BLK-033 chat contract | GLF-CAN-022–025 MCP/FastMCP/APISIX/Envoy; GLF-CAN-082 Dify | NEEDS_ADR: concrete MCP/plugin runtime, manifest/install isolation and protocol adapter selection. Core authorization remains authoritative. No GAP_CODE confirmed. |
+| 06 Identity & Security | GLF-BLK-015 Argon2id; GLF-BLK-016 cryptography; GLF-BLK-017 Ed25519 identity; GLF-BLK-018 Android Keystore; GLF-BLK-019 Windows protected storage; GLF-BLK-038 owner command guard | GLF-CAN-026–032 identity/policy/crypto candidates; GLF-CAN-073 Tink; GLF-CAN-081 platform vault APIs | PARTIAL. NEEDS_ADR: Android Ed25519 support below API 33 and concrete client key implementation compatibility with minSdk 26. Do not replace the accepted algorithm decision. No GAP_CODE confirmed. |
+| 07 Device Bridge & Network | GLF-BLK-022 Android outbox contract; GLF-BLK-023 Bridge/API; GLF-BLK-033 chat Bridge contract | GLF-CAN-033–040 sync/network candidates | NEEDS_ADR: concrete TLS/pinning implementation and policy; any alternate sync/network transport remains candidate-only. No GAP_CODE confirmed. |
+| 08 Data & Backup | GLF-BLK-005 SQLite; GLF-BLK-006 PostgreSQL target; GLF-BLK-035 encrypted backup archive; GLF-BLK-039 atomic record replacement | GLF-CAN-041–044 restic/Kopia/Borg/MinIO; GLF-CAN-077 platformdirs | PARTIAL. NEEDS_ADR: external backup adapter choice after restore drills and platform/key lifecycle evidence. Backup remains distinct from synchronization. No GAP_CODE confirmed. |
+| 09 Client Applications & UI | GLF-BLK-003–014 Desktop/Android UI foundations; GLF-BLK-030 updater; design artifacts GLF-UI-001–011 (section I) | GLF-CAN-045–058; GLF-CAN-072; GLF-CAN-083–085 | PARTIAL. NEEDS_ADR: platform framework decisions where not already controlled by accepted ADRs, token compiler, font/icon package selection and per-platform component implementation. Existing design direction/tokens are not full screen implementation. No GAP_CODE confirmed. |
+| 10 Voice & Multimodal | Voice is inventoried as a frozen candidate; no production voice block is selected | GLF-CAN-059–060 and GLF-CAN-086–088 | FROZEN/PARKED by Product Scope Freeze. No current GAP_CODE; reopening requires scope approval, model/voice asset provenance and separate license/privacy review. |
+| 11 Observability & Quality | Existing local diagnostics, CI and test infrastructure; GLF-BLK-037 CoreSupervisor health/readiness | GLF-CAN-061–066; GLF-CAN-075; GLF-CAN-078–089; GLF-CAN-096 OpenTelemetry SDKs | PARTIAL. NEEDS_ADR only for external telemetry/metrics/log stack; telemetry export and content collection remain opt-in. No GAP_CODE confirmed. |
+| 12 Deployment & Lifecycle | GLF-BLK-030 signed updater; GLF-BLK-031 Core Lite release packaging; GLF-BLK-037 supervisor | GLF-CAN-067–071; GLF-CAN-068; GLF-CAN-090 | PARTIAL. NEEDS_ADR: project host/supervisor/container deployment profile and exact deployment tooling; Deployment profile is a project-wide requirement; containerization remains a decision to evaluate, not a stage gate. No GAP_CODE confirmed. |
+| 13 External Kadrovik / OSINT | No active implementation blocks; WBS/research documents only | GLF-CAN-092 Maigret and GLF-CAN-093 Holehe are individually listed gated research candidates; official-source categories (FSSP, Fedresurs, GAS Pravosudie) remain source categories, not reusable software packages. | FROZEN until v1.0. No GAP_CODE assigned while scope is frozen. Reopening requires lawful-purpose, source-terms, privacy and anti-abuse ADRs. |
+| 14 Internal Kadrovik / workforce | No active implementation blocks; WBS/data-model research only | Capability registry, scheduler, attestation, verification and anti-fraud are research areas, not selected packages | FROZEN until v1.0. No GAP_CODE assigned while scope is frozen. Reopening requires consent, sandbox, task policy, verification and security decisions. |
+| 15 Token Economy and Settlement | No active ledger/settlement implementation block; WBS/schema research only | Append-only double-entry ledger and accounting components remain unselected research | FROZEN until v1.0. No GAP_CODE assigned while scope is frozen. Reopening requires legal classification, custody, accounting and owner-economics ADRs. |
+| 16 Kadrovik B2B Campaign Platform | No active campaign/billing implementation block; WBS proposal only | Tenant isolation, campaign builder, usage metering, billing and webhook components remain research | FROZEN until v1.0. No GAP_CODE assigned while scope is frozen. Reopening requires privacy, security, legal and commercial ADRs. |
+
+## I) Design/UI block and artifact register
+
+The following items are separate inventory entries, not a claim that the visual system is fully implemented. Internal documents/assets use repository snapshot evidence; external font/icon/framework licenses remain unconfirmed until their exact package and asset-level notices are audited. Research-only and historical artifacts are labelled explicitly.
+
+| ID | Block / artifact | Repo@version | Stage | Package | License | Capabilities | Requirements / limits | Evidence | Provenance | Status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GLF-UI-001 | Visual design system & UI architecture proposal | micronizationlab/glafira-open-source@main (snapshot e9f8e1d) | 1/2 | 09.05 | Project documentation; publication license not independently confirmed | Cross-platform visual language, component contracts, state/locality semantics, accessibility target | Research/specification only; platform framework and detailed screen implementation are not authorized by this document | docs/design/DESIGN_SYSTEM_PROPOSAL.md §§1–9 | Owner-approved direction dated 2026-12-04; no runtime package | UNVERIFIED |
+| GLF-UI-002 | Design token scaffold | micronizationlab/glafira-open-source@main (snapshot e9f8e1d) | 1/2 | 09.05 / 09.06 | Project documentation/data; root LICENSE absent in inspected main | Semantic light-theme palette, typography placeholders, spacing/radius/motion and contrast fixtures | Token compiler/platform bindings not selected; dark-theme mappings absent; Inter/JetBrains Mono remain font candidates | docs/design/tokens.json; docs/design/tokens.schema.json; scripts/validate_design_tokens.py | Owner-approved starter token source; schema/validator enforce declared subset only | UNVERIFIED |
+| GLF-UI-003 | GLAFIRA brand identity & visual principles | micronizationlab/glafira-open-source@main (snapshot e9f8e1d) | 1/2 | 09.05 | Project documentation; publication license not independently confirmed | Canonical green five-petal mark; light canvas/white panels; compact friendly visual language; semantic status separation | Does not authorize third-party ICQ artwork/wordmarks; trademark/legal review remains separate | docs/design/BRAND.md; docs/design/DESIGN_PRINCIPLES.md | Owner-approved design direction recorded in repository | UNVERIFIED |
+| GLF-UI-004 | Original GLAFIRA flower source snapshot | micronizationlab/glafira-open-source@7cb5f8f20c1ad0a3dd5b9f2ca963f1095dfed721 | 1/2 | 09.05 | Owner-confirmed project-owned source; separate legal/trademark review pending | Five-petal Compose Canvas drawing and StatusFlower source reference | Historical source only; not itself a production Android component or framework approval | docs/design/source/android/GlafiraFlowerLogo.kt; docs/design/asset-ledger.csv | Original owner-approved GLAFIRA AI HUB PR #860, merge 5985933b078fa665372d51cd5441871a0efaba5 | UNVERIFIED |
+| GLF-UI-005 | Derived GLAFIRA flower SVG | micronizationlab/glafira-open-source@7cb5f8f20c1ad0a3dd5b9f2ca963f1095dfed721 | 1/2 | 09.05 | Owner-authorized derived project asset; separate legal/trademark review pending | Scalable five-petal visual mark | Derived reconstruction, not historical original binary; use only with provenance intact | docs/design/assets/glafira-flower.svg; docs/design/asset-ledger.csv | Derived from the archived Compose source snapshot | UNVERIFIED |
+| GLF-UI-006 | Owner-supplied GLAFIRA emblem PNG | micronizationlab/glafira-open-source@main (asset dated 2026-12-08) | 1 | 09.05 | Owner-authorized project asset; separate legal/trademark review pending | Transparent 64×64 Windows Desktop packaged emblem | No inference of trademark clearance beyond owner authorization | docs/design/asset-ledger.csv; docs/design/assets/glafira-logo.png | Owner-supplied source; SHA-256 recorded in asset ledger | UNVERIFIED |
+| GLF-UI-007 | Design asset provenance ledger | micronizationlab/glafira-open-source@main (snapshot e9f8e1d) | 1/2 | 09.05 | Project documentation; publication license not independently confirmed | Source/revision/ownership/modification/permitted-use/platform provenance | Every new font/icon/illustration must be added before distribution; no blanket third-party asset grant | docs/design/asset-ledger.csv; docs/design/ASSETS_LEDGER.md | Repository-maintained provenance record | UNVERIFIED |
+| GLF-UI-008 | Design token schema and contrast validation | micronizationlab/glafira-open-source@main (snapshot e9f8e1d) | 1/2 | 09.05 | Project code license direction Apache-2.0 under ADR-0007; root LICENSE file absent in inspected main | Token schema validation, palette-bound contrast fixture checks and regression tests | Validator supports a declared subset; does not establish rendered-product WCAG compliance | docs/design/tokens.schema.json; scripts/validate_design_tokens.py; scripts/verify_wcag_contrast.py; tests/test_design_token_validation.py | Existing repository implementation and PR Gate references | CANDIDATE |
+| GLF-UI-009 | GLAFIRA Android flower/status component integration proposal | micronizationlab/glafira-open-source@main (snapshot e9f8e1d) | 1 | 09.05 | Internal task specification; project license direction not independently published | Reuse owner-approved flower geometry in accessible Android Compose component | Task specification is not proof of production call site; no new dependency intended | .autonomy/tasks/active/android-brand-flower-components-001.json | Reuse-first task references existing source and accepted ADR-0022 | UNVERIFIED |
+| GLF-UI-010 | Project-wide isolated design-system foundation proposal | micronizationlab/glafira-open-source@main (snapshot e9f8e1d) | 2 | 09.05 / 09.06 | Internal task specification; project license direction not independently published | Proposed typed token exports and dependency-free Button/Panel/Badge/TextField primitives | Pending-backend task; isolated module only; no Stage 1 import, no manifest/lockfile changes | .autonomy/tasks/pending-backend/stage2-design-system-foundation-001.json | Explicitly pending; based on approved tokens and visual proposal | UNVERIFIED |
+| GLF-UI-011 | Semantic UI component contract set | micronizationlab/glafira-open-source@main (snapshot e9f8e1d) | 1/2 | 09.05 | Project documentation; publication license not independently confirmed | StatusChip, ApprovalCard, AgentCard, ModelBadge, DiagnosticsPanel, TaskCard, QuotaMeter, MemorySnippet, TraceRow, ErrorBanner, RecoveryBanner | Contract/design level only; no claim all components exist in runtime | docs/design/DESIGN_SYSTEM_PROPOSAL.md §4; SUBPROJECTS.md 09.05.03 | Design proposal component catalogue | UNVERIFIED |
+
+## J) Project-wide reusable blocks and unresolved decisions
+
+This section expands the unresolved implementation choices identified in requirements coverage and the decision queue. Stage is an inventory attribute only. Discovery, compatibility assessment, contract design, isolated evaluation and migration planning can proceed now. CANDIDATE does not mean approved for runtime; NEEDS_ADR means the project requirement exists but a concrete choice or policy must be decided. Existing candidate IDs are referenced rather than duplicated.
+
+| Блок | Requirement | Статус | Что требуется | repo@version | Лицензия | Ссылка на каталог |
+|---|---|---|---|---|---|---|
+| MCP / plugin runtime (GLF-BLK-044) | See section B, GLF-BLK-044; this row records evaluation/decision criteria only, not a second block definition. | NEEDS_ADR; underlying projects remain CANDIDATE | Select protocol SDK/runtime, transport, plugin trust model, process/container isolation, permission manifest, lifecycle, secret boundary and compatibility tests; MCP protocol itself grants no authority | modelcontextprotocol; jlowin/fastmcp; langgenius/dify@versions не подтверждены | не подтверждено for selected versions/editions | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-CAN-022, 023, 082 |
+| Voice / STT / TTS (GLF-CAN-059–060; GLF-CAN-086–088) | Replaceable speech input/output adapters, local/remote options and explicit microphone/voice-data consent | CANDIDATE — frozen until v1.0 | Preserve candidate inventory only; before reopening, verify runtime/model/voice-asset licenses, offline capability, language quality, privacy, consent, retention and resource footprint | repos and exact versions не подтверждены | не подтверждено; model and voice asset licenses require separate verification | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-CAN-059, 060, 086–088 |
+| Observability stack (GLF-BLK-045) | See section B, GLF-BLK-045; this row records evaluation/decision criteria only, not a second block definition. | NEEDS_ADR for stack; listed components remain CANDIDATE | Define event schema/redaction, correlation IDs, local retention, opt-in export, collector topology, sampling, access controls and failure isolation; compare OpenTelemetry SDK/Collector with Prometheus/Grafana/Loki and structured logging | open-telemetry/opentelemetry-collector; open-telemetry/opentelemetry-python; open-telemetry/opentelemetry-java; prometheus/prometheus; grafana/grafana; grafana/loki@versions не подтверждены | не подтверждено for exact artifacts/editions | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-CAN-061–066, 075, 078–089, 096 |
+| Vector search / RAG (GLF-BLK-046) | See section B, GLF-BLK-046; this row records evaluation/decision criteria only, not a second block definition. | NEEDS_ADR; underlying projects remain CANDIDATE | Define concrete user requirement and data boundary first; compare FTS5 baseline, pgvector and external vector stores; benchmark quality/latency/storage; define embedding model/license, deletion propagation, backup/restore and no automatic memory extraction | asg017/sqlite-vec; lancedb/lancedb; qdrant/qdrant; milvus-io/milvus; pgvector/pgvector@versions не подтверждены | не подтверждено for selected versions; SQLite FTS5 core project is public domain | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-CAN-009–016, 094 |
+| TLS / certificate and key pinning (GLF-BLK-020; GLF-CAN-033–040) | Authenticated encrypted client/server transport, server identity verification, pin rotation and downgrade resistance | NEEDS_ADR | Decide trust bootstrap, pin type, rotation/recovery, CA vs self-signed lifecycle, Android/Desktop parity, proxy behavior, expiry handling and negative tests; generic TLS alone is not a completed pinning policy | Concrete implementation repo@version не подтверждено; candidates GLF-CAN-033–040 | не подтверждено for selected implementation | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-BLK-020, GLF-CAN-033–040 |
+| HPKE mechanism (GLF-BLK-032) | Per-device envelope key encapsulation for E2EE key distribution and rotation | NEEDS_ADR | Select and audit an HPKE implementation/profile compatible with RFC 9180 suite requirements; validate X25519/HKDF-SHA256, interoperability vectors, key lifecycle and rotation | HPKE is a protocol mechanism; implementation repo@version не выбран | Protocol is not an implementation license; implementation license не подтверждено | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-BLK-032 |
+| AES / AEAD primitive (GLF-BLK-032; GLF-BLK-035) | Authenticated content encryption; AES-GCM is the AEAD used by the selected HPKE suite and separately used for content/backup encryption as specified by ADRs | NEEDS_ADR for concrete audited implementation/provider, not for algorithm name | Keep AES distinct from HPKE: confirm AES-GCM profiles, nonce uniqueness, key separation, provider implementation, platform acceleration, test vectors and backup compatibility; HPKE uses AES-GCM as its AEAD | AES is an algorithm/primitive, not a repository package; concrete crypto provider repo@version не подтверждено | Algorithm standard has no package license; provider license не подтверждено | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-BLK-032, 035 |
+| Backup / restore adapters (GLF-BLK-047) | See section B, GLF-BLK-047; this row records evaluation/decision criteria only, not a second block definition. | NEEDS_ADR; adapter candidates remain CANDIDATE | Compare restic/Kopia/Borg/MinIO by platform, encryption/key custody, retention, deduplication, consistent snapshots, PostgreSQL support, RPO/RTO and restore-drill evidence; backup remains distinct from sync | restic/restic; kopia/kopia; borgbackup/borg; minio/minio@versions не подтверждены | restic BSD-2-Clause per catalogue note; others не подтверждено / MinIO edition terms require verification | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-CAN-041–044 |
+| PostgreSQL / Redis / Ollama deployment pins (GLF-BLK-006, 007, 026–029; GLF-CAN-091) | Reproducible project-wide server runtime with PostgreSQL durable authority, Redis transient coordination and Ollama behind Model Router | NEEDS_ADR for operational profile and exact pins; selected block identities remain REGISTERED | Choose exact supported versions/digests, Redis edition/license, backup/restore, HA boundaries, network exposure, health checks, resource budgets, upgrade/rollback and compatibility matrix; Valkey remains a separate CANDIDATE, not a Redis alias | postgres/postgres; redis/redis; ollama/ollama@exact versions/digests не подтверждены | Exact Redis/Ollama release and edition notices require verification; do not infer from project name | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-BLK-006, 007, 026–029; GLF-CAN-091 |
+| Central identity (GLF-BLK-041; GLF-CAN-026–027) | One authoritative owner identity and session/device lifecycle across clients and server | NEEDS_ADR; provider candidates remain CANDIDATE | Define identity authority, account recovery, device enrollment/revocation, session rotation, MFA/step-up, offline session behavior and migration of existing local owner/device identity; compare self-hosted providers against GLAFIRA-owned identity boundary | keycloak/keycloak; goauthentik/authentik@versions не подтверждены; GLAFIRA provider boundary not implemented as selected package | не подтверждено for selected provider/version/edition | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-BLK-041, GLF-CAN-026–027 |
+| SQLite → PostgreSQL migration (GLF-BLK-042) | Move local durable records and owner/device identity into central PostgreSQL without loss, duplicate operations or authority ambiguity | NEEDS_ADR | Define entity mapping, schema/version strategy, export/import format, conflict reconciliation, idempotency preservation, ACK/tombstone semantics, encrypted transfer, cutover, rollback and repeatable migration tests; evaluate migration tooling without committing to one | GLAFIRA migration contract/tool repo@version не выбран; PostgreSQL target GLF-BLK-006 | не подтверждено for selected migration tool; project license direction is separate | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-BLK-042 |
+| Project-wide server deployment profile (GLF-BLK-043) | Operable and reproducible deployment of central identity, PostgreSQL, Redis, Ollama, Bridge/API, observability and backup/restore | NEEDS_ADR | Define topology, OS/container choice, pinned image digests, secrets/TLS, network policy, health/readiness, resource quotas, backups, restore drills, upgrades, rollback and disaster recovery; assess deployment blocks in parallel with client work | containers/podman and other deployment candidates@versions не подтверждены; selected orchestration/IaC repo not confirmed | не подтверждено | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-BLK-043; GLF-CAN-067–071, 090 |
+| Android Ed25519 compatibility (GLF-BLK-048) | See section B, GLF-BLK-048; this row records evaluation/decision criteria only, not a second block definition. | NEEDS_ADR | Resolve API 26–32 provider gap without silently raising minSdk or changing selected algorithm; document supported hardware/software key guarantees and recovery behavior | Android platform API; concrete compatible provider repo@version не подтверждено | Android platform terms; provider license не подтверждено | [OSS_COMPONENT_CATALOG.md](../../OSS_COMPONENT_CATALOG.md); GLF-BLK-017–018 |
+
+Existing candidate IDs are referenced above and are not duplicated or promoted to REGISTERED. Stage values in section B are descriptive deployment attributes only; they do not defer the workstreams listed here.
+
+## K) Targeted status and evidence corrections
+
+| Topic | Registry correction / diagnostic | Evidence and consequence |
+|---|---|---|
+| Redis vs Valkey | GLF-BLK-007 now records Redis only, as selected by ADR-0001. Valkey is a separate GLF-CAN-091 candidate, not a synonym or silently accepted replacement. | ADR-0001 selects Redis. Valkey remains unselected; exact version/license must be verified before any ADR. |
+| FastAPI version | Record observed repository pin 0.165.1; keep this distinct from an ADR-level selection and recheck lock/manifest consistency on each dependency-baseline update. | apps/mother-core/pyproject.toml and requirements.lock pin fastapi==0.165.1. |
+| Tauri / React versions | Record @tauri-apps/api and CLI 2.13.0 and React 19.3.1 as manifest pins; do not infer that every Rust Tauri crate or plugin has the same version. | apps/mother-desktop/package.json. |
+| Argon2id / cryptography | Record argon2-cffi 25.1.0 and cryptography 46.0.3 as current Core pins; keep transitive packages separately inventoried. | apps/mother-core/pyproject.toml and requirements.lock. |
+| Ed25519 algorithm vs client implementation | The algorithm is selected; Android private-key generation is implemented through Keystore only for API 33+. The concrete cross-platform key provider below API 33 is not covered by the current Android implementation. | ADR-0013 and ADR-0016; DeviceIdentityStore.kt explicitly rejects SDK < 33. |
+| Android minSdk mismatch | Current app minSdk is 26, while DeviceIdentityStore requires API 33 for Ed25519 Android Keystore identity. This is a real supported-device mismatch, not a reason to silently raise minSdk or change cryptography. | apps/android/app/build.gradle (minSdk 26); DeviceIdentityStore.kt (SDK_INT < 33 unsupported). Requires explicit compatibility decision / NEEDS_ADR before claiming pairing works across minSdk. |
+| Design framework decision conflict | DESIGN_SYSTEM_PROPOSAL.md and DESIGN_PRINCIPLES.md say Android production UI framework is undecided, while accepted ADR-0022 and current Android dependencies select Compose UI/Material 3 for the Android foundation. | Reconcile documentation against accepted ADR-0022 in a separate documentation task; this registry task does not alter design docs or code. |
+| Project license file | Apache-2.0 remains the selected project-level direction, but root LICENSE is absent in inspected main; do not describe public distribution as fully license-complete. | ADR-0007 and LICENSE_POLICY.md versus main tree. |
+
+## L) Unloaded items and reasons
+
+- The 90 baseline catalogue/map candidates GLF-CAN-001–090 remain individually registered; none is promoted to REGISTERED. Additional separately identified map/research entries are GLF-CAN-091–096.
+- GLF-CAN-091 is the separately tracked Valkey alternative because Redis and Valkey are different upstream projects. GLF-CAN-092/093 are separately tracked gated OSINT research tools; GLF-CAN-094–096 capture FTS5, reusable CI workflow patterns and OpenTelemetry SDKs named by the integration map.
+- UI artifacts GLF-UI-001–011 are added separately; they do not replace the 90 external technology candidates.
+- Fonts (Inter, JetBrains Mono), icon families (Lucide, Tabler, Phosphor), chart/table libraries and cross-platform UI frameworks remain external candidates with exact version and asset/package license not confirmed; no upstream versions are invented.
+- WBS leaves under WS13–WS16 are mapped as frozen research areas, not implementation backlog. No source adapter, worker runtime, token ledger or B2B billing block is approved by this inventory.
+- No additional block is marked GAP_CODE merely because an external candidate has not been selected. Where a required implementation choice is unresolved, the subproject map records NEEDS_ADR or frozen scope.
