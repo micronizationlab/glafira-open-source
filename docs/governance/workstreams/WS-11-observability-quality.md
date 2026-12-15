@@ -3,7 +3,7 @@
 > Registry-only workstream sheet. This is an index of evidence and existing decisions, not an approval, implementation claim, or production-readiness statement.
 
 - **Workstream:** 11 — Observability & Quality
-- **Package range:** 11.01–11.11
+- **Package range:** 11.01–11.13
 - **Scope:** Monitoring, logs, privacy-safe diagnostics, test infrastructure, performance and AI quality evaluation.
 - **Canonical status source:** [Block Registry](../BLOCK_REGISTRY.md); current statuses are preserved.
 - **Catalogue:** [OSS Component Candidate Catalogue](../../../OSS_COMPONENT_CATALOG.md)
