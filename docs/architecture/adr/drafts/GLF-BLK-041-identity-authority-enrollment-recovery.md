@@ -261,3 +261,17 @@ The authority choice is closed: identity lifecycle and authorization remain Core
 ### Non-decisions
 
 No library, framework, token format, session duration, recovery factor, key-custody product or additional dependency is selected here. Keycloak and Authentik remain rejected. Core-owned identity remains fixed. Status remains **Proposed** pending owner choice and evidence.
+
+ 
+## Owner decision — implementation components (2026-12-15)
+
+**Selected by the project owner; do not reopen or substitute these choices.**
+
+- Session management: Core-owned sessions implemented with Python stdlib and the existing stack. Authlib is rejected.
+- Permission checks: Core-owned policy functions. Casbin and Oso are rejected.
+- Enrollment challenge: stdlib `secrets` plus an atomic database transaction. Dedicated protocol components are rejected.
+- Recovery key: Core-generated recovery material plus stored verifier. No external cryptographic library is to be introduced for this capability.
+- Proof-of-possession: Ed25519 using the existing `cryptography` dependency. Alternative implementations are rejected.
+- Overall: Core-owned identity on stdlib plus the existing stack; no new dependencies. Keycloak and Authentik remain rejected.
+
+This records the owner's component decisions; it does not authorize implementation in this ADR change, dependency changes, or a production-readiness claim. The ADR lifecycle status remains **Proposed**; no Accepted status is assigned.
