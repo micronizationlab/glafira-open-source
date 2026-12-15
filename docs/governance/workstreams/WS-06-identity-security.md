@@ -50,9 +50,9 @@ Identity authority is Core-owned by explicit owner selection in ADR-049. Keycloa
 
 ## Change-control rules
 
-- Candidate status remains **CANDIDATE** for catalogue-only alternatives; rejected identity-provider candidates are not open choices unless the owner reopens the decision.
-- **NEEDS_ADR** remains unresolved while no owner-selected option exists in a merged controlling ADR; a draft alone does not promote it.
-- **REGISTERED** means the owner explicitly selected the capability in a merged controlling ADR. The ADR lifecycle may be **Proposed** or **Accepted**; REGISTERED does not change that lifecycle status and does not mean installed, integrated, tested end-to-end, production-ready or authorized for implementation.ner-selected in a merged controlling ADR; it does not mean installed, integrated, tested end-to-end, or production-ready.
+- **CANDIDATE** remains CANDIDATE until the owner explicitly selects the capability in a merged controlling ADR; an exact artifact/version, provenance or license gate may remain open and must be stated separately.
+- **NEEDS_ADR** remains unresolved until an owner selection is recorded in a merged controlling ADR. A draft, or a merged ADR that records no concrete owner selection, does not resolve it.
+- **REGISTERED** means the owner explicitly selected the capability in a merged controlling ADR. The ADR lifecycle may be **Proposed** or **Accepted**; REGISTERED does not change that lifecycle status and does not mean installed, integrated, tested end-to-end, production-ready or authorized for implementation.
 - Core-owned identity is selected by ADR-049; no external IdP, federation provider or cryptographic library is selected by this sheet.
 - No dependencies, manifests, lockfiles, code, workflows, branch protection, required checks, RRS or Voice implementation are changed.
 - Versions, revisions, licenses and compatibility remain as recorded in the canonical registry; unknown evidence remains unknown.
