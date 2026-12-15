@@ -1,6 +1,6 @@
 # ADR draft — GLF-BLK-051 Backup engine selection for GLF-BLK-047
 
-- Status: Proposed — owner decision pending
+- Status: Proposed — owner selection recorded; evidence and implementation gates remain
 - Date: 2026-12-15
 - Related: GLF-BLK-047 backup/restore drill; ADR-0008, ADR-0010, ADR-0015; GLF-BLK-035
 
@@ -14,15 +14,22 @@ GLF-BLK-047 requires a tool-neutral restore drill before selection. This draft d
 
 ## Decision
 
-No backup engine selected. Compare these candidates as distinct roles:
+**Owner-selected backup engine (2026-12-15): restic.**
 
-1. **restic** — candidate for encrypted, deduplicated file/repository backups; database-consistent snapshots still need coordination and a separate database-aware process.
-2. **Kopia** — candidate for encrypted snapshot/repository backup; verify exact release, repository compatibility, retention semantics and restore behavior.
-3. **Borg** — candidate for encrypted/deduplicated repository backups; verify platform fit, repository portability and operational model.
-4. **Native PostgreSQL backup facilities** — candidate for database-consistent PostgreSQL backup/WAL recovery; does not alone cover SQLite, arbitrary files, blobs or a complete owner recovery package.
-5. **Combined database-native + file-backup workflow** — candidate architecture pairing database-consistent snapshots with a file/repository engine under one manifest and restore orchestrator. This is a workflow option, not a named product.
+- **Selected:** restic as the file/repository backup engine.
+- **Rejected:** Kopia, Borg, and the proposed combined native-PostgreSQL-plus-file-backup engine/workflow.
+- **Boundary:** Selecting restic does not remove the requirement for a database-consistent SQLite/PostgreSQL snapshot/export and coordinated restore. It does not select a destination, encryption library/key service, retention policy or production schedule.
 
-Object storage (including S3-compatible systems) is a destination class, not a backup engine. MinIO or another destination must not be treated as a complete backup policy.
+The alternatives below remain in the historical comparison for traceability only. They are not open candidates for re-selection unless the owner explicitly reopens this decision.
+
+1. **restic (selected)** — encrypted, deduplicated file/repository backup engine; database-consistent snapshots still require explicit coordination and validation.
+2. **Kopia (rejected).**
+3. **Borg (rejected).**
+4. **Native PostgreSQL backup facilities as the selected backup solution (rejected).**
+5. **Combined database-native + file-backup workflow as the selected engine/workflow (rejected).**
+
+restic is not itself evidence of database consistency or complete disaster recovery. The mandatory restore-drill and data-integrity gates below remain controlling.
+
 
 ## Comparison framework
 
@@ -56,9 +63,13 @@ A candidate fails if it cannot preserve database consistency, detect tampering, 
 
 Before owner selection, publish a sanitized drill report, exact artifact/version/license evidence, retention/pruning behavior, key custody model, platform compatibility and measured cost/resource profile.
 
-## Recommendation (not a decision)
+## Owner selection and implementation conditions
 
-Evaluate native PostgreSQL backup for transaction-consistent database recovery alongside one file-backup candidate (restic, Kopia or Borg) using the same drill. Prefer a combined workflow only if the evidence proves complete cross-component recovery and acceptable operational burden. Do not select restic or any other engine by catalogue metadata alone; do not treat object storage as the engine.
+The owner selected restic on 2026-12-15. Kopia, Borg and the combined native-PostgreSQL-plus-file-backup workflow are rejected and must not be re-proposed unless the owner explicitly reopens the decision.
+
+Use restic as the selected file/repository backup engine. Preserve the required database-consistency boundary: SQLite and PostgreSQL data must be captured through a safe, verifiable snapshot/export procedure before being included in a restic backup. The selection does not decide the destination, key custody/encryption-library design, retention/pruning settings or production schedule.
+
+The isolated restore drill, integrity/tamper checks, owner/device/revocation/deletion reconciliation, key-recovery proof and measured RPO/RTO requirements remain mandatory before implementation is considered verified or production use is authorized.
 
 ## Consequences
 
@@ -68,13 +79,14 @@ Evaluate native PostgreSQL backup for transaction-consistent database recovery a
 
 ## Approval
 
-- Owner decision: Pending.
-- Selected engine/workflow: None.
+- Owner decision: Recorded — 2026-12-15.
+- Selected engine: restic.
+- Rejected options: Kopia; Borg; native PostgreSQL + file-backup combined workflow.
 - Destination: Not selected.
-- Encryption library/key service: Not selected.
-- Implementation authorization: Not granted.
-- Decision date: Not assigned.
+- Encryption library/key service and key custody: Not selected.
+- Implementation/production schedule: Not authorized by this selection; mandatory restore and security evidence remains a gate.
+- Decision date: 2026-12-15.
 
 ## Governance boundary
 
-No backup engine, destination, encryption library, retention implementation, dependency or production schedule is selected. No code, workflow, RRS, WS13–WS16 or Voice changes. GLF-BLK-047 remains Proposed. No production-readiness claim.
+The owner selection is fixed: restic. Kopia, Borg and the combined native-PostgreSQL-plus-file-backup workflow are rejected; do not reselect them unless the owner explicitly reopens the decision. Database-consistent SQLite/PostgreSQL snapshot/export remains a required input to the restic backup, not a competing engine selection. Destination, encryption library/key service, key custody, retention policy and production schedule remain undecided. GLF-BLK-047's broader registration state is not changed by this ADR update. No dependency, code, workflow, RRS, WS13–WS16 or Voice changes. No production-readiness claim.
