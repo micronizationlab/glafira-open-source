@@ -1,10 +1,22 @@
 # GLAFIRA 041 — Identity Transition Contract Suite v0.1
 
 - Status: documentation draft; not an accepted ADR.
-- Review gate: DeepSeek control review required before owner handoff; not yet performed.
+- DeepSeek control review status: NOT_PERFORMED.
+- This document is not owner-ready until an actual DeepSeek verdict is attached.
+- Executor self-check does not replace DeepSeek control review.
+- No implementation approval is implied.
 - Authority: server-hosted Mother Core is the sole authority. Core Lite is a dev/test harness only.
 - Scope: contract semantics only. No code, migrations, persistence selection, adapter changes or implementation mechanisms.
 - Unknown mechanisms remain UNKNOWN / NEEDS_OWNER_DECISION.
+
+## Review control status
+
+- DeepSeek control review status: NOT_PERFORMED.
+- This document is not owner-ready until an actual DeepSeek verdict is attached.
+- Executor self-check does not replace DeepSeek control review.
+- No implementation approval is implied.
+
+The contract requires a recovery delay and an absolute session expiry ceiling. Current draft uses 24 hours and 7 days as candidate policy values pending owner confirmation. These values are not treated as accepted implementation constants unless traceable to an accepted owner decision.
 
 ## A. Stable transition ID catalog
 
@@ -122,7 +134,7 @@ No token, cookie, header, challenge encoding, signature envelope or storage sche
 | Evidence | Applicable transitions | One-time / bindings | TTL / absolute expiry | Replay / restart | Storage, logging and revocation |
 |---|---|---|---|---|---|
 | Owner password proof | OWNER-01, OWNER-06/07, owner login/admin | Per auth; Owner-bound | Flow TTL UNKNOWN | Replay-resistant; auth state survives restart as required | Verifier only; never log password/proof; credential change effects follow owner policy |
-| Owner recovery key proof | OWNER-02/03, RECOVERY-01/03 | Single recovery lifecycle; Owner-bound; independent of lost Session | Recovery-delay candidate: 24h minimum only if owner confirms; proof TTL UNKNOWN | Parallel/replay prevention; recovery state durable | Verifier only; never log key; compromise triggers all-device revoke |
+| Owner recovery key proof | OWNER-02/03, RECOVERY-01/03 | Single recovery lifecycle; Owner-bound; independent of lost Session | Recovery-delay candidate: 24 hours only if owner confirms; proof TTL UNKNOWN | Parallel/replay prevention; recovery state durable | Verifier only; never log key; compromise triggers all-device revoke |
 | Device Ed25519 signature | DEVICE-01/02, SESSION-01/03, device-bound requests | Challenge/transcript + Owner/Device/authority bound | Challenge TTL UNKNOWN | Replay resistant; consumed challenge durable | Public identity only; private key never stored/logged by Core; revoke blocks future use |
 | Enrollment challenge | DEVICE-01…04 | Single-use; intended authority + Device key + enrollment attempt | Expiry required; duration UNKNOWN | Exactly-once consumption and durable consumed state | Secret verifier or safe representation; raw secret never logged; cancel/expire closes it |
 | Session bearer proof | SESSION-04 self-revoke, OP-02/03 | Owner/Device/Session-bound | Short TTL; absolute expiry required; ≤7 days from initial auth is a candidate ceiling pending owner confirmation | Current validity/revocation survives restart | Verifier only; open token never stored/logged; parent revoke invalidates |
@@ -263,12 +275,12 @@ C5 Audit: critical event atomic with transition; secrets/content redacted; audit
 | OQ ID | Question | Blocks coding | Blocks owner approval | Separate ADR | Proof gate | GLF-BLK / ADR |
 |---|---|---|---|---|---|---|
 | OQ-041-001 | Authority identity, fencing and authority epoch mechanism UNKNOWN | Yes for multi-instance/cutover | Yes for final mechanism | Likely | Yes | 041 / ADR-0010 |
-| OQ-041-002 | 24h recovery delay under clock rollback; clock safety UNKNOWN | Yes | Yes | Likely | Yes | 041 / none located |
+| OQ-041-002 | Candidate 24-hour Recovery delay under clock rollback; exact policy value and clock safety UNKNOWN pending owner confirmation | Yes | Yes | Likely | Yes | 041 / none located |
 | OQ-041-003 | Recovery evidence set without active devices UNKNOWN | Yes | Yes | Likely | Yes | 041 / ADR-0016 |
 | OQ-041-004 | Permission policy-version invalidation rules UNKNOWN | Yes for final policy | Yes | Maybe | Yes | 041 / ADR-0013, ADR-0020 |
 | OQ-041-005 | Audit unavailable mechanism UNKNOWN; fail-closed principle fixed | Yes | No for principle | Maybe | Yes | 041 / ADR-0010, ADR-0016 |
 | OQ-041-006 | Durable notification obligation and delivery mechanism UNKNOWN | Yes for delivery implementation | Yes | Maybe | Yes | 041 / ADR-0008 |
-| OQ-041-007 | Challenge storage/consumption detail UNKNOWN. The Proposed GLF-BLK-041 draft mentions stdlib and atomic transaction at a high level; because that draft is not accepted, this contract does not treat those mentions as approved implementation decisions | Yes | Yes for final evidence | Maybe | Yes | 041 / Proposed GLF-BLK-041 |
+| OQ-041-007 | Challenge storage/consumption detail UNKNOWN. A proposed draft mentions high-level stdlib and atomic transaction considerations. This is not an accepted implementation decision and does not select a persistence, locking, token, challenge, storage or concurrency mechanism. | Yes | Yes for final evidence | Maybe | Yes | 041 / Proposed GLF-BLK-041 |
 | OQ-041-008 | Session token format and verifier storage details UNKNOWN | Yes | Yes | Maybe | Yes | 041 / ADR-0016 |
 | OQ-041-009 | Step-up proof format/details UNKNOWN | Yes | Yes | Likely | Yes | 041 / ADR-0016 |
 | OQ-041-010 | Device key rotation procedure UNKNOWN | Yes | Yes | Likely | Yes | 017–019 / ADR-0013 |
@@ -297,7 +309,7 @@ For each of the 47 transitions, the validation record must map applicable cases 
 | Client cache poisoning | Forged/stale Owner/Device/Session/Permission cache cannot authorize |
 | Revoked parent | Locked/compromised Owner or revoked/suspended Device/Session/Permission blocks child operation |
 | Policy mismatch | Stale policy cannot authorize transition or commit |
-| Absolute expiry | Renewal never moves initial seven-day ceiling |
+| Absolute expiry | Renewal never moves the initial absolute expiry ceiling; 7 days is a candidate value pending owner confirmation |
 | Step-up | Missing, expired, mismatched, consumed or replayed proof denied |
 | Idempotency | Same ID/fingerprint one outcome; changed fingerprint conflicts |
 | Partial failure | No partial effect, orphan grant/session or false receipt |
@@ -343,32 +355,35 @@ For each of the 47 transitions, the validation record must map applicable cases 
 | GLF-BLK-021 | REGISTERED durable Operation Log | Preserve idempotency, receipt, tombstone, commit semantics |
 | GLF-BLK-022 | REGISTERED Android durable outbox | Pending request only; never authority |
 | GLF-BLK-032 | REGISTERED chat E2EE/HPKE block; evidence gates remain | No implementation choice or scope expansion |
-| GLF-BLK-048 | REGISTERED Android Ed25519 API 26–32 compatibility; scoped Bouncy Castle owner decision | No minSdk/provider-scope/owner-decision change |
+| GLF-BLK-048 | REGISTERED Android Ed25519 API 26–32 compatibility; registry records a scoped Bouncy Castle owner decision | Reference only; this contract selects no crypto provider, provider scope or minSdk change |
 
 This table records requirement traceability only; it is not a complete conflict certification. The ADR-049 / ADR-0049 identifier mismatch remains unresolved. This consistency review does not replace DeepSeek control review.
 
 
-## K.1 ADR reference clarification
+### A. ADR reference clarification
 
 - A reference discrepancy exists between the identifiers ADR-049 and ADR-0049.
 - GLF-BLK-041 refers to ADR-049 as the Core-owned identity authority / owner-selection decision.
-- The repository's actual ADR-0049 is identified in the ADR index as Localization & Dynamic Layout (Proposed), a different subject.
-- ADR-049 and ADR-0049 are not treated as the same document without explicit owner confirmation.
+- The repository ADR index identifies ADR-0049 as Localization & Dynamic Layout, Proposed.
+- The GLF-BLK-041 draft and BLOCK_REGISTRY refer to “ADR-049” as Core-owned identity owner selection.
+- ADR-0049 and ADR-049 must not be treated as the same record without explicit owner confirmation.
 - This contract does not correct, normalize or silently reinterpret the reference.
 - This contract does not assert that ADR-0049 is the controlling ADR for GLF-BLK-041.
-- The exact controlling ADR ID for GLF-BLK-041 remains an owner decision (NEEDS_OWNER_DECISION).
+- Identity authority requirements in this contract are grounded in accepted ADR-0010, ADR-0011, ADR-0012, ADR-0013 (only compatible requirements), ADR-0016, ADR-0020, ADR-0026 and the GLF-BLK-041 draft.
+- The exact controlling ADR ID for GLF-BLK-041 remains NEEDS_OWNER_DECISION.
 
-## K.2 Owner decision queue
+### B. Owner decision queue
 
 | ID | Question | Why executor cannot decide | What it blocks | Required decision format |
 |---|---|---|---|---|
 | OD-041-001 | Confirm which exact ADR GLF-BLK-041 references: ADR-049, ADR-0049 or another document | The controlling ADR identifier determines architectural traceability | Final contract traceability | owner decision / ADR correction / registry correction |
 | OD-041-002 | Confirm whether this contract is sufficient input for a subsequent implementation ADR | The contract describes states and transitions but deliberately does not select mechanisms | Transition to coding stage | owner approval after DeepSeek review |
-| OD-041-003 | Confirm treatment of OQ-041-001…015 as UNKNOWN, not implicit decisions | Security, persistence, notification and clock mechanisms remain unselected | Implementation | owner decision for each question or explicit batch decision |
+| OD-041-003 | Confirm disposition for OQ-041-001…OQ-041-015: accept as UNKNOWN, require separate ADR, or reject as insufficient | Security, persistence, notification and clock mechanisms remain unselected | Implementation | owner decision for each question or explicit batch decision |
+| OD-041-004 | Confirm whether the 24-hour Recovery delay and 7-day absolute Session expiry are accepted owner policy or candidate values pending owner decision | No accepted ADR reference confirming these exact values has been established in this contract | Recovery/session policy baseline | explicit owner decision with accepted ADR reference, or candidate-value confirmation |
 
-None of OD-041-001…003 is closed by this document or by the executor.
+None of OD-041-001…004 is closed by this document or by the executor.
 
-## K.3 Traceability to accepted decisions
+### C. Traceability to accepted decisions
 
 The references below are requirement references only. They do not grant implementation approval or expand the referenced decisions.
 
@@ -388,13 +403,13 @@ The references below are requirement references only. They do not grant implemen
 
 Traceability confirms requirement alignment only. It does not certify implementation readiness, persistence design, cryptographic mechanism selection, or production readiness.
 
-## K.4 Non-implementation statement
+### D. Non-implementation statement
 
-This document is not an ADR and does not amend, supersede or reinterpret any accepted ADR. It does not change BLOCK_REGISTRY or any registry status. It does not authorize code or implementation work.
+This document is not an ADR. It does not change accepted ADR status, does not change BLOCK_REGISTRY status, and does not authorize code.
 
-It does not select a database, persistence provider, lock or isolation mechanism, token format or storage, challenge format or storage, step-up mechanism, signature envelope, notification delivery mechanism, clock-safety mechanism, audit storage, backup or backup-key custody, migration procedure, cryptographic provider/library, TLS pinning implementation, HPKE implementation, fencing mechanism or authority-epoch mechanism.
+It does not select a database, persistence provider, schema, lock, isolation level, token format, cookie/header format, token storage, challenge format/encoding/storage, step-up mechanism, signature envelope, cryptographic provider or library, HPKE implementation, TLS pinning implementation, audit storage, notification delivery mechanism, clock source or clock-safety mechanism, backup or backup-key custody, migration procedure, fencing mechanism or authority-epoch mechanism.
 
-This document describes contract requirements and unresolved questions solely as input to the required DeepSeek control review and subsequent owner decisions. All unselected mechanisms remain UNKNOWN / NEEDS_OWNER_DECISION.
+This document defines contract requirements for a later actual DeepSeek control review and subsequent owner decision. All unselected mechanisms remain UNKNOWN / NEEDS_OWNER_DECISION.
 
 
 ## L. Definition of Done
@@ -446,10 +461,17 @@ Remove this single Markdown file from the documentation branch/PR. No runtime, d
 | Production UI, Android, Desktop, Core Lite code | Not changed |
 | Second authority, dual-write, cloud fallback, external model egress, telemetry export | Not introduced |
 | Secret/user-content logging | Prohibited by contract; no runtime logging changed |
-| Android minSdk / global Bouncy Castle provider | Not changed |
+| Android minSdk / global Bouncy Castle provider | Not changed; no provider implementation selected by this contract |
 | Stage 1 / Stage 2 | Not mixed; labels remain architecture/deployment metadata |
 | Unknown mechanisms | Explicitly UNKNOWN / NEEDS_OWNER_DECISION |
 
 ## P. Explicitly not done
 
 No code, migrations, schemas, API endpoints, dependencies, crypto implementation, persistence selection, locks, token/challenge formats, fencing/epoch, key storage, notification delivery or clock-safety mechanism. No ADR/registry status changes. No production-readiness claim. No runtime tests. DeepSeek review has not been performed or simulated. No owner decision has been made.
+
+## Q. DeepSeek dispatch note
+
+DeepSeek review has not been performed.
+The following packet must be executed by an actual DeepSeek control reviewer.
+Executor output is not a substitute for DeepSeek verdict.
+PR creation is blocked until DeepSeek returns STATUS: OK or owner explicitly accepts documented residual risks.
