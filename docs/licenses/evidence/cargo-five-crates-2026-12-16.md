@@ -14,3 +14,11 @@ This change resolves five existing Cargo SBOM records using version-specific pub
 | `pkg:cargo/redox_users@0.5.3` | Exact published 0.5.3 `Cargo.toml` and LICENSE. | `redox_users-0.5.3-LICENSE-MIT.txt`. |
 
 No dependency, source code, lockfile, or SPDX expression is changed. The previous standalone draft PRs #849 and #850 are superseded by this consolidated update; no records are counted twice.
+
+## Additional records added to this branch
+
+| PURL | Release-pinned source evidence | Archived license texts |
+|---|---|---|
+| `pkg:cargo/libappindicator@0.10.0` | Exact release commit `d9cfa26a20f9f1f91869d0253acd7d5adeda9999`; Cargo.toml declares Apache-2.0 OR MIT. | Both upstream Apache-2.0 and MIT texts. |
+| `pkg:cargo/libappindicator-sys@0.10.0` | Same release commit; `sys/Cargo.toml` declares Apache-2.0 OR MIT. | Same package release license texts. |
+| `pkg:cargo/sync_wrapper@1.0.3` | Exact release commit `e6c43736820be4432ffcb54567cbfede44952245`; Cargo.toml declares Apache-2.0. | Versioned upstream LICENSE. |
