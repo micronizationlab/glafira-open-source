@@ -1273,22 +1273,30 @@
       .bottom-nav { gap: 4px; padding-left: 7px !important; padding-right: 7px !important; }
     }
 
-    /* Preserve selected-tab state when high-contrast mode removes gradients and shadows. */
+    /* Keep selected tabs unmistakable when forced-colors removes gradients and shadows. */
     @media (forced-colors: active) {
-      .seg.active,
-      .seg.active.porcelain-active {
-        border: 2px solid Highlight !important;
-        outline: 2px solid Highlight !important;
-        outline-offset: -3px;
-        forced-color-adjust: none;
-      }
-      .seg:not(.active) {
+      .seg, .bnav, .nav-item {
+        forced-color-adjust: auto;
+        background: ButtonFace !important;
+        color: ButtonText !important;
         border: 1px solid ButtonText !important;
-        outline: none !important;
+        box-shadow: none !important;
+        text-shadow: none !important;
       }
-      .seg.active > span {
-        color: HighlightText !important;
+      .seg.active, .seg.active.porcelain-active,
+      .bnav.active, .nav-item.active {
+        forced-color-adjust: auto;
         background: Highlight !important;
+        color: HighlightText !important;
+        border: 3px double HighlightText !important;
+        outline: 2px solid Highlight !important;
+        outline-offset: 1px;
+      }
+      .seg.active > span, .bnav.active > span,
+      .nav-item.active .engraved, .nav-item.active .engraved-ink {
+        background: Highlight !important;
+        color: HighlightText !important;
+        border: 1px solid HighlightText !important;
         box-shadow: none !important;
         text-shadow: none !important;
       }
