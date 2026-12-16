@@ -2,7 +2,7 @@
 
 - Status: documentation draft; not an accepted ADR.
 - DeepSeek control review status: NOT_PERFORMED.
-- Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES.
+- Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES on prior dump; post-fix re-review: NOT_PERFORMED.
 - This provisional review is NOT_DEEPSEEK_REVIEW and must never be represented as a DeepSeek verdict.
 - Interim controller verdict on the previously supplied dump: REQUIRED_FIXES. Executor has applied the identified wording corrections; this status remains REQUIRED_FIXES pending interim-controller re-review.
 - This document is not owner-ready and does not authorize PR until either:
@@ -17,7 +17,7 @@
 ## Review control status
 
 - DeepSeek control review: NOT_PERFORMED.
-- Provisional alternate review: REQUIRED_FIXES until post-fix scan passes.
+- Provisional alternate review: REQUIRED_FIXES on prior dump; post-fix re-review: NOT_PERFORMED.
 - This document is not owner-ready and does not authorize PR until an actual DeepSeek verdict is recorded or the owner explicitly accepts provisional alternate review and documented residual risks.
 - Executor self-check is not a substitute for DeepSeek control review.
 - Provisional review scope: wording consistency, candidate-policy labeling, ADR-reference ambiguity, and forbidden implementation-selection scan only.
@@ -291,7 +291,7 @@ C5 Audit: critical event atomic with transition; secrets/content redacted; audit
 | OQ-041-008 | Session token format and verifier storage details UNKNOWN | Yes | Yes | Maybe | Yes | 041 / ADR-0016 |
 | OQ-041-009 | Step-up proof format/details UNKNOWN | Yes | Yes | Likely | Yes | 041 / ADR-0016 |
 | OQ-041-010 | Device key rotation procedure UNKNOWN | Yes | Yes | Likely | Yes | 017–019 / ADR-0013 |
-| OQ-041-011 | Android Ed25519 API 26–32 compatibility boundary UNKNOWN; BLOCK_REGISTRY records a scoped Bouncy Castle owner decision; this contract makes no provider selection and changes no existing owner decision | Yes for Android implementation | No for existing scoped choice | Existing gate | Yes | 048 / GLF-BLK-048 owner decision |
+| OQ-041-011 | Android Ed25519 API 26–32 compatibility boundary UNKNOWN; BLOCK_REGISTRY records a scoped Bouncy Castle owner decision; existing owner decision unchanged; no implementation detail or provider selection in this contract | Yes for Android implementation | No for existing scoped choice | Existing gate | Yes | 048 / GLF-BLK-048 owner decision |
 | OQ-041-012 | TLS pinning integration with Session/Device trust UNKNOWN; no certificate format selected | Yes for integration | Yes | Existing NEEDS_ADR | Yes | 020 / ADR-0013 |
 | OQ-041-013 | Backup/restore interaction with revoked identity UNKNOWN | Yes | Yes | Maybe | Yes | Backup blocks / ADR-0008 |
 | OQ-041-014 | Existing local identity migration to Mother Core UNKNOWN | Yes | Yes | Existing migration decision scope; mapping proof needed | Yes | 041, 042 / ADR-0010, ADR-0015 |
@@ -512,7 +512,7 @@ Metrics:
 - pr_created: no
 - merge_performed: no
 DeepSeek review status: NOT_PERFORMED.
-Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES pending post-fix independent re-review.
+Provisional alternate review status: REQUIRED_FIXES on prior dump; post-fix independent re-review: NOT_PERFORMED. Provisional alternate review is not DeepSeek control review.
 Scope: review contract semantics, traceability, authorization/evidence matrices, race outcomes, failure taxonomy, audit obligations, idempotency, recovery/session candidate values, and implementation-boundary wording.
 
 Owner blockers (all OPEN):
