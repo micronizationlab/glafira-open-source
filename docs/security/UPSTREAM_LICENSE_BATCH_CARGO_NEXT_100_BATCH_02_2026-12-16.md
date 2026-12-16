@@ -15,7 +15,7 @@ Each record is bound to the CycloneDX component's artifact SHA-256 and Cargo dep
 
 ## NOTICE and provenance
 
-The source tag trees were inspected for standalone NOTICE files. Any separate NOTICE evidence is recorded alongside the upstream source links; absence of a standalone NOTICE file is not treated as a change to the package's declared license. The component digest and dependency kind above bind each record to `desktop-rust.cdx.json`; see [the SBOM provenance notes](https://github.com/micronizationlab/glafira-open-source/blob/main/docs/sbom/README.md) for the Cargo.lock-to-SBOM process.
+The inspected version-tag trees were searched for standalone NOTICE/NOTICE.md and COPYING files, including nested package paths. No separate NOTICE file was identified for these 100 selected components. This records what is present in the tagged source trees; it does not infer a license grant or rule out notices supplied separately by downstream distributions. The component digest and dependency kind above bind each record to `desktop-rust.cdx.json`; see [the SBOM provenance notes](https://github.com/micronizationlab/glafira-open-source/blob/main/docs/sbom/README.md) for the Cargo.lock-to-SBOM process.
 
 ## 100 verified package bindings
 
