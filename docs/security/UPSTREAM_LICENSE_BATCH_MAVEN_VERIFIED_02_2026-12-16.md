@@ -32,6 +32,16 @@ Two previously unconfirmed Maven PURLs are bound to version-specific upstream re
 - Complete upstream license: [LICENSE.txt](https://github.com/JetBrains/java-annotations/blob/23.0.0/LICENSE.txt).
 - Archived exact text: [jetbrains-annotations-23.0.0-LICENSE-APACHE-2.0.txt](../licenses/upstream/jetbrains-annotations-23.0.0-LICENSE-APACHE-2.0.txt).
 
+### 3. `pkg:maven/org.checkerframework/checker-qual@3.33.0?type=jar`
+
+- SBOM component: `checker-qual`, version `3.33.0`.
+- SBOM expression: `MIT` (unchanged).
+- Exact Maven publication metadata: [Maven Central POM and metadata](https://central.sonatype.com/artifact/org.checkerframework/checker-qual/3.33.0) declares version `3.33.0` and `The MIT License`.
+- Upstream release tag: [typetools/checker-framework `checker-framework-3.33.0`](https://github.com/typetools/checker-framework/tree/checker-framework-3.33.0), commit `0ed62fc21e930b611ce3100b21e4817cc432846f`.
+- Package-specific license: [checker-qual/LICENSE.txt](https://github.com/typetools/checker-framework/blob/checker-framework-3.33.0/checker-qual/LICENSE.txt) identifies the qualifiers component and contains the MIT grant.
+- Archived exact text: [checker-qual-3.33.0-LICENSE-MIT.txt](../licenses/upstream/checker-qual-3.33.0-LICENSE-MIT.txt).
+- Important scope distinction: this is the MIT-licensed `checker-qual` artifact, not the separate Checker Framework compiler/checker artifact, which has different licensing.
+
 ## Scope boundary
 
 Only these two evidence-ledger rows and their exact upstream license-text copies are changed. No package version, dependency, lockfile, SBOM input, application code, workflow, CI policy, or license expression is changed. This batch does not claim that the remaining pending inventory is cleared.
