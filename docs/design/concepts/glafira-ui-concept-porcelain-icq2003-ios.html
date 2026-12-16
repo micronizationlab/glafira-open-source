@@ -1003,7 +1003,7 @@
 
     .porcelain-active .engraved,
     .nav-item.active .engraved,
-    .seg.active,
+    .seg.active > span,
     .btn .engraved,
     .btn .engraved-ink {
       display: inline-block;
@@ -1121,7 +1121,7 @@
     }
 
     .nav-item .engraved, .nav-item .engraved-ink,
-    .seg, .bnav, .btn .engraved, .btn .engraved-ink,
+    .seg > span, .bnav > span, .btn .engraved, .btn .engraved-ink,
     button .engraved, button .engraved-ink, [role="tab"] {
       display: inline-flex;
       align-items: center;
@@ -1157,6 +1157,24 @@
         inset 0 3px 7px rgba(76,120,56,.18),
         inset 0 1px 0 rgba(255,255,255,.98),
         0 1px 2px rgba(75,111,62,.10) !important;
+    }
+
+    /* Keep tab labels recessed while the outer tab remains a raised key. */
+    .seg, .seg.active, .bnav {
+      display: flex !important;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .seg > span, .bnav > span {
+      width: max-content;
+      max-width: 100%;
+      line-height: 1.15;
+    }
+    .bottom-nav {
+      padding: 5px 5px 13px;
+      align-items: center;
+      overflow: visible;
     }
 
     /* Panels and information rows also use a glazed ceramic finish. */
