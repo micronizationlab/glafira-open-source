@@ -1,0 +1,16 @@
+Artifact: com.google.android:annotations:4.1.1.4
+Published POM: https://repo1.maven.org/maven2/com/google/android/annotations/4.1.1.4/annotations-4.1.1.4.pom
+Version-specific Maven metadata page: https://mvnrepository.com/artifact/com.google.android/annotations/4.1.1.4
+POM metadata:
+  description: A library jar that provides annotations for the Google Android Platform.
+  license: Apache 2.0
+  license comments: While the EULA for the Android SDK restricts distribution of those binaries, the source code is licensed under Apache 2.0 which allows compiling binaries from source and then distributing those versions.
+  release.name: jellybean-4.1
+  platform: android-16
+  branch.tag: android-4.1.1_r4
+
+Source tag: https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-4.1.1_r4
+Resolved commit: 4b9a8d75b8796ea07cadd61ceef135c173167c8e
+Source tree: https://github.com/aosp-mirror/platform_frameworks_base/tree/4b9a8d75b8796ea07cadd61ceef135c173167c8e/core/java/android/annotation
+
+Interpretation for this Maven PURL: the SDK EULA caveat concerns original SDK binaries; the POM identifies the separately published Maven library and states that source-built binaries are distributable under Apache 2.0. The source tree at the pinned AOSP tag is Apache-2.0 and its NOTICE is archived here. Do not treat this PURL as permission to redistribute an Android SDK platform/system-image binary.
