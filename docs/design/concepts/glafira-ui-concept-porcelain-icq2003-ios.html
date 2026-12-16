@@ -4,9 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light" />
-  <title>GLAFIRA UI Concept — Porcelain ICQ2003 × iOS v3</title>
-  <!-- GLAFIRA_PORCELAIN_CONCEPT_V3: replace entire previous concept file with this file -->
+  <title>GLAFIRA UI Concept — Porcelain ICQ2003 × iOS v3.3</title>
+  <!-- PORCELAIN_V3.3_SINGLE_FILE -->
   <style>
+    /* version-marker: porcelain v3.3 */
     :root {
       --canvas-a:#edf3f8;--canvas-b:#f8fbff;--canvas-c:#e8f2ec;
       --porcelain-white:#fff;--porcelain-cool:#f8fbff;--porcelain-deep:#e7edf5;
@@ -80,7 +81,6 @@
     .phone-screen{position:relative;z-index:1;min-height:575px;padding:14px;background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(248,250,252,.62))}
     .phone-header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
     .flower{width:36px;height:36px;flex:0 0 auto;filter:drop-shadow(0 4px 8px rgba(21,128,61,.18))}
-    .petal{fill:url(#petalGrad);stroke:rgba(255,255,255,.76);stroke-width:.7}
     .phone-title{font-size:18px;font-weight:880;letter-spacing:-.02em;color:var(--ink);text-shadow:0 1px 0 rgba(255,255,255,.94)}
     .phone-sub{margin-top:2px;font-size:12px;color:var(--muted);text-shadow:0 1px 0 rgba(255,255,255,.86)}
     .segmented{display:flex;gap:6px;padding:5px;margin-bottom:14px;border-radius:18px}
@@ -114,15 +114,16 @@
     .badge.danger{color:var(--red);background:radial-gradient(ellipse at 28% 0%,rgba(255,255,255,.96),rgba(255,255,255,.45) 30%,transparent 60%),linear-gradient(180deg,#fff 0%,var(--red-soft) 58%,var(--red-edge) 100%)}
     .caption{max-width:1560px;margin:18px auto 0;color:#475569;font-size:13px;line-height:1.45;text-shadow:0 1px 0 rgba(255,255,255,.86)}
     .version-marker{display:inline-flex;align-items:center;min-height:26px;padding:4px 9px;border-radius:var(--radius-pill);font-size:11px;font-weight:850;color:#475569;background:linear-gradient(180deg,#fff,#f1f5f9);border:1px solid rgba(148,163,184,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.96),0 4px 10px rgba(15,23,42,.05)}
+    .nav-item[aria-disabled="true"],.seg[aria-disabled="true"]{opacity:.48;cursor:not-allowed;pointer-events:none}
+    .nav-item:focus-visible,.seg:focus-visible,.btn:focus-visible{outline:3px solid rgba(37,99,235,.35);outline-offset:2px}
     @media(prefers-reduced-motion:reduce){*{transition:none!important;transform:none!important}}
     @media(max-width:1220px){.board{grid-template-columns:1fr}.desktop-body{grid-template-columns:1fr}.sidebar,.inspector{display:none}.grid{grid-template-columns:1fr}}
   </style>
 </head>
-<body data-concept-version="porcelain-v3">
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="petalGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#bbf7d0"/><stop offset="45%" stop-color="#4ade80"/><stop offset="100%" stop-color="#15803d"/></linearGradient></defs></svg>
+<body data-concept-version="porcelain-v3.3-single-file">
   <div class="board">
     <section class="frame" aria-label="GLAFIRA Desktop concept">
-      <div class="frame-head"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="frame-title">GLAFIRA Mother Desktop</span><span class="spacer"></span><span class="version-marker">porcelain v3</span><span class="badge ok">Core Lite: loopback</span><span class="badge info">Owner session active</span></div>
+      <div class="frame-head"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="frame-title">GLAFIRA Mother Desktop</span><span class="spacer"></span><span class="version-marker">porcelain v3.3</span><span class="badge ok">Core Lite: loopback</span><span class="badge info">Owner session active</span></div>
       <div class="desktop-body">
         <aside class="sidebar">
           <div class="nav-group"><div class="nav-label">Workspace</div><div class="nav-item active" tabindex="0"><span class="nav-icon"></span><span>Overview</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Tasks</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Memory</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Bridge</span></div></div>
@@ -144,7 +145,38 @@
       <section class="frame android-frame" aria-label="GLAFIRA Android Notes concept">
         <div class="frame-head"><span class="frame-title">Android · Notes</span><span class="spacer"></span><span class="badge ok">offline cache</span></div>
         <div class="phone-screen">
-          <div class="phone-header"><img class="flower" src="../assets/glafira-flower.svg" alt="GLAFIRA five-petal green flower" /><div><div class="phone-title">GLAFIRA</div><div class="phone-sub">private notes · bounded outbox</div></div></div>
+          <div class="phone-header"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="title desc">
+  <title id="glafira-flower-title">GLAFIRA five-petal green flower</title>
+  <desc id="glafira-flower-desc">Five glossy green radial-gradient petals around a pale warm center, derived from the original Compose logo source.</desc>
+  <defs>
+    <radialGradient id="glafira-petal" cx="36%" cy="35%" r="85%">
+      <stop offset="0" stop-color="#DDF5AC"/>
+      <stop offset="50%" stop-color="#83BF46"/>
+      <stop offset="100%" stop-color="#3E6F20"/>
+    </radialGradient>
+  </defs>
+  <g fill="url(#glafira-petal)">
+    <circle cx="50" cy="33" r="22"/>
+  </g>
+  <circle cx="43.84" cy="26.4" r="4.4" fill="#FFFFFF" fill-opacity=".22"/>
+  <g fill="url(#glafira-petal)">
+    <circle cx="66.16" cy="44.75" r="22"/>
+  </g>
+  <circle cx="60" cy="38.15" r="4.4" fill="#FFFFFF" fill-opacity=".22"/>
+  <g fill="url(#glafira-petal)">
+    <circle cx="59.98" cy="63.75" r="22"/>
+  </g>
+  <circle cx="53.82" cy="57.15" r="4.4" fill="#FFFFFF" fill-opacity=".22"/>
+  <g fill="url(#glafira-petal)">
+    <circle cx="40.02" cy="63.75" r="22"/>
+  </g>
+  <circle cx="33.86" cy="57.15" r="4.4" fill="#FFFFFF" fill-opacity=".22"/>
+  <g fill="url(#glafira-petal)">
+    <circle cx="33.84" cy="44.75" r="22"/>
+  </g>
+  <circle cx="27.68" cy="38.15" r="4.4" fill="#FFFFFF" fill-opacity=".22"/>
+  <circle cx="50" cy="50" r="7" fill="#FFF3C6"/>
+</svg><div><div class="phone-title">GLAFIRA</div><div class="phone-sub">private notes · bounded outbox</div></div></div>
           <div class="segmented" role="tablist"><div class="seg active" tabindex="0">Notes</div><div class="seg" tabindex="0">Shared</div><div class="seg" tabindex="0">Sync</div></div>
           <article class="note-card"><div class="note-title">Architecture review</div><div class="note-text">Keep Core Lite as dev/test harness. Mother Core remains authority. No dual-write in migration.</div><div class="meta-row"><span>local only</span><span class="badge ok">saved</span></div></article>
           <article class="note-card"><div class="note-title">Pairing checklist</div><div class="note-text">Verify Ed25519 scoped provider on API 26–32 before enabling LAN exposure.</div><div class="meta-row"><span>outbox: 1 op</span><span class="badge warn">pending ack</span></div></article>
@@ -162,8 +194,8 @@
       </section>
     </div>
   </div>
-  <p class="caption">GLAFIRA porcelain concept v3 — documentation-only visual exploration.
+  <p class="caption">GLAFIRA porcelain concept v3.3 — documentation-only visual exploration.
     Dense ceramic surfaces, single top-left light source, convex lacquered controls, engraved text, ICQ2003 density with modern iOS softness.
-    Flower is a placeholder, not a final brand asset.</p>
+    Flower is the owner-approved GLAFIRA SVG asset, embedded inline for a self-contained preview.</p>
 </body>
 </html>
