@@ -1198,8 +1198,8 @@
     }
     .flower { object-fit: contain; }
 
-  
- 
+
+
     /* Final geometry pass: keep mobile labels on one line and preserve the full lower key bevel. */
     /* Segmented tabs: three equal columns, with each engraved label centered inside its own well. */
     .segmented {
@@ -1271,6 +1271,27 @@
       .segmented { gap: 5px; padding: 4px; }
       .seg > span { padding-left: 2px !important; padding-right: 2px !important; }
       .bottom-nav { gap: 4px; padding-left: 7px !important; padding-right: 7px !important; }
+    }
+
+    /* Preserve selected-tab state when high-contrast mode removes gradients and shadows. */
+    @media (forced-colors: active) {
+      .seg.active,
+      .seg.active.porcelain-active {
+        border: 2px solid Highlight !important;
+        outline: 2px solid Highlight !important;
+        outline-offset: -3px;
+        forced-color-adjust: none;
+      }
+      .seg:not(.active) {
+        border: 1px solid ButtonText !important;
+        outline: none !important;
+      }
+      .seg.active > span {
+        color: HighlightText !important;
+        background: Highlight !important;
+        box-shadow: none !important;
+        text-shadow: none !important;
+      }
     }
 
   </style>
