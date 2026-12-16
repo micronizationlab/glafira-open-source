@@ -1,9 +1,9 @@
-# Eleven version-pinned Cargo license records
+# Thirteen version-pinned Cargo license records
 
 Date: 2026-12-16
 Register: `docs/dependencies/sbom-notice-evidence.csv`
 
-This PR covers eleven version-pinned Cargo PURLs. Three rows are newly verified here (`json-patch`, `jsonptr`, and `redox_users`); two (`ident_case` and `redox_syscall`) were already verified in the register and are included as evidence cross-checks. Three additional rows (`libappindicator`, `libappindicator-sys`, and `sync_wrapper`) are verified from exact release commits. The `selectors@0.41.0` row is verified against the exact published 0.41.0 manifest, which declares MPL-2.0; the canonical MPL-2.0 text is archived. The `osakit@0.3.1` exact manifest at pinned upstream commit `9f1dcf7d2a29524410da519adbb97513b713ab74` declares MIT OR Apache-2.0; both license files are archived. The `ico@0.6.0` exact manifest at pinned upstream commit `436291282e1a23954b69fcfe65d87c39928e76fa` declares MIT; its upstream LICENSE is archived.
+This PR covers thirteen version-pinned Cargo PURLs. Three rows are newly verified here (`json-patch`, `jsonptr`, and `redox_users`); two (`ident_case` and `redox_syscall`) were already verified in the register and are included as evidence cross-checks. Three additional rows (`libappindicator`, `libappindicator-sys`, and `sync_wrapper`) are verified from exact release commits. The `selectors@0.41.0` row is verified against the exact published 0.41.0 manifest, which declares MPL-2.0; the canonical MPL-2.0 text is archived. The `osakit@0.3.1` exact manifest at pinned upstream commit `9f1dcf7d2a29524410da519adbb97513b713ab74` declares MIT OR Apache-2.0; both license files are archived. The `ico@0.6.0` exact manifest at pinned upstream commit `436291282e1a23954b69fcfe65d87c39928e76fa` declares MIT; its upstream LICENSE is archived. `ipnet@2.12.3` and `system-deps@9.0.1` are verified against exact versioned manifests at pinned upstream commits, with both MIT and Apache-2.0 texts archived for each.
 
 | PURL | Published license evidence | Archived license text |
 |---|---|---|
@@ -15,6 +15,8 @@ This PR covers eleven version-pinned Cargo PURLs. Three rows are newly verified 
 | `pkg:cargo/selectors@0.41.0` | Exact published 0.41.0 manifest declares MPL-2.0. | `MPL-2.0-LICENSE.txt`. |
 | `pkg:cargo/osakit@0.3.1` | Exact 0.3.1 manifest at pinned upstream commit declares MIT OR Apache-2.0. | `osakit-0.3.1-LICENSE-APACHE.txt` and `osakit-0.3.1-LICENSE-MIT.txt`. |
 | `pkg:cargo/ico@0.6.0` | Exact 0.6.0 manifest at pinned upstream commit declares MIT. | `ico-0.6.0-LICENSE-MIT.txt`. |
+| `pkg:cargo/ipnet@2.12.3` | Exact 2.12.3 manifest at pinned upstream commit declares MIT OR Apache-2.0. | `ipnet-2.12.3-LICENSE-APACHE.txt` and `ipnet-2.12.3-LICENSE-MIT.txt`. |
+| `pkg:cargo/system-deps@9.0.1` | Exact 9.0.1 workspace manifest at pinned upstream release commit declares MIT OR Apache-2.0. | `system-deps-9.0.1-LICENSE-APACHE.txt` and `system-deps-9.0.1-LICENSE-MIT.txt`. |
 
 No dependency, source code, lockfile, or SPDX expression is changed. The previous standalone draft PRs #849 and #850 are superseded by this consolidated update; no records are counted twice.
 
