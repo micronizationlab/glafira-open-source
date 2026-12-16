@@ -1,8 +1,8 @@
 # Version-pinned upstream Maven license evidence — batch 02
 
-Date: 2026-12-16  
-Repository: `micronizationlab/glafira-open-source`  
-SBOM: `docs/sbom/android-gradle.cdx.json`  
+Date: 2026-12-16
+Repository: `micronizationlab/glafira-open-source`
+SBOM: `docs/sbom/android-gradle.cdx.json`
 Evidence register: `docs/dependencies/sbom-notice-evidence.csv`
 
 ## Verification method
