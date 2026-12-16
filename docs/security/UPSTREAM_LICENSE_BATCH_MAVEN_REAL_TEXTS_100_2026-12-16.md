@@ -122,7 +122,7 @@ A complete upstream license text is stored and linked for every listed component
 83. `pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@1.8.22?type=jar` → `docs/licenses/upstream/Kotlin-LICENSE.txt`
 84. `pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@1.9.20?type=jar` → `docs/licenses/upstream/Kotlin-LICENSE.txt`
 85. `pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@2.0.21?type=jar` → `docs/licenses/upstream/Kotlin-LICENSE.txt`
-86. `pkg:maven/org.jetbrains.kotlinx/atomicfu@0.21.0?type=jar` → `docs/licenses/upstream/Kotlinx-Coroutines-LICENSE.txt`
+86. `pkg:maven/org.jetbrains.kotlinx/atomicfu@0.21.0?type=jar` → `docs/licenses/upstream/kotlinx-atomicfu-0.21.0-LICENSE.txt` + `docs/licenses/upstream/Apache-2.0-LICENSE.txt` (corrected: Kotlin/kotlinx-atomicfu tag `0.21.0`; prior kotlinx.coroutines binding removed)
 87. `pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-android@1.7.3?type=jar` → `docs/licenses/upstream/Kotlinx-Coroutines-LICENSE.txt`
 88. `pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-bom@1.6.4?type=jar` → `docs/licenses/upstream/Kotlinx-Coroutines-LICENSE.txt`
 89. `pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-bom@1.7.1?type=jar` → `docs/licenses/upstream/Kotlinx-Coroutines-LICENSE.txt`
@@ -134,9 +134,9 @@ A complete upstream license text is stored and linked for every listed component
 95. `pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-core@1.7.3?type=jar` → `docs/licenses/upstream/Kotlinx-Coroutines-LICENSE.txt`
 96. `pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-test-jvm@1.7.3?type=jar` → `docs/licenses/upstream/Kotlinx-Coroutines-LICENSE.txt`
 97. `pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-test@1.7.3?type=jar` → `docs/licenses/upstream/Kotlinx-Coroutines-LICENSE.txt`
-98. `pkg:maven/org.jetbrains.kotlinx/kotlinx-serialization-bom@1.6.3?type=jar` → `docs/licenses/upstream/Kotlinx-Coroutines-LICENSE.txt`
-99. `pkg:maven/org.jetbrains.kotlinx/kotlinx-serialization-core-jvm@1.6.3?type=jar` → `docs/licenses/upstream/Kotlinx-Coroutines-LICENSE.txt`
-100. `pkg:maven/org.jetbrains.kotlinx/kotlinx-serialization-core@1.6.3?type=jar` → `docs/licenses/upstream/Kotlinx-Coroutines-LICENSE.txt`
+98. `pkg:maven/org.jetbrains.kotlinx/kotlinx-serialization-bom@1.6.3?type=jar` → `docs/licenses/upstream/kotlinx-serialization-1.6.3-LICENSE.txt` (corrected: Kotlin/kotlinx.serialization tag v1.6.3; prior kotlinx.coroutines binding removed)
+99. `pkg:maven/org.jetbrains.kotlinx/kotlinx-serialization-core-jvm@1.6.3?type=jar` → `docs/licenses/upstream/kotlinx-serialization-1.6.3-LICENSE.txt` (corrected: Kotlin/kotlinx.serialization tag v1.6.3; prior kotlinx.coroutines binding removed)
+100. `pkg:maven/org.jetbrains.kotlinx/kotlinx-serialization-core@1.6.3?type=jar` → `docs/licenses/upstream/kotlinx-serialization-1.6.3-LICENSE.txt` (corrected: Kotlin/kotlinx.serialization tag v1.6.3; prior kotlinx.coroutines binding removed)
 
 ## Scope
 
