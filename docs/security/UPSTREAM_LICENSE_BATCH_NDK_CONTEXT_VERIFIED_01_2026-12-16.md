@@ -18,3 +18,7 @@ SBOM evidence register: `docs/dependencies/sbom-notice-evidence.csv`
 ## Scope boundary
 
 Only the `ndk-context@0.1.1` evidence row and its two exact upstream license-text copies are added. No dependency, lockfile, SBOM input, application code, workflow, CI policy, or license expression is changed.
+
+## Provenance integrity
+
+The published-crate metadata, immutable source manifest and license texts all resolve to the same full source commit. The source manifest is in the `ndk-context/` subdirectory; the two license files are at the repository root at that same commit. No later default-branch content is used.
