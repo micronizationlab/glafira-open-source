@@ -5,7 +5,7 @@
 | Direction | Branch | HEAD | PR | Status | Owner decision needed | Next action |
 |---|---|---|---|---|---|---|
 | GLAFIRA 041 identity contract | docs/identity-transition-suite-v0.1 | bf36c1ff1a5a481897d59924e1a5f935d65fec9e | None; [packet issue #862](https://github.com/micronizationlab/glafira-open-source/issues/862) | READY_FOR_MANUAL_DEEPSEEK_DISPATCH; pinned/current raw identical; forbidden phrase scan 0; DeepSeek NOT_PERFORMED | Yes: actual DeepSeek verdict or explicit owner acceptance of provisional alternate review; OD-041-001…004 and OQ-041-001…015 open | Dispatch packet #862; identity PR remains blocked until gate |
-| Porcelain UI v3.3 | docs/porcelain-ui-v3.3-single-file | 9456c32ba45728c3ef61830c50e2e9ce7880e23e | [PR #858](https://github.com/micronizationlab/glafira-open-source/pull/858) overlaps; [issue #860](https://github.com/micronizationlab/glafira-open-source/issues/860) | READY_FOR_ORCHESTRATOR_DECISION_ON_858; #858 restores flower but HTML lacks v3.3 copy and retains old phrases | Yes: decide/update #858 canonical HTML to verified v3.3 candidate | Reconcile #858 without duplicate PR or force-push |
+| Porcelain UI v3.3 | fix/restore-canonical-glafira-flower (canonical #858); candidate docs/porcelain-ui-v3.3-single-file | 85b7d9049a38af62098d886a35c0fc4498b77e38 | [PR #858](https://github.com/micronizationlab/glafira-open-source/pull/858); [issue #860](https://github.com/micronizationlab/glafira-open-source/issues/860) | RECONCILED_IN_858; v3.3 copy + canonical inline flower; DCO and PR Gate passed; awaiting owner merge policy | No new write-access blocker; owner review/merge policy remains | Monitor #858 checks/review; publication only after policy-compliant merge |
 | Block / Library Intake | docs/block-library-intake-v0.1 | 5e2c0a627481014e77349b9dc63c555ac58e0716 | [PR #861](https://github.com/micronizationlab/glafira-open-source/pull/861) | PR_OPEN_MONITORING; mergeable; DCO + PR Gate passed | No new decision introduced; candidate/owner-decision statuses remain unchanged | Continue read-only PR/CI monitoring |
 | ADR traceability memo | docs/identity-adr-traceability-memo | 38706a23851d0510809b0194e48844b6ed61c0b4 | [PR #864](https://github.com/micronizationlab/glafira-open-source/pull/864) | OPEN; one documentation file | Yes: exact controlling identity ADR ID/artifact | Owner selects one of the four documented dispositions |
 | Android identity state spec | docs/android-identity-state-spec | 6c624971c1c1a5296ee02e0731652cbaeaa9815a | [PR #866](https://github.com/micronizationlab/glafira-open-source/pull/866) | OPEN; one documentation file | Open questions are design follow-ups; no mechanism selected | Review UX copy and accessibility contract |
@@ -16,13 +16,26 @@
 | CI incident handoff | docs/infra-android-gradle-lockfile-baseline-issue | a4f9cad8a406b1af3ebe54a0394629b9495a7b98 | [PR #876](https://github.com/micronizationlab/glafira-open-source/pull/876) | OPEN; documentation incident record only | Yes for any separate CI/workflow repair | Owner/orchestrator approves a separate maintenance task before workflow edits |
 | Track dashboard | docs/glafira-track-dashboard | recorded in this PR metadata (self-reference intentionally not embedded) | [PR #878](https://github.com/micronizationlab/glafira-open-source/pull/878) | PR_OPEN_MONITORING; mergeable; latest DCO + PR Gate passed on head af935b6008312f68c8f8f14b6fa0404cd5819e87 | No | Refresh this snapshot when any PR/branch status changes |
 
+| Bridge / outbox UI semantics | docs/bridge-outbox-ui-semantics | 2697feaeadc4bb181868c3323e0359ebdeaa45ea | [PR #879](https://github.com/micronizationlab/glafira-open-source/pull/879) | OPEN; one doc file; DCO passed; PR Gate running | No immediate decision; retry/delivery semantics remain unselected | Monitor PR Gate and review |
+| Observability / redaction spec | docs/observability-redaction-spec | dafdd9212df8bcc9da3496fbc5a61744b39a5144 | [PR #880](https://github.com/micronizationlab/glafira-open-source/pull/880) | OPEN; one doc file; DCO passed; PR Gate running | Retention durations remain UNKNOWN | Monitor PR Gate and review |
+| Backup / restore identity boundaries | docs/backup-restore-identity-boundaries | 9a622884b15773b32bed0d4e889d74e890ffd382 | [PR #881](https://github.com/micronizationlab/glafira-open-source/pull/881) | OPEN; one doc file; DCO passed; PR Gate running | Backup key custody and restore evidence remain UNKNOWN | Monitor PR Gate and review |
+| MCP / tool permission boundaries | docs/mcp-tool-permission-boundaries | 49325c6fe5e498a93979712a2ab628fff7b45fb6 | [PR #882](https://github.com/micronizationlab/glafira-open-source/pull/882) | OPEN; one doc file; DCO passed; PR Gate running | No mechanism selected | Monitor PR Gate and review |
+| GLAFIRA evidence gate checklist | docs/glafira-evidence-gate-checklist | a2ad3a4b228ef791d722261093f6e1f59f378060 | [PR #883](https://github.com/micronizationlab/glafira-open-source/pull/883) | OPEN; one doc file; DCO passed; PR Gate running | Checklist does not approve dependencies or alter registry status | Monitor PR Gate and review |
+
 
 ## Current CI snapshot
 
 - PR #861: DCO Check and PR Gate passed on head `5e2c0a627481014e77349b9dc63c555ac58e0716`.
 - PR #872: DCO Check and PR Gate passed on head `384495b6e8df426694841bfdd42813c3ff8ec37c`; earlier “runs not observed” note is superseded.
-- PR #878: DCO Check and PR Gate passed on head `af935b6008312f68c8f8f14b6fa0404cd5819e87`.
-- PR #858: open, mergeable, branch `fix/restore-canonical-glafira-flower`, head `f184140e1bb77ffdadcd78f1942bf62cfc4f230d`; changes canonical SVG and target HTML. Its HTML diff does not contain the verified v3.3 copy.
+- PR #878: DCO Check and PR Gate passed on head `93e11382d50aa531d4fa0ecc7e35f69d1515e110`.
+- PR #858: open, mergeable, branch `fix/restore-canonical-glafira-flower`, head `85b7d9049a38af62098d886a35c0fc4498b77e38`; exactly two files (canonical SVG + HTML). HTML now contains verified v3.3 copy and canonical inline flower; DCO Check and PR Gate passed.
+
+- PR #879: DCO Check passed; PR Gate running on head `2697feaeadc4bb181868c3323e0359ebdeaa45ea`.
+- PR #880: DCO Check passed; PR Gate running on head `dafdd9212df8bcc9da3496fbc5a61744b39a5144`.
+- PR #881: DCO Check passed; PR Gate running on head `9a622884b15773b32bed0d4e889d74e890ffd382`.
+- PR #882: DCO Check passed; PR Gate running on head `49325c6fe5e498a93979712a2ab628fff7b45fb6`.
+- PR #883: DCO Check passed; PR Gate running on head `a2ad3a4b228ef791d722261093f6e1f59f378060`.
+- Porcelain reconciliation was committed to existing #858; duplicate PR avoided. #858 is not published until policy-compliant merge.
 - Existing `android-gradle-lockfile-baseline` invalid YAML report around line 221 remains a separate pre-existing incident; no workflow was changed.
 - PRs #861, #864, #866, #868, #870, #872, #874, #876 and #878 remain open and reported mergeable at this snapshot. No merge was performed.
 
