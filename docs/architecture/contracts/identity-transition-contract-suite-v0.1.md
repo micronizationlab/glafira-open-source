@@ -2,8 +2,9 @@
 
 - Status: documentation draft; not an accepted ADR.
 - DeepSeek control review status: NOT_PERFORMED.
-- This document is not owner-ready until an actual DeepSeek verdict is attached.
-- Executor self-check does not replace DeepSeek control review.
+- Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: OK_AFTER_REQUIRED_WORDING_FIXES.
+- This provisional review is NOT_DEEPSEEK_REVIEW and must never be represented as a DeepSeek verdict.
+- This document is not owner-ready until an actual DeepSeek verdict is attached or the owner explicitly accepts this provisional alternate review and documented residual risks.
 - No implementation approval is implied.
 - Authority: server-hosted Mother Core is the sole authority. Core Lite is a dev/test harness only.
 - Scope: contract semantics only. No code, migrations, persistence selection, adapter changes or implementation mechanisms.
@@ -12,9 +13,10 @@
 ## Review control status
 
 - DeepSeek control review status: NOT_PERFORMED.
-- This document is not owner-ready until an actual DeepSeek verdict is attached.
-- Executor self-check does not replace DeepSeek control review.
-- No implementation approval is implied.
+- Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: OK_AFTER_REQUIRED_WORDING_FIXES.
+- This is not a DeepSeek control review (NOT_DEEPSEEK_REVIEW).
+- Provisional review scope: wording consistency, candidate-policy labeling, ADR-reference ambiguity, and forbidden implementation-selection scan only.
+- PR remains blocked until an actual DeepSeek verdict is attached, or the owner explicitly accepts this provisional alternate review and documented residual risks.
 
 The contract requires a recovery delay and an absolute session expiry ceiling. Current draft uses 24 hours and 7 days as candidate policy values pending owner confirmation. These values are not treated as accepted implementation constants unless traceable to an accepted owner decision.
 
@@ -89,7 +91,7 @@ Universal checks: current authority identity; current Owner state; exact Device 
 | Transition IDs | Allowed initiator | Forbidden initiator | Required O/D/S/P presence | Required proof / preconditions | Postconditions and object effects | Audit / failures / races |
 |---|---|---|---|---|---|---|
 | OWNER-01 | Owner setup flow | Any client asserting activation | No Owner; others N/A | Owner password proof; setup eligibility; audit commitment | Create one Owner, credential verifier, recovery verifier and authority metadata; exactly one active Owner | AUDIT-01; INVALID_FORMAT, MISSING_EVIDENCE, AUDIT_UNAVAILABLE, STORAGE_UNAVAILABLE; race duplicate setup |
-| OWNER-02 / RECOVERY-01 | Active Owner via recovery flow | Device-only, anonymous client | O active; D/S optional; P N/A | Recovery-key proof; current policy; recovery-delay requirement candidate (24 hours only if owner confirms); notification obligation | Owner recovery_pending; dangerous/trust-changing operations blocked | AUDIT-03; MISSING_EVIDENCE, REPLAY_DETECTED, AUDIT_UNAVAILABLE; race dangerous OP and second recovery |
+| OWNER-02 / RECOVERY-01 | Active Owner via recovery flow | Device-only, anonymous client | O active; D/S optional; P N/A | Recovery-key proof; current policy; candidate recovery delay: 24h, pending owner confirmation; mechanism UNKNOWN; notification obligation | Owner recovery_pending; dangerous/trust-changing operations blocked | AUDIT-03; MISSING_EVIDENCE, REPLAY_DETECTED, AUDIT_UNAVAILABLE; race dangerous OP and second recovery |
 | OWNER-03 / RECOVERY-03 | Independent recovery principal | Ordinary stale Session alone | O recovery_pending; active D confirmation if available; S ordinary insufficient | Recovery-key proof, delay satisfied, required device confirmation or approved no-device evidence, audit and notification obligation | Owner active with replacement verifier; old access revoked | AUDIT-03; RECOVERY_DEADLINE_NOT_MET, CLOCK_SOURCE_UNSAFE, AUDIT_UNAVAILABLE; race recovery/revoke/login |
 | OWNER-04 | Mother Core security lifecycle on confirmed evidence | Client self-labeling compromise | O active; other objects evaluated | Verified compromise evidence + policy version | Owner compromised; ordinary operations blocked | AUDIT-02; OWNER_NOT_ACTIVE, POLICY_VERSION_MISMATCH, AUDIT_UNAVAILABLE; race OP commit |
 | OWNER-05 | Owner recovery principal / owner-confirmed security process | Ordinary device/session alone | Owner compromised; old D/S untrusted as sole proof | Independent Owner proof, remediation evidence, step-up if required | Owner active only after affected trust/access reset | AUDIT-02; MISSING_EVIDENCE, AUDIT_UNAVAILABLE; race recovery and revocation |
@@ -102,7 +104,7 @@ Universal checks: current authority identity; current Owner state; exact Device 
 | DEVICE-05/06 | Owner with current Session | Device self-restoration; client permission mutation | O active; D active/suspended; owner S; admin P | Owner proof, step-up as policy requires, policy version; fresh Device proof if required | Suspend/restore Device; restore does not reinstate revoked grants | AUDIT-05; STEP_UP_INVALID, POLICY_VERSION_MISMATCH; race revoke/expiry/OP |
 | DEVICE-07/08 | Owner with current Session or Core security lifecycle | Revoked Device | O active unless approved emergency path; D active/suspended; owner S; revoke P | Owner proof + step-up + current policy + audit | Device revoked; all child Sessions and Permissions invalidated/revoked within one boundary | AUDIT-05; DEVICE_REVOKED, AUDIT_UNAVAILABLE; race renewal/permission/OP |
 | DEVICE-09/10 | Mother Core lifecycle | Client extending trust | D active/suspended | Expiry evidence and current policy | Device expired; child Sessions/Permissions invalidated | AUDIT-05; CLOCK_SOURCE_UNSAFE, AUDIT_UNAVAILABLE; race session renewal/OP |
-| SESSION-01 | Owner login or enrolled Device request | Client minting Session | O active; D active for device Session; S absent; requested P evaluated | Owner password proof OR Device signature + challenge; consume challenge; policy version | Create Session bound to Owner, Device, authority; short TTL and immutable absolute expiry; ≤7 days is a candidate ceiling pending owner confirmation | AUDIT-06; OWNER_LOCKED, DEVICE_NOT_ACTIVE, REPLAY_DETECTED, AUDIT_UNAVAILABLE; race Owner lock/Device revoke |
+| SESSION-01 | Owner login or enrolled Device request | Client minting Session | O active; D active for device Session; S absent; requested P evaluated | Owner password proof OR Device signature + challenge; consume challenge; policy version | Create Session bound to Owner, Device, authority; short TTL and immutable absolute expiry; candidate absolute session expiry ceiling: 7 days from initial auth, pending owner confirmation | AUDIT-06; OWNER_LOCKED, DEVICE_NOT_ACTIVE, REPLAY_DETECTED, AUDIT_UNAVAILABLE; race Owner lock/Device revoke |
 | SESSION-02 | Current Session requests renewal | Anonymous client | O/D/S active; P current | Session bearer proof, refresh proof/device signature, challenge and policy version | Renewal pending; no expiry extension yet | AUDIT-06; SESSION_EXPIRED, REPLAY_DETECTED; race revoke/absolute expiry |
 | SESSION-03 | Same Owner/Device renewal flow | Client activating replacement locally | O/D active; old S valid; P current | Refresh proof, Device signature, challenge consumed, policy version | New Session issued and old Session revoked atomically; absolute expiry unchanged | AUDIT-06; SESSION_REVOKED, SESSION_EXPIRED, AUDIT_UNAVAILABLE; race revoke/Device revoke |
 | SESSION-04/05 | Owner admin; Session holder may request self-revoke; Core security lifecycle | Other client revoking without authority | Parent valid as applicable; S active/pending | Session proof for self-revoke; owner proof + step-up for admin revoke | Session revoked terminally; operations on it denied | AUDIT-06; UNKNOWN_SESSION, AUDIT_UNAVAILABLE; race renewal/OP |
@@ -121,7 +123,7 @@ Universal checks: current authority identity; current Owner state; exact Device 
 | OP-05 | Mother Core commit path | Client fabricating failure/receipt | committing | Failure evidence; transaction abort | No partial effect and no false receipt | AUDIT-08 if available; STORAGE_UNAVAILABLE; retry same ID only after reconciliation |
 | OP-06/07 | Mother Core | Client changing rejected status | validated/authorized | Failure class, current state and audit where security-relevant | Rejected; no domain effect | AUDIT-08; TRANSITION_NOT_ALLOWED, AUTHORIZATION_FAILED_AT_COMMIT |
 | OP-08 | Mother Core lifecycle | Client tombstoning accepted ID | committed | Existing receipt and explicit tombstone policy | ID closed where policy requires; no second effect | AUDIT-08; policy unknown; race retry/reconciliation |
-| RECOVERY-02 | Mother Core lifecycle | Client declaring delay elapsed | recovery pending | Deadline evidence and safe clock evidence, mechanism UNKNOWN | Delay requirement candidate: minimum 24 hours, pending owner confirmation; clock-safety mechanism UNKNOWN | AUDIT-03; RECOVERY_DEADLINE_NOT_MET, CLOCK_SOURCE_UNSAFE |
+| RECOVERY-02 | Mother Core lifecycle | Client declaring delay elapsed | recovery pending | Deadline evidence and safe clock evidence, mechanism UNKNOWN | candidate minimum delay: 24h, pending owner confirmation; clock safety mechanism UNKNOWN | AUDIT-03; RECOVERY_DEADLINE_NOT_MET, CLOCK_SOURCE_UNSAFE |
 | RECOVERY-04 | Owner recovery principal or Core expiry lifecycle | Ordinary client | recovery pending | Owner cancellation proof or expiry evidence | Recovery aborted/expired; no old access restored | AUDIT-03; AUDIT_UNAVAILABLE; race completion/new start |
 | RECOVERY-05 | Mother Core as part of completion | Client independently revoking other devices | Recovery completing | Completion proof and audit/notification obligations | Revoke old sessions/devices/access and replace verifier as one recovery outcome | AUDIT-03; STORAGE_UNAVAILABLE, AUDIT_UNAVAILABLE; race login/renewal/enrollment |
 
@@ -137,7 +139,7 @@ No token, cookie, header, challenge encoding, signature envelope or storage sche
 | Owner recovery key proof | OWNER-02/03, RECOVERY-01/03 | Single recovery lifecycle; Owner-bound; independent of lost Session | Recovery-delay candidate: 24 hours only if owner confirms; proof TTL UNKNOWN | Parallel/replay prevention; recovery state durable | Verifier only; never log key; compromise triggers all-device revoke |
 | Device Ed25519 signature | DEVICE-01/02, SESSION-01/03, device-bound requests | Challenge/transcript + Owner/Device/authority bound | Challenge TTL UNKNOWN | Replay resistant; consumed challenge durable | Public identity only; private key never stored/logged by Core; revoke blocks future use |
 | Enrollment challenge | DEVICE-01…04 | Single-use; intended authority + Device key + enrollment attempt | Expiry required; duration UNKNOWN | Exactly-once consumption and durable consumed state | Secret verifier or safe representation; raw secret never logged; cancel/expire closes it |
-| Session bearer proof | SESSION-04 self-revoke, OP-02/03 | Owner/Device/Session-bound | Short TTL; absolute expiry required; ≤7 days from initial auth is a candidate ceiling pending owner confirmation | Current validity/revocation survives restart | Verifier only; open token never stored/logged; parent revoke invalidates |
+| Session bearer proof | SESSION-04 self-revoke, OP-02/03 | Owner/Device/Session-bound | Short TTL; absolute expiry required; candidate absolute session expiry ceiling: 7 days from initial auth, pending owner confirmation | Current validity/revocation survives restart | Verifier only; open token never stored/logged; parent revoke invalidates |
 | Session refresh proof | SESSION-02/03 | Old Session + Owner + Device + challenge-bound | Must not outlive absolute expiry | Replay prevented; renewal state durable | Verifier only; old Session revoked atomically on success |
 | Step-up proof | Owner/device/grant protected actions | Single-use; Owner + Session + action + resource bound | Short-lived; exact TTL UNKNOWN; cannot extend absolute Session expiry | Replay denied; consumption durable | Verifier/consumption state only; never log proof; parent revoke invalidates |
 | Policy version proof | All protected transitions, OP commit | Current version bound to evaluation/resource | Current evaluation only | Rechecked at commit; policy survives restart | Version is non-secret; stale version denied |
@@ -280,7 +282,7 @@ C5 Audit: critical event atomic with transition; secrets/content redacted; audit
 | OQ-041-004 | Permission policy-version invalidation rules UNKNOWN | Yes for final policy | Yes | Maybe | Yes | 041 / ADR-0013, ADR-0020 |
 | OQ-041-005 | Audit unavailable mechanism UNKNOWN; fail-closed principle fixed | Yes | No for principle | Maybe | Yes | 041 / ADR-0010, ADR-0016 |
 | OQ-041-006 | Durable notification obligation and delivery mechanism UNKNOWN | Yes for delivery implementation | Yes | Maybe | Yes | 041 / ADR-0008 |
-| OQ-041-007 | Challenge storage/consumption detail UNKNOWN. A proposed draft mentions high-level stdlib and atomic transaction considerations. This is not an accepted implementation decision and does not select a persistence, locking, token, challenge, storage or concurrency mechanism. | Yes | Yes for final evidence | Maybe | Yes | 041 / Proposed GLF-BLK-041 |
+| OQ-041-007 | Challenge storage/consumption detail UNKNOWN. Proposed GLF-BLK-041 draft records high-level considerations only. It does not select a persistence, locking, token, challenge, storage, concurrency or transaction mechanism. | Yes | Yes for final evidence | Maybe | Yes | 041 / Proposed GLF-BLK-041 |
 | OQ-041-008 | Session token format and verifier storage details UNKNOWN | Yes | Yes | Maybe | Yes | 041 / ADR-0016 |
 | OQ-041-009 | Step-up proof format/details UNKNOWN | Yes | Yes | Likely | Yes | 041 / ADR-0016 |
 | OQ-041-010 | Device key rotation procedure UNKNOWN | Yes | Yes | Likely | Yes | 017–019 / ADR-0013 |
@@ -290,7 +292,7 @@ C5 Audit: critical event atomic with transition; secrets/content redacted; audit
 | OQ-041-014 | Existing local identity migration to Mother Core UNKNOWN | Yes | Yes | Existing migration decision scope; mapping proof needed | Yes | 041, 042 / ADR-0010, ADR-0015 |
 | OQ-041-015 | Core Lite dev/test boundary: rule fixed; detailed isolation evidence UNKNOWN | Yes for harness implementation | No for boundary | No unless boundary changes | Yes | 041 / ADR-0010, ADR-0011 |
 
-**Reference discrepancy requiring owner confirmation:** repository ADR index identifies ADR-0049 as Localization & Dynamic Layout (Proposed). GLF-BLK-041 draft and BLOCK_REGISTRY refer to “ADR-049” as the Core-owned identity owner selection. Do not treat ADR-0049 and ADR-049 as the same record. Until the exact owner-decision artifact is confirmed, identity authority is grounded in ADR-0010 plus the GLF-BLK-041 draft and related accepted ADRs; the “ADR-049” citation remains NEEDS_OWNER_DECISION.
+**Reference discrepancy requiring owner confirmation:** Repository ADR index identifies ADR-0049 as Localization & Dynamic Layout, Proposed. GLF-BLK-041 draft and BLOCK_REGISTRY refer to “ADR-049” as Core-owned identity owner selection. These identifiers must not be treated as the same record without owner confirmation. This contract does not resolve the mismatch. Identity authority in this contract is grounded in accepted ADR-0010, ADR-0011, ADR-0012, compatible parts of ADR-0013, ADR-0016, ADR-0020, ADR-0026 and the GLF-BLK-041 draft. The exact controlling ADR ID for GLF-BLK-041 remains NEEDS_OWNER_DECISION.
 
 ## J. Validation plan
 
@@ -309,7 +311,7 @@ For each of the 47 transitions, the validation record must map applicable cases 
 | Client cache poisoning | Forged/stale Owner/Device/Session/Permission cache cannot authorize |
 | Revoked parent | Locked/compromised Owner or revoked/suspended Device/Session/Permission blocks child operation |
 | Policy mismatch | Stale policy cannot authorize transition or commit |
-| Absolute expiry | Renewal never moves the initial absolute expiry ceiling; 7 days is a candidate value pending owner confirmation |
+| Absolute expiry | Renewal never moves the initial absolute expiry ceiling; candidate absolute session expiry ceiling: 7 days from initial auth, pending owner confirmation |
 | Step-up | Missing, expired, mismatched, consumed or replayed proof denied |
 | Idempotency | Same ID/fingerprint one outcome; changed fingerprint conflicts |
 | Partial failure | No partial effect, orphan grant/session or false receipt |
@@ -420,7 +422,7 @@ This document defines contract requirements for a later actual DeepSeek control 
 - [x] Unknown mechanisms marked UNKNOWN / NEEDS_OWNER_DECISION.
 - [x] No implementation mechanism, persistence provider or database choice introduced.
 - [x] No ADR or BLOCK_REGISTRY status changed.
-- [ ] DeepSeek control review passed.
+- [ ] DeepSeek control review verdict is recorded as OK, or the owner explicitly accepts documented residual risks after a provisional alternate review. For v0.1 this criterion is not satisfied unless a separate verdict/owner-acceptance section is added.
 - [ ] Owner resolves open questions where required.
 
 ## M. PR description template
@@ -444,7 +446,7 @@ Open questions: unresolved mechanisms and ADR-049 / ADR-0049 discrepancy remain 
 
 Rollback: remove this Markdown file; no runtime or migration impact.
 
-Definition of Done: all transitions have IDs and rules; critical races and audits covered; unknowns explicit; DeepSeek review passed; no accepted ADR or registry status changed.
+Definition of Done: all transitions have IDs and rules; critical races and audits covered; unknowns explicit. An actual DeepSeek verdict or explicit owner acceptance of provisional alternate review and documented residual risks is required. This PR description does not claim that DeepSeek review has passed. No accepted ADR or registry status changed.
 
 ## N. Rollback / removal
 
@@ -471,7 +473,31 @@ No code, migrations, schemas, API endpoints, dependencies, crypto implementation
 
 ## Q. DeepSeek dispatch note
 
-DeepSeek review has not been performed.
-The following packet must be executed by an actual DeepSeek control reviewer.
-Executor output is not a substitute for DeepSeek verdict.
-PR creation is blocked until DeepSeek returns STATUS: OK or owner explicitly accepts documented residual risks.
+- DeepSeek control review: NOT_PERFORMED.
+- Provisional alternate review: PROVISIONAL_ALTERNATE_REVIEW: OK_AFTER_REQUIRED_WORDING_FIXES.
+- This provisional review is NOT_DEEPSEEK_REVIEW and is not a substitute for an actual DeepSeek verdict.
+- The exact controlling ADR ID and all owner blockers remain open.
+- No PR is authorized by this document.
+- PR creation remains blocked until an actual DeepSeek verdict is attached, or the owner explicitly accepts this provisional alternate review and documented residual risks.
+
+### DeepSeek control review packet
+
+Branch: docs/identity-transition-suite-v0.1
+File: docs/architecture/contracts/identity-transition-contract-suite-v0.1.md
+Commit: dispatch against the exact branch HEAD; do not reuse a prior SHA.
+Review status: NOT_PERFORMED (DeepSeek).
+Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: OK_AFTER_REQUIRED_WORDING_FIXES.
+Scope: review contract semantics, traceability, authorization/evidence matrices, race outcomes, failure taxonomy, audit obligations, idempotency, recovery/session candidate values, and implementation-boundary wording.
+
+Owner blockers (all OPEN):
+- OD-041-001 — confirm exact controlling ADR identifier/artifact for GLF-BLK-041.
+- OD-041-002 — confirm whether this contract is sufficient input for a subsequent implementation ADR.
+- OD-041-003 — disposition OQ-041-001…015 individually or by explicit batch decision.
+- OD-041-004 — confirm whether 24-hour Recovery delay and 7-day absolute Session expiry are owner policy or remain candidates.
+
+Open questions: OQ-041-001…OQ-041-015 remain OPEN / UNKNOWN / NEEDS_OWNER_DECISION.
+
+Exact request to reviewer:
+“Perform an independent control review of this identity transition contract. Check the Owner → Device → Session → Permission → Operation model; authorization and evidence boundaries; transition completeness; race and failure outcomes; audit fail-closed requirements; notification obligation versus delivery; idempotency fingerprint behavior; recovery and session expiry candidate values; ADR traceability; and all implementation-selection boundaries. Identify contradictions, missing states, unsafe trust restoration, false receipts, secret exposure, and any normative implementation mechanism not supported by an accepted owner decision. Return an explicit verdict in the form STATUS: OK or STATUS: REQUIRED_FIXES, with exact file/section references and residual risks. Do not infer that this packet or any provisional alternate review is a DeepSeek verdict.”
+
+Hard restriction: no PR until an actual DeepSeek verdict is attached, or the owner explicitly accepts the provisional alternate review and documented residual risks. No executor may simulate or claim the DeepSeek verdict.
