@@ -1,9 +1,9 @@
-# Eight version-pinned Cargo license records
+# Nine version-pinned Cargo license records
 
 Date: 2026-12-16
 Register: `docs/dependencies/sbom-notice-evidence.csv`
 
-This PR covers eight version-pinned Cargo PURLs. Three rows are newly verified here (`json-patch`, `jsonptr`, and `redox_users`); two (`ident_case` and `redox_syscall`) were already verified in the register and are included as evidence cross-checks. Three additional rows (`libappindicator`, `libappindicator-sys`, and `sync_wrapper`) are verified from exact release commits.
+This PR covers nine version-pinned Cargo PURLs. Three rows are newly verified here (`json-patch`, `jsonptr`, and `redox_users`); two (`ident_case` and `redox_syscall`) were already verified in the register and are included as evidence cross-checks. Three additional rows (`libappindicator`, `libappindicator-sys`, and `sync_wrapper`) are verified from exact release commits. The `selectors@0.41.0` row is verified against the exact published 0.41.0 manifest, which declares MPL-2.0; the canonical MPL-2.0 text is archived.
 
 | PURL | Published license evidence | Archived license text |
 |---|---|---|
@@ -12,6 +12,7 @@ This PR covers eight version-pinned Cargo PURLs. Three rows are newly verified h
 | `pkg:cargo/jsonptr@0.8.2` | Exact-version crate documentation states Apache-2.0 OR MIT and links both texts. | Canonical Apache-2.0 and MIT texts. |
 | `pkg:cargo/redox_syscall@0.5.18` | Exact published `Cargo.toml.orig` and LICENSE. | `redox_syscall-0.5.18-LICENSE-MIT.txt`. |
 | `pkg:cargo/redox_users@0.5.3` | Exact published 0.5.3 `Cargo.toml` and LICENSE. | `redox_users-0.5.3-LICENSE-MIT.txt`. |
+| `pkg:cargo/selectors@0.41.0` | Exact published 0.41.0 manifest declares MPL-2.0. | `MPL-2.0-LICENSE.txt`. |
 
 No dependency, source code, lockfile, or SPDX expression is changed. The previous standalone draft PRs #849 and #850 are superseded by this consolidated update; no records are counted twice.
 
