@@ -1,6 +1,6 @@
 # Version-pinned AndroidX Maven POM evidence
 
-The following six Maven coordinates were checked against their exact-version Maven Repository pages. Each page exposes the exact Google Maven POM URL and declares Apache 2.0 in its license metadata. The upstream AndroidX LICENSE text is archived at `docs/licenses/upstream/AndroidX-LICENSE.txt`.
+The following six Maven coordinates were checked against their exact-version Maven Repository pages. Each page exposes the exact Google Maven POM URL and declares Apache 2.0 in its license metadata. The upstream AndroidX LICENSE text is archived at `docs/licenses/upstream/androidx-androidx-LICENSE.txt`, captured from commit `be67c760e21e0b0b5985d19c75b176591a632edb` in `androidx/androidx`.
 
 | Coordinate | Published packaging | Exact POM URL | Versioned metadata page | License |
 |---|---|---|---|---|
