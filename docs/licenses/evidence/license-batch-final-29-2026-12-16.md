@@ -46,7 +46,7 @@
 
 ## CSV integrity repair
 
-The same change repairs 23 pre-existing CSV rows whose unquoted commas split the status field into extra columns. Each affected status was rejoined and quoted; no license expression, package coordinate, evidence URL, or status meaning was changed by this formatting repair. The complete register now parses as exactly eight columns on every row.
+The same change repairs 24 pre-existing CSV rows whose unquoted commas split the status field into extra columns. Each affected status was rejoined and quoted; no license expression, package coordinate, evidence URL, or status meaning was changed by this formatting repair. The complete register now parses as exactly eight columns on every row.
 
 ## Supporting evidence
 
