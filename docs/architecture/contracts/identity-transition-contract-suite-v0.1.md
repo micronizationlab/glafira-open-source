@@ -382,7 +382,7 @@ This table records requirement traceability only; it is not a complete conflict 
 | OD-041-001 | Confirm which exact ADR GLF-BLK-041 references: ADR-049, ADR-0049 or another document | The controlling ADR identifier determines architectural traceability | Final contract traceability | owner decision / ADR correction / registry correction |
 | OD-041-002 | Confirm whether this contract is sufficient input for a subsequent implementation ADR | The contract describes states and transitions but deliberately does not select mechanisms | Transition to coding stage | owner approval after DeepSeek review |
 | OD-041-003 | Confirm disposition for OQ-041-001…OQ-041-015: accept as UNKNOWN, require separate ADR, or reject as insufficient | Security, persistence, notification and clock mechanisms remain unselected | Implementation | owner decision for each question or explicit batch decision |
-| OD-041-004 | Confirm whether the 24-hour Recovery delay and 7-day absolute Session expiry are accepted owner policy or candidate values pending owner decision | No accepted ADR reference confirming these exact values has been established in this contract | Recovery/session policy baseline | explicit owner decision with accepted ADR reference, or candidate-value confirmation |
+| OD-041-004 | Confirm whether candidate Recovery delay (24h) and candidate absolute Session expiry (7 days) are accepted owner policy values or remain candidates pending owner decision | No accepted ADR reference confirming these exact values has been established in this contract | Recovery/session policy baseline | explicit owner decision with accepted ADR reference, or candidate-value confirmation |
 
 None of OD-041-001…004 is closed by this document or by the executor.
 
@@ -494,7 +494,7 @@ Owner blockers (all OPEN):
 - OD-041-001 — confirm exact controlling ADR identifier/artifact for GLF-BLK-041.
 - OD-041-002 — confirm whether this contract is sufficient input for a subsequent implementation ADR.
 - OD-041-003 — disposition OQ-041-001…015 individually or by explicit batch decision.
-- OD-041-004 — confirm whether 24-hour Recovery delay and 7-day absolute Session expiry are owner policy or remain candidates.
+- OD-041-004 — confirm whether candidate Recovery delay (24h) and candidate absolute Session expiry (7 days) are accepted owner policy or remain candidates.
 
 Open questions: OQ-041-001…OQ-041-015 remain OPEN / UNKNOWN / NEEDS_OWNER_DECISION.
 
