@@ -1,32 +1,34 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="title desc">
-  <title id="title">GLAFIRA five-petal green flower</title>
-  <desc id="desc">Five glossy green radial-gradient petals around a pale warm center, derived from the original Compose logo source.</desc>
+  <title id="title">GLAFIRA original five-petal flower</title>
+  <desc id="desc">Faithful SVG rendering of the owner-approved Compose Canvas logo: five overlapping glossy green circular petals with individual radial shading and highlights around a warm pale center.</desc>
   <defs>
-    <radialGradient id="petal" cx="36%" cy="35%" r="85%">
-      <stop offset="0" stop-color="#DDF5AC"/>
-      <stop offset="50%" stop-color="#83BF46"/>
-      <stop offset="100%" stop-color="#3E6F20"/>
+    <radialGradient id="petal0" gradientUnits="userSpaceOnUse" cx="43.84" cy="26.4" r="37.4" fx="43.84" fy="26.4">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="petal1" gradientUnits="userSpaceOnUse" cx="60" cy="38.15" r="37.4" fx="60" fy="38.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="petal2" gradientUnits="userSpaceOnUse" cx="53.82" cy="57.15" r="37.4" fx="53.82" fy="57.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="petal3" gradientUnits="userSpaceOnUse" cx="33.86" cy="57.15" r="37.4" fx="33.86" fy="57.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="petal4" gradientUnits="userSpaceOnUse" cx="27.68" cy="38.15" r="37.4" fx="27.68" fy="38.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
     </radialGradient>
   </defs>
-  <g fill="url(#petal)">
-    <circle cx="50" cy="33" r="22"/>
+  <g>
+    <circle cx="50" cy="33" r="22" fill="url(#petal0)"/>
+    <circle cx="43.84" cy="26.4" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="66.16" cy="44.75" r="22" fill="url(#petal1)"/>
+    <circle cx="60" cy="38.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="59.98" cy="63.75" r="22" fill="url(#petal2)"/>
+    <circle cx="53.82" cy="57.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="40.02" cy="63.75" r="22" fill="url(#petal3)"/>
+    <circle cx="33.86" cy="57.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="33.84" cy="44.75" r="22" fill="url(#petal4)"/>
+    <circle cx="27.68" cy="38.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="50" cy="50" r="7" fill="#FFF3C6"/>
   </g>
-  <circle cx="43.84" cy="26.4" r="4.4" fill="#FFFFFF" fill-opacity=".22"/>
-  <g fill="url(#petal)">
-    <circle cx="66.16" cy="44.75" r="22"/>
-  </g>
-  <circle cx="60" cy="38.15" r="4.4" fill="#FFFFFF" fill-opacity=".22"/>
-  <g fill="url(#petal)">
-    <circle cx="59.98" cy="63.75" r="22"/>
-  </g>
-  <circle cx="53.82" cy="57.15" r="4.4" fill="#FFFFFF" fill-opacity=".22"/>
-  <g fill="url(#petal)">
-    <circle cx="40.02" cy="63.75" r="22"/>
-  </g>
-  <circle cx="33.86" cy="57.15" r="4.4" fill="#FFFFFF" fill-opacity=".22"/>
-  <g fill="url(#petal)">
-    <circle cx="33.84" cy="44.75" r="22"/>
-  </g>
-  <circle cx="27.68" cy="38.15" r="4.4" fill="#FFFFFF" fill-opacity=".22"/>
-  <circle cx="50" cy="50" r="7" fill="#FFF3C6"/>
 </svg>
