@@ -3,7 +3,7 @@
 Date: 2026-12-16
 Register: `docs/dependencies/sbom-notice-evidence.csv`
 
-This change resolves five existing Cargo SBOM records using version-specific published crate metadata and license evidence.
+This PR covers eight version-pinned Cargo PURLs. Three rows are newly verified here (`json-patch`, `jsonptr`, and `redox_users`); two (`ident_case` and `redox_syscall`) were already verified in the register and are included as evidence cross-checks. Three additional rows (`libappindicator`, `libappindicator-sys`, and `sync_wrapper`) are verified from exact release commits.
 
 | PURL | Published license evidence | Archived license text |
 |---|---|---|
