@@ -5,7 +5,10 @@
 - Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES.
 - This provisional review is NOT_DEEPSEEK_REVIEW and must never be represented as a DeepSeek verdict.
 - Interim controller verdict on the previously supplied dump: REQUIRED_FIXES. Executor has applied the identified wording corrections; this status remains REQUIRED_FIXES pending interim-controller re-review.
-- This document is not owner-ready until an actual DeepSeek verdict is attached or the owner explicitly accepts this provisional alternate review and documented residual risks.
+- This document is not owner-ready and does not authorize PR until either:
+  1) an actual DeepSeek verdict is recorded; or
+  2) the owner explicitly accepts provisional alternate review and documented residual risks.
+- Executor self-check is not a substitute for DeepSeek control review.
 - No implementation approval is implied.
 - Authority: server-hosted Mother Core is the sole authority. Core Lite is a dev/test harness only.
 - Scope: contract semantics only. No code, migrations, persistence selection, adapter changes or implementation mechanisms.
@@ -13,13 +16,14 @@
 
 ## Review control status
 
-- DeepSeek control review status: NOT_PERFORMED.
-- Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES.
-- This is not a DeepSeek control review (NOT_DEEPSEEK_REVIEW).
+- DeepSeek control review: NOT_PERFORMED.
+- Provisional alternate review: REQUIRED_FIXES until post-fix scan passes.
+- This document is not owner-ready and does not authorize PR until an actual DeepSeek verdict is recorded or the owner explicitly accepts provisional alternate review and documented residual risks.
+- Executor self-check is not a substitute for DeepSeek control review.
 - Provisional review scope: wording consistency, candidate-policy labeling, ADR-reference ambiguity, and forbidden implementation-selection scan only.
 - PR remains blocked until an actual DeepSeek verdict is attached, or the owner explicitly accepts this provisional alternate review and documented residual risks.
 
-The contract requires a recovery delay and an absolute session expiry ceiling. Current draft uses 24 hours and 7 days as candidate policy values pending owner confirmation. These values are not treated as accepted implementation constants unless traceable to an accepted owner decision.
+Recovery delay and absolute session expiry ceiling are contract requirements. The current draft uses 24 hours and 7 days as candidate policy values pending owner confirmation. These values are not accepted implementation constants unless traceable to an accepted owner decision. Clock safety, deadline enforcement and expiry enforcement mechanisms are UNKNOWN.
 
 ## A. Stable transition ID catalog
 
@@ -408,12 +412,25 @@ Traceability confirms requirement alignment only. It does not certify implementa
 
 ### D. Non-implementation statement
 
-This document is not an ADR. It does not change accepted ADR status, does not change BLOCK_REGISTRY status, and does not authorize code.
+- This document is not an ADR.
+- This document does not change accepted ADR status.
+- This document does not change BLOCK_REGISTRY status.
+- This document does not authorize code.
+- This document defines contract requirements for later DeepSeek control review and owner decision.
 
-It does not select a database, persistence provider, schema, lock, isolation level, token format, cookie/header format, token storage, challenge format/encoding/storage, step-up mechanism, signature envelope, cryptographic provider or library, HPKE implementation, TLS pinning implementation, audit storage, notification delivery mechanism, clock source or clock-safety mechanism, backup or backup-key custody, migration procedure, fencing mechanism or authority-epoch mechanism.
+It does not select a database, schema, persistence provider, lock mechanism, isolation level, token format, cookie/header format, challenge encoding or storage, signature envelope, crypto library/provider, HPKE implementation, TLS pinning implementation, audit storage, notification delivery mechanism, clock source, clock-safety mechanism, backup-key custody, fencing mechanism or authority-epoch mechanism. Each remains UNKNOWN / NEEDS_OWNER_DECISION unless traceable to a separate accepted owner decision; no such selection is made by this contract.
 
-This document defines contract requirements for a later actual DeepSeek control review and subsequent owner decision. All unselected mechanisms remain UNKNOWN / NEEDS_OWNER_DECISION.
 
+### File and diff metrics
+
+Metrics:
+- file_lines: 531
+- diff_added_lines: 531
+- diff_deleted_lines: 0
+- changed_files: 1
+- main_unchanged: yes
+- pr_created: no
+- merge_performed: no
 
 ## L. Definition of Done
 
@@ -423,7 +440,7 @@ This document defines contract requirements for a later actual DeepSeek control 
 - [x] Unknown mechanisms marked UNKNOWN / NEEDS_OWNER_DECISION.
 - [x] No implementation mechanism, persistence provider or database choice introduced.
 - [x] No ADR or BLOCK_REGISTRY status changed.
-- [ ] DeepSeek control review verdict is recorded as OK, or the owner explicitly accepts documented residual risks after a provisional alternate review. For v0.1 this criterion is not satisfied unless a separate verdict/owner-acceptance section is added.
+- [ ] DeepSeek control review verdict is recorded as OK, or the owner explicitly accepts provisional alternate review and documented residual risks. For v0.1 this criterion is not satisfied unless a separate verdict/owner-acceptance section is added.
 - [ ] Owner resolves open questions where required.
 
 ## M. PR description template
@@ -447,7 +464,7 @@ Open questions: unresolved mechanisms and ADR-049 / ADR-0049 discrepancy remain 
 
 Rollback: remove this Markdown file; no runtime or migration impact.
 
-Definition of Done: all transitions have IDs and rules; critical races and audits covered; unknowns explicit. An actual DeepSeek verdict or explicit owner acceptance of provisional alternate review and documented residual risks is required. This PR description does not claim that DeepSeek review has passed. No accepted ADR or registry status changed.
+Definition of Done: all transitions have IDs and rules; critical races and audits covered; unknowns explicit; no accepted ADR or registry status changed. This PR does not claim that DeepSeek review has passed. PR may be opened only after an actual DeepSeek verdict or explicit owner acceptance of provisional alternate review.
 
 ## N. Rollback / removal
 
@@ -485,9 +502,17 @@ No code, migrations, schemas, API endpoints, dependencies, crypto implementation
 
 Branch: docs/identity-transition-suite-v0.1
 File: docs/architecture/contracts/identity-transition-contract-suite-v0.1.md
-Commit: dispatch against the exact branch HEAD; do not reuse a prior SHA.
-Review status: NOT_PERFORMED (DeepSeek).
-Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES.
+Commit: final commit SHA is supplied in the accompanying owner brief; dispatch only that exact SHA.
+Metrics:
+- file_lines: 531
+- diff_added_lines: 531
+- diff_deleted_lines: 0
+- changed_files: 1
+- main_unchanged: yes
+- pr_created: no
+- merge_performed: no
+DeepSeek review status: NOT_PERFORMED.
+Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES pending post-fix independent re-review.
 Scope: review contract semantics, traceability, authorization/evidence matrices, race outcomes, failure taxonomy, audit obligations, idempotency, recovery/session candidate values, and implementation-boundary wording.
 
 Owner blockers (all OPEN):
@@ -502,3 +527,5 @@ Exact request to reviewer:
 “Perform an independent control review of this identity transition contract. Check the Owner → Device → Session → Permission → Operation model; authorization and evidence boundaries; transition completeness; race and failure outcomes; audit fail-closed requirements; notification obligation versus delivery; idempotency fingerprint behavior; recovery and session expiry candidate values; ADR traceability; and all implementation-selection boundaries. Identify contradictions, missing states, unsafe trust restoration, false receipts, secret exposure, and any normative implementation mechanism not supported by an accepted owner decision. Return an explicit verdict in the form STATUS: OK or STATUS: REQUIRED_FIXES, with exact file/section references and residual risks. Do not infer that this packet or any provisional alternate review is a DeepSeek verdict.”
 
 Hard restriction: no PR until an actual DeepSeek verdict is attached, or the owner explicitly accepts the provisional alternate review and documented residual risks. No executor may simulate or claim the DeepSeek verdict.
+
+Provisional alternate review is not DeepSeek control review. DeepSeek control review has not been performed. This packet requires an actual independent DeepSeek control review.
