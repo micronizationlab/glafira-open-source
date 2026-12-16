@@ -1,4 +1,4 @@
-# Five version-pinned Cargo license records
+# Eight version-pinned Cargo license records
 
 Date: 2026-12-16
 Register: `docs/dependencies/sbom-notice-evidence.csv`
