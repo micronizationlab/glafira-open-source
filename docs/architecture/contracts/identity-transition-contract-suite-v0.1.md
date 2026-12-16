@@ -268,7 +268,7 @@ C5 Audit: critical event atomic with transition; secrets/content redacted; audit
 | OQ-041-004 | Permission policy-version invalidation rules UNKNOWN | Yes for final policy | Yes | Maybe | Yes | 041 / ADR-0013, ADR-0020 |
 | OQ-041-005 | Audit unavailable mechanism UNKNOWN; fail-closed principle fixed | Yes | No for principle | Maybe | Yes | 041 / ADR-0010, ADR-0016 |
 | OQ-041-006 | Durable notification obligation and delivery mechanism UNKNOWN | Yes for delivery implementation | Yes | Maybe | Yes | 041 / ADR-0008 |
-| OQ-041-007 | Challenge storage/consumption detail UNKNOWN; Proposed GLF-BLK-041 draft records high-level stdlib + atomic transaction selection, not implementation details | Yes | Yes for final evidence | Maybe | Yes | 041 / Proposed GLF-BLK-041 |
+| OQ-041-007 | Challenge storage/consumption detail UNKNOWN. The Proposed GLF-BLK-041 draft mentions stdlib and atomic transaction at a high level; because that draft is not accepted, this contract does not treat those mentions as approved implementation decisions | Yes | Yes for final evidence | Maybe | Yes | 041 / Proposed GLF-BLK-041 |
 | OQ-041-008 | Session token format and verifier storage details UNKNOWN | Yes | Yes | Maybe | Yes | 041 / ADR-0016 |
 | OQ-041-009 | Step-up proof format/details UNKNOWN | Yes | Yes | Likely | Yes | 041 / ADR-0016 |
 | OQ-041-010 | Device key rotation procedure UNKNOWN | Yes | Yes | Likely | Yes | 017–019 / ADR-0013 |
