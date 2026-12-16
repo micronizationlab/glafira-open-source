@@ -17,6 +17,7 @@
 - AndroidX records link the exact Google Maven POM URL and the matching version-specific metadata page. The Compose BOM PURL is corrected to `type=pom`; the five AndroidX library PURLs are corrected to `type=aar`.
 - Android Tools records link exact Google Maven POM URLs. 21 have exact-version artifact pages showing Apache-2.0; three have exact 31.7.3 version-list entries plus Android Tools UTP group license metadata. The POMs are externally linked, not copied into the repository.
 - Every row points to an archived license text in `docs/licenses/upstream/`.
+- All 50 updated CSV rows are marked `verified`; the three UTP entries backed by version-list plus group metadata are identified separately as lower-confidence.
 
 ## SPDX and attribution corrections
 
@@ -29,7 +30,7 @@
 
 ## Evidence files
 
-- `cargo-five-crates-2026-12-16.md` — Cargo, npm, and AndroidX records (26 core PURLs).
+- `license-batch-core-evidence-2026-12-16.md` — Cargo, npm, and AndroidX records (26 core PURLs).
 - `androidx-pom-license-evidence-2026-12-16.md` — six exact AndroidX POM URLs and packaging corrections.
 - `android-tools-31.7.3-pom-index-2026-12-16.md` — 24 Android Tools POM references and evidence levels.
 
