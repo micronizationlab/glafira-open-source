@@ -1,7 +1,7 @@
 # Cargo upstream license evidence — next 100 records
 
-Date: 2026-12-16  
-Repository: `micronizationlab/glafira-open-source`  
+Date: 2026-12-16
+Repository: `micronizationlab/glafira-open-source`
 Source inventory: `docs/sbom/desktop-rust.cdx.json`
 
 ## Scope and validation
@@ -122,4 +122,5 @@ The Objective-C bindings group uses the upstream `LICENSE.md` policy at each mat
 ## Earlier corrections included in this work branch
 
 A post-merge audit corrected four Maven source bindings from the previous batch: `atomicfu@0.21.0` now points to `Kotlin/kotlinx-atomicfu` tag `0.21.0`; `kotlinx-serialization-bom`, `kotlinx-serialization-core-jvm`, and `kotlinx-serialization-core` now point to `Kotlin/kotlinx.serialization` tag `v1.6.3`. The erroneous `kotlinx.coroutines` bindings were removed from the manifest and evidence rows.
+
 
