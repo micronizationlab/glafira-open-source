@@ -2,8 +2,9 @@
 
 - Status: documentation draft; not an accepted ADR.
 - DeepSeek control review status: NOT_PERFORMED.
-- Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: OK_AFTER_REQUIRED_WORDING_FIXES.
+- Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES.
 - This provisional review is NOT_DEEPSEEK_REVIEW and must never be represented as a DeepSeek verdict.
+- Interim controller verdict on the previously supplied dump: REQUIRED_FIXES. Executor has applied the identified wording corrections; this status remains REQUIRED_FIXES pending interim-controller re-review.
 - This document is not owner-ready until an actual DeepSeek verdict is attached or the owner explicitly accepts this provisional alternate review and documented residual risks.
 - No implementation approval is implied.
 - Authority: server-hosted Mother Core is the sole authority. Core Lite is a dev/test harness only.
@@ -13,7 +14,7 @@
 ## Review control status
 
 - DeepSeek control review status: NOT_PERFORMED.
-- Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: OK_AFTER_REQUIRED_WORDING_FIXES.
+- Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES.
 - This is not a DeepSeek control review (NOT_DEEPSEEK_REVIEW).
 - Provisional review scope: wording consistency, candidate-policy labeling, ADR-reference ambiguity, and forbidden implementation-selection scan only.
 - PR remains blocked until an actual DeepSeek verdict is attached, or the owner explicitly accepts this provisional alternate review and documented residual risks.
@@ -474,7 +475,7 @@ No code, migrations, schemas, API endpoints, dependencies, crypto implementation
 ## Q. DeepSeek dispatch note
 
 - DeepSeek control review: NOT_PERFORMED.
-- Provisional alternate review: PROVISIONAL_ALTERNATE_REVIEW: OK_AFTER_REQUIRED_WORDING_FIXES.
+- Provisional alternate review: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES.
 - This provisional review is NOT_DEEPSEEK_REVIEW and is not a substitute for an actual DeepSeek verdict.
 - The exact controlling ADR ID and all owner blockers remain open.
 - No PR is authorized by this document.
@@ -486,7 +487,7 @@ Branch: docs/identity-transition-suite-v0.1
 File: docs/architecture/contracts/identity-transition-contract-suite-v0.1.md
 Commit: dispatch against the exact branch HEAD; do not reuse a prior SHA.
 Review status: NOT_PERFORMED (DeepSeek).
-Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: OK_AFTER_REQUIRED_WORDING_FIXES.
+Provisional alternate review status: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES.
 Scope: review contract semantics, traceability, authorization/evidence matrices, race outcomes, failure taxonomy, audit obligations, idempotency, recovery/session candidate values, and implementation-boundary wording.
 
 Owner blockers (all OPEN):
