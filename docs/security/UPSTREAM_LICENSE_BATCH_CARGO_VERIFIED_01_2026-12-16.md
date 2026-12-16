@@ -38,9 +38,9 @@ The evidence CSV points directly to each actual upstream LICENSE file. The path 
 - SBOM expression retained: `Apache-2.0 OR MIT`
 
 ### `pkg:cargo/cssparser-macros@0.7.1`
-- Exact workspace release: [servo/rust-cssparser v0.38.0](https://github.com/servo/rust-cssparser/tree/v0.38.0)
-- Exact package manifest: [macros/Cargo.toml](https://raw.githubusercontent.com/servo/rust-cssparser/v0.38.0/macros/Cargo.toml), which declares version `0.7.1` and `MPL-2.0`
-- Actual text: [workspace LICENSE](https://raw.githubusercontent.com/servo/rust-cssparser/v0.38.0/LICENSE)
+- Exact workspace release: [servo/rust-cssparser v0.38.0](https://github.com/servo/rust-cssparser/tree/d128a90e1203fc4afb959420d6dc5e24f77a3191)
+- Exact package manifest: [macros/Cargo.toml](https://raw.githubusercontent.com/servo/rust-cssparser/d128a90e1203fc4afb959420d6dc5e24f77a3191/macros/Cargo.toml), which declares version `0.7.1` and `MPL-2.0`
+- Actual text: [workspace LICENSE](https://raw.githubusercontent.com/servo/rust-cssparser/d128a90e1203fc4afb959420d6dc5e24f77a3191/LICENSE)
 - The existing `cssparser 0.38.0` archive was compared byte-for-byte with this upstream release LICENSE and is already linked by the `cssparser` PURL.
 - SBOM expression retained: `MPL-2.0`
 
