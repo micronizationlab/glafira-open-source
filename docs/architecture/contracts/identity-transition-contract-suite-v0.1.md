@@ -77,7 +77,7 @@ Universal checks: current authority identity; current Owner state; exact Device 
 | Transition IDs | Allowed initiator | Forbidden initiator | Required O/D/S/P presence | Required proof / preconditions | Postconditions and object effects | Audit / failures / races |
 |---|---|---|---|---|---|---|
 | OWNER-01 | Owner setup flow | Any client asserting activation | No Owner; others N/A | Owner password proof; setup eligibility; audit commitment | Create one Owner, credential verifier, recovery verifier and authority metadata; exactly one active Owner | AUDIT-01; INVALID_FORMAT, MISSING_EVIDENCE, AUDIT_UNAVAILABLE, STORAGE_UNAVAILABLE; race duplicate setup |
-| OWNER-02 / RECOVERY-01 | Active Owner via recovery flow | Device-only, anonymous client | O active; D/S optional; P N/A | Recovery-key proof; current policy; 24h deadline established; notification obligation | Owner recovery_pending; dangerous/trust-changing operations blocked | AUDIT-03; MISSING_EVIDENCE, REPLAY_DETECTED, AUDIT_UNAVAILABLE; race dangerous OP and second recovery |
+| OWNER-02 / RECOVERY-01 | Active Owner via recovery flow | Device-only, anonymous client | O active; D/S optional; P N/A | Recovery-key proof; current policy; recovery-delay requirement candidate (24h only if owner confirms); notification obligation | Owner recovery_pending; dangerous/trust-changing operations blocked | AUDIT-03; MISSING_EVIDENCE, REPLAY_DETECTED, AUDIT_UNAVAILABLE; race dangerous OP and second recovery |
 | OWNER-03 / RECOVERY-03 | Independent recovery principal | Ordinary stale Session alone | O recovery_pending; active D confirmation if available; S ordinary insufficient | Recovery-key proof, delay satisfied, required device confirmation or approved no-device evidence, audit and notification obligation | Owner active with replacement verifier; old access revoked | AUDIT-03; RECOVERY_DEADLINE_NOT_MET, CLOCK_SOURCE_UNSAFE, AUDIT_UNAVAILABLE; race recovery/revoke/login |
 | OWNER-04 | Mother Core security lifecycle on confirmed evidence | Client self-labeling compromise | O active; other objects evaluated | Verified compromise evidence + policy version | Owner compromised; ordinary operations blocked | AUDIT-02; OWNER_NOT_ACTIVE, POLICY_VERSION_MISMATCH, AUDIT_UNAVAILABLE; race OP commit |
 | OWNER-05 | Owner recovery principal / owner-confirmed security process | Ordinary device/session alone | Owner compromised; old D/S untrusted as sole proof | Independent Owner proof, remediation evidence, step-up if required | Owner active only after affected trust/access reset | AUDIT-02; MISSING_EVIDENCE, AUDIT_UNAVAILABLE; race recovery and revocation |
@@ -90,7 +90,7 @@ Universal checks: current authority identity; current Owner state; exact Device 
 | DEVICE-05/06 | Owner with current Session | Device self-restoration; client permission mutation | O active; D active/suspended; owner S; admin P | Owner proof, step-up as policy requires, policy version; fresh Device proof if required | Suspend/restore Device; restore does not reinstate revoked grants | AUDIT-05; STEP_UP_INVALID, POLICY_VERSION_MISMATCH; race revoke/expiry/OP |
 | DEVICE-07/08 | Owner with current Session or Core security lifecycle | Revoked Device | O active unless approved emergency path; D active/suspended; owner S; revoke P | Owner proof + step-up + current policy + audit | Device revoked; all child Sessions and Permissions invalidated/revoked within one boundary | AUDIT-05; DEVICE_REVOKED, AUDIT_UNAVAILABLE; race renewal/permission/OP |
 | DEVICE-09/10 | Mother Core lifecycle | Client extending trust | D active/suspended | Expiry evidence and current policy | Device expired; child Sessions/Permissions invalidated | AUDIT-05; CLOCK_SOURCE_UNSAFE, AUDIT_UNAVAILABLE; race session renewal/OP |
-| SESSION-01 | Owner login or enrolled Device request | Client minting Session | O active; D active for device Session; S absent; requested P evaluated | Owner password proof OR Device signature + challenge; consume challenge; policy version | Create Session bound to Owner, Device, authority; short TTL and immutable absolute expiry ≤7 days | AUDIT-06; OWNER_LOCKED, DEVICE_NOT_ACTIVE, REPLAY_DETECTED, AUDIT_UNAVAILABLE; race Owner lock/Device revoke |
+| SESSION-01 | Owner login or enrolled Device request | Client minting Session | O active; D active for device Session; S absent; requested P evaluated | Owner password proof OR Device signature + challenge; consume challenge; policy version | Create Session bound to Owner, Device, authority; short TTL and immutable absolute expiry; ≤7 days is a candidate ceiling pending owner confirmation | AUDIT-06; OWNER_LOCKED, DEVICE_NOT_ACTIVE, REPLAY_DETECTED, AUDIT_UNAVAILABLE; race Owner lock/Device revoke |
 | SESSION-02 | Current Session requests renewal | Anonymous client | O/D/S active; P current | Session bearer proof, refresh proof/device signature, challenge and policy version | Renewal pending; no expiry extension yet | AUDIT-06; SESSION_EXPIRED, REPLAY_DETECTED; race revoke/absolute expiry |
 | SESSION-03 | Same Owner/Device renewal flow | Client activating replacement locally | O/D active; old S valid; P current | Refresh proof, Device signature, challenge consumed, policy version | New Session issued and old Session revoked atomically; absolute expiry unchanged | AUDIT-06; SESSION_REVOKED, SESSION_EXPIRED, AUDIT_UNAVAILABLE; race revoke/Device revoke |
 | SESSION-04/05 | Owner admin; Session holder may request self-revoke; Core security lifecycle | Other client revoking without authority | Parent valid as applicable; S active/pending | Session proof for self-revoke; owner proof + step-up for admin revoke | Session revoked terminally; operations on it denied | AUDIT-06; UNKNOWN_SESSION, AUDIT_UNAVAILABLE; race renewal/OP |
@@ -109,7 +109,7 @@ Universal checks: current authority identity; current Owner state; exact Device 
 | OP-05 | Mother Core commit path | Client fabricating failure/receipt | committing | Failure evidence; transaction abort | No partial effect and no false receipt | AUDIT-08 if available; STORAGE_UNAVAILABLE; retry same ID only after reconciliation |
 | OP-06/07 | Mother Core | Client changing rejected status | validated/authorized | Failure class, current state and audit where security-relevant | Rejected; no domain effect | AUDIT-08; TRANSITION_NOT_ALLOWED, AUTHORIZATION_FAILED_AT_COMMIT |
 | OP-08 | Mother Core lifecycle | Client tombstoning accepted ID | committed | Existing receipt and explicit tombstone policy | ID closed where policy requires; no second effect | AUDIT-08; policy unknown; race retry/reconciliation |
-| RECOVERY-02 | Mother Core lifecycle | Client declaring delay elapsed | recovery pending | Deadline evidence and safe clock evidence, mechanism UNKNOWN | Delay satisfied only after minimum 24h | AUDIT-03; RECOVERY_DEADLINE_NOT_MET, CLOCK_SOURCE_UNSAFE |
+| RECOVERY-02 | Mother Core lifecycle | Client declaring delay elapsed | recovery pending | Deadline evidence and safe clock evidence, mechanism UNKNOWN | Delay requirement candidate: minimum 24h, pending owner confirmation; clock-safety mechanism UNKNOWN | AUDIT-03; RECOVERY_DEADLINE_NOT_MET, CLOCK_SOURCE_UNSAFE |
 | RECOVERY-04 | Owner recovery principal or Core expiry lifecycle | Ordinary client | recovery pending | Owner cancellation proof or expiry evidence | Recovery aborted/expired; no old access restored | AUDIT-03; AUDIT_UNAVAILABLE; race completion/new start |
 | RECOVERY-05 | Mother Core as part of completion | Client independently revoking other devices | Recovery completing | Completion proof and audit/notification obligations | Revoke old sessions/devices/access and replace verifier as one recovery outcome | AUDIT-03; STORAGE_UNAVAILABLE, AUDIT_UNAVAILABLE; race login/renewal/enrollment |
 
@@ -122,10 +122,10 @@ No token, cookie, header, challenge encoding, signature envelope or storage sche
 | Evidence | Applicable transitions | One-time / bindings | TTL / absolute expiry | Replay / restart | Storage, logging and revocation |
 |---|---|---|---|---|---|
 | Owner password proof | OWNER-01, OWNER-06/07, owner login/admin | Per auth; Owner-bound | Flow TTL UNKNOWN | Replay-resistant; auth state survives restart as required | Verifier only; never log password/proof; credential change effects follow owner policy |
-| Owner recovery key proof | OWNER-02/03, RECOVERY-01/03 | Single recovery lifecycle; Owner-bound; independent of lost Session | 24h minimum recovery delay; proof TTL UNKNOWN | Parallel/replay prevention; recovery state durable | Verifier only; never log key; compromise triggers all-device revoke |
+| Owner recovery key proof | OWNER-02/03, RECOVERY-01/03 | Single recovery lifecycle; Owner-bound; independent of lost Session | Recovery-delay candidate: 24h minimum only if owner confirms; proof TTL UNKNOWN | Parallel/replay prevention; recovery state durable | Verifier only; never log key; compromise triggers all-device revoke |
 | Device Ed25519 signature | DEVICE-01/02, SESSION-01/03, device-bound requests | Challenge/transcript + Owner/Device/authority bound | Challenge TTL UNKNOWN | Replay resistant; consumed challenge durable | Public identity only; private key never stored/logged by Core; revoke blocks future use |
 | Enrollment challenge | DEVICE-01…04 | Single-use; intended authority + Device key + enrollment attempt | Expiry required; duration UNKNOWN | Exactly-once consumption and durable consumed state | Secret verifier or safe representation; raw secret never logged; cancel/expire closes it |
-| Session bearer proof | SESSION-04 self-revoke, OP-02/03 | Owner/Device/Session-bound | Short TTL; absolute ≤7 days from initial auth | Current validity/revocation survives restart | Verifier only; open token never stored/logged; parent revoke invalidates |
+| Session bearer proof | SESSION-04 self-revoke, OP-02/03 | Owner/Device/Session-bound | Short TTL; absolute expiry required; ≤7 days from initial auth is a candidate ceiling pending owner confirmation | Current validity/revocation survives restart | Verifier only; open token never stored/logged; parent revoke invalidates |
 | Session refresh proof | SESSION-02/03 | Old Session + Owner + Device + challenge-bound | Must not outlive absolute expiry | Replay prevented; renewal state durable | Verifier only; old Session revoked atomically on success |
 | Step-up proof | Owner/device/grant protected actions | Single-use; Owner + Session + action + resource bound | Short-lived; exact TTL UNKNOWN; cannot extend absolute Session expiry | Replay denied; consumption durable | Verifier/consumption state only; never log proof; parent revoke invalidates |
 | Policy version proof | All protected transitions, OP commit | Current version bound to evaluation/resource | Current evaluation only | Rechecked at commit; policy survives restart | Version is non-secret; stale version denied |
@@ -345,7 +345,57 @@ For each of the 47 transitions, the validation record must map applicable cases 
 | GLF-BLK-032 | REGISTERED chat E2EE/HPKE block; evidence gates remain | No implementation choice or scope expansion |
 | GLF-BLK-048 | REGISTERED Android Ed25519 API 26–32 compatibility; scoped Bouncy Castle owner decision | No minSdk/provider-scope/owner-decision change |
 
-No conflict with the inspected controlling authority requirements was identified. The ADR-049 / ADR-0049 identifier mismatch remains unresolved. This consistency review does not replace DeepSeek control review.
+This table records requirement traceability only; it is not a complete conflict certification. The ADR-049 / ADR-0049 identifier mismatch remains unresolved. This consistency review does not replace DeepSeek control review.
+
+
+## K.1 ADR reference clarification
+
+- A reference discrepancy exists between the identifiers ADR-049 and ADR-0049.
+- GLF-BLK-041 refers to ADR-049 as the Core-owned identity authority / owner-selection decision.
+- The repository's actual ADR-0049 is identified in the ADR index as Localization & Dynamic Layout (Proposed), a different subject.
+- ADR-049 and ADR-0049 are not treated as the same document without explicit owner confirmation.
+- This contract does not correct, normalize or silently reinterpret the reference.
+- This contract does not assert that ADR-0049 is the controlling ADR for GLF-BLK-041.
+- The exact controlling ADR ID for GLF-BLK-041 remains an owner decision (NEEDS_OWNER_DECISION).
+
+## K.2 Owner decision queue
+
+| ID | Question | Why executor cannot decide | What it blocks | Required decision format |
+|---|---|---|---|---|
+| OD-041-001 | Confirm which exact ADR GLF-BLK-041 references: ADR-049, ADR-0049 or another document | The controlling ADR identifier determines architectural traceability | Final contract traceability | owner decision / ADR correction / registry correction |
+| OD-041-002 | Confirm whether this contract is sufficient input for a subsequent implementation ADR | The contract describes states and transitions but deliberately does not select mechanisms | Transition to coding stage | owner approval after DeepSeek review |
+| OD-041-003 | Confirm treatment of OQ-041-001…015 as UNKNOWN, not implicit decisions | Security, persistence, notification and clock mechanisms remain unselected | Implementation | owner decision for each question or explicit batch decision |
+
+None of OD-041-001…003 is closed by this document or by the executor.
+
+## K.3 Traceability to accepted decisions
+
+The references below are requirement references only. They do not grant implementation approval or expand the referenced decisions.
+
+| Contract block | Requirement reference | Traceability boundary |
+|---|---|---|
+| Mother Core sole authority | ADR-0010 / ADR-0011 / owner decision | Authority requirement only; no implementation mechanism |
+| Core Lite dev/test harness | ADR-0010 / ADR-0011 | Harness boundary only; no production authority |
+| Operation ID, idempotency, durable ACK, tombstones | ADR-0012 | Existing operation-contract requirements only |
+| Device pairing, Ed25519, Sessions | ADR-0013 | Compatible requirements only; historical local-authority wording is superseded where it conflicts with ADR-0010 |
+| Stage 1 Owner authentication cryptography | ADR-0016 | Requirement boundary only; no crypto mechanism or provider selection |
+| Android chat authority, consent, E2EE key lifecycle | ADR-0020 | Requirement boundary only; no chat authority or key-lifecycle implementation selection |
+| Chat Bridge wire contract | ADR-0026 | Existing wire-contract requirements only; no parallel contract |
+| Central identity owner selection | GLF-BLK-041 | Exact controlling ADR ID unresolved; OD-041-001 remains open |
+| Android Ed25519 compatibility | GLF-BLK-048 | Compatibility requirement only; no implementation selection |
+| TLS pinning | GLF-BLK-020 (NEEDS_ADR) | Requirement only; no implementation selection |
+| Chat E2EE / HPKE | GLF-BLK-032 (NEEDS_ADR) | Requirement only; no implementation selection |
+
+Traceability confirms requirement alignment only. It does not certify implementation readiness, persistence design, cryptographic mechanism selection, or production readiness.
+
+## K.4 Non-implementation statement
+
+This document is not an ADR and does not amend, supersede or reinterpret any accepted ADR. It does not change BLOCK_REGISTRY or any registry status. It does not authorize code or implementation work.
+
+It does not select a database, persistence provider, lock or isolation mechanism, token format or storage, challenge format or storage, step-up mechanism, signature envelope, notification delivery mechanism, clock-safety mechanism, audit storage, backup or backup-key custody, migration procedure, cryptographic provider/library, TLS pinning implementation, HPKE implementation, fencing mechanism or authority-epoch mechanism.
+
+This document describes contract requirements and unresolved questions solely as input to the required DeepSeek control review and subsequent owner decisions. All unselected mechanisms remain UNKNOWN / NEEDS_OWNER_DECISION.
+
 
 ## L. Definition of Done
 
