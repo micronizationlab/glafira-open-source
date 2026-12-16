@@ -42,6 +42,14 @@ Two previously unconfirmed Maven PURLs are bound to version-specific upstream re
 - Archived exact text: [checker-qual-3.33.0-LICENSE-MIT.txt](../licenses/upstream/checker-qual-3.33.0-LICENSE-MIT.txt).
 - Important scope distinction: this is the MIT-licensed `checker-qual` artifact, not the separate Checker Framework compiler/checker artifact, which has different licensing.
 
+### 4. `pkg:maven/javax.inject/javax.inject@1?type=jar`
+
+- SBOM component: `javax.inject`, version `1`.
+- SBOM expression: `Apache-2.0` (unchanged).
+- Exact upstream release tag: [javax-inject/javax-inject `1`](https://github.com/javax-inject/javax-inject/tree/1), commit `1e4a33307a1a2c5f38dd87e9458591a02b6f2f41`.
+- Exact versioned publication POM: [pom.xml](https://github.com/javax-inject/javax-inject/blob/1/pom.xml) declares `javax.inject:javax.inject:1` and `The Apache Software License, Version 2.0`.
+- The POM explicitly points to the canonical Apache license text at [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0.txt). The canonical text is already archived at [Apache-2.0-LICENSE-SPDX-3.29.0.txt](../licenses/upstream/Apache-2.0-LICENSE-SPDX-3.29.0.txt); no package-specific LICENSE file exists in the upstream release tree.
+
 ## Scope boundary
 
 Only these two evidence-ledger rows and their exact upstream license-text copies are changed. No package version, dependency, lockfile, SBOM input, application code, workflow, CI policy, or license expression is changed. This batch does not claim that the remaining pending inventory is cleared.
