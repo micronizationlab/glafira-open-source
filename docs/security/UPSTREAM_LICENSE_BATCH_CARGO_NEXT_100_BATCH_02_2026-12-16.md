@@ -1,8 +1,8 @@
 # Upstream license evidence — Cargo batch 02 (100 records)
 
-Date: 2026-12-16  
-Repository: `micronizationlab/glafira-open-source`  
-SBOM source: `docs/sbom/desktop-rust.cdx.json`  
+Date: 2026-12-16
+Repository: `micronizationlab/glafira-open-source`
+SBOM source: `docs/sbom/desktop-rust.cdx.json`
 Evidence ledger: `docs/dependencies/sbom-notice-evidence.csv`
 
 ## Scope and method
@@ -1123,5 +1123,3 @@ The inspected version-tag trees were searched for standalone NOTICE/NOTICE.md an
 - **Exact package manifest:** [`webpki-root-certs/Cargo.toml`](https://github.com/rustls/webpki-roots/blob/v/1.0.12/webpki-root-certs/Cargo.toml)
 - **Upstream license file(s):** [`webpki-root-certs/LICENSE`](https://raw.githubusercontent.com/rustls/webpki-roots/v/1.0.12/webpki-root-certs/LICENSE)
 - **Archived canonical SPDX text(s):** [`CDLA-Permissive-2.0`](https://github.com/micronizationlab/glafira-open-source/blob/docs/licenses-cargo-next-100-2026-12-16/docs/licenses/upstream/CDLA-Permissive-2.0-LICENSE-SPDX-3.29.0.txt)
-
-
