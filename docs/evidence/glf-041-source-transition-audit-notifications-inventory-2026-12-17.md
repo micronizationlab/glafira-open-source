@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Identity source-transition inventory for Audit and Notifications
 
-**Inspection date:** 2026-12-17  
-**Inspected main commit:** `bd7daf200e002330a01cc7e43a2689ce13520b82`  
+**Inspection date:** 2026-12-17
+**Inspected main commit:** `bd7daf200e002330a01cc7e43a2689ce13520b82`
 **Inspected source blobs:**
 - `identity.py`: `cc8a0aa8062ba3ee124e090cfc0f10815a67dee4`
 - `identity_api.py`: `7e71c807c1548b99082595dea16f327cdf989097`
