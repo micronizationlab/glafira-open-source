@@ -267,5 +267,28 @@ class NotificationOutboxTests(unittest.TestCase):
             self.assertEqual(row["attempt_count"], 1)
 
 
+    def test_poll_retries_same_obligation_after_lost_response(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(
+                connection, source_event_id="evt-lost-response",
+                safe_message="A security event needs review",
+                opaque_reference="opaque", created_at=created,
+            )
+        first = self.outbox.poll(device_id="device-a", now=created)[0]
+        self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(seconds=59)), [])
+        second = self.outbox.poll(device_id="device-a", now=created + timedelta(seconds=60))[0]
+        self.assertEqual(second["obligation_id"], first["obligation_id"])
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT attempt_count,delivery_status,acknowledgement_status FROM notification_outbox "
+                "WHERE obligation_id=? AND device_id='device-a'",
+                (first["obligation_id"],),
+            ).fetchone()
+            self.assertEqual(row["attempt_count"], 2)
+            self.assertEqual(row["delivery_status"], "delivered")
+            self.assertEqual(row["acknowledgement_status"], "pending")
+
+
 if __name__ == "__main__":
     unittest.main()
