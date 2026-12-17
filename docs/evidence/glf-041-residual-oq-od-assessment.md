@@ -406,3 +406,52 @@ Each item must be an independent task/PR based on then-current main. No stacked 
 - 047 and 042 remain paused until 041 is complete.
 - SQLite remains a Core Lite candidate only. PostgreSQL, production persistence, authority epoch, fencing, multi-instance and production transaction mechanisms are not selected.
 - Do not touch #668, #402, #64, #77, #66, the Android Ed25519 anomaly, P0/P1/P2, CANDIDATE, GAP_CODE, branch protection, required-ci, RRS, Voice or Android/Windows build lanes.
+
+
+## 15. Controlling evidence delta — 2026-12-17 (after PRs #931, #935, #936 and #939)
+
+This section is the current controlling status for the evidence listed below. Earlier sections remain historical; this delta supersedes stale statements that the corresponding Owner decisions or Core Lite writer work are still wholly pending.
+
+### 15.1 Merged Core Lite implementation and evidence
+
+| PR | Result | Closure boundary |
+|---|---|---|
+| #925 | Session absolute expiry implemented and merged | Core Lite Owner/Device session-family hard seven-day absolute ceiling; renewal does not extend the family deadline. No production persistence claim. |
+| #931 | Append-only Audit writer merged | Core Lite SQLite candidate only: bounded metadata allowlist, append-only table guards, Owner-selected retention deadlines and Owner-only legal-hold placement. Does not implement reader grants, read/export, legal-hold release, controlled purge or audit failure injection. |
+| #935 | Step-up proof-gap register merged | Route/action proof gaps are documented; no generic step-up contract or tier assignment is accepted by this evidence alone. |
+| #936 | Audit/Notifications failure matrix merged | Test design only. It is not failure-injection implementation or passing failure evidence. |
+| #939 | Step-up API route inventory reconciliation merged | Additional setup, Device session proof/renewal/logout and internal Bridge routes are inventoried and marked UNCLASSIFIED. No R0–R3 or proof decision was inferred. |
+| #934 | Clock/deadline candidate memo merged | Candidate evidence only. No authoritative clock, skew policy, persistence or deadline source is selected. |
+
+### 15.2 Active independent implementation PRs
+
+| PR | Current scope | Status and gate |
+|---|---|---|
+| #932 | Core Lite notification recipient snapshot, polling outbox, retry/expiry and separate delivery/ACK | Open; current head includes repeated-ACK idempotency alignment and rejection of naive timestamps. Required CI is running. Do not call Notifications complete. |
+| #937 | Audit append storage-failure and sensitive-metadata failure-injection tests | Open; required Core Lite tests are running. No failure evidence is accepted until the required checks pass and the PR is merged. |
+| #940 | Core Lite Owner/Security Auditor read access and Owner-only bounded redacted export | Open; required Core Lite tests and policy checks are running. Internal service primitive only; authenticated caller integration remains outside this task. |
+
+### 15.3 Current OQ disposition corrections
+
+- **OQ-041-005 Audit:** OWNER POLICY DECIDED; CORE LITE WRITER MERGED; ACCESS/EXPORT AND FAILURE PROOF OPEN. PR #931 closes only the writer boundary. PR #940 is the active access/export implementation; PR #937 is the active append-failure/redaction test task. Legal-hold release, selector completeness, controlled purge and complete audit-of-audit remain open. No production audit durability or protected-state transaction coupling is claimed.
+- **OQ-041-006 Notifications:** OWNER POLICY DECIDED; CORE LITE OUTBOX IMPLEMENTATION OPEN. PR #932 remains under required CI. PR #936 is only the test matrix; notification failure-injection implementation is still outstanding and must be based on the final merged outbox source.
+- **OQ-041-008 Session absolute expiry:** CLOSED FOR CORE LITE by PR #925. Production authority/persistence semantics remain outside the selected scope.
+- **OQ-041-009 Generic step-up:** OWNER MODEL DECIDED; ACTION REGISTER STILL CANDIDATE. PRs #926, #935 and #939 provide candidate and route evidence only. The action-to-tier map, proof factors, freshness, TTL/replay requirements and critical-permission classification remain unaccepted; no generic runtime may be inferred.
+- **OQ-041-010 Device public-key rotation:** OWNER ROTATION POLICY DECIDED; IMPLEMENTATION BLOCKED. PR #930 is a plan only. Do not implement until the authority/persistence/commit-boundary contract is resolved. Preserve stable Device ID, old+new proof, 24-hour transition, commit-time session revocation and critical-grant reapproval. Lost/compromised old-key path remains fail-closed with no bypass.
+- **OQ-041-012 TLS pinning:** OWNER DIRECTION DECIDED; SOURCE IMPLEMENTATION BLOCKED. PR #933 is a plan only; PR #929 was closed and is not implementation evidence. Actual authenticated current and backup SPKI pin values are not available in the repository evidence, and the Android build prohibition remains. Do not invent pins, change trust managers, change CI, or run Android/Windows builds.
+- **OQ-041-001 authority/fencing/production persistence:** REMAINS UNRESOLVED AND UNSELECTED. No PostgreSQL or other production database, authority epoch, fencing or multi-instance mechanism is chosen.
+
+### 15.4 Next work after active PRs
+
+1. Merge #932 only after required-ci and all required checks pass at an unchanged head SHA; then create one independent Notifications failure-injection test PR from the merged source.
+2. Merge #937 and #940 only after their required checks pass; then implement the remaining bounded Audit hold lifecycle/purge evidence as a separate task, without production purge or durability claims.
+3. Reconcile any remaining Audit selector/hold lifecycle details against the accepted Owner packet before changing code.
+4. Keep device key rotation blocked until its separately required authority/persistence/commit-boundary contract is resolved.
+5. Keep Android TLS source migration blocked until authenticated current+backup SPKI values and an allowed source-validation path exist. Do not start an Android build.
+6. Continue step-up evidence only as route/action inventory until the Owner accepts each action's tier and proof contract.
+
+### 15.5 Completion boundary
+
+**041 remains INCOMPLETE.** The current work closes several Core Lite implementation and evidence slices but does not close the unresolved authority/fencing decision, device public-key rotation, TLS pin provisioning/source validation, generic step-up proof contract, remaining Audit lifecycle/failure evidence or Notifications failure-injection evidence.
+
+PR #899 remains Draft and frozen. 047 and 042 remain paused; 047 must not start before 041 is complete. SQLite remains a Core Lite candidate only. PostgreSQL, production persistence, authority epoch, fencing, multi-instance semantics and production transaction guarantees remain unselected. All protected paths and build prohibitions remain untouched.
