@@ -1,7 +1,7 @@
 # GLAFIRA 041 — production authority and persistence Owner decision packet
 
-**Issue:** #1129  
-**Status:** OWNER DECISION REQUIRED — NO PRODUCTION ENGINE OR TOPOLOGY SELECTED  
+**Issue:** #1129
+**Status:** OWNER DECISION REQUIRED — NO PRODUCTION ENGINE OR TOPOLOGY SELECTED
 **Scope:** Documentation only.
 
 ## 1. Fixed Stage 1 boundary
