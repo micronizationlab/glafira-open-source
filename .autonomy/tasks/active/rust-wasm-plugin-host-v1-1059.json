@@ -126,7 +126,7 @@
         "version": "2.x",
         "evidence": "Official Tauri v2 guide documents Cargo crate plugins registered through Builder and explicit command permissions.",
         "fit": "partial",
-        "disposition": "rejected_for_dynamic_loading",
+        "disposition": "rejected",
         "license_provenance": "No Tauri plugin dependency added here.",
         "maintenance_security": "Official maintained framework API with command permissions and scopes.",
         "platform_compatibility": "Desktop/mobile where native implementations exist.",
