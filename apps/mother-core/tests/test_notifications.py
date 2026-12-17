@@ -268,18 +268,31 @@ class NotificationOutboxTests(unittest.TestCase):
             self.assertEqual(row["attempt_count"], 1)
 
 
-    def test_poll_retries_same_obligation_after_lost_response(self):
+    def test_unconfirmed_poll_retries_but_confirmed_delivery_stops_retry(self):
         created = datetime(2026, 1, 1, tzinfo=timezone.utc)
         with self.db.connection() as connection:
             NotificationOutbox.snapshot(
-                connection, source_event_id="evt-lost-response",
+                connection, source_event_id="evt-unconfirmed-poll",
                 safe_message="A security event needs review",
                 opaque_reference="opaque", created_at=created,
             )
-        first = self.outbox.poll(device_id="device-a", now=created)[0]
-        self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(seconds=59)), [])
-        second = self.outbox.poll(device_id="device-a", now=created + timedelta(seconds=60))[0]
-        self.assertEqual(second["obligation_id"], first["obligation_id"])
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            first = self.outbox.prepare_poll_in_connection(
+                connection, device_id="device-a", now=created,
+            )[0]
+            self.assertEqual(self.outbox.prepare_poll_in_connection(
+                connection, device_id="device-a", now=created + timedelta(seconds=59),
+            ), [])
+            second = self.outbox.prepare_poll_in_connection(
+                connection, device_id="device-a", now=created + timedelta(seconds=60),
+            )[0]
+            self.assertEqual(second["obligation_id"], first["obligation_id"])
+            self.assertEqual(NotificationOutbox.mark_delivered_in_connection(
+                connection, device_id="device-a",
+                obligation_ids=[first["obligation_id"]],
+                delivered_at=created + timedelta(seconds=60),
+            ), 1)
         with self.db.connection() as connection:
             row = connection.execute(
                 "SELECT attempt_count,delivery_status,acknowledgement_status FROM notification_outbox "
@@ -289,6 +302,9 @@ class NotificationOutboxTests(unittest.TestCase):
             self.assertEqual(row["attempt_count"], 2)
             self.assertEqual(row["delivery_status"], "delivered")
             self.assertEqual(row["acknowledgement_status"], "pending")
+        self.assertEqual(self.outbox.poll(
+            device_id="device-a", now=created + timedelta(minutes=10)
+        ), [])
 
 
     def test_revocation_marks_delivered_unacknowledged_obligation_revoked(self):
