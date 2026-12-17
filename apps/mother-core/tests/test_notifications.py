@@ -35,7 +35,7 @@ class NotificationOutboxTests(unittest.TestCase):
         now = datetime.now(timezone.utc)
         with self.db.connection() as connection:
             NotificationOutbox.snapshot(connection, source_event_id="evt-2", recipients=["device-a"],
-                safe_message="Review required", opaque_reference="opaque", created_at=now)
+                safe_message="A security event needs review", opaque_reference="opaque", created_at=now)
         item = self.outbox.poll(device_id="device-a", now=now)[0]
         self.assertFalse(self.outbox.acknowledge(device_id="device-b", obligation_id=item["obligation_id"], now=now))
         self.assertTrue(self.outbox.acknowledge(device_id="device-a", obligation_id=item["obligation_id"], now=now))
@@ -45,16 +45,23 @@ class NotificationOutboxTests(unittest.TestCase):
         created = datetime(2026, 1, 1, tzinfo=timezone.utc)
         with self.db.connection() as connection:
             NotificationOutbox.snapshot(connection, source_event_id="evt-3", recipients=["device-a"],
-                safe_message="Review required", opaque_reference="opaque", created_at=created)
+                safe_message="A security event needs review", opaque_reference="opaque", created_at=created)
         self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(days=7)), [])
+
+    def test_rejects_unapproved_free_form_message(self):
+        with self.db.connection() as connection:
+            with self.assertRaises(ValueError):
+                NotificationOutbox.snapshot(connection, source_event_id="evt-x", recipients=["device-a"],
+                    safe_message="private recovery token 123", opaque_reference="opaque")
 
     def test_retry_persists_attempt_without_extending_expiry(self):
         outbox = NotificationOutbox(self.db, random_source=FixedRandom())
         created = datetime(2026, 1, 1, tzinfo=timezone.utc)
         with self.db.connection() as connection:
             NotificationOutbox.snapshot(connection, source_event_id="evt-4", recipients=["device-a"],
-                safe_message="Review required", opaque_reference="opaque", created_at=created)
+                safe_message="A security event needs review", opaque_reference="opaque", created_at=created)
         self.assertTrue(outbox.schedule_retry(obligation_id="evt-4:device-a", now=created))
+        self.assertFalse(outbox.schedule_retry(obligation_id="evt-4:device-a", now=created))
         with self.db.connection() as connection:
             row = connection.execute("SELECT attempt_count,expires_at,next_attempt_at FROM notification_outbox").fetchone()
             self.assertEqual(row["attempt_count"], 1)
