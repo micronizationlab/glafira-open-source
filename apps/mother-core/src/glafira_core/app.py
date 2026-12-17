@@ -36,6 +36,7 @@ from .task_worker_runtime import TaskWorkerRuntime
 from .owner_memory_api import create_owner_memory_router
 from .task_api_runtime import TaskApiRuntime
 from .identity import IdentityStore
+from .notifications import NotificationOutbox
 from .operation_api import create_operation_router
 
 logger = logging.getLogger(__name__)
@@ -322,6 +323,7 @@ def create_app(
                 "Core Lite app lifespan is single-use; create a fresh app with create_app()"
             )
         database.initialize()
+        app.state.notification_outbox.initialize()
         cleanup_bridge_snapshot_artifacts(core_data_dir)
         _start_backup_scheduler(app, core_data_dir, database.path)
         # Advance receipt compaction independently of recovery submissions and
@@ -426,6 +428,7 @@ def create_app(
     app.state.backup_scheduler = None
     app.state.backup_readiness = {"status": "not_started", "key_configured": False, "scheduler_running": False}
     app.state.database = database
+    app.state.notification_outbox = NotificationOutbox(database)
     app.state.data_dir = core_data_dir
     app.state.settings = active_settings
     app.state.bridge_certificate_store = bridge_certificate_store
