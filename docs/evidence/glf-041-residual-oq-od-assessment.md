@@ -921,4 +921,4 @@ See `docs/evidence/glf-041-residual-reconciliation-012.md`. PR #1097 merged the 
 
 Desktop Store/Window State integration is in PR #1100 and remains subject to required CI and per-SHA Owner approval for workflow changes. The Tauri Community source cache PR #1112 is separate from 041 and is source acquisition only.
 
-Audit/Notifications implementation, Android TLS pin/hostname validation, production authority/persistence, fencing and multi-instance semantics remain open. Do not select PostgreSQL. DeepSeek review remains NOT_PERFORMED; 041 remains INCOMPLETE; 047 and 042 remain paused.
+Production Audit/Notifications durability and delivery, Android TLS pin/hostname validation, production authority/persistence, fencing and multi-instance semantics remain open. Core Lite Audit/Notification slices are implemented only within the boundaries recorded in delta 010. Do not select PostgreSQL. DeepSeek review remains NOT_PERFORMED; 041 remains INCOMPLETE; 047 and 042 remain paused.
