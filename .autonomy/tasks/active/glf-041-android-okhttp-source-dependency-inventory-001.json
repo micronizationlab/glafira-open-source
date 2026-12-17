@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-android-okhttp-source-dependency-inventory-001",
+  "title": "GLAFIRA 041 — inventory Android TLS client source and OkHttp dependency readiness",
+  "module": "glf-041-android-okhttp-source-dependency-inventory-001",
+  "goal": "Record exact Android pairing/session TLS call sites, direct dependency declarations, version catalog and lockfile evidence for the Owner-selected OkHttp CertificatePinner direction, without changing Android source/dependencies or running builds.",
+  "inputs": [
+    "Owner TLS pinning decision",
+    "Merged TLS plan PR #933",
+    "Current BridgeTlsPinning, pairing/session clients, app build.gradle, version catalog and Gradle lockfile"
+  ],
+  "outputs": [
+    "docs/evidence/glf-041-android-okhttp-dependency-readiness-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "Identify all current pairing/session call sites using custom HttpsURLConnection X509TrustManager.",
+    "Inspect direct dependencies, version catalog and checked-in Gradle lockfile for OkHttp/Okio.",
+    "Distinguish absent direct declaration from any unverified transitive possibility.",
+    "Record exact source-only integration prerequisites and existing tests that do not prove chain/hostname/backup pin behavior.",
+    "No Android source, dependency, lockfile, workflow or build change."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-android-okhttp-source-dependency-inventory-001.json",
+    "docs/evidence/glf-041-android-okhttp-dependency-readiness-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-android-okhttp-source-dependency-inventory-001.json",
+    "docs/evidence/glf-041-android-okhttp-dependency-readiness-2026-12-17.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner TLS direction",
+    "PR #933",
+    "Current Android pairing/session TLS source"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-tls-pinning-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-android-tls-pinning-assessment.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-android-okhttp-source-dependency-inventory-001-v1",
+  "approval_reason": "Owner authorized autonomous 041 completion while prohibiting Android/Windows builds and requiring correct SPKI/OkHttp implementation. This inventory provides exact dependency/source evidence without changing protected Android inputs.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected BridgeTlsPinning.kt and pairing/session client call sites.",
+      "Inspected apps/android/app/build.gradle, gradle/libs.versions.toml and app/gradle.lockfile; no okhttp or okio entry is present in those inspected direct/configured dependency records."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing Android TLS source and Gradle dependency declarations",
+    "integration_boundary": "Documentation only; no Android source/dependency/build changes.",
+    "rationale": "The selected OkHttp component is not currently declared in the inspected app dependency sources; exact preflight evidence is needed before an isolated source migration.",
+    "reviewed_at": "2026-12-17T12:20:00Z"
+  }
+}
