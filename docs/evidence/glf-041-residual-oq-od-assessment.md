@@ -195,3 +195,73 @@ Each implementation or documentation subject remains its own independent PR base
 - No code, schema, dependencies, migrations, runtime configuration, CI, branch protection, required-ci, Android anomaly, P0/P1/P2, CANDIDATE, GAP_CODE, RRS or Voice scope is changed.
 - PR #899 remains Draft and is not authorized to merge.
 - 047 and 042 remain paused until 041 is complete.
+
+
+## 11. Current evidence delta — 2026-12-17 (supersedes earlier status where stated)
+
+This section records later merged work. Earlier sections remain historical evidence and must not be read as the current implementation status where this section is more recent.
+
+### 11.1 Merged work and precise effect
+
+| PR | Merged result | What it closes | What it does not close |
+|---|---|---|---|
+| #903 | First-pending-recovery-ID semantics; same ID idempotent, distinct ID conflicts; API maps conflict to HTTP 409; restart re-anchors the full 24h delay | Concurrent-start implementation discrepancy in the Core Lite harness | Cross-instance serialization, production persistence, authority epoch or fencing |
+| #904 | Audit event catalogue, bounded metadata allowlist, forbidden-data list, fail-closed and transaction-boundary semantics; explicit owner-decision list | Contract ambiguity for audit event shape and failure principle | Numeric retention, reader roles, export, legal hold/deletion, durable audit writer/store and failure injection |
+| #905 | Notification obligation contract separated from delivery; idempotent per-source-event/per-recipient identity; safe message constraints; delivery state machine | Contract ambiguity between transition, obligation, delivery and acknowledgement | Recipient snapshot, channel, retry schedule, max attempts, expiry, revoked-device disposition, acknowledgement details, durable outbox/worker |
+| #906 | Policy revision invalidation semantics and commit-time revalidation requirement; explicit mismatch/no-effect/no-receipt contract | Normative policy-version behavior | Revision representation, persistence, propagation, runtime enforcement and concurrent commit proof |
+| #907 | Four deterministic recovery failure-injection tests: start insert rollback; completion rollback; restart after challenge; stable lost-response replay | These four Core Lite recovery fault/replay cases | Audit-store and notification-outbox fault injection; no such durable boundaries exist yet |
+
+PR #902 (porcelain keys) and PR #900 (canonical flower mark) are design changes and do not close identity OQs. PR #899 remains Draft and frozen.
+
+### 11.2 Current OQ disposition delta
+
+| Item | Current disposition as of this delta |
+|---|---|
+| OQ-041-001 authority epoch / fencing | OWNER_DECISION_REQUIRED. No authority/fencing or production transaction mechanism selected. |
+| OQ-041-004 policy-version invalidation | CONTRACT_SPECIFIED / IMPLEMENTATION_OPEN. PR #906 defines required semantics; no revision mechanism or commit-time runtime check is implemented. |
+| OQ-041-005 audit | EVENT_SCHEMA_AND_FAIL_CLOSED_CONTRACT_SPECIFIED / OWNER_POLICY_AND_IMPLEMENTATION_OPEN. PR #904 does not select retention/access/export/legal hold or a durable store. |
+| OQ-041-006 notifications | OBLIGATION_CONTRACT_SPECIFIED / DELIVERY_POLICY_AND_IMPLEMENTATION_OPEN. PR #905 does not select recipient snapshot, channel, retry/expiry or acknowledgement behavior. |
+| OQ-041-010 device key rotation | OPEN / SEPARATE IDENTITY WORK. No closure evidence in PRs #903–#907. |
+| OQ-041-012 TLS pinning | PARTIALLY IMPLEMENTED / ALIGNMENT AND ROTATION EVIDENCE OPEN. Pairing/session call sites apply leaf-certificate SHA-256 pinning; the current implementation differs from the OkHttp CertificatePinner component stated in the GLF-BLK-020 draft. See Issue #909 / PR #911 evidence assessment; do not infer completion. |
+| OQ-041-013 backup/restore vs revoked identity | DEFERRED. PR #899 remains Draft; 047 stays paused until 041 is complete. |
+| OQ-041-015 Core Lite isolation | RULE FIXED / RUNTIME ISOLATION EVIDENCE OPEN. ADR-0011 is accepted; source has loopback-only local control plane but also an optional non-loopback TLS Bridge listener. See Issue #908 / PR #910 evidence assessment; do not claim the discrepancy is resolved. |
+| Recovery failure injection | PARTIALLY CLOSED. PR #907 covers four recovery fault/replay cases. Audit-store and notification-outbox injection remain blocked until the corresponding durable boundaries exist. |
+| Concurrent recovery starts | CLOSED FOR CORE LITE HARNESS. PR #903 implements first-ID-wins, same-ID idempotency, distinct-ID conflict and restart re-anchor. No production/multi-instance claim. |
+
+### 11.3 Owner decisions still required before closing audit and notification policy
+
+These are actual owner decisions, not values to be inferred by implementation:
+
+**Audit**
+- Explicit retention duration for SECURITY, AUTHORITY, OPERATION and DELIVERY records.
+- Reader roles and whether any named security-auditor role exists.
+- Export policy: disabled, Owner-initiated redacted export, or another explicitly bounded policy.
+- Legal-hold authority, release conditions, expiry interaction and deletion/purge semantics.
+
+**Notification**
+- Recipient snapshot: trusted devices at source-event commit, recovery-start snapshot carried through, or another precise rule.
+- Delivery channel(s): authenticated polling/session, push, email, or an explicitly approved combination.
+- Retry schedule, maximum attempts and terminal-failure behavior.
+- Expiry/retention of unacknowledged obligations.
+- Acknowledgement definition: authenticated receipt by exact Device identity versus application-level confirmation.
+- Disposition when a recipient is revoked, offline, replaced or re-enrolled.
+
+The PR #904 and #905 recommendations are proposals only. No owner approval of those specific values is recorded by those PRs. Until these decisions are made, the corresponding OQs remain open.
+
+### 11.4 Remaining implementation/proof sequence
+
+1. Reconcile Core Lite optional Bridge-listener discrepancy with ADR-0011; add focused config/middleware evidence only after the owner boundary is clear. No Android/Windows build.
+2. Reconcile the TLS component and pin representation discrepancy; preserve the current source evidence and do not change dependencies or Android code without an explicit implementation task.
+3. Implement policy revision in the Core Lite harness only after its revision semantics are accepted; prove stale-at-admission and changed-before-commit denial with no effect/receipt. Production atomicity and multi-instance tests remain deferred to the separate authority/persistence decision.
+4. Implement a durable audit boundary only after the audit owner decisions and separate authority/persistence decision; then inject audit-store-unavailable and prove fail-closed/no-effect/no-receipt and redaction.
+5. Implement notification obligation/outbox only after recipient/channel/retry/expiry/ack decisions and the separate authority/persistence decision; then inject obligation-write and delivery failures independently.
+6. Continue separate identity work for device-key rotation and session absolute-expiry/step-up action-scope reconciliation.
+
+### 11.5 Explicit current status
+
+- 041 remains INCOMPLETE.
+- DeepSeek control review remains NOT_PERFORMED; no architectural approval is claimed.
+- PR #899 remains Draft and must not be merged without owner approval.
+- 047 and 042 remain paused.
+- SQLite remains only a Core Lite candidate. PostgreSQL, production persistence, authority epoch, fencing, multi-instance and transaction mechanisms are not selected.
+- No forbidden scope, branch protection, required-ci configuration, P0/P1/P2, CANDIDATE, GAP_CODE, RRS, Voice, Android/Windows build or Android Ed25519 anomaly is changed by this assessment.
