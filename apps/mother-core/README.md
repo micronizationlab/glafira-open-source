@@ -4,7 +4,7 @@
 
 ## Current executable slice
 
-- Python 3.12 + FastAPI.
+- Python 3.14.11 + FastAPI.
 - Windows-hosted Core Lite process profile; the owner/admin control listener remains loopback-only. Core also contains an optional, separate restricted TLS Bridge listener, but the packaged Desktop supervisor does not currently pass its explicit host/port/certificate/key configuration, so the Bridge remains disabled in the shipped launch path.
 - SQLite in the configured owner-local data directory, with transactional schema migrations.
 - Task retry policy: per-task-type RetryPolicy overrides with an explicit default of five attempts and capped exponential backoff.
@@ -56,7 +56,7 @@ Only one Mother Core process may use a given data directory. Before replacing or
 From this directory:
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --require-hashes -r requirements.lock
 $env:PYTHONPATH = "$PWD\src"
@@ -64,7 +64,7 @@ $env:GLAFIRA_DATA_DIR = "$env:LOCALAPPDATA\GLAFIRA\Mother"
 python -m glafira_core
 ```
 
-The lock file pins direct and transitive runtime, test, and build dependencies, including the exact setuptools backend, and includes SHA-256 hashes for the Windows/Python 3.12 artifacts. Windows CI installs it with `pip --require-hashes` into a clean virtual environment, runs `pip check`, tests and compile checks, then builds a wheel without resolving an unpinned isolated backend. This lock is target-specific; other OS/Python targets require their own verified artifact hashes. Update it only together with a deliberate dependency/toolchain review.
+The lock file pins direct and transitive runtime, test, and build dependencies, including the exact setuptools backend, and includes SHA-256 hashes for the Windows/Python 3.14.11 artifacts. Windows CI installs it with `pip --require-hashes` into a clean virtual environment, runs `pip check`, tests and compile checks, then builds a wheel without resolving an unpinned isolated backend. This lock is target-specific; other OS/Python targets require their own verified artifact hashes. Update it only together with a deliberate dependency/toolchain review.
 
 The development runner binds to loopback and selects an ephemeral high port when `GLAFIRA_CORE_PORT=0`. It prints one `mother_core_socket_bound` JSON record containing only the actual socket-bound address and port. This is not a readiness signal: database startup follows in the ASGI lifespan, and a supervisor must confirm `/health/ready` before treating the service as ready. Do not expose this development endpoint to a LAN.
 
@@ -112,7 +112,7 @@ SQLite migrations are forward-only. Reverting the executable does not remove own
 
 ## Windows executable packaging
 
-The Windows workflow creates a self-contained **onedir** Core Lite runtime with PyInstaller. It bundles the Python 3.12 interpreter and the locked FastAPI/Uvicorn runtime, so the target PC does not need a separately installed Python. The build is x64 Windows only at this stage.
+The Windows workflow creates a self-contained **onedir** Core Lite runtime with PyInstaller. It bundles the Python 3.14.11 interpreter and the locked FastAPI/Uvicorn runtime, so the target PC does not need a separately installed Python. The build is x64 Windows only at this stage.
 
 Windows bundling uses `packaging-requirements.lock`, installed with SHA-256 hash verification. It contains both build-only PyInstaller tooling and the exact identity runtime libraries that PyInstaller must collect into the executable; the latter are also pinned in `requirements.lock`.
 
@@ -132,7 +132,7 @@ These exact pins and hashes are present in both the Core runtime lock and the Wi
 
 | Package | Locked version | License | Role and review |
 |---|---:|---|---|
-| PyInstaller | 6.22.3 | GPL-2.0-or-later WITH Bootloader-exception; a small subset of files is Apache-2.0 | Mature Windows/Python 3.12 bundler; upstream supports Python 3.8–3.15. Its bootloader exception permits distributing generated executables under the application's license, subject to bundled runtime dependency licenses. [License](https://pyinstaller.org/en/stable/license.html) · [6.22.3 changelog](https://pyinstaller.org/en/stable/CHANGES.html) |
+| PyInstaller | 6.22.3 | GPL-2.0-or-later WITH Bootloader-exception; a small subset of files is Apache-2.0 | Mature Windows/Python 3.14.11 bundler; upstream supports Python 3.8–3.15. Its bootloader exception permits distributing generated executables under the application's license, subject to bundled runtime dependency licenses. [License](https://pyinstaller.org/en/stable/license.html) · [6.22.3 changelog](https://pyinstaller.org/en/stable/CHANGES.html) |
 | altgraph | 0.17.5 | MIT | PyInstaller dependency-graph helper; build-only |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | Version/specifier parsing used by PyInstaller; build-only |
 | pefile | 2024.8.26 | MIT | Windows PE inspection used during packaging; PyPI metadata declares no runtime dependencies; build-only |
