@@ -192,5 +192,24 @@ class AuditJournalTests(unittest.TestCase):
             self.assertIsNone(event)
 
 
+    def test_duplicate_audit_event_id_fails_without_overwriting_original(self):
+        with self.db.connection() as connection:
+            AuditJournal.append(
+                connection, event_id="evt-duplicate-id", event_class="SECURITY",
+                event_type="session.created", metadata={"action": "session.create"},
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db.connection() as connection:
+                AuditJournal.append(
+                    connection, event_id="evt-duplicate-id", event_class="SECURITY",
+                    event_type="session.revoked", metadata={"action": "session.revoke"},
+                )
+        with self.db.connection() as connection:
+            rows = connection.execute(
+                "SELECT event_type FROM audit_events WHERE event_id='evt-duplicate-id'"
+            ).fetchall()
+            self.assertEqual([row["event_type"] for row in rows], ["session.created"])
+
+
 if __name__ == "__main__":
     unittest.main()
