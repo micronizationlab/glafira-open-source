@@ -1,5 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+import tempfile
+import unittest
 
 from glafira_core.database import Database
 from glafira_core.notifications import NotificationOutbox
@@ -10,58 +12,55 @@ class FixedRandom:
         return high
 
 
-def test_event_time_recipient_snapshot_is_immutable_and_idempotent(tmp_path: Path):
-    db = Database(tmp_path / "core.sqlite3")
-    db.initialize()
-    outbox = NotificationOutbox(db)
-    outbox.initialize()
-    with db.connection() as connection:
-        assert NotificationOutbox.snapshot(connection, source_event_id="evt-1",
-            recipients=["device-a", "device-b"], safe_message="A security event needs review",
-            opaque_reference="ref-1") == 2
-        assert NotificationOutbox.snapshot(connection, source_event_id="evt-1",
-            recipients=["device-a", "device-b", "device-c"], safe_message="A security event needs review",
-            opaque_reference="ref-1") == 1
-    assert len(outbox.poll(device_id="device-a")) == 1
-    assert outbox.poll(device_id="device-c") == []
+class NotificationOutboxTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.db = Database(Path(self.temp.name) / "core.sqlite3")
+        self.db.initialize()
+        self.outbox = NotificationOutbox(self.db)
+
+    def test_event_time_recipient_snapshot_is_immutable_and_idempotent(self):
+        with self.db.connection() as connection:
+            self.assertEqual(NotificationOutbox.snapshot(connection, source_event_id="evt-1",
+                recipients=["device-a", "device-b"], safe_message="A security event needs review",
+                opaque_reference="ref-1"), 2)
+            self.assertEqual(NotificationOutbox.snapshot(connection, source_event_id="evt-1",
+                recipients=["device-a", "device-b", "device-c"], safe_message="A security event needs review",
+                opaque_reference="ref-1"), 1)
+        self.assertEqual(len(self.outbox.poll(device_id="device-a")), 1)
+        self.assertEqual(self.outbox.poll(device_id="device-c"), [])
+
+    def test_delivery_and_acknowledgement_are_separate_and_device_scoped(self):
+        now = datetime.now(timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(connection, source_event_id="evt-2", recipients=["device-a"],
+                safe_message="Review required", opaque_reference="opaque", created_at=now)
+        item = self.outbox.poll(device_id="device-a", now=now)[0]
+        self.assertFalse(self.outbox.acknowledge(device_id="device-b", obligation_id=item["obligation_id"], now=now))
+        self.assertTrue(self.outbox.acknowledge(device_id="device-a", obligation_id=item["obligation_id"], now=now))
+        self.assertFalse(self.outbox.acknowledge(device_id="device-a", obligation_id=item["obligation_id"], now=now))
+
+    def test_expiry_is_hard_seven_day_boundary(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(connection, source_event_id="evt-3", recipients=["device-a"],
+                safe_message="Review required", opaque_reference="opaque", created_at=created)
+        self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(days=7)), [])
+
+    def test_retry_persists_attempt_without_extending_expiry(self):
+        outbox = NotificationOutbox(self.db, random_source=FixedRandom())
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(connection, source_event_id="evt-4", recipients=["device-a"],
+                safe_message="Review required", opaque_reference="opaque", created_at=created)
+        self.assertTrue(outbox.schedule_retry(obligation_id="evt-4:device-a", now=created))
+        with self.db.connection() as connection:
+            row = connection.execute("SELECT attempt_count,expires_at,next_attempt_at FROM notification_outbox").fetchone()
+            self.assertEqual(row["attempt_count"], 1)
+            self.assertTrue(row["expires_at"].startswith("2026-01-08"))
+            self.assertTrue(row["next_attempt_at"].startswith("2026-01-01"))
 
 
-def test_delivery_and_acknowledgement_are_separate_and_device_scoped(tmp_path: Path):
-    db = Database(tmp_path / "core.sqlite3")
-    db.initialize()
-    outbox = NotificationOutbox(db)
-    now = datetime.now(timezone.utc)
-    with db.connection() as connection:
-        NotificationOutbox.snapshot(connection, source_event_id="evt-2", recipients=["device-a"],
-            safe_message="Review required", opaque_reference="opaque", created_at=now)
-    item = outbox.poll(device_id="device-a", now=now)[0]
-    assert not outbox.acknowledge(device_id="device-b", obligation_id=item["obligation_id"], now=now)
-    assert outbox.acknowledge(device_id="device-a", obligation_id=item["obligation_id"], now=now)
-    assert not outbox.acknowledge(device_id="device-a", obligation_id=item["obligation_id"], now=now)
-
-
-def test_expiry_is_hard_seven_day_boundary(tmp_path: Path):
-    db = Database(tmp_path / "core.sqlite3")
-    db.initialize()
-    outbox = NotificationOutbox(db)
-    created = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    with db.connection() as connection:
-        NotificationOutbox.snapshot(connection, source_event_id="evt-3", recipients=["device-a"],
-            safe_message="Review required", opaque_reference="opaque", created_at=created)
-    assert outbox.poll(device_id="device-a", now=created + timedelta(days=7)) == []
-
-
-def test_retry_persists_attempt_without_extending_expiry(tmp_path: Path):
-    db = Database(tmp_path / "core.sqlite3")
-    db.initialize()
-    outbox = NotificationOutbox(db, random_source=FixedRandom())
-    created = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    with db.connection() as connection:
-        NotificationOutbox.snapshot(connection, source_event_id="evt-4", recipients=["device-a"],
-            safe_message="Review required", opaque_reference="opaque", created_at=created)
-    assert outbox.schedule_retry(obligation_id="evt-4:device-a", now=created)
-    with db.connection() as connection:
-        row = connection.execute("SELECT attempt_count,expires_at,next_attempt_at FROM notification_outbox").fetchone()
-        assert row["attempt_count"] == 1
-        assert row["expires_at"].startswith("2026-01-08")
-        assert row["next_attempt_at"].startswith("2026-01-01")
+if __name__ == "__main__":
+    unittest.main()
