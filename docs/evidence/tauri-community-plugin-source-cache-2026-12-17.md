@@ -1,8 +1,8 @@
 # Tauri community plugin source-cache acquisition
 
-**Snapshot:** 2026-12-17  
-**Issue:** #1093  
-**Source list:** https://v2.tauri.app/plugin/  
+**Snapshot:** 2026-12-17
+**Issue:** #1093
+**Source list:** https://v2.tauri.app/plugin/
 **Scope:** 51 Community Plugin entries; 48 unique source repositories after monorepo deduplication.
 
 ## Acquisition contract
