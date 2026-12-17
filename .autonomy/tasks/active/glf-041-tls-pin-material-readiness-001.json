@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-tls-pin-material-readiness-001",
+  "title": "GLAFIRA 041 — document authenticated SPKI pin material required for TLS source integration",
+  "module": "glf-041-tls-pin-material-readiness-001",
+  "goal": "Record exact authenticated material and validation prerequisites for the accepted OkHttp SPKI pinning direction without inventing pins or changing Android source.",
+  "inputs": [
+    "Owner TLS pinning decision",
+    "Merged TLS pinning plan PR #933",
+    "Current Android networking source and repository evidence"
+  ],
+  "outputs": [
+    "docs/evidence/glf-041-tls-pin-material-readiness-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "Distinguish SPKI pins from leaf certificate fingerprints.",
+    "List current and backup pin values, hostname, provenance and rotation evidence required before source integration.",
+    "Preserve normal chain and hostname verification; prohibit custom TrustManager.",
+    "No Android/Windows build or workflow change."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-tls-pin-material-readiness-001.json",
+    "docs/evidence/glf-041-tls-pin-material-readiness-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "apps/**",
+    "docs/architecture/**",
+    "docs/security/**",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "branch protection",
+    "required-ci"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-tls-pin-material-readiness-001.json",
+    "docs/evidence/glf-041-tls-pin-material-readiness-2026-12-17.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner TLS pinning decision",
+    "PR #933"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-tls-pin-material-readiness-001-v1",
+  "approval_reason": "Owner authorized autonomous 041 work while requiring actual authenticated SPKI values and preserving Android/Windows build prohibitions.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed PR #933 and searched repository evidence for authenticated current and backup SPKI values and a canonical production hostname."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing TLS pinning plan and Android source evidence",
+    "integration_boundary": "Documentation only.",
+    "rationale": "Actual pins cannot be safely fabricated from a leaf fingerprint or an unverified endpoint.",
+    "reviewed_at": "2026-12-17T11:18:54Z"
+  }
+}
