@@ -24,7 +24,8 @@
   "outputs": [
     "Focused Core-owned policy/session implementation changes in existing identity.py and identity_api.py only where required by reproduced contract gaps",
     "Regression coverage for owner/device/session/permission enforcement, expiry, revocation, scope denial, transaction-boundary revalidation and relevant concurrency races",
-    "PR evidence identifying exact transition IDs addressed, tests executed, unresolved questions retained and files changed"
+    "PR evidence identifying exact transition IDs addressed, tests executed, unresolved questions retained and files changed",
+    "Commit-boundary permission validation that verifies the active session's recorded operation-write scope as well as the live owner grant in the same write transaction"
   ],
   "acceptance_criteria": [
     "Every in-scope owner/device/session operation is authorized by current Mother Core state; client-supplied identity, role, scope or cached state cannot independently grant authority.",
@@ -38,7 +39,8 @@
     "Candidate recovery delay (24 hours), candidate absolute session expiry (7 days), and unresolved OQ/OD items remain explicitly unresolved unless a separate owner decision is recorded; this PR does not silently adopt them.",
     "Enrollment/proof-of-possession changes beyond preserving existing session prerequisites, recovery-key implementation, recovery delay lifecycle, Android/Windows client changes and Stage 2/RRS/Voice work remain out of scope.",
     "Focused identity API and device-session tests pass, then the complete Mother Core Python unit/regression test command passes on the final PR head SHA.",
-    "PR contains exactly this one task JSON and changes only allowed paths; required-ci, DCO and applicable policy checks pass before merge."
+    "PR contains exactly this one task JSON and changes only allowed paths; required-ci, DCO and applicable policy checks pass before merge.",
+    "The operation journal's commit-time authorization check verifies the same active device session's persisted device:operations:write scope, trusted-device state and current owner grant within the write transaction; a grant row alone cannot authorize a session whose recorded scope does not include the operation."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/glf-041-pr1-policy-sessions-001.json",
@@ -46,7 +48,9 @@
     "apps/mother-core/src/glafira_core/identity_api.py",
     "apps/mother-core/tests/test_identity_api.py",
     "apps/mother-core/tests/test_device_sessions.py",
-    "apps/mother-core/tests/test_device_session_ids.py"
+    "apps/mother-core/tests/test_device_session_ids.py",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/tests/test_operations.py"
   ],
   "forbidden_paths": [
     "apps/mother-core/src/glafira_core/database.py",
@@ -105,7 +109,8 @@
       "Inspected the current main implementations of identity.py, identity_api.py and database.py and inventoried their existing owner credential, auth session, trusted device, device session, challenge, permission grant and identity event tables.",
       "Inspected existing identity API and device session test suites, including tests for owner-session expiry/revocation, transaction-boundary revalidation, concurrent logout/revocation, scope grants and denial, device session renewal and stale-token cache invalidation.",
       "Reviewed the pinned 47-transition GLAFIRA 041 contract suite and the proposed GLF-BLK-041 draft; unresolved OQ/OD values and candidate timing values remain unresolved.",
-      "Reviewed the current reuse-first policy and task schema 1.3.0 before implementation; this task record is the preflight-only first commit."
+      "Reviewed the current reuse-first policy and task schema 1.3.0 before implementation; this task record is the preflight-only first commit.",
+      "Inspected OperationJournal.record/apply and _has_live_device_write_grant: commit-time checks revalidate active session, trusted device and live grant, but the helper does not verify the session's persisted scopes_json includes device:operations:write; API preflight checks that scope separately. This is a bounded defense-in-depth gap at the commit boundary."
     ],
     "platform_api_review": [
       "Reuse existing FastAPI routing/middleware and Mother Core identity service boundaries; no external IdP or new authorization framework is needed for this bounded slice.",
@@ -137,8 +142,8 @@
     ],
     "decision": "integrate",
     "selected_component": "Existing Mother Core identity/session domain, FastAPI boundary, accepted authentication dependencies and current SQLite transaction path",
-    "integration_boundary": "Only identity.py, identity_api.py and the three existing identity/device-session test files listed in allowed_paths; no database schema, runtime dependency, client, workflow, ADR or registry change.",
-    "rationale": "The repository already contains a substantial owner/device/session/permission implementation and extensive regression coverage. The missing work is to reconcile and close specific policy/session transition gaps against the pinned GLAFIRA 041 contract. Reusing this code avoids a second authority or competing session manager, while keeping unresolved persistence, clock, recovery and authority questions outside this PR.",
+    "integration_boundary": "Only identity.py, identity_api.py, operations.py and the four existing identity/device-session/operation test files listed in allowed_paths; no database schema, runtime dependency, client, workflow, ADR or registry change.",
+    "rationale": "The repository already contains a substantial owner/device/session/permission implementation and extensive regression coverage. The concrete bounded gap is that OperationJournal's commit-time helper verifies active session, trusted device and live grant but not the session's persisted operation-write scope; API preflight performs that scope check separately. Reusing the current identity and journal path closes this defense-in-depth gap without a parallel policy engine, while keeping unresolved persistence, clock, recovery and authority questions outside this PR.",
     "reviewed_at": "2026-12-17T05:02:00Z",
     "reviewed_before_implementation": true
   },
@@ -147,6 +152,8 @@
     "apps/mother-core/src/glafira_core/identity_api.py",
     "apps/mother-core/tests/test_identity_api.py",
     "apps/mother-core/tests/test_device_sessions.py",
-    "apps/mother-core/tests/test_device_session_ids.py"
+    "apps/mother-core/tests/test_device_session_ids.py",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/tests/test_operations.py"
   ]
 }
