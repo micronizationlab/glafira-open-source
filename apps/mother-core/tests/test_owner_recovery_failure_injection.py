@@ -423,6 +423,18 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
                 self.assertEqual(connection.execute(
                     "SELECT COUNT(*) FROM notification_outbox WHERE source_event_id LIKE 'owner-recovery-complete:%'"
                 ).fetchone()[0], 1)
+                event = connection.execute(
+                    "SELECT metadata_json FROM audit_events WHERE event_type='owner.recovery.completed'"
+                ).fetchone()
+                notification = connection.execute(
+                    "SELECT opaque_reference,safe_message FROM notification_outbox "
+                    "WHERE source_event_id LIKE 'owner-recovery-complete:%'"
+                ).fetchone()
+                recovery_hash = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+                self.assertEqual(json.loads(event["metadata_json"])["correlation_ref"], recovery_hash)
+                self.assertNotIn(recovery_id, event["metadata_json"])
+                self.assertEqual(notification["opaque_reference"], recovery_hash)
+                self.assertEqual(notification["safe_message"], "A security event needs review")
 
 
 
