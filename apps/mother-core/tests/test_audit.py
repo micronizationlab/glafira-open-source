@@ -29,6 +29,18 @@ class AuditJournalTests(unittest.TestCase):
             with self.assertRaises(sqlite3.IntegrityError):
                 connection.execute("DELETE FROM audit_events WHERE event_id='evt-1'")
 
+    def test_audit_append_rolls_back_with_the_callers_transaction(self):
+        with self.assertRaises(RuntimeError):
+            with self.db.connection() as connection:
+                AuditJournal.append(connection, event_id="evt-rollback", event_class="SECURITY",
+                                    event_type="session.created", metadata={"action": "session.create"})
+                raise RuntimeError("simulated source transaction failure")
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-rollback'"
+            ).fetchone()
+            self.assertIsNone(row)
+
     def test_authority_retention_is_seven_calendar_years(self):
         with self.db.connection() as connection:
             AuditJournal.append(connection, event_id="evt-authority", event_class="AUTHORITY",
