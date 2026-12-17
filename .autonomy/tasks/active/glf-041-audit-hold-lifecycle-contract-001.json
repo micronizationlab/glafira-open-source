@@ -1,0 +1,102 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-audit-hold-lifecycle-contract-001",
+  "title": "GLAFIRA 041 — specify Core Lite Audit legal-hold release and purge lifecycle",
+  "module": "core-lite-audit-hold-lifecycle",
+  "goal": "Define a bounded Core Lite-only lifecycle contract for Owner-managed legal holds, release and retention purge, grounded in the merged Audit writer and accepted retention policy. Distinguish local test-harness mechanics from production purge/durability decisions.",
+  "inputs": [
+    "Owner Audit policy packet in PR #923",
+    "Merged Audit writer PR #931",
+    "Merged Audit/Notifications failure matrix PR #936",
+    "Current AuditJournal source on main"
+  ],
+  "outputs": [
+    "A source-grounded Core Lite hold lifecycle contract and implementation checklist."
+  ],
+  "acceptance_criteria": [
+    "Record current place_legal_hold behavior and the missing release/purge implementation.",
+    "Define bounded selector fields and validation, including exact opaque metadata reference fields and range semantics.",
+    "Define Owner-only hold placement and release, active-hold matching and retention-expiry behavior.",
+    "Define a Core Lite-only purge transaction/audit sequence with fail-closed rollback tests.",
+    "Keep production purge, durable retention, authority and transaction coupling explicitly unclaimed.",
+    "Do not change runtime, schema, tests, dependencies or protected paths."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-audit-hold-lifecycle-contract-001.json",
+    "docs/evidence/glf-041-audit-hold-lifecycle-contract-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-audit-hold-lifecycle-contract-001.json",
+    "docs/evidence/glf-041-audit-hold-lifecycle-contract-2026-12-17.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner Audit policy in PR #923",
+    "Audit writer PR #931",
+    "Failure matrix PR #936"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-audit-outbox-failure-matrix-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-audit-hold-lifecycle-contract-001-v1",
+  "approval_reason": "Owner directed autonomous completion of 041. This contract prepares the remaining Core Lite hold lifecycle without claiming production purge or selecting production authority/persistence.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the merged AuditJournal place_legal_hold selector validation and the intentionally disabled purge_expired method.",
+      "Cross-checked the accepted Owner retention periods and Owner-only legal-hold control.",
+      "Reviewed the merged Audit/Notifications failure matrix for hold and purge failure cases."
+    ],
+    "platform_api_review": [
+      "No platform API introduced; documentation-only contract."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing AuditJournal and Core Lite SQLite transaction abstraction",
+    "integration_boundary": "Documentation only; no purge runtime, production retention or source-transition transaction coupling.",
+    "rationale": "The existing writer deliberately disables purge and lacks hold release; a precise Core Lite contract is needed before a separate implementation task.",
+    "reviewed_at": "2026-12-17T10:22:00Z"
+  }
+}
