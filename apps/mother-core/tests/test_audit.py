@@ -141,13 +141,20 @@ class AuditJournalTests(unittest.TestCase):
     def test_audit_export_is_owner_only_bounded_and_redacts_opaque_references(self):
         with self.db.connection() as connection:
             self._append_access_fixture(connection)
+            AuditJournal.append(
+                connection, event_id="evt-access-fixture-2", event_class="SECURITY",
+                event_type="session.renewed",
+                metadata={"actor_type": "OWNER", "actor_ref": "owner-1", "action": "session.renew"},
+                occurred_at="2026-12-17T10:01:00Z",
+            )
             exported = AuditJournal.export_redacted(
                 connection, actor_type="OWNER", actor_ref="owner-1",
                 start="2026-12-17T00:00:00Z", end="2026-12-18T00:00:00Z",
-                event_classes=("SECURITY",), limit=10,
+                event_classes=("SECURITY",), limit=1,
             )
             records = json.loads(exported)
             self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["event_id"], "evt-access-fixture")
             self.assertEqual(records[0]["metadata"]["actor_ref"], "[REDACTED]")
             self.assertEqual(records[0]["metadata"]["session_ref"], "[REDACTED]")
             self.assertNotIn("session-secret-ref", exported)
