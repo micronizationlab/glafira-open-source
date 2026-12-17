@@ -4,43 +4,43 @@
   "purpose": "Acquire source snapshots for the Rust/Wasm plugin host ecosystem audit; no runtime integration.",
   "sources": [
     {
-      "repository": "bytecodealliance/wasmtime",
+      "repository": "https://github.com/bytecodealliance/wasmtime",
       "category": "wasm-runtime",
       "reason": "Bytecode Alliance Wasmtime runtime; current host engine candidate.",
       "ref": "default-branch-head-at-acquisition-time"
     },
     {
-      "repository": "bytecodealliance/wasm-tools",
+      "repository": "https://github.com/bytecodealliance/wasm-tools",
       "category": "wasm-toolchain",
       "reason": "Official WebAssembly parser, validator, component and tooling collection.",
       "ref": "default-branch-head-at-acquisition-time"
     },
     {
-      "repository": "bytecodealliance/wit-bindgen",
+      "repository": "https://github.com/bytecodealliance/wit-bindgen",
       "category": "component-bindings",
       "reason": "WIT bindings generator for component-model interfaces.",
       "ref": "default-branch-head-at-acquisition-time"
     },
     {
-      "repository": "extism/extism",
+      "repository": "https://github.com/extism/extism",
       "category": "wasm-plugin-framework",
       "reason": "Extism WebAssembly plugin framework; alternative host architecture.",
       "ref": "default-branch-head-at-acquisition-time"
     },
     {
-      "repository": "wasmerio/wasmer",
+      "repository": "https://github.com/wasmerio/wasmer",
       "category": "wasm-runtime",
       "reason": "Alternative WebAssembly runtime and component tooling.",
       "ref": "default-branch-head-at-acquisition-time"
     },
     {
-      "repository": "wasmcloud/wasmCloud",
+      "repository": "https://github.com/wasmcloud/wasmCloud",
       "category": "wasm-platform",
       "reason": "Distributed WebAssembly application platform; broad architecture comparison only.",
       "ref": "default-branch-head-at-acquisition-time"
     },
     {
-      "repository": "tokio-rs/tokio",
+      "repository": "https://github.com/tokio-rs/tokio",
       "category": "rust-async-runtime",
       "reason": "Rust async runtime used for comparison with the current host's execution model.",
       "ref": "default-branch-head-at-acquisition-time"
