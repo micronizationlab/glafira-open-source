@@ -661,3 +661,15 @@ Current active 041 implementation/evidence work:
 - **#991** — checked Owner authentication failures as SECURITY Audit events in the same Core Lite transaction; source and regression tests are under CI.
 
 All prior merged work remains as recorded in section 20. Device key rotation, authenticated SPKI pin material, Bridge TLS runtime reconciliation, generic step-up acceptance and production authority/fencing/persistence remain open. 041 remains INCOMPLETE; 047 and 042 remain paused.
+
+
+## 23. Controlling evidence delta — 2026-12-17 (after PR #993)
+
+**PR #993 — Android OkHttp source/dependency readiness inventory — merged.** It confirms by static inspection that current pairing/session call sites still use the custom leaf-certificate TrustManager and that the Android app's direct build declaration, version catalog and lockfile contain no OkHttp/Okio entry. It does not add dependencies or change Android source.
+
+Current active 041 implementation:
+- **#995** — checked Owner authentication failures as SECURITY Audit events in the same Core Lite transaction. Policy validation and Contract Compatibility passed; Core Lite unit tests are still running. Merge only after all required checks pass on an unchanged head.
+
+The earlier #993 attempt is merged; #996 was closed as a stale status attempt. The current evidence still does not provide authenticated current/backup SPKI pins, canonical production hostname, approved OkHttp version or a permitted Android source-validation path.
+
+**041 remains INCOMPLETE.** Bridge TLS runtime reconciliation, generic step-up per-action acceptance, Device key-rotation transition allowlist/commit boundary and production authority/fencing/persistence remain unresolved. #899 remains Draft; 047 and 042 remain paused.
