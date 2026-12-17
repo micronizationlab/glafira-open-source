@@ -208,11 +208,13 @@ class NotificationOutbox:
             raise ValueError("invalid Device or obligation identity")
         NotificationOutbox.ensure_schema(connection)
         cursor = connection.execute(
-            """UPDATE notification_outbox SET acknowledgement_status='acknowledged', acknowledged_at=?
-               WHERE obligation_id=? AND device_id=? AND delivery_status='delivered'
-                 AND acknowledgement_status='pending' AND expires_at>?
+            """UPDATE notification_outbox
+               SET delivery_status='delivered', delivered_at=COALESCE(delivered_at,?),
+                   acknowledgement_status='acknowledged', acknowledged_at=?
+               WHERE obligation_id=? AND device_id=? AND delivery_status IN ('pending','delivered')
+                 AND attempt_count>0 AND acknowledgement_status='pending' AND expires_at>?
                  AND EXISTS (SELECT 1 FROM trusted_devices WHERE device_id=? AND status='trusted')""",
-            (stamp, obligation_id, device_id, stamp, device_id),
+            (stamp, stamp, obligation_id, device_id, stamp, device_id),
         )
         if cursor.rowcount == 1:
             return True
