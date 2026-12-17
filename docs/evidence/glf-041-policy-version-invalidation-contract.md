@@ -1,7 +1,7 @@
 # GLAFIRA 041 — policy revision invalidation contract
 
-**Governing issue:** #906  
-**Controlling contract:** identity-transition-contract-suite-v0.1.md pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e  
+**Governing issue:** #906
+**Controlling contract:** identity-transition-contract-suite-v0.1.md pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e
 **Status:** Required authorization semantics are explicit; revision representation, persistence, propagation and commit mechanism remain unselected.
 
 ## 1. Purpose
