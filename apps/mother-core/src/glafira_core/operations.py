@@ -182,7 +182,7 @@ class OperationJournal:
     ) -> bool:
         """Revalidate the exact device session and owner grant inside the write transaction."""
         row = connection.execute(
-            """SELECT 1
+            """SELECT s.scopes_json
                FROM device_sessions s
                JOIN trusted_devices d ON d.device_id=s.device_id
                JOIN device_operation_grants g ON g.device_id=d.device_id
@@ -191,7 +191,17 @@ class OperationJournal:
                  AND d.status='trusted' AND g.revoked_at IS NULL""",
             (session_id, device_id, owner_id, _stamp(now)),
         ).fetchone()
-        return row is not None
+        if row is None:
+            return False
+        try:
+            scopes = json.loads(str(row["scopes_json"]))
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return False
+        return (
+            isinstance(scopes, list)
+            and all(isinstance(scope, str) for scope in scopes)
+            and "device:operations:write" in scopes
+        )
 
     def record(
         self, *, operation_id: str, idempotency_key: str, owner_id: str, device_id: str,
