@@ -48,3 +48,36 @@
 
 - #998 — source inventory of Owner Desktop login handoff failure paths; merged as documentation only. It does not authorize additional Audit event types.
 - #1000 — checked Owner password failures and cooldown denials as SECURITY Audit events; active Core Lite implementation and test PR (successor to stale-base #995).
+
+
+## Current evidence delta — after PRs #1002 and #1007–#1020
+
+| Transition / contract family | Latest evidence | State and boundary |
+|---|---|---|
+| Owner failed-password/cooldown Audit | #1005 merged; test_identity_api.py covers same-transaction failure Audit and rollback on Audit append failure | Core Lite source transition covered |
+| Device protected-write absolute expiry | #1009 merged; seven-day family deadline enforced at protected-write authorization | Core Lite only; production clock rollback resistance not proven |
+| Audit legal-hold release and purge | #1013 merged documentation reconciliation after #958/#970 | Core Lite lifecycle evidence; no production retention guarantee |
+| Step-up privileged action routes | #1014 merged source-grounded proof-gap register; #989 merged Owner acceptance worksheet | Action tiers/factors/freshness/TTL/replay and critical-permission mapping remain Owner-unaccepted |
+| Device public-key rotation | #1015 merged source evidence | No rotation runtime; old-key exception, allowlist, critical grants and commit boundary remain open |
+| Android TLS/SPKI | #1016 material readiness; #1017 Android dependency inventory; #1007 offline PEM/SPKI parser hardening | Authenticated current/backup SPKI pins and canonical hostname missing; no Android integration |
+| Clock/deadline semantics | #1011 implementation inventory; #1018 candidate contract evidence | UTC wall-clock evidence only; production time authority/rollback/skew policy unselected |
+| Bridge TLS filesystem/Audit | #994 candidate protocol; #1019 current-source reconciliation | Runtime saga integration and cross-resource failure/reconciliation remain open |
+| Audit/Notifications failure injection | #1020 matrix reconciled with Audit/Outbox tests | Core Lite test coverage mapped; production guarantees not inferred |
+
+### Supersession notes
+
+- #988 closed unmerged; #994 is the merged documentation-only replacement.
+- #989 is merged; it remains an acceptance worksheet, not accepted step-up policy.
+- #1005 is the merged Owner authentication failure Audit implementation; #995/#1000 are stale/superseded attempts.
+- PR #899 remains Draft. No active 041 implementation/evidence PR remains from this wave.
+
+### Current 041 gates
+
+1. Production authority, persistence, fencing and database remain unselected.
+2. Android requires authenticated current/backup SPKI material, canonical hostname, provenance and a separately authorized source-validation path; no Android/Windows build was run.
+3. Device key rotation still needs lost/compromised-old-key policy, transition allowlist, critical-grant classification and an approved commit boundary.
+4. Generic step-up still needs Owner acceptance of every action's tier, proof, freshness, TTL, binding, replay and failure behavior.
+5. Bridge TLS filesystem/Audit saga runtime and crash-reconciliation tests remain open.
+6. Core Lite Audit/Notifications tests do not establish production durability or cross-resource atomicity.
+
+041 remains incomplete. 047 and 042 remain paused.
