@@ -18,7 +18,7 @@ class NotificationOutboxTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.db = Database(Path(self.temp.name) / "core.sqlite3")
         self.db.initialize()
-        self.outbox = NotificationOutbox(self.db)
+        self.outbox = NotificationOutbox(self.db, random_source=FixedRandom())
         with self.db.connection() as connection:
             for device in ("device-a", "device-b"):
                 connection.execute(
@@ -91,6 +91,29 @@ class NotificationOutboxTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 NotificationOutbox.snapshot(connection, source_event_id="evt-x",
                     safe_message="private recovery token 123", opaque_reference="opaque")
+
+    def test_unacknowledged_poll_delivery_is_retried_with_persisted_backoff(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(connection, source_event_id="evt-redelivery",
+                safe_message="A security event needs review", opaque_reference="opaque", created_at=created)
+        first = self.outbox.poll(device_id="device-a", now=created)
+        self.assertEqual(len(first), 1)
+        self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(seconds=59)), [])
+        second = self.outbox.poll(device_id="device-a", now=created + timedelta(seconds=60))
+        self.assertEqual(second[0]["obligation_id"], first[0]["obligation_id"])
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT attempt_count,acknowledgement_status FROM notification_outbox WHERE obligation_id=?",
+                (first[0]["obligation_id"],),
+            ).fetchone()
+            self.assertEqual(row["attempt_count"], 2)
+            self.assertEqual(row["acknowledgement_status"], "pending")
+        self.assertTrue(self.outbox.acknowledge(
+            device_id="device-a", obligation_id=first[0]["obligation_id"],
+            now=created + timedelta(seconds=60),
+        ))
+        self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(minutes=3)), [])
 
     def test_retry_persists_attempt_without_extending_expiry(self):
         outbox = NotificationOutbox(self.db, random_source=FixedRandom())
