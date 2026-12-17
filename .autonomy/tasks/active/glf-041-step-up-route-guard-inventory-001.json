@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-step-up-route-guard-inventory-001",
+  "title": "GLAFIRA 041 — inventory current route-level Owner proof guards for step-up acceptance",
+  "module": "glf-041-step-up-route-guard-inventory-001",
+  "goal": "Verify current source-level authentication/proof guards for candidate step-up action routes without selecting risk tiers, proof factors, freshness or TTL.",
+  "inputs": [
+    "Owner risk model C decision",
+    "Merged step-up candidate register PRs #926/#935/#939/#972",
+    "Current identity_api.py route handlers"
+  ],
+  "outputs": [
+    "docs/evidence/glf-041-step-up-current-route-guard-inventory-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "Inspect each candidate route directly in current source.",
+    "Distinguish Owner session authentication, password reauthentication and scoped one-time proof.",
+    "Record route names and source line references.",
+    "Do not infer generic step-up tiers/factors/TTL/replay or critical permission classification.",
+    "No runtime or policy changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-route-guard-inventory-001.json",
+    "docs/evidence/glf-041-step-up-current-route-guard-inventory-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-route-guard-inventory-001.json",
+    "docs/evidence/glf-041-step-up-current-route-guard-inventory-2026-12-17.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner risk model C decision",
+    "Candidate action/proof inventory PRs #926/#935/#939/#972"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-step-up-owner-acceptance-packet-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-step-up-route-guard-inventory-001-v1",
+  "approval_reason": "Owner directed autonomous completion of 041. This source inventory supplies accurate current guards for the Owner acceptance packet without inferring a generic proof contract.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected current identity_api.py handlers for Device approve, operation-write, projects-read, revoke-proof/revoke, recovery-key rotate and Bridge TLS stage/activate/disable/retire.",
+      "Verified no generic step-up middleware or common proof challenge is invoked by the candidate route handlers beyond the separately scoped Device revoke proof and password reauthentication for recovery-key rotation."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing identity_api.py route handlers",
+    "integration_boundary": "Documentation only.",
+    "rationale": "A source-grounded guard inventory avoids assigning action tiers or proof requirements from route names.",
+    "reviewed_at": "2026-12-17T11:39:08Z"
+  }
+}
