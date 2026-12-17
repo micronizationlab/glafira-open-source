@@ -1,0 +1,102 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-source-transition-event-inventory-001",
+  "title": "GLAFIRA 041 — inventory identity source transitions for Audit and Notifications integration",
+  "module": "041-source-transition-audit-outbox-inventory",
+  "goal": "Map the existing Mother Core identity state transitions and local event records to the accepted Audit and Notifications policies. Identify missing integration points and candidate evidence only; do not choose a final event catalogue, recipients, authority, production transaction boundary or new policy.",
+  "inputs": [
+    "Owner Audit and Notifications policy packets in PR #923",
+    "Merged Core Lite Audit writer PR #931",
+    "Merged route and failure matrices #935 and #936",
+    "Current identity.py, database.py, audit.py and notifications.py on main"
+  ],
+  "outputs": [
+    "Source-grounded event inventory showing existing state transitions, current local event records and missing Audit/Notifications integration."
+  ],
+  "acceptance_criteria": [
+    "Inventory existing identity_events, device_session_events and grant event streams with their event types.",
+    "Identify Owner auth/session/recovery and Bridge TLS state transitions that currently lack equivalent audit/outbox integration in the inspected source.",
+    "Distinguish local append-only identity event tables from the AuditJournal and notification outbox helpers.",
+    "List integration boundaries as evidence only; do not prescribe a final event catalogue, recipient mapping or production atomicity guarantee.",
+    "Preserve SQLite Core Lite-only boundary and all build/protected-path prohibitions."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-source-transition-event-inventory-001.json",
+    "docs/evidence/glf-041-source-transition-audit-notifications-inventory-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-source-transition-event-inventory-001.json",
+    "docs/evidence/glf-041-source-transition-audit-notifications-inventory-2026-12-17.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner Audit/Notifications decisions in PR #923",
+    "Audit writer PR #931",
+    "Current source transition implementations on main"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-source-transition-event-inventory-001-v1",
+  "approval_reason": "Owner directed autonomous completion of 041 with independent parallel tasks. This evidence-only inventory prepares safe Core Lite source-transition integration while preserving all explicit Owner policy and production architecture boundaries.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected identity.py INSERT statements and the existing identity_events, device_session_events and grant event schema definitions.",
+      "Inspected the current AuditJournal and notification outbox helper boundaries.",
+      "Confirmed current identity transition methods do not import or invoke the new AuditJournal/NotificationOutbox helpers in the inspected source."
+    ],
+    "platform_api_review": [
+      "No platform API introduced; documentation-only evidence."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing IdentityStore source event tables and AuditJournal/NotificationOutbox helpers",
+    "integration_boundary": "Documentation only; no runtime integration, source transition coupling or production atomicity claim.",
+    "rationale": "A source-grounded inventory is needed before selecting independent integration tasks; it prevents conflating existing local event streams with the new AuditJournal and notification outbox.",
+    "reviewed_at": "2026-12-17T10:15:00Z"
+  }
+}
