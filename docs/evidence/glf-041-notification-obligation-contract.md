@@ -1,8 +1,8 @@
 # GLAFIRA 041 — active-device recovery notification obligation contract
 
-**Governing issue:** #905  
-**Controlling contract:** identity-transition-contract-suite-v0.1.md pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e  
-**Owner policy:** active trusted devices must be notified.  
+**Governing issue:** #905
+**Controlling contract:** identity-transition-contract-suite-v0.1.md pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e
+**Owner policy:** active trusted devices must be notified.
 **Status:** Obligation semantics are specified here; delivery infrastructure and remaining operational policy values are not selected.
 
 ## 1. Purpose and non-goals
