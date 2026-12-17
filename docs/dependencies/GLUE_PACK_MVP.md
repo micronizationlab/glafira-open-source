@@ -135,3 +135,10 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 **Immediate reuse:** keep the existing Tauri updater, FastAPI/Pydantic, Argon2/cryptography, Compose/ZXing, Android JobScheduler, GLAFIRA operation outbox and llama.cpp adapter. Do not add a package only to make the dependency list look fuller.
 
 **Supply-chain prerequisite:** Desktop npm/Cargo lockfiles remain absent from main; see #632 and #668. New Desktop plugins must wait for trusted lockfile promotion and exact MSRV/license/permission verification. Android dependency additions must update the committed Gradle lockfile and verification metadata. Core Lite additions must update both runtime/packaging locks and the license/SBOM evidence.
+
+
+## 12. Isolated Rust/Wasm plugin runtime candidate — 2026-12-17
+
+PR #1059 adds a separately deployable Rust/Wasm host candidate using Wasmtime 51.0.1. This is a dynamic WebAssembly runtime, not a Tauri native plugin. The Tauri plugin API remains the compile-time mechanism for trusted built-in native capabilities.
+
+The candidate validates Ed25519 publisher signatures and SHA-256 package integrity, checks explicit per-plugin grants, denies all module imports (therefore no WASI/filesystem/network imports in ABI v1), and applies finite Wasmtime fuel and linear-memory limits. It is not linked into Mother Core or the Tauri Desktop app. Desktop catalog UI is tracked separately in #1061. The host remains a candidate until CI, exact lockfile, license provenance and review pass.
