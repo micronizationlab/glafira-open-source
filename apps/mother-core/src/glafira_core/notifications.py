@@ -23,6 +23,8 @@ def _now() -> datetime:
 
 
 def _stamp(value: datetime) -> str:
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("notification timestamps must be timezone-aware")
     return value.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
