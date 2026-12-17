@@ -13,8 +13,8 @@
 
 | Area | Current state | Remaining gate |
 |---|---|---|
-| Audit OQ-041-005 | Owner policy accepted in delta 011 | Durable writer, fail-closed commit, retention/purge/legal-hold runtime and production persistence boundary |
-| Notifications OQ-041-006 | Owner policy accepted in delta 011 | Durable outbox, authenticated polling/acknowledgement and production commit boundary |
+| Audit OQ-041-005 | Owner policy accepted; Core Lite source-transition, reader/export, retention/legal-hold, fail-closed journal and export-redaction slices are implemented by #959/#964/#965/#966/#967/#970/#978/#983 | Production authorization, storage/durability and delivery guarantees; jurisdiction-specific legal validation |
+| Notifications OQ-041-006 | Owner policy accepted; Core Lite outbox, event-time recipient snapshot and authenticated Device polling/ACK are implemented by #932/#964/#979 | Production delivery service, availability and production persistence/commit boundary |
 | Planned Device rotation OQ-041-010 | Planned old/new-key proof and 24-hour transition accepted | Lost/compromised-old-key option A/B/C/D requires Owner selection; critical grant map and commit boundary remain open |
 | Step-up OQ-041-009 | Risk model C accepted; draft action register merged | Owner acceptance of each action's tier, factor, freshness and TTL; generic runtime remains blocked |
 | Android TLS OQ-041-012 | OkHttp CertificatePinner + SPKI current/backup direction accepted | Authenticated pin values, canonical production hostname and permitted no-build source-validation path |
@@ -32,7 +32,7 @@
 
 1. Do not select PostgreSQL or any production database.
 2. Do not select production persistence, authority topology, authority epoch, fencing or multi-instance semantics.
-3. Audit and Notifications runtime implementation remains blocked until those boundaries are decided.
+3. Production Audit/Notifications durability, delivery and commit guarantees remain blocked until those boundaries are decided; the documented Core Lite slices are already implemented.
 4. Do not implement Android pinning until authenticated pin material and hostname are available and a no-build validation path is approved.
 5. Do not implement lost-key Device recovery or generic step-up until the respective Owner decisions are accepted.
 6. DeepSeek control review remains NOT_PERFORMED.
