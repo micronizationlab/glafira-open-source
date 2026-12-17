@@ -301,10 +301,8 @@ jobs:
         working-directory: apps/mother-desktop
         shell: pwsh
         run: |
-          if (-not (Test-Path package-lock.json)) {
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Generate and pin Cargo lockfile when bootstrapping
         shell: pwsh
         run: |
