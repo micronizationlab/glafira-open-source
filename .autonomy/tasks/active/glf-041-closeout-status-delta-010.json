@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-closeout-status-delta-010",
+  "title": "GLAFIRA 041 — reconcile accepted Owner decisions and remaining implementation gates",
+  "module": "glafira-041-evidence",
+  "goal": "Publish a controlling status delta that records the newly accepted Owner policy decisions and reconciles them with merged Core Lite implementation evidence. Preserve historical sections and clearly separate accepted policy, Core Lite implementation, and unresolved production/Owner gates.",
+  "inputs": [
+    "Issue #1090",
+    "PR #903/#907 recovery concurrency and failure-injection evidence",
+    "PR #904/#905/#906 audit, notification and policy-version contracts",
+    "PR #919/#922 Core Lite loopback isolation",
+    "PR #921 Core Lite policy revision enforcement",
+    "PR #925 seven-day session family expiry",
+    "PR #959/#964/#965/#966 identity audit and notification integration",
+    "PR #967/#970/#978/#983 Audit access, retention, legal hold and export evidence",
+    "PR #1058 Core Lite Bridge TLS saga",
+    "Current apps/mother-core/src/glafira_core/audit.py and notifications.py"
+  ],
+  "outputs": [
+    "Dated closeout status delta 010 separating accepted Owner policy from Core Lite evidence and production gates.",
+    "Updated controlling residual OQ/OD assessment with current accepted policy and implementation state.",
+    "Updated source-transition coverage map with accurate Core Lite coverage and remaining gaps."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-closeout-status-delta-010.json",
+    "docs/evidence/glf-041-closeout-status-delta-010.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "Record accepted audit retention defaults: SECURITY 365 days, OPERATION 365 days, DELIVERY 90 days, AUTHORITY 7 years; Owner legal-hold authority; Owner and Security Auditor read roles; Owner-only redacted export.",
+    "Record accepted notification semantics: immutable event-time recipient snapshot, authenticated Mother Core polling, bounded exponential full-jitter retry, seven-day expiry, separate delivery and acknowledgement.",
+    "Record accepted planned Device key rotation policy: stable Device ID, old-key and new-key proof, 24-hour transition, session revocation at commit, critical grants require Owner reapproval; lost/compromised old-key recovery remains fail-closed.",
+    "Record risk model C as selected while keeping per-action tier/factor/freshness/TTL/binding/replay/failure mapping unaccepted.",
+    "Record Android TLS direction as OkHttp CertificatePinner with SPKI SHA-256 current+backup pins; authenticated pin values, canonical hostname and permitted no-build validation path remain absent.",
+    "Record seven-day absolute session-family ceiling as Owner-accepted and PR #925 as the Core Lite implementation slice.",
+    "Record PR #921 policy-revision enforcement, #919/#922 loopback-only Core Lite isolation, and #1058 Bridge TLS saga with their exact Core Lite-only boundaries.",
+    "Do not claim 041 complete; DeepSeek remains NOT_PERFORMED; do not start 047 or 042; do not select PostgreSQL, production persistence, authority epochs, fencing or multi-instance semantics."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-closeout-status-delta-010.json",
+    "docs/evidence/glf-041-closeout-status-delta-010.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/workflows/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1090",
+    "Merged Core Lite evidence PRs #903/#907/#919/#921/#925/#1058"
+  ],
+  "spec_refs": [
+    "Issue #1090",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Contract Compatibility",
+    "Soft CI",
+    "task-output validation"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-closeout-status-delta-010-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Issue #1090 is the controlling Owner-authored summary of newly accepted decisions.",
+      "Existing residual assessment and source-transition map contain historical snapshots; append a new dated controlling delta instead of rewriting pinned or historical evidence.",
+      "Current Core Lite audit.py and notifications.py contain the accepted local retention, access/export, recipient snapshot, retry and expiry behaviors; production guarantees remain outside scope."
+    ],
+    "platform_api_review": [
+      "Documentation only; no platform API, schema, runtime or workflow changes."
+    ],
+    "approved_dependency_review": [
+      "No external dependencies or runtime packages are introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Evidence reconciliation only. No runtime, API, schema, authority or persistence decision.",
+    "rationale": "A new controlling delta is required to distinguish accepted Owner policy from Core Lite implementation and remaining production gates without rewriting historical sections.",
+    "reviewed_at": "2026-12-17T23:06:00Z",
+    "reviewed_before_implementation": true
+  }
+}
