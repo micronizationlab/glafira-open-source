@@ -103,6 +103,6 @@
     "selected_component": "Existing AuditJournal and Core Lite Database connection",
     "integration_boundary": "Internal Core Lite service methods; caller must supply the verified principal role/ref from the authenticated Mother Core boundary. No HTTP/API authentication integration or production authority claim.",
     "rationale": "The existing writer and database abstraction are sufficient for a bounded internal access/export layer; no third-party package or new persistence component is required.",
-    "reviewed_at": "2026-12-17T10:35:00Z"
+    "reviewed_at": "2026-12-17T10:00:00Z"
   }
 }
