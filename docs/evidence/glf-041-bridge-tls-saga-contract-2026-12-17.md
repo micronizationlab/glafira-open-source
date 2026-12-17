@@ -97,3 +97,35 @@ This is a Core Lite candidate protocol, not a production architecture decision. 
 - **COMPENSATED:** the exact pre-state is restored and compensation evidence is committed.
 
 Only COMPLETED may produce an HTTP success receipt. PENDING, COMPENSATION_REQUIRED and RECONCILIATION_REQUIRED must never be translated to success by a retry or status endpoint.
+
+
+## 10. Current-source reconciliation — 2026-12-17
+
+**Inspected main:** `c843e03f292f15d522c9bebfc1c360e9c897f608`. This appendix distinguishes the current filesystem primitives from the proposed Audit saga above.
+
+### 10.1 Current Owner API to filesystem calls
+
+| Owner API action | Current handler behavior | Store primitive |
+|---|---|---|
+| `POST /bridge/tls/stage` | Requires Owner session, validates bind host, encodes certificate/key input and calls the certificate store; returns generation and certificate metadata | `BridgeCertificateStore.stage` writes a staging generation, protects the private-key file, flushes file contents and atomically renames the staging directory into its final generation path |
+| `POST /bridge/tls/activate` | Requires Owner session; checks configured host/port, staged paths, listener readiness and expected certificate fingerprint before store activation | `activate` switches the active manifest |
+| `POST /bridge/tls/disable` | Requires Owner session and verifies the listener is already stopped and TLS settings are absent | `disable` atomically switches the active manifest to disabled while retaining generations |
+| `POST /bridge/tls/retire` | Requires Owner session and calls retirement for the exact generation | `retire_generation` refuses active-generation retirement and removes inactive generation material |
+
+The store serializes lifecycle methods within one process instance. Its atomic filesystem operations do not create a transaction with SQLite AuditJournal.
+
+### 10.2 Missing cross-resource lifecycle evidence in current handlers
+
+The inspected API handlers call the filesystem store and return its result. They do not currently demonstrate a persisted saga `operation_id`, an Audit intent event before mutation, a completion event after read-back verification, a compensation phase record or a reconciliation receipt. The existing filesystem manifest and generation metadata are useful reconciliation inputs, but are not by themselves proof that a corresponding Audit event committed.
+
+Accordingly, the operation/event vocabulary and compensation rules in sections 2–9 remain a proposed Core Lite candidate protocol. They are not current runtime behavior and must not be reported as implemented.
+
+### 10.3 Exact boundary
+
+- Stage has a staging-directory/rename sequence and private-key protection; this is filesystem-local behavior.
+- Activate and disable change the active manifest; restoring a prior manifest is a separate operation and must compare the observed current state before compensation.
+- Retire deletes inactive generation material; a reversible quarantine/tombstone step is not evidenced by the inspected method and remains a prerequisite before claiming safe compensation.
+- No direct AuditJournal append is visible in the inspected Bridge TLS route handlers. Any lower-layer audit coupling must be evidenced separately; it is not assumed.
+- No atomic cross-resource commit, production crash consistency, distributed serialization, authority, fencing or production persistence is claimed.
+
+No runtime, schema, dependency, API, Android/Windows source/build, CI/workflow or protected path is changed. TLS SPKI pin material remains separately missing. PR #899 remains Draft; 047 and 042 remain paused.
