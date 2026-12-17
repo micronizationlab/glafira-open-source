@@ -3555,7 +3555,15 @@ class IdentityStore:
             ).fetchone()
             if row is None:
                 raise IdentityError("Device not found")
+            from .notifications import NotificationOutbox
+
+            notification_time = datetime.fromisoformat(occurred_at.replace("Z", "+00:00"))
             if row["status"] == "revoked":
+                # Reconcile any pre-existing obligations even when the Device
+                # was revoked before this helper was integrated.
+                NotificationOutbox.mark_revoked(
+                    connection, device_id=device_id, now=notification_time,
+                )
                 return
 
             connection.execute(
@@ -3612,6 +3620,11 @@ class IdentityStore:
                 metadata={"actor_type": "OWNER", "device_ref": device_id,
                           "action": "device.revoke", "outcome": "revoked"},
                 occurred_at=occurred_at,
+            )
+            # Keep existing obligations bound to the revoked Device terminal;
+            # never transfer them to a replacement Device.
+            NotificationOutbox.mark_revoked(
+                connection, device_id=device_id, now=notification_time,
             )
 
     def device_events(
