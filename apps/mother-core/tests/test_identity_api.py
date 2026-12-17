@@ -1483,7 +1483,13 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             persisted = connection.execute(
                 "SELECT locked_until FROM owner_credentials WHERE singleton_id=1"
             ).fetchone()["locked_until"]
+            locked_event = connection.execute(
+                "SELECT metadata_json FROM audit_events "
+                "WHERE event_type='owner.authentication.failed' ORDER BY occurred_at DESC LIMIT 1"
+            ).fetchone()
         self.assertEqual(persisted, expiry)
+        self.assertIsNotNone(locked_event)
+        self.assertEqual(json.loads(locked_event["metadata_json"])["reason_code"], "cooldown_active")
 
         class AcceptVerify:
             def verify(self, encoded: str, candidate: str) -> bool:
@@ -1493,6 +1499,68 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             identity_module, "_PASSWORDS", AcceptVerify()
         ), patch.object(identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0):
             self.assertIsNotNone(store.authenticate(password))
+
+    def test_failed_owner_password_attempt_is_audited_in_same_transaction(self) -> None:
+        database = Database(Path(self.directory.name) / "failed-login-audit.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        store.setup_owner("a sufficiently long owner password")
+        now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+
+        class RejectVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                return False
+
+        with patch("glafira_core.identity._now", return_value=now), patch.object(
+            identity_module, "_PASSWORDS", RejectVerify()
+        ), patch.object(identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0):
+            self.assertIsNone(store.authenticate("incorrect password"))
+
+        with database.connection() as connection:
+            owner = connection.execute(
+                "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
+            event = connection.execute(
+                "SELECT event_class,event_type,occurred_at,metadata_json FROM audit_events "
+                "WHERE event_type='owner.authentication.failed'"
+            ).fetchone()
+        self.assertEqual(owner["failed_attempts"], 1)
+        self.assertIsNotNone(event)
+        self.assertEqual(event["event_class"], "SECURITY")
+        self.assertEqual(event["occurred_at"], identity_module._stamp(now))
+        metadata = json.loads(event["metadata_json"])
+        self.assertEqual(metadata["reason_code"], "invalid_password")
+        self.assertEqual(metadata["outcome"], "rejected")
+        self.assertNotIn("incorrect password", event["metadata_json"])
+
+    def test_failed_owner_password_audit_failure_rolls_back_attempt_counter(self) -> None:
+        database = Database(Path(self.directory.name) / "failed-login-audit-rollback.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        store.setup_owner("a sufficiently long owner password")
+
+        class RejectVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                return False
+
+        with patch.object(identity_module, "_PASSWORDS", RejectVerify()), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0
+        ), patch.object(
+            identity_module.AuditJournal, "append",
+            side_effect=sqlite3.IntegrityError("injected failed-login audit error"),
+        ):
+            with self.assertRaises(sqlite3.IntegrityError):
+                store.authenticate("incorrect password")
+
+        with database.connection() as connection:
+            owner = connection.execute(
+                "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
+            event = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_type='owner.authentication.failed'"
+            ).fetchone()
+        self.assertEqual(owner["failed_attempts"], 0)
+        self.assertIsNone(event)
 
     def test_persisted_login_cooldown_allows_correct_password_before_expiry(self) -> None:
         database = Database(Path(self.directory.name) / "cooldown.sqlite3")
