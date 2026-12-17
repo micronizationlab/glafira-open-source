@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-closeout-status-delta-009",
+  "title": "GLAFIRA 041 — reconcile controlling status after merged Bridge TLS saga",
+  "module": "glafira-041-evidence",
+  "goal": "Update the controlling residual OQ/OD assessment and source-transition coverage map after PR #1058 merged. Correct stale unmerged-candidate statements while preserving every unresolved Owner and production gate. Documentation only; no code or architecture decision.",
+  "inputs": [
+    "Issue #1070",
+    "PR #1058 merged commit 7e568db7c2001128f5cc03c2294b59dec41bd6dd",
+    "PR #1038 merged Desktop lockfile baseline",
+    "PR #1046 merged Rust 1.100.1 Desktop toolchain baseline",
+    "PR #1069 open Desktop Store/Window State integration candidate",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "outputs": [
+    "Dated closeout status delta 009.",
+    "Updated controlling residual OQ/OD assessment with PR #1058 merged evidence.",
+    "Updated source-transition coverage map with accurate current implementation and open gates."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-closeout-status-delta-009.json",
+    "docs/evidence/glf-041-closeout-status-delta-009.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "PR #1058 is recorded as merged Core Lite filesystem/SQLite Bridge TLS saga evidence; all statements saying it is open/unmerged are superseded.",
+    "The 409 fingerprint-conflict correction, idempotency, audit intent/completion, compensation, retirement quarantine, startup reconciliation and failure-injection tests are accurately scoped to Core Lite.",
+    "PR #1069 remains an open Desktop native plugin integration candidate; no claim of merge or lockfile promotion is made.",
+    "PR #1038 and #1046 are recorded as merged only for their exact lockfile/toolchain scopes.",
+    "Audit retention/access/export/legal-hold/deletion, notification recipient/channels/retry/expiry/acknowledgement, policy revision persistence/propagation, Android SPKI/hostname/provenance, Device key rotation and generic step-up per-action acceptance remain open where unresolved.",
+    "Core Lite non-loopback TLS Bridge discrepancy remains open until corrected and verified.",
+    "Production authority, persistence, database, fencing, epochs and multi-instance semantics remain unselected; do not select PostgreSQL.",
+    "DeepSeek control review remains NOT_PERFORMED. 041 remains INCOMPLETE. 047 and 042 remain paused."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-closeout-status-delta-009.json",
+    "docs/evidence/glf-041-closeout-status-delta-009.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "workflows/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1070",
+    "PR #1058 merged"
+  ],
+  "spec_refs": [
+    "Issue #1070",
+    "PR #1058"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Contract Compatibility",
+    "Soft CI",
+    "task-output validation"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-closeout-status-delta-009-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The current controlling residual assessment and source coverage map contain stale statements that PR #1058 remains open.",
+      "The exact merged commit for PR #1058 is 7e568db7c2001128f5cc03c2294b59dec41bd6dd.",
+      "The latest Desktop plugin candidate is PR #1069; it has successful Fast CI checks but the exact-head lockfiles are not yet promoted/committed.",
+      "This task only reconciles evidence and does not change runtime behavior or architecture."
+    ],
+    "platform_api_review": [
+      "No platform API or dependency changes are proposed."
+    ],
+    "approved_dependency_review": [
+      "No external packages or runtime dependencies are introduced; this is a factual documentation reconciliation only."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Documentation-only evidence reconciliation. No code, API, authority or persistence decision.",
+    "rationale": "The previous controlling status snapshot predates the merged Core Lite Bridge TLS saga. A dated reconciliation prevents stale status from being treated as current evidence.",
+    "reviewed_at": "2026-12-17T17:07:00Z",
+    "reviewed_before_implementation": true
+  }
+}
