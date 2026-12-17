@@ -91,3 +91,35 @@ A proof must not outlive its Owner session or authorize a different action/targe
 - No generic step-up runtime, API, schema, migration, test, dependency or configuration is changed by this document.
 - Android Ed25519 compatibility anomaly, Android/Windows build lanes, P0/P1/P2, CANDIDATE, GAP_CODE, branch protection, required-ci, RRS and Voice remain untouched.
 - PR #899 remains Draft; 047 and 042 remain paused until 041 is complete.
+
+
+## 7. Route inventory reconciliation — source evidence only
+
+**Inspection source:** `apps/mother-core/src/glafira_core/identity_api.py` at main commit `e13c9101772c0f4178c74bd984133dc8c03a56b5`.
+**Disposition:** The routes below were present in the inspected API source but were not individually represented in the candidate action table above. They are added as inventory evidence only. No risk tier, proof factor, freshness, TTL or critical-permission classification is inferred.
+
+| Existing route(s) | Handler/action evidence | Register disposition |
+|---|---|---|
+| `GET /auth/client-id` | Returns Desktop client identity metadata | UNCLASSIFIED — verify exposure and whether it is security-sensitive before assigning a tier |
+| `POST /auth/setup` | Initial Owner setup/bootstrap | UNCLASSIFIED — one-time bootstrap authority boundary; separate from ordinary login |
+| `POST /devices/{device_id}/session/challenge`, `POST /bridge/v1/devices/{device_id}/session/challenge` | Issues a short-lived proof challenge to an Owner-approved Device | UNCLASSIFIED — part of dedicated Device proof protocol |
+| `POST /devices/session`, `POST /bridge/v1/session` | Exchanges one-use Ed25519 proof for a short-lived Device token | UNCLASSIFIED — dedicated Device authentication protocol, not generic Owner step-up |
+| `POST /devices/session/renew/challenge`, `POST /bridge/v1/session/renew/challenge` | Creates a renewal challenge bound to the presented Device token | UNCLASSIFIED — session renewal proof flow |
+| `POST /devices/session/renew`, `POST /bridge/v1/session/renew` | Rotates a Device token after fresh key proof | UNCLASSIFIED — token renewal; preserve the absolute session-family deadline |
+| `GET /devices/session`, `GET /bridge/v1/session` | Returns authenticated Device's own session metadata | UNCLASSIFIED — self-read route; preserve live session and grant checks |
+| `POST /devices/session/logout`, `POST /bridge/v1/session/logout` | Revokes the presented Device session | UNCLASSIFIED — self-session revocation |
+| `POST /internal/bridge/shutdown`, `GET /internal/bridge/shutdown/challenge` | Same-peer, nonce/proof-bound Desktop shutdown control | UNCLASSIFIED — separate local process-control protocol, not a generic Owner action |
+| `GET /internal/bridge/challenge` | Proves Core process identity | UNCLASSIFIED — internal process identity route |
+| `POST /auth/sessions/recover/status` | Reads a committed Owner session-recovery receipt | UNCLASSIFIED — remains part of the dedicated recovery receipt protocol |
+
+### 7.1 Confirmed route families already represented
+
+The inspected source also confirms the existing register's route families for Owner login/handoff, Owner recovery, pairing and claim, Device approval/grants/revocation, and Bridge TLS lifecycle. The existing `device.revoke` proof remains a dedicated 60-second action-bound proof; the Owner recovery routes remain a separate recovery ceremony.
+
+### 7.2 Explicit non-decisions
+
+- This inventory does not assign R0–R3 to the newly listed routes.
+- It does not decide whether Device session proof is sufficient for any separate privileged action.
+- It does not define additional step-up for bootstrap, login, session renewal, self-logout or Bridge shutdown.
+- It does not infer criticality from route names or permission scope names.
+- The candidate action register remains unaccepted as a final proof contract until the Owner explicitly accepts the per-action mapping and proof requirements.
