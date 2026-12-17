@@ -2,7 +2,7 @@
   "schema_version": "1.3.0",
   "task_id": "glf-041-owner-auth-failure-audit-002",
   "title": "GLAFIRA 041 — audit checked Owner authentication failures in the Core Lite transaction",
-  "module": "glf-041-owner-auth-failure-audit-001",
+  "module": "glf-041-owner-auth-failure-audit-002",
   "goal": "Record password-verification failures and cooldown denials as bounded SECURITY Audit events in the same Core Lite SQLite transaction as the failed-attempt/cooldown state update. Preserve no-success/no-secret-leak behavior.",
   "inputs": [
     "Owner Audit policy in PR #923",
