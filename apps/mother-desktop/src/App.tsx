@@ -650,18 +650,34 @@ function OwnerAuthScreen({
 
 export default function App() {
   const [activePage, setActivePage] = useState("overview");
+  const navigationRevisionRef = useRef(0);
+  const savedNavigationPageRef = useRef<string | null>(null);
   const selectPage = useCallback((pageId: string) => {
     if (!visibleNavigationPageIds.has(pageId)) return;
+    navigationRevisionRef.current += 1;
+    savedNavigationPageRef.current = pageId;
     setActivePage(pageId);
     void invoke<void>("set_active_navigation_page", { pageId }).catch(() => {
       // Keep navigation usable when local preference persistence is unavailable.
     });
   }, []);
+  const restorePreferredPage = useCallback(() => {
+    setActivePage(savedNavigationPageRef.current ?? "overview");
+  }, []);
   useEffect(() => {
     let mounted = true;
+    const revisionAtStart = navigationRevisionRef.current;
     void invoke<string | null>("get_active_navigation_page")
       .then((pageId) => {
-        if (mounted && pageId && visibleNavigationPageIds.has(pageId)) setActivePage(pageId);
+        if (
+          mounted &&
+          navigationRevisionRef.current === revisionAtStart &&
+          pageId &&
+          visibleNavigationPageIds.has(pageId)
+        ) {
+          savedNavigationPageRef.current = pageId;
+          setActivePage(pageId);
+        }
       })
       .catch(() => {
         // First launch or unavailable preference storage uses the default page.
@@ -824,7 +840,7 @@ export default function App() {
         if (active && !authenticated) {
           setAuthMode("login");
           setAuthError("Сессия завершилась или была отозвана. Войдите снова.");
-          selectPage("overview");
+          restorePreferredPage();
         }
       } catch (error) {
         if (active) {
@@ -909,7 +925,7 @@ export default function App() {
               setPendingLogout(false);
               setPendingLogoutError("");
               setAuthMode(authenticated ? "authenticated" : "login");
-              if (authenticated) selectPage("overview");
+              if (authenticated) restorePreferredPage();
               setAuthError("");
               setRecoveryNotice("Операция восстановления подтверждена. Отозвано активных сессий: " + revoked + ".");
             }
@@ -945,7 +961,7 @@ export default function App() {
           setPendingLogoutError("");
           setRecoveryNotice("");
           setAuthMode("authenticated");
-          selectPage("overview");
+          restorePreferredPage();
         }
         return;
       }
@@ -1032,7 +1048,7 @@ export default function App() {
               setPendingLogout(false);
               setPendingLogoutError("");
               setAuthMode(authenticated ? "authenticated" : "login");
-              if (authenticated) selectPage("overview");
+              if (authenticated) restorePreferredPage();
               setAuthError("");
               setRecoveryNotice(
                 "Квитанция восстановления подтверждена проверкой статуса. Отозвано активных сессий: " +
@@ -1151,7 +1167,7 @@ export default function App() {
       setPendingLogout(false);
       setPendingLogoutError("");
       setAuthMode(ownerAuthModeAfterLogout());
-      selectPage("overview");
+      restorePreferredPage();
     } catch (error) {
       setPendingLogout(true);
       setPendingLogoutError(ownerAuthErrorMessage(error));
@@ -1175,7 +1191,7 @@ export default function App() {
       setPendingLogout(false);
       setPendingLogoutError("");
       setAuthMode(ownerAuthModeAfterLogout());
-      selectPage("overview");
+      restorePreferredPage();
     } catch (error) {
       setAuthMode("unavailable");
       setPendingLogoutError(ownerAuthErrorMessage(error));
@@ -1211,7 +1227,7 @@ export default function App() {
           setPendingLogout(false);
           setPendingLogoutError("");
           setAuthMode(authenticated ? "authenticated" : "login");
-          if (authenticated) selectPage("overview");
+          if (authenticated) restorePreferredPage();
           setAuthError("");
           setRecoveryNotice(
             "Квитанция восстановления подтверждена. Отозвано активных сессий: " +
@@ -1288,7 +1304,7 @@ export default function App() {
       setPendingLogout(false);
       setPendingLogoutError("");
       setAuthMode(authenticated ? "authenticated" : "login");
-      if (authenticated) selectPage("overview");
+      if (authenticated) restorePreferredPage();
       setRecoveryStatusError("");
       setAuthError("");
       setRecoveryNotice(
@@ -1375,7 +1391,7 @@ export default function App() {
                   throw new Error("Core Lite вернул некорректный статус сессии.");
                 }
                 setAuthMode(authenticated ? "authenticated" : "login");
-                if (authenticated) selectPage("overview");
+                if (authenticated) restorePreferredPage();
               })
               .catch((error) => {
                 const cleanupPending = isPendingOwnerLogoutCleanup(error);
