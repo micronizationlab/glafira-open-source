@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-notification-gap-register-correction-001",
+  "title": "GLAFIRA 041 — correct notification gap register against accepted Owner decisions",
+  "module": "041-notification-gap-register-correction",
+  "goal": "Correct the notification recipient gap register so it does not re-open Owner decisions already accepted in the controlling policy packet.",
+  "inputs": [
+    "Merged notification recipient gap register PR #954",
+    "Owner notification decision packet",
+    "Notification obligation contract"
+  ],
+  "outputs": [
+    "Corrected notification event and recipient gap register."
+  ],
+  "acceptance_criteria": [
+    "Record active trusted Device snapshot at each source event commit boundary for recovery start and completion.",
+    "Record exact snapshotted Device authentication for polling and ACK; revoked Devices cannot retrieve or acknowledge after revocation.",
+    "Record no redirection to replacement Device identities.",
+    "Keep only terminal status vocabulary and reconciliation timing open for revocation.",
+    "Do not infer notification requirements for other event families not accepted in the Owner packet."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-notification-gap-register-correction-001.json",
+    "docs/evidence/glf-041-notification-recipient-gap-register-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-notification-gap-register-correction-001.json",
+    "docs/evidence/glf-041-notification-recipient-gap-register-2026-12-17.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Owner notification decision packet",
+    "Notification obligation contract",
+    "PR #954 merged"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notification-obligation-contract.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-notification-gap-register-correction-001-v1",
+  "approval_reason": "Owner authorized autonomous completion of 041. This correction aligns the evidence register with already accepted notification policy and prevents stale unresolved wording.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Compared merged gap register against the accepted Owner notification decision and the notification obligation contract.",
+      "Verified recovery start/completion active-Device snapshot rule and exact Device polling/ACK restrictions."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing notification decision and gap register",
+    "integration_boundary": "Documentation only; no recipient policy change.",
+    "rationale": "The previous register accidentally reopened accepted decisions. This correction restores the governing policy.",
+    "reviewed_at": "2026-12-17T10:36:00Z"
+  }
+}
