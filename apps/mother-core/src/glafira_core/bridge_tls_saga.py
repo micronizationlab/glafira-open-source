@@ -312,7 +312,14 @@ class BridgeTlsSaga:
                     cleanup_pending = True
                 return self._result(intent, metadata=verified.metadata, cleanup_pending=cleanup_pending)
             except Exception as error:
-                if self.store.generation_exists(target_generation) or self.store.staging_exists(target_generation):
+                try:
+                    staged_resource_exists = (
+                        self.store.generation_exists(target_generation)
+                        or self.store.staging_exists(target_generation)
+                    )
+                except Exception:
+                    staged_resource_exists = True
+                if staged_resource_exists:
                     try:
                         self._append_phase(
                             operation_id=operation_id, action="stage",
@@ -414,7 +421,7 @@ class BridgeTlsSaga:
                 cleanup_pending = False
                 try:
                     self.store.discard_operation_snapshot(operation_id)
-                except OSError:
+                except Exception:
                     cleanup_pending = True
                 return self._result(intent, metadata=metadata, cleanup_pending=cleanup_pending)
             except Exception as error:
@@ -435,6 +442,7 @@ class BridgeTlsSaga:
                             prior_generation=prior_generation, target_generation=generation,
                             request_fingerprint=fingerprint, phase="compensation_completed",
                         )
+                        self.store.discard_operation_snapshot(operation_id)
                     except Exception as compensation_error:
                         try:
                             self._append_reconciliation_required(intent, "activate_compensation_failed")
@@ -500,7 +508,7 @@ class BridgeTlsSaga:
                 cleanup_pending = False
                 try:
                     self.store.discard_operation_snapshot(operation_id)
-                except OSError:
+                except Exception:
                     cleanup_pending = True
                 return self._result(intent, cleanup_pending=cleanup_pending)
             except Exception as error:
@@ -521,6 +529,7 @@ class BridgeTlsSaga:
                             prior_generation=prior_generation, target_generation=None,
                             request_fingerprint=fingerprint, phase="compensation_completed",
                         )
+                        self.store.discard_operation_snapshot(operation_id)
                     except Exception as compensation_error:
                         try:
                             self._append_reconciliation_required(intent, "disable_compensation_failed")
