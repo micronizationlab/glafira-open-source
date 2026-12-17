@@ -14,7 +14,7 @@ Run from the repository root after syncing the plugin-host test environment:
 
 ```sh
 uv sync --project apps/plugin-host --extra test
-uv run --project apps/plugin-host pytest apps/plugin-host/tests -q
+uv run --project apps/plugin-host python -m pytest apps/plugin-host/tests -q
 uv run --project apps/plugin-host python experiments/python_plugin_testbed/smoke.py
 ```
 
