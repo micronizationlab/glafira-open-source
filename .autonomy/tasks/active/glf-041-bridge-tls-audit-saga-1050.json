@@ -109,25 +109,24 @@
   "reuse_assessment": {
     "status": "evaluated",
     "repository_review": [
-      "BridgeCertificateStore already provides staged generations, atomic active-manifest replacement, restore(), disable() and inactive-generation retirement; it does not currently couple these filesystem mutations to AuditJournal.",
-      "AuditJournal already provides append-only SQLite events with event_id primary-key idempotency and OPERATION retention; its metadata allowlist currently lacks the minimal operation identity/generation/fingerprint fields required by the existing saga contract.",
-      "Owner Bridge TLS routes already require an Owner session and run blocking certificate-store work in a bounded executor; preserve that authentication and admission boundary.",
-      "The existing Core Lite Database is file-backed SQLite and is the only persistence used by this task; no production database or authority is selected."
+      "BridgeCertificateStore already provides staged generations, atomic active-manifest replacement, restore, disable and inactive-generation retirement; it does not couple filesystem mutations to AuditJournal.",
+      "AuditJournal provides append-only SQLite events and event_id idempotency; the Bridge TLS saga adds only bounded operation metadata and a cross-resource recovery protocol.",
+      "Owner Bridge TLS routes already enforce Owner authentication and bounded executor admission; those controls remain unchanged."
     ],
     "platform_api_review": [
-      "The saga is filesystem-local and SQLite-local; it does not require a new third-party package or platform API.",
-      "BridgeCertificateStore already enforces private-key protection, bounded manifests, no-follow/reparse checks, restrictive ACLs and atomic rename; new snapshot/quarantine artifacts must use the same protections.",
-      "The API operation ID is a bounded idempotency key, not a credential; it must not contain PEM, private key or session data."
+      "The saga is limited to the existing Core Lite filesystem store and local SQLite AuditJournal; no new platform API or third-party package is required.",
+      "Protected operation snapshots and retirement quarantine reuse BridgeCertificateStore path protections, restrictive permissions and atomic filesystem operations.",
+      "The idempotency key is an operation identifier, not a credential; PEM, private keys, paths and exception text are excluded from Audit metadata."
     ],
     "approved_dependency_review": [
-      "No new third-party dependency is added. Reuse existing BridgeCertificateStore, Database and AuditJournal."
+      "No third-party dependency is added. The implementation reuses existing BridgeCertificateStore, Database and AuditJournal."
     ],
     "external_candidates": [],
-    "decision": "reuse",
-    "selected_component": "Existing BridgeCertificateStore + AuditJournal + Core Lite SQLite",
-    "integration_boundary": "Core Lite candidate runtime only; Owner-authenticated Bridge TLS lifecycle routes. No production persistence, authority, PostgreSQL, fencing or distributed coordination.",
-    "rationale": "The repository already has the filesystem primitives and append-only AuditJournal. The missing feature is the cross-resource operation protocol documented in GLAFIRA 041. Reuse these components and add only a protected Core Lite saga snapshot/quarantine mechanism and explicit Audit metadata fields. Do not introduce a new external framework or claim production atomicity.",
-    "reviewed_at": "2026-12-17T00:00:00Z",
+    "decision": "custom",
+    "selected_component": "Core Lite BridgeTlsSaga composed over existing BridgeCertificateStore and SQLite AuditJournal",
+    "integration_boundary": "Owner-authenticated local Core Lite Bridge TLS lifecycle only. No production persistence, authority, PostgreSQL, distributed fencing, Android/Desktop build lane or production runtime guarantee.",
+    "rationale": "No external library provides the repository-specific cross-resource operation semantics while preserving the existing certificate store and AuditJournal boundaries. A small explicit saga is necessary to persist intent/completion, compensate only exact observed states, quarantine retirement and reconcile startup. The implementation remains local Core Lite and makes no production architecture decision.",
+    "reviewed_at": "2026-12-17T15:20:00Z",
     "reviewed_before_implementation": true
   }
 }
