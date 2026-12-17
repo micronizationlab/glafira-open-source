@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-audit-export-event-id-redaction-001",
+  "title": "GLAFIRA 041 — redact opaque session identifiers embedded in exported Audit event IDs",
+  "module": "glf-041-audit-export-event-id-redaction-001",
+  "goal": "Prevent Owner-only Audit exports from exposing internal event IDs that embed session identifiers while preserving stable correlation through a deterministic one-way digest.",
+  "inputs": [
+    "Merged Audit reader/export implementation PR #967",
+    "Owner policy requiring sensitive fields redacted in Audit export",
+    "Current Owner session Audit event ID construction in PR #966"
+  ],
+  "outputs": [
+    "Audit export event IDs pseudonymized with SHA-256 and regression coverage proving embedded session identifiers are not disclosed."
+  ],
+  "acceptance_criteria": [
+    "Export retains the event_id field but emits a deterministic sha256-prefixed digest of the stored event ID.",
+    "Raw event ID and any embedded session identifier are absent from exported JSON.",
+    "Metadata reference fields remain redacted as before.",
+    "Internal AuditJournal reads remain unchanged; only Owner export representation changes.",
+    "Test covers an event ID containing an opaque session identifier."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-audit-export-event-id-redaction-001.json",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/tests/test_audit_export_redaction.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**/android/**",
+    "apps/**/windows/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-audit-export-event-id-redaction-001.json",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/tests/test_audit_export_redaction.py"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Merged Audit reader/export PR #967",
+    "Owner Audit export redaction policy",
+    "Owner session event-ID source integration PR #966"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-audit-export-event-id-redaction-001-v1",
+  "approval_reason": "Owner authorized autonomous completion of 041. A source event ID may contain a session reference, so export must redact the identifier itself while retaining stable correlation; internal reads remain unchanged.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected AuditJournal.export_redacted, its metadata redaction allowlist and the Owner session event IDs introduced by the active Owner lifecycle integration.",
+      "Confirmed event_id is currently copied raw into Owner exports, while session_ref metadata is redacted."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "Python standard library hashlib only; no dependency."
+    ],
+    "external_candidates": [],
+    "decision": "adapt",
+    "selected_component": "Existing AuditJournal.export_redacted",
+    "integration_boundary": "Core Lite export serialization only; no persistence/schema or production authority change.",
+    "rationale": "Hashing the opaque event identifier prevents leaking embedded session references while preserving deterministic correlation in an Owner export.",
+    "reviewed_at": "2026-12-17T11:27:30Z"
+  }
+}
