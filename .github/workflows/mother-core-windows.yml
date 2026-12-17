@@ -47,11 +47,16 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Set up Python 3.12.10
+      - name: Set up Python 3.14.11
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
-          python-version: "3.12.10"
+          python-version: "3.14.11"
 
+      - name: Verify exact CPython 3.14.11 runtime
+        shell: pwsh
+        run: |
+          $version = python -c "import sys; print('.'.join(map(str, sys.version_info[:3])))"
+          if ($version -ne "3.14.11") { throw "Expected CPython 3.14.11, got $version" }
       - name: Create isolated Python environment
         working-directory: apps/mother-core
         run: python -m venv .venv
@@ -109,11 +114,16 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Set up Python 3.12
+      - name: Set up Python 3.14.11
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
-          python-version: "3.12"
+          python-version: "3.14.11"
 
+      - name: Verify exact CPython 3.14.11 runtime
+        shell: pwsh
+        run: |
+          $version = python -c "import sys; print('.'.join(map(str, sys.version_info[:3])))"
+          if ($version -ne "3.14.11") { throw "Expected CPython 3.14.11, got $version" }
       - name: Download the tested Core Lite runtime
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
@@ -129,10 +139,10 @@ jobs:
         with:
           node-version: "22.12.0"
 
-      - name: Set up Rust 1.100.1
+      - name: Set up Rust 1.92.0
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
         with:
-          toolchain: "1.100.1"
+          toolchain: "1.92.0"
           components: rustfmt
           cache: false
           build-warnings: ""
