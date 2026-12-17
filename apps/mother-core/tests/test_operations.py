@@ -45,7 +45,7 @@ class OperationJournalTests(unittest.TestCase):
         return self.journal.record(**values)
 
     def test_schema_v19_preserves_bridge_feed_generation(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 21)
+        self.assertEqual(SCHEMA_VERSION, 22)
         with self.database.connection() as connection:
             tables = {
                 row["name"]
@@ -81,7 +81,7 @@ class OperationJournalTests(unittest.TestCase):
             generation = connection.execute(
                 "SELECT feed_generation FROM shared_change_feed_metadata WHERE singleton_id=1"
             ).fetchone()["feed_generation"]
-        self.assertEqual(version, 21)
+        self.assertEqual(version, 22)
         self.assertRegex(generation, r"^[0-9a-f]{32}$")
         self.database.initialize()
         with self.database.connection() as connection:
@@ -349,6 +349,149 @@ class OperationJournalTests(unittest.TestCase):
         self.assertEqual(result.status, "quarantined")
         self.assertEqual(result.failure_code, "permission_revoked")
         self.assertEqual(handler_calls, [])
+
+    def test_operation_captures_current_policy_revision(self) -> None:
+        operation = self.record()
+        with self.database.connection() as connection:
+            current = connection.execute(
+                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+            ).fetchone()["revision"]
+            stored = connection.execute(
+                "SELECT policy_revision FROM operation_log WHERE operation_id=?",
+                (operation.operation_id,),
+            ).fetchone()["policy_revision"]
+        self.assertEqual(operation.policy_revision, current)
+        self.assertEqual(stored, current)
+
+    def test_policy_revision_change_after_admission_blocks_effect_and_success_receipt(self) -> None:
+        operation = self.record()
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE policy_revision_state SET revision=revision+1 WHERE singleton_id=1"
+            )
+        handler_calls = []
+
+        def handler(_connection, record):
+            handler_calls.append(record.operation_id)
+            return {"applied": True}
+
+        result = self.journal.apply(operation.operation_id, handler)
+        self.assertEqual(result.status, "quarantined")
+        self.assertEqual(result.failure_code, "policy_version_mismatch")
+        self.assertEqual(handler_calls, [])
+        self.assertIsNone(result.result)
+        self.assertIsNone(result.committed_at)
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT status, result_json, committed_at, failure_code FROM operation_log WHERE operation_id=?",
+                (operation.operation_id,),
+            ).fetchone()
+        self.assertEqual(row["status"], "quarantined")
+        self.assertEqual(row["failure_code"], "policy_version_mismatch")
+        self.assertIsNone(row["result_json"])
+        self.assertIsNone(row["committed_at"])
+
+    def test_unbound_legacy_operation_revision_is_rejected(self) -> None:
+        operation = self.record()
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE operation_log SET policy_revision=0 WHERE operation_id=?",
+                (operation.operation_id,),
+            )
+        handler_calls = []
+        result = self.journal.apply(
+            operation.operation_id,
+            lambda _connection, record: handler_calls.append(record.operation_id) or {"ok": True},
+        )
+        self.assertEqual(result.status, "quarantined")
+        self.assertEqual(result.failure_code, "policy_version_mismatch")
+        self.assertEqual(handler_calls, [])
+        self.assertIsNone(result.result)
+        self.assertIsNone(result.committed_at)
+
+    def test_policy_revision_triggers_on_authorization_state_not_device_activity(self) -> None:
+        timestamp = "2026-12-17T00:00:00.000Z"
+        device_id = "device-0123456789ABCDEF"
+        with self.database.connection() as connection:
+            before = connection.execute(
+                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+            ).fetchone()["revision"]
+            connection.execute(
+                """INSERT INTO trusted_devices(
+                       device_id, device_name, public_key, key_fingerprint, status, created_at
+                   ) VALUES (?, 'test device', 'public-key-v1', 'fingerprint-v1', 'pending', ?)""",
+                (device_id, timestamp),
+            )
+            after_insert = connection.execute(
+                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+            ).fetchone()["revision"]
+            connection.execute(
+                "UPDATE trusted_devices SET last_seen_at=? WHERE device_id=?",
+                (timestamp, device_id),
+            )
+            after_activity = connection.execute(
+                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+            ).fetchone()["revision"]
+            connection.execute(
+                "UPDATE trusted_devices SET status='trusted', approved_at=? WHERE device_id=?",
+                (timestamp, device_id),
+            )
+            after_trust = connection.execute(
+                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+            ).fetchone()["revision"]
+            connection.execute(
+                "INSERT INTO device_operation_grants(device_id, granted_at) VALUES (?, ?)",
+                (device_id, timestamp),
+            )
+            after_grant = connection.execute(
+                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+            ).fetchone()["revision"]
+            connection.execute(
+                "UPDATE device_operation_grants SET revoked_at=? WHERE device_id=?",
+                (timestamp, device_id),
+            )
+            after_revoke = connection.execute(
+                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+            ).fetchone()["revision"]
+        self.assertGreater(after_insert, before)
+        self.assertEqual(after_activity, after_insert)
+        self.assertGreater(after_trust, after_activity)
+        self.assertGreater(after_grant, after_trust)
+        self.assertGreater(after_revoke, after_grant)
+
+    def test_policy_ruleset_upgrade_advances_revision_once(self) -> None:
+        with self.database.connection() as connection:
+            before = connection.execute(
+                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+            ).fetchone()["revision"]
+        with patch("glafira_core.database.POLICY_RULESET_REVISION", 2):
+            self.database.initialize()
+            with self.database.connection() as connection:
+                first = connection.execute(
+                    "SELECT revision, ruleset_revision FROM policy_revision_state WHERE singleton_id=1"
+                ).fetchone()
+            self.database.initialize()
+            with self.database.connection() as connection:
+                second = connection.execute(
+                    "SELECT revision, ruleset_revision FROM policy_revision_state WHERE singleton_id=1"
+                ).fetchone()
+        self.assertEqual(first["revision"], before + 1)
+        self.assertEqual(first["ruleset_revision"], 2)
+        self.assertEqual(second["revision"], first["revision"])
+
+    def test_policy_revision_unavailable_fails_closed(self) -> None:
+        operation = self.record()
+        with self.database.connection() as connection:
+            connection.execute("DELETE FROM policy_revision_state WHERE singleton_id=1")
+        handler_calls = []
+        result = self.journal.apply(
+            operation.operation_id,
+            lambda _connection, record: handler_calls.append(record.operation_id) or {"ok": True},
+        )
+        self.assertEqual(result.status, "quarantined")
+        self.assertEqual(result.failure_code, "policy_revision_unavailable")
+        self.assertEqual(handler_calls, [])
+        self.assertIsNone(result.result)
 
     def test_unknown_operation(self) -> None:
         with self.assertRaises(OperationNotFound):

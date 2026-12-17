@@ -621,7 +621,7 @@ class TaskRepositoryTests(unittest.TestCase):
                 row["name"] for row in connection.execute("PRAGMA table_info(tasks)")
             }
         self.assertEqual(version, SCHEMA_VERSION)
-        self.assertEqual(SCHEMA_VERSION, 21)
+        self.assertEqual(SCHEMA_VERSION, 22)
         self.assertIn("cancel_requested_at", columns)
 
     def test_running_task_can_be_cancelled_under_current_lease(self) -> None:
@@ -1112,7 +1112,7 @@ class TaskRepositoryTests(unittest.TestCase):
 
         Database(path).initialize()
         with Database(path).connection() as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 21)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 22)
             effect = connection.execute(
                 "SELECT * FROM task_effects WHERE effect_id='legacy-effect'"
             ).fetchone()
@@ -1205,17 +1205,17 @@ class TaskRepositoryTests(unittest.TestCase):
 
         migrated = Database(path)
         migrated.initialize()
-        self.assertEqual(SCHEMA_VERSION, 21)
+        self.assertEqual(SCHEMA_VERSION, 22)
         self.assertTrue(migrated.check_ready())
         with migrated.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 21
+                connection.execute("PRAGMA user_version").fetchone()[0], 22
             )
             self.assertEqual(
                 connection.execute(
                     "SELECT value FROM core_metadata WHERE key='schema_version'"
                 ).fetchone()["value"],
-                "21",
+                "22",
             )
             owner_scope_id = connection.execute(
                 "SELECT value FROM core_metadata WHERE key='owner_scope_id'"
