@@ -10,6 +10,11 @@ from typing import Iterable, Mapping
 EXPIRY_DAYS = 7
 BASE_BACKOFF_SECONDS = 60
 MAX_BACKOFF_SECONDS = 6 * 60 * 60
+SAFE_MESSAGES = {
+    "A security event needs review",
+    "A device approval is pending",
+    "A permission change needs review",
+}
 
 
 def _now() -> datetime:
@@ -58,8 +63,8 @@ class NotificationOutbox:
         """Insert one obligation per exact active Device from the event-time snapshot."""
         if not source_event_id or len(source_event_id) > 128:
             raise ValueError("invalid source event id")
-        if not isinstance(safe_message, str) or not safe_message or len(safe_message) > 160:
-            raise ValueError("notification must be generic safe text of at most 160 characters")
+        if safe_message not in SAFE_MESSAGES:
+            raise ValueError("notification message must use an approved generic message template")
         if not isinstance(opaque_reference, str) or not opaque_reference or len(opaque_reference) > 128:
             raise ValueError("invalid opaque reference")
         devices = tuple(dict.fromkeys(recipients))
@@ -129,7 +134,7 @@ class NotificationOutbox:
             self.ensure_schema(connection)
             row = connection.execute(
                 """SELECT attempt_count,expires_at FROM notification_outbox
-                   WHERE obligation_id=? AND delivery_status='pending'""", (obligation_id,)
+                   WHERE obligation_id=? AND delivery_status='pending' AND next_attempt_at<=?""", (obligation_id, stamp)
             ).fetchone()
             if row is None or row["expires_at"] <= stamp:
                 return False
