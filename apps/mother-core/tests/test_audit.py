@@ -93,12 +93,13 @@ class AuditJournalTests(unittest.TestCase):
                     SELECT RAISE(ABORT, 'simulated audit storage failure');
                 END
             """)
-        with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated audit storage failure"):
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated audit storage failure") as raised:
             with self.db.connection() as connection:
                 AuditJournal.append(
                     connection, event_id="evt-storage-failure", event_class="SECURITY",
                     event_type="session.created", metadata={"action": "session.create"},
                 )
+        self.assertNotIn("session.create", str(raised.exception))
         with self.db.connection() as connection:
             row = connection.execute(
                 "SELECT 1 FROM audit_events WHERE event_id='evt-storage-failure'"
