@@ -356,11 +356,89 @@ class AuditJournal:
         return json.dumps(redacted, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
     @staticmethod
-    def purge_expired(connection: sqlite3.Connection, *, now: str | None = None) -> int:
-        stamp = now or _now()
-        # The append-only trigger is deliberately authoritative: retention purge is
-        # not enabled until a separately reviewed, audited purge capability exists.
-        held = connection.execute("SELECT 1 FROM audit_legal_holds WHERE released_at IS NULL LIMIT 1").fetchone()
-        if held:
+    def _event_matches_hold(event: sqlite3.Row, selector: Mapping[str, Any]) -> bool:
+        if "event_class" in selector and event["event_class"] != selector["event_class"]:
+            return False
+        if "event_id" in selector and event["event_id"] != selector["event_id"]:
+            return False
+        if "from" in selector:
+            if not (selector["from"] <= event["occurred_at"] < selector["to"]):
+                return False
+        if "opaque_ref" in selector:
+            field, expected = next(iter(selector["opaque_ref"].items()))
+            metadata = json.loads(event["metadata_json"])
+            if metadata.get(field) != expected:
+                return False
+        return True
+
+    @staticmethod
+    def purge_expired(
+        connection: sqlite3.Connection, *, purge_id: str, now: str | None = None
+    ) -> int:
+        if not connection.in_transaction:
+            raise RuntimeError("Audit retention purge requires a caller-owned transaction")
+        if not isinstance(purge_id, str) or not purge_id or len(purge_id) > 96:
+            raise ValueError("purge_id must be a bounded opaque string")
+        supplied_now = _now() if now is None else now
+        if not isinstance(supplied_now, str):
+            raise ValueError("purge time must be an ISO-8601 timestamp with an explicit offset")
+        try:
+            parsed_now = datetime.fromisoformat(supplied_now.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("purge time must be an ISO-8601 timestamp with an explicit offset") from exc
+        if parsed_now.tzinfo is None or parsed_now.utcoffset() is None:
+            raise ValueError("purge time must be timezone-aware")
+        stamp = parsed_now.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        AuditJournal.ensure_schema(connection)
+        purge_event_id = f"audit-retention-purge:{purge_id}"
+        if connection.execute(
+            "SELECT 1 FROM audit_events WHERE event_id=?", (purge_event_id,)
+        ).fetchone():
             return 0
-        return 0
+
+        active_holds = connection.execute(
+            "SELECT selector_json FROM audit_legal_holds WHERE released_at IS NULL"
+        ).fetchall()
+        selectors = [
+            AuditJournal._validate_hold_selector(json.loads(row["selector_json"]))
+            for row in active_holds
+        ]
+        candidates = connection.execute(
+            """SELECT event_id,event_class,occurred_at,retention_until,metadata_json
+               FROM audit_events WHERE retention_until<=? ORDER BY occurred_at,event_id""",
+            (stamp,),
+        ).fetchall()
+        purge_ids = [
+            row["event_id"] for row in candidates
+            if not any(AuditJournal._event_matches_hold(row, selector) for selector in selectors)
+        ]
+
+        connection.execute("SAVEPOINT audit_retention_purge")
+        try:
+            connection.execute("DROP TRIGGER audit_events_no_delete")
+            for event_id in purge_ids:
+                connection.execute(
+                    "DELETE FROM audit_events WHERE event_id=? AND retention_until<=?",
+                    (event_id, stamp),
+                )
+            connection.execute("""CREATE TRIGGER audit_events_no_delete
+                BEFORE DELETE ON audit_events
+                BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END""")
+            AuditJournal.append(
+                connection, event_id=purge_event_id, event_class="AUTHORITY",
+                event_type="audit.retention.purged",
+                metadata={
+                    "actor_type": "MOTHER_CORE",
+                    "action": "audit.retention.purge",
+                    "outcome": "completed",
+                    "reason_code": f"expired_records:{len(purge_ids)}",
+                    "correlation_ref": purge_id,
+                },
+                occurred_at=stamp,
+            )
+            connection.execute("RELEASE SAVEPOINT audit_retention_purge")
+        except Exception:
+            connection.execute("ROLLBACK TO SAVEPOINT audit_retention_purge")
+            connection.execute("RELEASE SAVEPOINT audit_retention_purge")
+            raise
+        return len(purge_ids)
