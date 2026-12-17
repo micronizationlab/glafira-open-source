@@ -126,3 +126,13 @@
 ## Evidence completeness
 
 At this snapshot, no row is declared fully closed across all fields. The ledger intentionally exposes missing evidence rather than promoting incomplete data. A row may have confirmed subfields while its overall evidence remains open.
+
+
+## Isolated Rust/Wasm plugin host — PR #1059 candidate
+
+- **Component:** Wasmtime 51.0.1, standalone `apps/plugin-host-rs`.
+- **State:** candidate implementation; not merged and not linked to Mother Core or Desktop.
+- **Supply chain:** direct dependencies are exact-pinned in Cargo.toml; Cargo.lock must be generated from the exact PR head, reviewed, committed and license-scanned before merge.
+- **Trust:** Ed25519 publisher signatures + SHA-256 package digest; explicit per-plugin capability grants.
+- **Runtime boundary:** Wasm only; module imports denied; no WASI, filesystem, network or Mother Core host functions in ABI v1; fuel and memory bounded.
+- **Known gaps:** CLI/package manager and signature checks are implemented as a candidate; full adversarial runtime tests and OS deployment hardening remain required before hostile third-party code or sensitive data.

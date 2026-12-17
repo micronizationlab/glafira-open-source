@@ -73,6 +73,12 @@ class ClassifyCIScopeTests(unittest.TestCase):
             {"run_architecture", "run_license", "run_plugin_host_tests"},
         )
 
+    def test_rust_plugin_host_runs_isolated_rust_tests_and_provenance_checks(self):
+        self.assert_scope(
+            ["apps/plugin-host-rs/src/runtime.rs", "apps/plugin-host-rs/tests/runtime_tests.rs"],
+            {"run_architecture", "run_license", "run_rust_plugin_host_tests"},
+        )
+
     def test_android_source_move_into_governance_keeps_android_checks(self):
         self.assert_scope(
             [
