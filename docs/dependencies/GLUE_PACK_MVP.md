@@ -149,3 +149,8 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 ### Rust plugin host lockfile promotion automation
 
 The trusted Rust host lockfile workflow now supports a push marker on the exact host PR branch. Source run `50109028751`, artifact `17142865794`, digest `sha256:c0abac8c6dc52f68edbacef65f1b795e863c37c2d3e65eb57ed70bf684bbc073`, source SHA `7a5abb085e098407b4fe10faa0cd2bbf5e07c284`. The marker commit is `[promote-rust-plugin-lockfiles]`; the writer revalidates the live PR and commits only `apps/plugin-host-rs/Cargo.lock`.
+
+
+### Tauri community plugin source acquisition
+
+Issue #1093 acquires all 51 community plugin entries in the Tauri v2 Features & Recipes list, deduplicating to 48 unique public repository roots while retaining monorepo package mappings. Source archives and a separate small inventory are retained for later license, security and platform audit. No community plugin is installed or runtime-linked.

@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Acquire public Tauri community plugin sources without executing repository code."""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
+MAX_METADATA_FILE = 1024 * 1024
+MAX_METADATA_FILES = 200
+COMMAND_TIMEOUT_SECONDS = 600
+USER_AGENT = "GLAFIRA-source-acquisition/1.0"
+LICENSE_PREFIXES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "PATENTS")
+MANIFEST_NAMES = {
+    "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json",
+    "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock",
+    "pyproject.toml", "requirements.txt", "setup.py", "setup.cfg",
+    "gradle.properties", "settings.gradle", "settings.gradle.kts",
+    "build.gradle", "build.gradle.kts", "AndroidManifest.xml",
+    "Package.swift", "go.mod", "go.sum",
+}
+README_NAMES = {"README", "README.md", "README.MD", "README.rst", "README.txt"}
+
+
+def canonical_repository_url(source_url: str) -> tuple[str, str]:
+    parsed = urllib.parse.urlsplit(source_url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("source URL must be public HTTPS without embedded credentials")
+    if parsed.query or parsed.fragment:
+        raise ValueError("source URL must not contain query or fragment")
+    parts = [p for p in parsed.path.split("/") if p]
+    if len(parts) < 2:
+        raise ValueError("source URL must identify an owner/group and repository")
+    if parts[0] in {"tree", "blob", "raw", "releases"}:
+        raise ValueError("source URL is not a repository URL")
+    owner_repo = parts[:2]
+    remainder = parts[2:]
+    subpath = ""
+    if remainder and remainder[0] in {"tree", "blob"}:
+        if len(remainder) >= 2:
+            subpath = "/".join(remainder[2:])
+    elif remainder:
+        # GitLab-style package paths are not accepted unless explicitly marked
+        # with /-/tree/<ref>/<path>; preserve unknown suffixes for manual review.
+        marker = remainder.index("-") if "-" in remainder else -1
+        if marker >= 0 and marker + 2 < len(remainder) and remainder[marker + 1] in {"tree", "blob"}:
+            subpath = "/".join(remainder[marker + 3:])
+        else:
+            raise ValueError("unrecognized repository subpath; preserve source URL and review")
+    host = parsed.hostname.lower()
+    remote = f"https://{host}/{'/'.join(owner_repo)}"
+    if not remote.endswith(".git"):
+        remote += ".git"
+    return remote, subpath
+
+
+def parse_default_head(output: str) -> tuple[str, str]:
+    branch = None
+    head_sha = None
+    for line in output.splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[0] == "ref:" and fields[2] == "HEAD":
+            ref = fields[1]
+            if not ref.startswith("refs/heads/"):
+                raise ValueError("remote HEAD is not a branch")
+            branch = ref.removeprefix("refs/heads/")
+        elif len(fields) >= 2 and fields[-1] == "HEAD":
+            head_sha = fields[0]
+    if not branch or not head_sha or not re.fullmatch(r"[0-9a-fA-F]{40,64}", head_sha):
+        raise ValueError("could not resolve exact default branch and HEAD commit")
+    return branch, head_sha.lower()
+
+
+def metadata_kind(path: PurePosixPath) -> str | None:
+    name = path.name
+    upper = name.upper()
+    if any(upper == prefix or upper.startswith(prefix + ".") or upper.startswith(prefix + "_") for prefix in LICENSE_PREFIXES):
+        return "license"
+    if name in MANIFEST_NAMES:
+        return "manifest"
+    if name in README_NAMES:
+        return "readme"
+    return None
+
+
+def _run_git(args: list[str], cwd: Path | None, env: dict[str, str]) -> str:
+    result = subprocess.run(
+        ["git", *args], cwd=cwd, env=env, check=True,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, timeout=COMMAND_TIMEOUT_SECONDS,
+    )
+    return result.stdout
+
+
+def github_metadata(remote_url: str, token: str | None) -> dict[str, Any]:
+    parsed = urllib.parse.urlsplit(remote_url)
+    if parsed.hostname != "github.com":
+        return {"metadata_provider": "git-only", "license_spdx_id": None, "license_name": None, "archived": None, "pushed_at": None}
+    parts = [p for p in parsed.path.strip("/").removesuffix(".git").split("/") if p]
+    if len(parts) != 2:
+        return {"metadata_provider": "github-api-unavailable", "license_spdx_id": None, "license_name": None, "archived": None, "pushed_at": None}
+    request = urllib.request.Request(
+        f"https://api.github.com/repos/{parts[0]}/{parts[1]}",
+        headers={"Accept": "application/vnd.github+json", "User-Agent": USER_AGENT, **({"Authorization": f"Bearer {token}"} if token else {})},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            payload = json.load(response)
+        license_data = payload.get("license") or {}
+        return {
+            "metadata_provider": "github-api",
+            "license_spdx_id": license_data.get("spdx_id"),
+            "license_name": license_data.get("name"),
+            "archived": bool(payload.get("archived")),
+            "pushed_at": payload.get("pushed_at"),
+            "default_branch_api": payload.get("default_branch"),
+            "repository_size_kb": payload.get("size"),
+        }
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
+        return {"metadata_provider": "github-api-unavailable", "license_spdx_id": None, "license_name": None, "archived": None, "pushed_at": None}
+
+
+def extract_metadata(archive_path: Path, destination: Path) -> dict[str, list[str]]:
+    extracted = {"license": [], "manifest": [], "readme": []}
+    count = 0
+    destination.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive_path, "r:") as archive:
+        for member in archive:
+            if not member.isfile() or member.size > MAX_METADATA_FILE:
+                continue
+            parts = PurePosixPath(member.name).parts
+            if len(parts) < 2:
+                continue
+            relative = PurePosixPath(*parts[1:])
+            if relative.is_absolute() or ".." in relative.parts:
+                continue
+            kind = metadata_kind(relative)
+            if not kind or count >= MAX_METADATA_FILES:
+                continue
+            source = archive.extractfile(member)
+            if source is None:
+                continue
+            target = destination.joinpath(*relative.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read(MAX_METADATA_FILE + 1))
+            extracted[kind].append(relative.as_posix())
+            count += 1
+    for values in extracted.values():
+        values.sort()
+    return extracted
+
+
+def acquire_repository(remote_url: str, output: Path, token: str | None) -> dict[str, Any]:
+    key = hashlib.sha256(remote_url.encode("utf-8")).hexdigest()[:16]
+    slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", remote_url.rstrip("/").split("/")[-1].removesuffix(".git"))[:60] or "source"
+    archive_path = output / "sources" / f"{slug}-{key}.tar"
+    metadata_path = output / "metadata" / f"{slug}-{key}"
+    archive_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="glafira-tauri-source-") as temp:
+        work = Path(temp)
+        git_dir = work / "repo"
+        git_dir.mkdir()
+        env = os.environ.copy()
+        env.update({
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_ALLOW_PROTOCOL": "https",
+            "GIT_OPTIONAL_LOCKS": "0",
+        })
+        _run_git(["init", "--quiet"], git_dir, env)
+        _run_git(["remote", "add", "origin", remote_url], git_dir, env)
+        symref = _run_git(["ls-remote", "--symref", "origin", "HEAD"], git_dir, env)
+        default_branch, advertised_sha = parse_default_head(symref)
+        _run_git(["fetch", "--depth=1", "--no-tags", "origin", f"refs/heads/{default_branch}"], git_dir, env)
+        commit_sha = _run_git(["rev-parse", "FETCH_HEAD^{commit}"], git_dir, env).strip().lower()
+        if commit_sha != advertised_sha:
+            # The branch may have moved between ls-remote and fetch. Pin the
+            # advertised commit explicitly; fail rather than silently drift.
+            _run_git(["fetch", "--depth=1", "--no-tags", "origin", advertised_sha], git_dir, env)
+            commit_sha = _run_git(["rev-parse", "FETCH_HEAD^{commit}"], git_dir, env).strip().lower()
+            if commit_sha != advertised_sha:
+                raise RuntimeError("default branch moved during acquisition; exact advertised commit could not be fetched")
+        proc = subprocess.Popen(
+            ["git", "archive", "--format=tar", "--prefix=repository/", commit_sha],
+            cwd=git_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        digest = hashlib.sha256()
+        total = 0
+        try:
+            with archive_path.open("wb") as target:
+                assert proc.stdout is not None
+                while True:
+                    chunk = proc.stdout.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > MAX_ARCHIVE_BYTES:
+                        proc.kill()
+                        raise RuntimeError(f"archive exceeds {MAX_ARCHIVE_BYTES} byte safety cap")
+                    digest.update(chunk)
+                    target.write(chunk)
+            stderr = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
+            code = proc.wait(timeout=COMMAND_TIMEOUT_SECONDS)
+            if code != 0:
+                raise RuntimeError(f"git archive failed: {stderr[-500:]}")
+        except Exception:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+            archive_path.unlink(missing_ok=True)
+            raise
+
+    metadata = github_metadata(remote_url, token)
+    extracted = extract_metadata(archive_path, metadata_path)
+    license_status = "identified" if metadata.get("license_spdx_id") or extracted["license"] else "UNKNOWN"
+    return {
+        "repository_url": remote_url.removesuffix(".git"),
+        "default_branch": default_branch,
+        "commit_sha": commit_sha,
+        "archive_file": str(archive_path.relative_to(output)),
+        "archive_size_bytes": total,
+        "archive_sha256": digest.hexdigest(),
+        **metadata,
+        "extracted_license_files": extracted["license"],
+        "extracted_manifest_files": extracted["manifest"],
+        "extracted_readme_files": extracted["readme"],
+        "license_status": license_status,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--catalog", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--workers", type=int, default=4)
+    args = parser.parse_args()
+    token = os.environ.get("GITHUB_TOKEN")
+    catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
+    entries = catalog.get("entries", [])
+    if len(entries) != 51:
+        raise SystemExit(f"catalog must contain exactly 51 entries; found {len(entries)}")
+    repositories: dict[str, list[dict[str, Any]]] = {}
+    for entry in entries:
+        remote, subpath = canonical_repository_url(entry["source_url"])
+        if remote.removesuffix(".git") != entry["repository_url"].rstrip("/"):
+            raise SystemExit(f"repository URL mismatch for {entry['name']}")
+        entry["canonical_remote"] = remote
+        entry["parsed_package_subpath"] = subpath
+        repositories.setdefault(remote, []).append(entry)
+    args.output.mkdir(parents=True, exist_ok=True)
+    results: list[dict[str, Any]] = []
+    errors: list[str] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(args.workers, 4))) as pool:
+        futures = {pool.submit(acquire_repository, remote, args.output, token): remote for remote in repositories}
+        for future in concurrent.futures.as_completed(futures):
+            remote = futures[future]
+            try:
+                result = future.result()
+                result["entries"] = [
+                    {"name": e["name"], "source_url": e["source_url"], "package_subpath": e["parsed_package_subpath"], "version_marker": e["version_marker"]}
+                    for e in sorted(repositories[remote], key=lambda x: x["name"])
+                ]
+                results.append(result)
+                print(f"DOWNLOADED {remote}@{result['commit_sha'][:12]} {result['archive_size_bytes']} bytes {result['archive_sha256']}")
+            except Exception as error:
+                errors.append(f"{remote}: {error}")
+                print(f"FAILED {remote}: {error}")
+    results.sort(key=lambda item: item["repository_url"])
+    inventory = {
+        "schema_version": 1,
+        "source_catalog": catalog.get("source_catalog"),
+        "source_catalog_commit": catalog.get("source_catalog_commit"),
+        "catalog_entry_count": len(entries),
+        "unique_repository_count": len(repositories),
+        "downloaded_repository_count": len(results),
+        "failed_repository_count": len(errors),
+        "repositories": results,
+        "errors": sorted(errors),
+        "license_policy": "UNKNOWN means no SPDX metadata or extracted license file was found; no license is inferred.",
+    }
+    inventory_path = args.output / "inventory.json"
+    inventory_path.write_text(json.dumps(inventory, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if errors:
+        raise SystemExit(f"{len(errors)} repository downloads failed; see inventory.json")
+    if len(results) != len(repositories):
+        raise SystemExit("downloaded repository count does not match deduplicated catalog")
+    print(f"PASS: {len(entries)} entries, {len(repositories)} unique repositories, {len(results)} downloads")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
