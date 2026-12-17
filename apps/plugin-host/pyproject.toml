@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "glafira-isolated-plugin-host"
+version = "0.1.0"
+description = "Separately deployable, deny-by-default MCP plugin host for the GLAFIRA isolated environment"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "mcp==2.3.0",
+  "cryptography==46.0.5",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.0.2"]
+
+[project.scripts]
+glafira-plugin-host = "glafira_plugin_host.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/glafira_plugin_host"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
