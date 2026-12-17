@@ -42,7 +42,7 @@ The documented signing-key fingerprint is:
 
 The fingerprint suffix matches the key ID shown in the v0.20.0 signed-tag metadata.
 
-Official procedure and key identity:  
+Official procedure and key identity:
 https://github.com/restic/restic/blob/master/doc/020_installation.rst
 
 **Verification limitation:** this research environment could read the public release metadata and the GitHub tag-verification result, but could not download the binary and signed checksum assets for independent local verification. The `SHA256SUMS.asc` signature has therefore **not** been verified here, and no binary digest has been independently recalculated. Do not mark the binary verification gate complete.
@@ -60,7 +60,7 @@ GitHub release metadata publishes the following SHA-256 digests. These are recor
 | `restic-0.20.0.tar.gz` | 24,192,747 bytes | `7def5bbe05e62640f7b030b865b6f304701fd876f7836f5a6a603b56e1f4e30a` |
 | `restic-0.20.0.tar.gz.asc` | 833 bytes | `2c4c56d3286f756c7f27d54ca2d8346423beeba2442db863452be53f493bde7` |
 
-Asset download URLs are under:  
+Asset download URLs are under:
 https://github.com/restic/restic/releases/download/v0.20.0/
 
 The project has not selected Windows amd64, Linux amd64 or another target platform. These entries are an inventory only, not a deployment choice.
