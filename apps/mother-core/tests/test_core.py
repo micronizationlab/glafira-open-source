@@ -60,7 +60,7 @@ class DatabaseTests(unittest.TestCase):
             database.initialize()
 
             with database.connection() as connection:
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 22)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 23)
                 columns = {
                     row["name"] for row in connection.execute("PRAGMA table_info(owner_action_proofs)")
                 }
@@ -108,7 +108,7 @@ class DatabaseTests(unittest.TestCase):
             database.initialize()
 
             with database.connection() as connection:
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 22)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 23)
                 self.assertIsNotNone(connection.execute(
                     "SELECT 1 FROM shared_entities WHERE aggregate_id='project-existing'"
                 ).fetchone())
@@ -121,6 +121,88 @@ class DatabaseTests(unittest.TestCase):
                 self.assertEqual(connection.execute(
                     "SELECT COUNT(*) FROM shared_change_log"
                 ).fetchone()[0], 0)
+    def test_schema_v22_to_v23_backfills_absolute_session_expiry(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "schema-v22.sqlite3"
+            connection = sqlite3.connect(path)
+            connection.row_factory = sqlite3.Row
+            connection.execute(
+                "CREATE TABLE core_metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES ('schema_version', '22')"
+            )
+            connection.execute(
+                """CREATE TABLE policy_revision_state(
+                       singleton_id INTEGER PRIMARY KEY,
+                       revision INTEGER NOT NULL,
+                       ruleset_revision INTEGER NOT NULL
+                   )"""
+            )
+            connection.execute(
+                "INSERT INTO policy_revision_state VALUES (1, 1, 1)"
+            )
+            connection.execute(
+                """CREATE TABLE auth_sessions(
+                       session_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL,
+                       created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+                       revoked_at TEXT, client_id TEXT
+                   )"""
+            )
+            connection.execute(
+                """CREATE TABLE device_sessions(
+                       session_id TEXT PRIMARY KEY, owner_id INTEGER NOT NULL,
+                       device_id TEXT NOT NULL, token_hash TEXT NOT NULL,
+                       scopes_json TEXT NOT NULL, created_at TEXT NOT NULL,
+                       expires_at TEXT NOT NULL, revoked_at TEXT,
+                       replaced_by_session_id TEXT
+                   )"""
+            )
+            created_at = "2026-12-01T12:34:56.123456Z"
+            connection.execute(
+                "INSERT INTO auth_sessions VALUES (?, ?, ?, ?, NULL, NULL)",
+                ("owner-session", "a" * 64, created_at, "2026-12-01T13:00:00Z"),
+            )
+            connection.execute(
+                "INSERT INTO device_sessions VALUES (?, 1, ?, ?, ?, ?, ?, NULL, ?)",
+                (
+                    "device-session-old", "device_1234567890123456", "c" * 64,
+                    '["device:session:self"]', created_at, "2026-12-01T12:50:00Z",
+                    "device-session-new",
+                ),
+            )
+            connection.execute(
+                "INSERT INTO device_sessions VALUES (?, 1, ?, ?, ?, ?, ?, NULL, NULL)",
+                (
+                    "device-session-new", "device_1234567890123456", "b" * 64,
+                    '["device:session:self"]', "2026-12-03T12:34:56.123456Z",
+                    "2026-12-03T12:50:00Z",
+                ),
+            )
+            connection.execute("PRAGMA user_version = 22")
+            connection.commit()
+            connection.close()
+
+            database = Database(path)
+            database.initialize()
+
+            with database.connection() as migrated:
+                self.assertEqual(
+                    migrated.execute("PRAGMA user_version").fetchone()[0], 23
+                )
+                self.assertEqual(
+                    migrated.execute(
+                        "SELECT absolute_expires_at FROM auth_sessions WHERE session_id='owner-session'"
+                    ).fetchone()[0],
+                    "2026-12-08T12:34:56.123456Z",
+                )
+                self.assertEqual(
+                    migrated.execute(
+                        "SELECT absolute_expires_at FROM device_sessions WHERE session_id='device-session-new'"
+                    ).fetchone()[0],
+                    "2026-12-08T12:34:56.123456Z",
+                )
+
     def test_newer_schema_fails_closed_without_changing_journal_mode(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "mother.sqlite3"

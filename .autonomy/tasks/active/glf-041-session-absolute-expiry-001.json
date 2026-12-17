@@ -1,0 +1,157 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-session-absolute-expiry-001",
+  "title": "GLAFIRA 041 — enforce seven-day absolute session-family expiry in Core Lite",
+  "module": "mother-core-session-absolute-expiry",
+  "goal": "Implement the Owner-approved hard seven-day absolute lifetime for Owner and Device session families in the Core Lite dev/test harness only. Preserve the immutable family deadline across Owner session extension and Device bearer-token renewal; enforce it at all session admission, validation, renewal and protected-operation checks. Keep existing 12-hour Owner and 15-minute Device TTLs as separate shorter TTLs. Do not select production persistence, authority/fencing, PostgreSQL or any production transaction guarantee.",
+  "inputs": [
+    "Owner decision packet: docs/evidence/glf-041-session-expiry-owner-decision-2026-12-17.md (merged PR #923)",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md §14",
+    "ADR-0011 Core Lite dev/test-only boundary",
+    "apps/mother-core/src/glafira_core/database.py — schema v22 migration chain",
+    "apps/mother-core/src/glafira_core/identity.py — Owner session issue/extension/validation and Device session issue/renewal/validation",
+    "apps/mother-core/tests/test_core.py — schema migration tests",
+    "apps/mother-core/tests/test_identity_api.py — Owner session API and expiry tests",
+    "apps/mother-core/tests/test_device_sessions.py — Device session issue/renewal/API tests",
+    "apps/mother-core/tests/test_owner_memory.py, test_operations.py and test_tasks.py — schema compatibility assertions",
+    "AGENTS.md and CONTRIBUTING.md"
+  ],
+  "outputs": [
+    "Schema v23 migration adding an explicit immutable absolute expiry to existing Owner and Device session records, backfilled from each existing session's original created_at plus seven days.",
+    "New Owner and Device session issuance stores a seven-day family deadline; Owner extension and Device token renewal preserve it unchanged.",
+    "All Owner and Device session validation, remaining-lifetime, renewal challenge, renewal commit and protected-operation checks enforce the earlier of current TTL and absolute family expiry.",
+    "Deterministic tests for seven-day boundary, renewal non-extension, session-family preservation, migration backfill, restart persistence and revoked/expired session denial."
+  ],
+  "acceptance_criteria": [
+    "A newly issued Owner session receives an absolute deadline exactly seven days from its initial successful authentication.",
+    "A newly issued Device session receives an absolute deadline exactly seven days from initial session issuance.",
+    "Owner session extension updates only the existing short TTL and never moves the absolute deadline.",
+    "Device session renewal creates a replacement token/session but copies the original family absolute deadline; repeated renewals cannot extend it.",
+    "Owner and Device session validity, remaining-seconds reporting, renewal challenge creation, renewal commit, logout/revocation and protected-operation authorization reject sessions at or after absolute expiry.",
+    "Effective expiry is the earlier of the existing session TTL and the seven-day absolute deadline; existing 12-hour Owner and 15-minute Device TTLs remain unchanged.",
+    "Migration from schema v22 backfills existing session absolute deadlines from the existing session created_at timestamp plus seven days; already-over-age sessions are expired, not granted a fresh seven days.",
+    "Missing, malformed or inconsistent absolute-expiry data fails closed; no runtime path treats a missing deadline as unlimited.",
+    "Policy revision enforcement and live grant checks remain independent and intact.",
+    "No production persistence, authority epoch, fencing, multi-instance or production transaction guarantee is claimed. SQLite is used only as the existing Core Lite candidate.",
+    "Only the task JSON, Mother Core Core Lite database/identity code and listed schema/session regression tests change. No Android/Windows source or builds, dependency, CI, branch protection, required-ci, P0/P1/P2, CANDIDATE, GAP_CODE, RRS or Voice changes.",
+    "Focused Owner and Device session tests, complete Core Lite unit suite, task validation, reuse-first validation, policy checks, DCO and required-ci pass on the final PR head.",
+    "Migration backfills Device session-family expiry from the original root of the replaced_by_session_id lineage, not from the latest replacement row's created_at; ambiguous/cyclic lineage fails closed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-session-absolute-expiry-001.json",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_tasks.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/desktop/**",
+    "apps/mother-desktop/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-session-absolute-expiry-001.json",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_tasks.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner-approved seven-day absolute-expiry decision recorded in merged PR #923.",
+    "Core Lite policy-version implementation merged in PR #921; Issue #920 closed.",
+    "Schema v22 is current at the base commit."
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-session-expiry-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md §14",
+    "ADR-0011 Core Lite dev/test-only boundary"
+  ],
+  "required_checks": [
+    "PYTHONPATH=apps/mother-core/src python -m unittest apps.mother-core.tests.test_identity_api",
+    "PYTHONPATH=apps/mother-core/src python -m unittest apps.mother-core.tests.test_device_sessions",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-session-absolute-expiry-001-v1",
+  "approval_reason": "The Owner explicitly selected a hard seven-day absolute session ceiling and instructed continuation of 041. This task implements that exact policy in the Core Lite dev/test harness only; it does not make a production persistence or authority decision.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected schema v22: auth_sessions and device_sessions persist created_at/expires_at; Device renewal creates a replacement session row, so family expiry must be carried across the replacement.",
+      "Inspected Owner session issuance and desktop extension: Owner expiry is extended in place while created_at remains immutable; absolute deadline must remain independent of expires_at.",
+      "Inspected Device issue/renewal: renewal currently sets a fresh expires_at and a new created_at, so explicit family absolute expiry must be selected from the prior session and copied unchanged.",
+      "Inspected Owner session validity/remaining-time checks, _require_active_owner_session and Device get/renewal challenge paths; each is a required enforcement boundary.",
+      "Inspected schema version assertions in test_core.py, test_device_sessions.py, test_identity_api.py, test_owner_memory.py, test_operations.py and test_tasks.py; all require a v23 compatibility update.",
+      "Inspected device_sessions.replaced_by_session_id lineage and updated the v22 migration plan to backfill from the original family root rather than the most recent token row."
+    ],
+    "platform_api_review": [
+      "Reuse the existing Core Lite sqlite3 migration and IdentityStore transaction primitives. No external service, clock API or platform runtime is introduced."
+    ],
+    "approved_dependency_review": [
+      "No new dependency. Use existing Python standard library datetime/sqlite3 and current Mother Core test stack."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Core Lite IdentityStore and SQLite schema migration",
+        "upstream": "internal: apps/mother-core/src/glafira_core/database.py and identity.py",
+        "version": "main@9a3ebc05fb2a9e57e7acadbaea7912ef1958b1fd",
+        "evidence": "The current Core Lite harness already persists Owner and Device session created_at/expires_at values and performs session renewal within local SQLite transactions. Explicit absolute expiry can be added to the existing session tables and carried across the existing Device renewal chain.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code and Python standard library; no new third-party code or license change.",
+        "maintenance_security": "Uses the current database migration chain and fail-closed IdentityStore validation. Explicit stored deadlines avoid deriving a new deadline on each token renewal.",
+        "platform_compatibility": "Existing Mother Core Python 3.12 Core Lite runtime and SQLite test harness.",
+        "resource_impact": "Two timestamp columns and indexed/row-local expiry comparisons; no external service or new worker.",
+        "architecture_data_boundary_fit": "Core Lite dev/test harness only. Does not establish production persistence, authority, fencing, multi-instance or production transaction guarantees.",
+        "integration_effort": "One schema migration, session issuance/renewal/validation changes, migration backfill and deterministic tests.",
+        "migration_exit": "Revert the Core Lite migration and session changes together under the existing application rollback policy; no external state migration or dependency changes."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing Core Lite SQLite schema migration and IdentityStore session lifecycle methods.",
+    "integration_boundary": "Schema v23 in database.py; Owner/Device session lifecycle in identity.py; targeted Core Lite migration and session tests only.",
+    "rationale": "The existing harness already stores immutable creation timestamps and local transactional session renewal. An explicit family absolute-expiry field makes the seven-day boundary durable and unambiguous across Device token replacement while remaining strictly within the dev/test harness.",
+    "reviewed_at": "2026-12-17T09:06:19Z"
+  }
+}

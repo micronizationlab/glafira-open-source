@@ -460,16 +460,36 @@ class DeviceSessionStoreTests(unittest.TestCase):
 
         with self.database.connection() as connection:
             previous = connection.execute(
-                "SELECT revoked_at, replaced_by_session_id FROM device_sessions WHERE token_hash=?",
+                """SELECT revoked_at, replaced_by_session_id, absolute_expires_at
+                   FROM device_sessions WHERE token_hash=?""",
                 (hashlib.sha256(old_token.encode("utf-8")).hexdigest(),),
             ).fetchone()
         self.assertIsNotNone(previous["revoked_at"])
         self.assertEqual(previous["replaced_by_session_id"], self.store.get_device_session(new_token)["session_id"])
+        with self.database.connection() as connection:
+            renewed_deadline = connection.execute(
+                "SELECT absolute_expires_at FROM device_sessions WHERE token_hash=?",
+                (hashlib.sha256(new_token.encode("utf-8")).hexdigest(),),
+            ).fetchone()["absolute_expires_at"]
+        self.assertEqual(renewed_deadline, previous["absolute_expires_at"])
 
         with self.assertRaises(IdentityDeviceSessionInvalidError):
             self.store.renew_device_session(
                 old_token, challenge["challenge_id"], signature
             )
+
+    def test_device_absolute_expiry_blocks_session_and_renewal(self) -> None:
+        issued = self._issue()
+        token = str(issued["access_token"])
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE device_sessions SET absolute_expires_at=? WHERE token_hash=?",
+                ("2000-01-01T00:00:00Z", token_hash),
+            )
+        self.assertIsNone(self.store.get_device_session(token))
+        with self.assertRaises(IdentityDeviceSessionInvalidError):
+            self.store.start_device_session_renewal_challenge(token)
 
     def test_device_revocation_invalidates_sessions_and_both_permission_grants(self) -> None:
         self.store.set_device_operations_write(self.device_id, True, self.owner_token)
@@ -778,11 +798,11 @@ class DeviceSessionStoreTests(unittest.TestCase):
 
         self.database.initialize()
 
-        self.assertEqual(SCHEMA_VERSION, 22)
+        self.assertEqual(SCHEMA_VERSION, 23)
         self.assertTrue(self.store.owner_exists())
         with self.database.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 22
+                connection.execute("PRAGMA user_version").fetchone()[0], 23
             )
             device = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?",
