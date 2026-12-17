@@ -181,5 +181,22 @@ class NotificationOutboxTests(unittest.TestCase):
             self.assertTrue(row["next_attempt_at"].startswith("2026-01-01"))
 
 
+    def test_notification_deadline_inputs_reject_naive_datetimes(self):
+        naive = datetime(2026, 1, 1, 12, 0, 0)
+        with self.db.connection() as connection:
+            with self.assertRaisesRegex(ValueError, "timezone-aware"):
+                NotificationOutbox.snapshot(
+                    connection, source_event_id="evt-naive-time",
+                    safe_message="A security event needs review",
+                    opaque_reference="opaque", created_at=naive,
+                )
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            self.outbox.poll(device_id="device-a", now=naive)
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            self.outbox.acknowledge(
+                device_id="device-a", obligation_id="missing-obligation", now=naive,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
