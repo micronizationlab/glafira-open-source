@@ -474,6 +474,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         secret = "d" * 48
         password = "a sufficiently long owner password"
         with self.client(secret) as client:
+            # This route test exercises saga/API semantics, not Windows EFS support;
+            # EFS enforcement is covered by BridgeCertificateStore-specific tests.
+            client.app.state.bridge_certificate_store._key_protector = lambda _path: None
+            client.app.state.bridge_certificate_store._key_verifier = lambda _descriptor: None
             self.assertEqual(
                 client.post(
                     "/auth/setup",

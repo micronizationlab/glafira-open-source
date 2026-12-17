@@ -243,6 +243,7 @@ class BridgeTlsSagaTests(unittest.TestCase):
         target = {"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765}
         fingerprint = "9" * 64
         store.active = target
+        store.generations[generation] = True
         store.snapshots[operation_id] = {
             "operation_id": operation_id,
             "action": "activate",
