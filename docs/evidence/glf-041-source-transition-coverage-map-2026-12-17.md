@@ -125,3 +125,21 @@ The distinction between arbitrary malformed requests and validated security-stat
 | Production deployment / Android end-to-end | **NOT PROVEN** | No inference about production network isolation, SPKI trust, server authority or rollout |
 
 This supersedes the earlier statement that the Core Lite non-loopback discrepancy remained open. 041 remains INCOMPLETE for the other unresolved gates.
+
+
+## 2026-12-17 controlling Owner-decision and implementation delta — Issue #1090
+
+| Transition / contract family | Current evidence | State and boundary |
+|---|---|---|
+| Audit retention/access/legal hold/export | #967/#970/#978/#983; Core Lite retention defaults SECURITY 365d, OPERATION 365d, DELIVERY 90d, AUTHORITY 7y; Owner legal-hold authority; Owner + granted Security Auditor reads; Owner-only redacted export | Core Lite implementation evidence; production storage/durability/legal compliance not inferred |
+| Recovery notifications | #932 outbox, #964 immutable event-time recipient snapshot, #979 authenticated Device polling/ACK; bounded exponential full-jitter retry and seven-day expiry | Core Lite only; delivery and acknowledgement remain distinct |
+| Recovery concurrent starts/failure | #903 distinct ID conflicts; #907 failure injection | Core Lite behavior; no cross-instance fencing claim |
+| Session absolute expiry | #925 seven-day absolute session-family deadline | Core Lite protected-write enforcement; production clock authority/rollback guarantee open |
+| Policy revision | #921 commit-time protected-write revision check | Core Lite only; production persistence/authority not selected |
+| Device public-key rotation | #915 source assessment; Issue #1090 records accepted plan (stable Device ID, old+new proof, 24h transition, session revoke at commit, critical grant Owner reapproval) | No rotation runtime; critical-grant classification and tests remain open; lost/compromised old key fails closed |
+| Generic step-up | #989 acceptance worksheet; Owner selected risk model C | Per-action mapping remains unaccepted; no generic runtime |
+| Android TLS | #911/#1016/#1017 evidence; Owner accepted OkHttp CertificatePinner + SPKI SHA-256 current/backup direction | Actual authenticated pins, canonical hostname and permitted no-build validation path absent |
+| Core Lite network isolation | #919/#922 | OQ-041-015 closed only for executable loopback-only local boundary |
+| Bridge TLS lifecycle | #1058 | Core Lite filesystem/SQLite saga only; production/distributed guarantees open |
+
+**041 remains INCOMPLETE.** DeepSeek control review remains NOT_PERFORMED. 047 and 042 remain paused.
