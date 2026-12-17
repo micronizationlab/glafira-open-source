@@ -1,8 +1,8 @@
 # GLAFIRA 041 — Core Lite Device key-rotation source evidence
 
-**Inspection date:** 2026-12-17  
-**Inspected main commit:** `298978b5b669786600d7647cbb53764d61ea915f`  
-**Source files:**  
+**Inspection date:** 2026-12-17
+**Inspected main commit:** `298978b5b669786600d7647cbb53764d61ea915f`
+**Source files:**
 - `apps/mother-core/src/glafira_core/database.py` — blob `abca9650653d077d3ac95ec04d8925f15c5332c6`
 - `apps/mother-core/src/glafira_core/identity.py` — blob `cc8a0aa8062ba3ee124e090cfc0f10815a67dee4`
 
