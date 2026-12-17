@@ -1,1 +1,1 @@
-"""Isolated Python plugin-host integration testbed."""\n
+"""Isolated Python plugin-host integration testbed."""
