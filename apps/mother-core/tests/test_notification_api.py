@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -149,6 +150,24 @@ class AuthenticatedNotificationApiTests(unittest.TestCase):
             f"/devices/notifications/{obligation_id}/ack", headers=headers
         )
         self.assertEqual(ack.status_code, 401)
+
+
+    def test_expired_device_session_cannot_poll_or_ack(self) -> None:
+        obligation_id = self._seed_notification()
+        token_hash = hashlib.sha256(self.device_a["token"].encode("utf-8")).hexdigest()
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE device_sessions SET expires_at=?, absolute_expires_at=? WHERE token_hash=?",
+                ("2000-01-01T00:00:00.000Z", "2000-01-01T00:00:00.000Z", token_hash),
+            )
+        headers = {"Authorization": f"Bearer {self.device_a['token']}"}
+        poll = self.client.get("/devices/notifications", headers=headers)
+        self.assertEqual(poll.status_code, 401)
+        ack = self.client.post(
+            f"/devices/notifications/{obligation_id}/ack", headers=headers
+        )
+        self.assertEqual(ack.status_code, 401)
+
 
 
 if __name__ == "__main__":
