@@ -67,3 +67,33 @@ First use: Core Lite deterministic tests and contract conformance only, after a 
 ## Rollback
 
 Remove this single candidate memo and its task record. No runtime state or dependency migration is involved.
+
+
+## 7. Current-source evidence map — 2026-12-17
+
+**Inspected main:** `c843e03f292f15d522c9bebfc1c360e9c897f608`. This appendix adds source evidence without accepting the candidate or selecting a clock authority.
+
+| Domain | Current persisted/observed time behavior | Clock/deadline gap |
+|---|---|---|
+| Owner and Device sessions | Core Lite session rows persist UTC-normalized creation, shorter expiry and immutable `absolute_expires_at`; the seven-day family ceiling is preserved across renewal | Current identity helper uses UTC wall-clock instants. No rollback-resistant production clock or high-water authority is selected |
+| Device token renewal | Renewal samples time after the SQLite writer lock, validates shorter and absolute expiry, and carries forward the original absolute deadline | UTC normalization does not prevent wall-clock rollback or forward jumps |
+| Notifications | Outbox persists fixed `expires_at` and `next_attempt_at`; polling expires overdue obligations and retries only while expiry remains in the future | Retry deadlines and fixed expiry depend on persisted UTC instants; restart and clock-adjustment policy remains unselected |
+| Audit retention | Audit append normalizes event timestamps to UTC and persists class-specific `retention_until`; AUTHORITY retention uses calendar-year arithmetic | Calendar boundary behavior is implemented in Core Lite but does not establish a trusted production time source |
+| Device public-key rotation | Owner policy selects a 24-hour transition from accepted initiation to commit/expiry | No rotation state or expiry enforcement exists in current runtime; production time policy remains a prerequisite |
+
+### 7.1 Required test scenarios
+
+- Wall-clock rollback after a session/notification/rotation deadline has been persisted.
+- Forward jump that expires a session or obligation prematurely.
+- Process restart between creation and expiry of each persisted deadline.
+- Malformed, missing, offset-naive or precision-truncated persisted timestamps.
+- Exact-boundary equality for session expiry, notification expiry and the future rotation transition.
+- Leap-day and calendar-year retention boundaries.
+- Client clock skew versus Mother Core wall clock.
+- Retry scheduling after expiry, proving retry never extends the fixed source-event expiry.
+
+### 7.2 Deliberate non-decisions
+
+No trusted-time provider, skew bound, rollback high-water algorithm, fallback clock, monotonic persistence model, database, authority, fencing or multi-instance coordination is selected. A process/boot-scoped monotonic reading cannot be persisted as a portable cross-restart deadline. UTC timestamps are representations of instants, not proof that the wall clock is trustworthy.
+
+The candidate remains evidence/intake only. Core Lite is a dev/test harness. No ADR status, BLOCK_REGISTRY, runtime, schema, dependency, Android/Windows source/build or CI/workflow is changed. 047 and 042 remain paused.
