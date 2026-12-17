@@ -19,22 +19,35 @@ class NotificationOutboxTests(unittest.TestCase):
         self.db = Database(Path(self.temp.name) / "core.sqlite3")
         self.db.initialize()
         self.outbox = NotificationOutbox(self.db)
+        with self.db.connection() as connection:
+            for device in ("device-a", "device-b"):
+                connection.execute(
+                    "INSERT INTO trusted_devices(device_id,device_name,public_key,key_fingerprint,status,created_at) VALUES(?,?,?,?,?,?)",
+                    (device, device, "public-key-" + device, "fingerprint-" + device, "trusted", "2026-01-01T00:00:00Z"),
+                )
+
+    def add_trusted_device(self, device):
+        with self.db.connection() as connection:
+            connection.execute(
+                "INSERT INTO trusted_devices(device_id,device_name,public_key,key_fingerprint,status,created_at) VALUES(?,?,?,?,?,?)",
+                (device, device, "public-key-" + device, "fingerprint-" + device, "trusted", "2026-01-01T00:00:00Z"),
+            )
 
     def test_event_time_recipient_snapshot_is_immutable_and_idempotent(self):
         with self.db.connection() as connection:
             self.assertEqual(NotificationOutbox.snapshot(connection, source_event_id="evt-1",
-                recipients=["device-a", "device-b"], safe_message="A security event needs review",
-                opaque_reference="ref-1"), 2)
+                safe_message="A security event needs review", opaque_reference="ref-1"), 2)
+        self.add_trusted_device("device-c")
+        with self.db.connection() as connection:
             self.assertEqual(NotificationOutbox.snapshot(connection, source_event_id="evt-1",
-                recipients=["device-a", "device-b", "device-c"], safe_message="A security event needs review",
-                opaque_reference="ref-1"), 1)
+                safe_message="A security event needs review", opaque_reference="ref-1"), 0)
         self.assertEqual(len(self.outbox.poll(device_id="device-a")), 1)
         self.assertEqual(self.outbox.poll(device_id="device-c"), [])
 
     def test_delivery_and_acknowledgement_are_separate_and_device_scoped(self):
         now = datetime.now(timezone.utc)
         with self.db.connection() as connection:
-            NotificationOutbox.snapshot(connection, source_event_id="evt-2", recipients=["device-a"],
+            NotificationOutbox.snapshot(connection, source_event_id="evt-2",
                 safe_message="A security event needs review", opaque_reference="opaque", created_at=now)
         item = self.outbox.poll(device_id="device-a", now=now)[0]
         self.assertFalse(self.outbox.acknowledge(device_id="device-b", obligation_id=item["obligation_id"], now=now))
@@ -44,21 +57,21 @@ class NotificationOutboxTests(unittest.TestCase):
     def test_expiry_is_hard_seven_day_boundary(self):
         created = datetime(2026, 1, 1, tzinfo=timezone.utc)
         with self.db.connection() as connection:
-            NotificationOutbox.snapshot(connection, source_event_id="evt-3", recipients=["device-a"],
+            NotificationOutbox.snapshot(connection, source_event_id="evt-3",
                 safe_message="A security event needs review", opaque_reference="opaque", created_at=created)
         self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(days=7)), [])
 
     def test_rejects_unapproved_free_form_message(self):
         with self.db.connection() as connection:
             with self.assertRaises(ValueError):
-                NotificationOutbox.snapshot(connection, source_event_id="evt-x", recipients=["device-a"],
+                NotificationOutbox.snapshot(connection, source_event_id="evt-x",
                     safe_message="private recovery token 123", opaque_reference="opaque")
 
     def test_retry_persists_attempt_without_extending_expiry(self):
         outbox = NotificationOutbox(self.db, random_source=FixedRandom())
         created = datetime(2026, 1, 1, tzinfo=timezone.utc)
         with self.db.connection() as connection:
-            NotificationOutbox.snapshot(connection, source_event_id="evt-4", recipients=["device-a"],
+            NotificationOutbox.snapshot(connection, source_event_id="evt-4",
                 safe_message="A security event needs review", opaque_reference="opaque", created_at=created)
         self.assertTrue(outbox.schedule_retry(obligation_id="evt-4:device-a", now=created))
         self.assertFalse(outbox.schedule_retry(obligation_id="evt-4:device-a", now=created))
