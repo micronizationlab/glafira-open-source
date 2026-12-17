@@ -749,5 +749,37 @@ class AuditJournalTests(unittest.TestCase):
 
 
 
+    def test_purge_uses_inclusive_retention_deadline_boundary(self):
+        with self.db.connection() as connection:
+            AuditJournal.append(
+                connection, event_id="evt-retention-boundary", event_class="DELIVERY",
+                event_type="delivery.test_event", metadata={"action": "delivery.test"},
+                occurred_at="2025-01-01T00:00:00Z",
+            )
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            before = AuditJournal.purge_expired(
+                connection, purge_id="purge-before-boundary",
+                now="2025-03-31T23:59:59.999Z",
+            )
+            self.assertEqual(before, 0)
+            remains = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-retention-boundary'"
+            ).fetchone()
+            self.assertIsNotNone(remains)
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            removed = AuditJournal.purge_expired(
+                connection, purge_id="purge-at-boundary",
+                now="2025-04-01T00:00:00Z",
+            )
+            self.assertEqual(removed, 1)
+            remains = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-retention-boundary'"
+            ).fetchone()
+            self.assertIsNone(remains)
+
+
+
 if __name__ == "__main__":
     unittest.main()
