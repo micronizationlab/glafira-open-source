@@ -122,5 +122,35 @@ class AuditJournalTests(unittest.TestCase):
             self.assertIsNone(row)
 
 
+    def test_audit_writer_can_append_after_injected_storage_failure_is_removed(self):
+        with self.db.connection() as connection:
+            connection.execute("""
+                CREATE TRIGGER fail_audit_insert_recovery
+                BEFORE INSERT ON audit_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated audit storage failure');
+                END
+            """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db.connection() as connection:
+                AuditJournal.append(
+                    connection, event_id="evt-failure-then-recover",
+                    event_class="SECURITY", event_type="session.created",
+                    metadata={"action": "session.create"},
+                )
+        with self.db.connection() as connection:
+            connection.execute("DROP TRIGGER fail_audit_insert_recovery")
+            AuditJournal.append(
+                connection, event_id="evt-after-storage-recovery",
+                event_class="SECURITY", event_type="session.created",
+                metadata={"action": "session.create"},
+            )
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT event_id FROM audit_events WHERE event_id='evt-after-storage-recovery'"
+            ).fetchone()
+            self.assertEqual(row["event_id"], "evt-after-storage-recovery")
+
+
 if __name__ == "__main__":
     unittest.main()
