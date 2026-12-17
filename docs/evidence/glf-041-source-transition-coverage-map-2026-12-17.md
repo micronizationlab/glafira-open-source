@@ -10,7 +10,7 @@
 | Device session issue, renewal, self-revocation | #965 — SECURITY events in the existing transaction | No new notification source mapping accepted | Merged |
 | Device notification poll and ACK | N/A — delivery receipt is not an Audit source event | #979 — authenticated Device-bound polling/ACK | Merged |
 | Device revocation cleanup of existing obligations | #959 records Device revocation | #982 — marks only the revoked Device's existing obligations terminal; no redirection | Merged |
-| Bridge TLS stage/activate/disable/retire | No runtime Audit integration | No notification source mapping accepted | Cross-resource protocol candidate documented in #988; runtime remains blocked |
+| Bridge TLS stage/activate/disable/retire | No runtime Audit integration | No notification source mapping accepted | Cross-resource protocol candidate documented in merged #994; runtime remains blocked |
 
 ## Shared helper and failure evidence
 
@@ -23,7 +23,10 @@
 - #983 — pseudonymize exported event IDs to prevent embedded session-reference leakage; merged.
 - #986 — current route-level Owner proof guard inventory; merged.
 - #988 — Bridge TLS filesystem/Audit reconciliation candidate protocol; open.
-- #989 — per-action generic step-up acceptance worksheet; open.
+- #989 — per-action generic step-up acceptance worksheet; merged as evidence only, with no proof values accepted.
+- #994 — Bridge TLS filesystem/Audit reconciliation candidate contract; merged, runtime not implemented.
+- #993 — Android OkHttp source/dependency readiness inventory; open.
+- #995 — checked Owner authentication failure Audit integration; open, CI running.
 
 ## Coverage boundaries
 
@@ -38,7 +41,7 @@
 - Generic step-up per-action proof mapping remains unaccepted; #989 merged the exact missing Owner acceptance worksheet, without selecting any tier/factor/freshness/TTL/replay or critical-permission values.
 - Device key rotation operation allowlist and authority/persistence/commit boundary unresolved.
 - TLS current+backup SPKI pins and permitted Android source-validation path absent.
-- Bridge TLS cross-resource intent/completion/reconciliation candidate documented in #988; runtime integration remains unresolved.
+- Bridge TLS cross-resource intent/completion/reconciliation candidate documented in #994; runtime integration remains unresolved.
 - Production authority/fencing/persistence remains unselected; PR #899 remains Draft.
 
 041 remains incomplete. 047 and 042 remain paused.
