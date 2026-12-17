@@ -1,8 +1,8 @@
 # Python MCP plugin host — isolated testbed integration
 
-**Date:** 2026-12-17  
-**Issue:** #1079  
-**Runtime package:** `apps/plugin-host`  
+**Date:** 2026-12-17
+**Issue:** #1079
+**Runtime package:** `apps/plugin-host`
 **MCP SDK:** `mcp==2.3.0`
 
 ## Result
@@ -17,7 +17,7 @@ The flow exercises:
 - MCP server startup, client initialization and tool discovery;
 - one-shot worker subprocess request/response limits and timeout.
 
-The test is part of `apps/plugin-host/tests` and therefore runs in the existing Soft CI plugin-host test command.
+The test is part of `apps/plugin-host/tests` and runs in the PR Gate plugin-host test command.
 
 ## Integration boundary
 
