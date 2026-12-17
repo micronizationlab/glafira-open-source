@@ -778,3 +778,27 @@ This section supersedes the stale active-PR status in section 25. Earlier entrie
 - Do not create Audit rows for arbitrary malformed unauthenticated requests without an accepted bounded policy; no notification recipients are inferred for Desktop handoff events.
 
 No new event catalogue or runtime change is accepted. Core Lite only. PR #899 remains Draft; 047/042 remain paused.
+
+
+## 31. Audit implementation status correction — after #931/#937/#958/#967/#970/#978/#983/#1013/#1020
+
+The older OQ-041-005 rows describing the Audit writer, access/export and retention lifecycle as absent are historical and superseded by the merged Core Lite implementation:
+
+- **Writer and append-only guard:** #931 implements the Core Lite SQLite AuditJournal; append uses the caller-owned transaction, an explicit metadata allowlist and forbidden sensitive-field checks. Database triggers reject event UPDATE/DELETE outside the controlled purge path.
+- **Failure behavior:** #937 injects append/storage failure and verifies no success event or state survives the failed caller transaction. #978 proves reader/export fails closed when its access-audit append cannot commit.
+- **Access and export:** #967 provides Owner and active read-only Security Auditor access, with Owner-only bounded redacted export and audit-of-audit events. #983 hashes event IDs when opaque session references are embedded to avoid leaking those references in exports.
+- **Legal holds:** #958 implements Owner-only idempotent release with an Audit event. #970 implements bounded expiry purge, active-hold matching, savepoint rollback and a purge audit event. #1013 reconciles the legal-hold lifecycle contract.
+- **Failure matrix:** #1020 maps current append, read/export, hold and purge failure cases to the exact Core Lite tests.
+
+### Current retention/access policy boundary
+
+PR #923 records SECURITY 365 days, AUTHORITY 7 years, OPERATION 365 days and DELIVERY 90 days as proposed operational defaults. The packet explicitly requires jurisdiction/legal validation; the code implementing those defaults is not legal advice or a validated regulatory retention schedule. Owner-only legal hold, Owner + read-only Security Auditor access and Owner-only redacted export are the recorded policy boundaries.
+
+### Remaining Audit gates
+
+1. SQLite AuditJournal and its caller-owned transaction are Core Lite dev/test evidence only. No production durable store, backup/restore, disaster recovery, tamper-resistant external anchor or multi-instance transaction guarantee is established.
+2. Audit integration is present for selected Owner recovery, Owner bootstrap/login/logout, failed Owner authentication and Device authority/session transitions. It is not proof that every protected identity/Bridge transition has an accepted Audit event.
+3. Desktop handoff success is audited; validated expiry/supersession/cancellation cleanup still has no accepted dedicated failure-event catalogue. Arbitrary malformed unauthenticated requests are not promoted to Audit events.
+4. Jurisdiction/legal review of numeric retention defaults remains outstanding.
+
+**Disposition:** OQ-041-005 is CLOSED_FOR_CORE_LITE_WRITER_ACCESS_RETENTION_AND_FAILURE_EVIDENCE, but OPEN for production durability/backup/restore, full source-transition coverage and legal validation. Do not label Audit production-ready or legally compliant.

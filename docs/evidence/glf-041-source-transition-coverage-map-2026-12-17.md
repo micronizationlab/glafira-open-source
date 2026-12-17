@@ -113,3 +113,19 @@ The distinction between arbitrary malformed requests and validated security-stat
 | Device revocation | #982 and #1025 | Existing obligations for exact revoked Device become revoked; no ACK fabrication or redirection | Production/multi-instance guarantee absent |
 
 Current Android source tree has no notification-named source file and code search for notification polling/ACK under apps/android returns no matches. Therefore the server-side notification subsystem is not equivalent to end-to-end Android notification delivery.
+
+
+## Audit source and lifecycle coverage correction — merged Core Lite evidence
+
+| Audit capability | Merged PRs | Current result | Remaining boundary |
+|---|---|---|---|
+| Append-only writer / metadata policy | #931 | Caller-owned SQLite transaction, append-only guards, bounded allowlist/redaction | Core Lite only; production durability unselected |
+| Append failure injection | #937 | Storage failure propagates; no event/success state persists; caller transaction rollback tested | Production store/backup failure model open |
+| Owner / Security Auditor read and export | #967 | Owner + active read-only Auditor read; Owner-only bounded redacted export; access/export are audited | Not every route/source transition integrated |
+| Access-journal failure | #978 | Reader/export fails closed if access Audit append cannot commit | Production access audit durability open |
+| Export reference redaction | #983 | Opaque session references embedded in event IDs are hashed on export | Does not establish external tamper-proof anchoring |
+| Legal-hold release and purge | #958/#970/#1013 | Owner-only idempotent release, active-hold matching, bounded purge, savepoint rollback and purge audit | Numeric retention defaults require jurisdiction/legal validation |
+| Failure matrix | #1020 | Current Core Lite failure cases mapped to tests | Cross-resource/production failure model open |
+| Selected identity transitions | #959/#964/#966/#1005 | Device authority, Owner recovery, Owner login/logout/bootstrap and failed Owner auth integrated | Desktop handoff validated cleanup and other unaccepted source families remain gaps |
+
+The recorded retention defaults are SECURITY 365d, AUTHORITY 7y, OPERATION 365d, DELIVERY 90d; these remain proposed operational defaults pending legal/jurisdiction validation. No production durability or compliance claim.
