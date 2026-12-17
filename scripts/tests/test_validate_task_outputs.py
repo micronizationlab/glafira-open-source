@@ -33,6 +33,7 @@ class TaskOutputPresenceTests(unittest.TestCase):
                 "legacy_schema_versions": ["1.0.0", "1.1.0", "1.2.0"],
                 "explicit_output_paths_field": "required_output_paths",
                 "legacy_output_inference": True,
+                "deferred_output_allowlist": [],
             },
         )
         self.base = self._commit("base")
@@ -59,6 +60,53 @@ class TaskOutputPresenceTests(unittest.TestCase):
             target.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
         else:
             target.write_text(str(value), encoding="utf-8")
+
+
+    def _deferred_entry(self, paths=None, artifact=None):
+        return {
+            "task_id": "desktop-lockfile-baseline-513",
+            "idempotency_key": "desktop-lockfile-baseline-513-v1",
+            "paths": paths or [
+                "apps/mother-desktop/package-lock.json",
+                "apps/mother-desktop/src-tauri/Cargo.lock",
+            ],
+            "artifact": artifact or {
+                "source_run_id": "49458677017",
+                "source_sha": "0678c17a35dd1b8cd4861c89b30048c6322c0fee",
+                "source_branch": "fix/desktop-workflow-input-context-2026-12-15",
+                "artifact_id": "16841801290",
+                "artifact_name": "GLAFIRA-Desktop-Dependency-Lock-Baseline",
+                "artifact_digest": "sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c",
+                "target_branch": "maintenance/desktop-lockfiles-513",
+                "promotion_workflow": ".github/workflows/desktop-lockfile-baseline.yml",
+            },
+            "reason": "Trusted exact-artifact promotion only.",
+        }
+
+    def _set_base_deferred_policy(self, entries):
+        policy = json.loads((self.repo / POLICY_PATH).read_text(encoding="utf-8"))
+        policy["deferred_output_allowlist"] = entries
+        self._write(POLICY_PATH, policy)
+        self.base = self._commit("base policy with deferred-output allowlist")
+
+    def _desktop_task(self, outputs=None, allowed=None, forbidden=None, idempotency_key="desktop-lockfile-baseline-513-v1"):
+        outputs = outputs or [
+            TASK_PATH,
+            "apps/mother-desktop/package-lock.json",
+            "apps/mother-desktop/src-tauri/Cargo.lock",
+        ]
+        return {
+            "schema_version": "1.3.0",
+            "task_id": "desktop-lockfile-baseline-513",
+            "idempotency_key": idempotency_key,
+            "required_output_paths": outputs,
+            "allowed_paths": allowed if allowed is not None else [
+                TASK_PATH,
+                "apps/mother-desktop/package-lock.json",
+                "apps/mother-desktop/src-tauri/Cargo.lock",
+            ],
+            "forbidden_paths": forbidden or [],
+        }
 
     def _task(self, outputs=None, allowed=None, forbidden=None, schema="1.3.0"):
         task = {
@@ -250,6 +298,101 @@ class TaskOutputPresenceTests(unittest.TestCase):
         result = self._validate("2026-12-14T09:00:00Z")
         self.assertEqual(result.returncode, 1)
         self.assertIn("missing from PR head tree", result.stderr)
+
+
+    def test_exact_base_allowlist_defers_only_two_desktop_lockfiles(self):
+        self._set_base_deferred_policy([self._deferred_entry()])
+        self._add_task(self._desktop_task())
+        self._commit("add desktop lockfile task with exact deferred outputs")
+        result = self._validate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("deferred exactly 2 output(s)", result.stdout)
+
+    def test_pr_head_cannot_self_authorize_deferred_outputs(self):
+        self._add_task(self._desktop_task())
+        policy = json.loads((self.repo / POLICY_PATH).read_text(encoding="utf-8"))
+        policy["deferred_output_allowlist"] = [self._deferred_entry()]
+        self._write(POLICY_PATH, policy)
+        self._commit("attempt to self-authorize deferred outputs in PR head")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("missing from PR head tree", result.stderr)
+
+    def test_wrong_idempotency_key_fails_closed(self):
+        self._set_base_deferred_policy([self._deferred_entry()])
+        self._add_task(self._desktop_task(idempotency_key="wrong-key"))
+        self._commit("add task with wrong deferred-output idempotency key")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("idempotency_key does not match", result.stderr)
+
+    def test_deferred_outputs_must_remain_in_required_output_paths(self):
+        self._set_base_deferred_policy([self._deferred_entry()])
+        self._add_task(self._desktop_task(outputs=[TASK_PATH]))
+        self._commit("omit deferred outputs from task declaration")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("remain in required_output_paths", result.stderr)
+
+    def test_deferred_outputs_must_be_allowed_and_not_forbidden(self):
+        self._set_base_deferred_policy([self._deferred_entry()])
+        self._add_task(self._desktop_task(allowed=[TASK_PATH]))
+        self._commit("defer output outside allowed paths")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("outside task allowed_paths", result.stderr)
+
+    def test_deferred_outputs_cannot_be_manually_added_to_pr_diff(self):
+        self._set_base_deferred_policy([self._deferred_entry()])
+        self._add_task(self._desktop_task())
+        self._write("apps/mother-desktop/package-lock.json", "manual\n")
+        self._commit("attempt to manually add deferred output")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("must not be manually present", result.stderr)
+
+    def test_deferred_outputs_must_be_absent_from_base(self):
+        self._write("apps/mother-desktop/package-lock.json", "pre-existing\n")
+        self._set_base_deferred_policy([self._deferred_entry()])
+        self._add_task(self._desktop_task())
+        self._commit("defer output already present in base")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("must be absent from both base and PR head", result.stderr)
+
+    def test_duplicate_deferred_allowlist_entries_fail(self):
+        entry = self._deferred_entry()
+        self._set_base_deferred_policy([entry, entry])
+        self._add_task(self._desktop_task())
+        self._commit("add duplicate deferred-output policy entries")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("duplicate deferred-output entries", result.stderr)
+
+    def test_deferred_artifact_identity_is_pinned(self):
+        artifact = dict(self._deferred_entry()["artifact"])
+        artifact["artifact_digest"] = "sha256:" + "0" * 64
+        entry = self._deferred_entry(artifact=artifact)
+        self._set_base_deferred_policy([entry])
+        self._add_task(self._desktop_task())
+        self._commit("add deferred-output entry with wrong artifact digest")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("artifact field artifact_digest", result.stderr)
+
+    def test_non_deferred_outputs_remain_strict(self):
+        self._set_base_deferred_policy([self._deferred_entry()])
+        outputs = [
+            TASK_PATH,
+            "apps/mother-desktop/package-lock.json",
+            "apps/mother-desktop/src-tauri/Cargo.lock",
+            "apps/core/ordinary.py",
+        ]
+        self._add_task(self._desktop_task(outputs=outputs, allowed=outputs))
+        self._commit("leave ordinary task output missing")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("apps/core/ordinary.py", result.stderr)
 
     def test_unrelated_pr_without_task_record_change_skips(self):
         self._write("apps/core/ordinary.py", "VALUE = 1\n")

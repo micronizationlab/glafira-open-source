@@ -1,5 +1,5 @@
 {
-  "policy_version": "1.1.0",
+  "policy_version": "1.2.0",
   "enforce_after": "2026-12-14T16:02:11.934Z",
   "grandfather_preexisting_prs": false,
   "new_task_schema_version": "1.3.0",
@@ -16,5 +16,26 @@
   "reject_absolute_paths": true,
   "reject_parent_traversal": true,
   "reject_symlinks": true,
-  "reject_directories": true
+  "reject_directories": true,
+  "deferred_output_allowlist": [
+    {
+      "task_id": "desktop-lockfile-baseline-513",
+      "idempotency_key": "desktop-lockfile-baseline-513-v1",
+      "paths": [
+        "apps/mother-desktop/package-lock.json",
+        "apps/mother-desktop/src-tauri/Cargo.lock"
+      ],
+      "artifact": {
+        "source_run_id": "49458677017",
+        "source_sha": "0678c17a35dd1b8cd4861c89b30048c6322c0fee",
+        "source_branch": "fix/desktop-workflow-input-context-2026-12-15",
+        "artifact_id": "16841801290",
+        "artifact_name": "GLAFIRA-Desktop-Dependency-Lock-Baseline",
+        "artifact_digest": "sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c",
+        "target_branch": "maintenance/desktop-lockfiles-513",
+        "promotion_workflow": ".github/workflows/desktop-lockfile-baseline.yml"
+      },
+      "reason": "The exact files are produced only by the trusted Desktop lockfile artifact promotion after PR validation; all other task outputs remain strict."
+    }
+  ]
 }
