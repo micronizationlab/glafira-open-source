@@ -131,6 +131,8 @@ class AuditJournal:
                                auditor_ref: str) -> None:
         if actor_type != "OWNER":
             raise PermissionError("only the Owner may grant Security Auditor access")
+        if not actor_ref or len(actor_ref) > 128:
+            raise ValueError("invalid Owner identity")
         if not auditor_ref or len(auditor_ref) > 128 or auditor_ref == actor_ref:
             raise ValueError("invalid Security Auditor identity")
         AuditJournal.ensure_schema(connection)
@@ -155,6 +157,8 @@ class AuditJournal:
                                 auditor_ref: str) -> bool:
         if actor_type != "OWNER":
             raise PermissionError("only the Owner may revoke Security Auditor access")
+        if not actor_ref or len(actor_ref) > 128:
+            raise ValueError("invalid Owner identity")
         if not auditor_ref or len(auditor_ref) > 128:
             raise ValueError("invalid Security Auditor identity")
         AuditJournal.ensure_schema(connection)
@@ -191,7 +195,9 @@ class AuditJournal:
             end_dt = datetime.fromisoformat(end.replace("Z", "+00:00"))
         except (AttributeError, ValueError) as exc:
             raise ValueError("audit range must use ISO-8601 timestamps with explicit offsets") from exc
-        if start_dt.tzinfo is None or end_dt.tzinfo is None or start_dt >= end_dt:
+        if (start_dt.tzinfo is None or end_dt.tzinfo is None
+                or start_dt.utcoffset() is None or end_dt.utcoffset() is None
+                or start_dt >= end_dt):
             raise ValueError("audit range must be timezone-aware and increasing")
         start_stamp = start_dt.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         end_stamp = end_dt.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
