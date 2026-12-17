@@ -1,0 +1,283 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-17",
+  "purpose": "Acquire source snapshots for reuse-first component audit; no runtime integration.",
+  "sources": [
+    {
+      "repository": "openai/openai-agents-python",
+      "category": "agents",
+      "reason": "OpenAI Agents SDK reference implementation",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "pydantic/pydantic-ai",
+      "category": "agents",
+      "reason": "Typed Python agent framework",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "langchain-ai/langchain",
+      "category": "agents",
+      "reason": "Agent and chain framework",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "langchain-ai/langgraph",
+      "category": "agents",
+      "reason": "Graph-based agent orchestration",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "microsoft/semantic-kernel",
+      "category": "agents",
+      "reason": "Cross-language agent and orchestration framework",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "microsoft/autogen",
+      "category": "agents",
+      "reason": "Multi-agent framework",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "google/adk-python",
+      "category": "agents",
+      "reason": "Google Agent Development Kit",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "agno-agi/agno",
+      "category": "agents",
+      "reason": "Agent framework and runtime",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "deepset-ai/haystack",
+      "category": "agents-rag",
+      "reason": "Retrieval and agent pipeline framework",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "crewAIInc/crewAI",
+      "category": "agents",
+      "reason": "Role-based multi-agent orchestration",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "JetBrains/koog",
+      "category": "agents-kotlin",
+      "reason": "Kotlin agent framework",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "langgenius/dify",
+      "category": "agent-platform",
+      "reason": "Workflow/agent application platform",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "n8n-io/n8n",
+      "category": "automation",
+      "reason": "Automation platform; source-available license review required",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "node-red/node-red",
+      "category": "automation",
+      "reason": "Flow-based automation platform",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "langflow-ai/langflow",
+      "category": "agent-platform",
+      "reason": "Visual agent and flow builder",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "modelcontextprotocol/servers",
+      "category": "mcp",
+      "reason": "Official/community MCP server examples",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "asg017/sqlite-vec",
+      "category": "memory-search",
+      "reason": "SQLite vector search extension",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "lancedb/lancedb",
+      "category": "memory-search",
+      "reason": "Embedded vector database",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "qdrant/qdrant",
+      "category": "memory-search",
+      "reason": "Vector search engine",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "pgvector/pgvector",
+      "category": "memory-search",
+      "reason": "PostgreSQL vector extension",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "milvus-io/milvus",
+      "category": "memory-search",
+      "reason": "Distributed vector database",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "open-policy-agent/opa",
+      "category": "policy",
+      "reason": "Policy engine",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "casbin/casbin",
+      "category": "policy",
+      "reason": "Authorization policy library",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "openbao/openbao",
+      "category": "secrets",
+      "reason": "Secrets management service; MPL review",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "restic/restic",
+      "category": "backup",
+      "reason": "Encrypted backup utility",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "kopia/kopia",
+      "category": "backup",
+      "reason": "Encrypted backup and snapshot tool",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "borgbackup/borg",
+      "category": "backup",
+      "reason": "Deduplicating encrypted backup",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "syncthing/syncthing",
+      "category": "sync",
+      "reason": "Peer-to-peer file synchronization; MPL review",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "ggml-org/whisper.cpp",
+      "category": "voice",
+      "reason": "Local speech-to-text runtime",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "k2-fsa/sherpa-onnx",
+      "category": "voice",
+      "reason": "Speech/audio runtime",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "OHF-Voice/piper1-gpl",
+      "category": "voice",
+      "reason": "TTS engine; GPL review required",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "open-telemetry/opentelemetry-python",
+      "category": "observability",
+      "reason": "Python OpenTelemetry SDK",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "open-telemetry/opentelemetry-rust",
+      "category": "observability",
+      "reason": "Rust OpenTelemetry SDK",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "open-telemetry/opentelemetry-js",
+      "category": "observability",
+      "reason": "JavaScript OpenTelemetry SDK",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "hynek/structlog",
+      "category": "observability",
+      "reason": "Structured logging library",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "grafana/k6",
+      "category": "testing-observability",
+      "reason": "Load testing; license review required",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "radix-ui/primitives",
+      "category": "ui",
+      "reason": "Accessible React primitives",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "shadcn-ui/ui",
+      "category": "ui",
+      "reason": "Reusable UI component source",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "TanStack/table",
+      "category": "ui",
+      "reason": "Headless table library",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "recharts/recharts",
+      "category": "ui",
+      "reason": "React charting library",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "patrykandpatrick/vico",
+      "category": "ui-android",
+      "reason": "Android charting library",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "lucide-icons/lucide",
+      "category": "ui",
+      "reason": "Icon library",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "temporalio/temporal",
+      "category": "workflow",
+      "reason": "Durable workflow engine",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "nats-io/nats-server",
+      "category": "messaging",
+      "reason": "NATS messaging server",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "rabbitmq/rabbitmq-server",
+      "category": "messaging",
+      "reason": "RabbitMQ messaging server; MPL review",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "minio/minio",
+      "category": "object-storage",
+      "reason": "Object storage server; AGPL review required",
+      "ref": "default-branch-head-at-acquisition-time"
+    }
+  ]
+}
