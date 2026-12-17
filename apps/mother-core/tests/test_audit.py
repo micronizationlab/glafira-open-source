@@ -100,9 +100,16 @@ class AuditJournalTests(unittest.TestCase):
                     event_type="session.created", metadata={"action": "session.create"},
                 )
         self.assertNotIn("session.create", str(raised.exception))
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db.connection() as connection:
+                AuditJournal.append(
+                    connection, event_id="evt-storage-failure-retry", event_class="SECURITY",
+                    event_type="session.created", metadata={"action": "session.create"},
+                )
         with self.db.connection() as connection:
             row = connection.execute(
-                "SELECT 1 FROM audit_events WHERE event_id='evt-storage-failure'"
+                "SELECT 1 FROM audit_events WHERE event_id IN "
+                "('evt-storage-failure','evt-storage-failure-retry')"
             ).fetchone()
             self.assertIsNone(row)
             total = connection.execute("SELECT COUNT(*) AS count FROM audit_events").fetchone()
