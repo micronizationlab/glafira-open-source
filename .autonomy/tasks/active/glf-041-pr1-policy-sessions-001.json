@@ -91,10 +91,10 @@
     "AGENTS.md reuse-first and Stage 1 implementation boundaries"
   ],
   "required_checks": [
-    "python -m unittest discover -s apps/mother-core/tests -p 'test_operations.py'",
-    "python -m unittest discover -s apps/mother-core/tests -p 'test_identity_api.py'",
-    "python -m unittest discover -s apps/mother-core/tests -p 'test_device_sessions.py'",
-    "python -m unittest discover -s apps/mother-core/tests -p 'test_device_session_ids.py'",
+    "PYTHONPATH=apps/mother-core/src python -m unittest discover -s apps/mother-core/tests -p 'test_operations.py'",
+    "PYTHONPATH=apps/mother-core/src python -m unittest discover -s apps/mother-core/tests -p 'test_identity_api.py'",
+    "PYTHONPATH=apps/mother-core/src python -m unittest discover -s apps/mother-core/tests -p 'test_device_sessions.py'",
+    "PYTHONPATH=apps/mother-core/src python -m unittest discover -s apps/mother-core/tests -p 'test_device_session_ids.py'",
     "python scripts/run_unit_tests.py --core-lite-only",
     "python scripts/validate_active_tasks.py",
     "python -m unittest scripts.tests.test_validate_reuse_first",
