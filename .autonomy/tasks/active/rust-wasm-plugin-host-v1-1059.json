@@ -1,0 +1,159 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "rust-wasm-plugin-host-v1-1059",
+  "title": "Implement isolated Rust WebAssembly plugin host v1",
+  "module": "rust-plugin-host",
+  "goal": "Build a separately deployable Rust/Wasm plugin runtime with signed packages, explicit capability grants and bounded execution. Do not link it into Mother Core or Tauri in v1.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #1059",
+    "Tauri v2 plugin documentation",
+    "Wasmtime 51.0.1 upstream docs",
+    "apps/mother-desktop/src-tauri/Cargo.toml"
+  ],
+  "outputs": [
+    "Standalone apps/plugin-host-rs crate with CLI and versioned plugin ABI.",
+    "Ed25519-signed and SHA-256-pinned WebAssembly package validation.",
+    "Wasmtime execution with fuel and memory limits, no WASI imports by default.",
+    "Explicit grants, atomic install/rollback, fail-closed behavior and tests.",
+    "Focused CI test scope and architecture/dependency evidence.",
+    "A reproducible exact-head Cargo.lock is generated, tested with --locked, uploaded for trusted promotion, and committed before merge.",
+    "Marker-gated automatic promotion of the exact verified Rust plugin host Cargo.lock artifact into the open host PR branch."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/rust-wasm-plugin-host-v1-1059.json",
+    "apps/plugin-host-rs/Cargo.toml",
+    "apps/plugin-host-rs/src/lib.rs",
+    "apps/plugin-host-rs/src/main.rs",
+    "apps/plugin-host-rs/src/manifest.rs",
+    "apps/plugin-host-rs/src/runtime.rs",
+    "apps/plugin-host-rs/src/registry.rs",
+    "apps/plugin-host-rs/tests/runtime_tests.rs",
+    "apps/plugin-host-rs/README.md",
+    "scripts/classify_ci_scope.py",
+    "scripts/tests/test_classify_ci_scope.py",
+    ".github/workflows/pr-gate.yml",
+    "docs/architecture/adr/drafts/GLF-BLK-045-rust-wasm-plugin-host.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md",
+    "scripts/verify_plugin_host_licenses.py",
+    ".github/workflows/rust-plugin-host-lockfile-baseline.yml",
+    "scripts/tests/test_rust_plugin_lockfile_promotion_workflow.py"
+  ],
+  "acceptance_criteria": [
+    "Only signed WebAssembly packages with matching SHA-256 and supported manifest version are loaded.",
+    "Unknown imports and ambient WASI/filesystem/network access are denied by default.",
+    "Every invocation has finite fuel and a memory ceiling; errors fail closed.",
+    "Only explicit capability names are available; no Mother Core/session/database authority is exposed.",
+    "Install/replace stages and validates before atomic promotion; failure preserves the previous package.",
+    "Tests cover signature/hash/import/grant/resource/ABI/install rollback failures.",
+    "PR Gate runs cargo test for apps/plugin-host-rs without triggering Desktop or Android builds.",
+    "No changes to apps/mother-core or apps/mother-desktop/src-tauri in this task.",
+    "Cargo metadata for the complete locked dependency graph has no missing license expressions or license-file declarations; direct dependency pins match the reviewed versions.",
+    "The existing trusted Rust plugin lockfile workflow can run from a push to the exact host PR branch only when the commit message contains [promote-rust-plugin-lockfiles]; it validates the exact successful source run/artifact, manifest parity and live PR before committing only Cargo.lock."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/rust-wasm-plugin-host-v1-1059.json",
+    "apps/plugin-host-rs/**",
+    "scripts/classify_ci_scope.py",
+    "scripts/tests/test_classify_ci_scope.py",
+    ".github/workflows/pr-gate.yml",
+    "docs/architecture/adr/drafts/GLF-BLK-045-rust-wasm-plugin-host.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md",
+    "scripts/verify_plugin_host_licenses.py",
+    ".github/workflows/rust-plugin-host-lockfile-baseline.yml",
+    "scripts/tests/test_rust_plugin_lockfile_promotion_workflow.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/src-tauri/**",
+    "apps/android/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1059"
+  ],
+  "spec_refs": [
+    "Issue #1059",
+    "https://tauri.app/develop/plugins/",
+    "https://docs.rs/wasmtime/51.0.1/wasmtime/"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "required-ci",
+    "Rust plugin host tests",
+    "license provenance",
+    "Rust plugin host lockfile promotion workflow contract tests and exact artifact promotion."
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "rust-wasm-plugin-host-v1-1059",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The Tauri desktop manifest has no dynamic Rust plugin loader.",
+      "Official Tauri plugins are Cargo crates linked at build time and permission-scoped; they are not runtime downloaded Rust modules.",
+      "The Python MCP host is a separate stdio process and does not load Rust extensions.",
+      "The existing Rust plugin host lockfile workflow was introduced as workflow_dispatch-only. A marker-gated push trigger is added so the exact verified lockfile artifact can be promoted without a manual workflow launch."
+    ],
+    "platform_api_review": [
+      "Wasmtime 51.0.1 embeds WebAssembly; v1 disables WASI and provides no ambient filesystem or network imports.",
+      "A narrow versioned ABI exposes only explicitly granted capabilities.",
+      "The writer remains split from read-only validation, validates the live PR and exact artifact, and commits only apps/plugin-host-rs/Cargo.lock."
+    ],
+    "approved_dependency_review": [
+      "Select Wasmtime 51.0.1 for the standalone crate; verify exact and transitive license metadata before merge.",
+      "Pin serde, serde_json, sha2, ed25519-dalek and thiserror exactly in the standalone crate."
+    ],
+    "external_candidates": [
+      {
+        "name": "Wasmtime",
+        "upstream": "https://github.com/bytecodealliance/wasmtime",
+        "version": "51.0.1",
+        "evidence": "Official docs.rs crate page identifies 51.0.1 and documents the embedding API.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Apache-2.0 WITH LLVM-exception; confirm exact license metadata and transitive lockfile before merge.",
+        "maintenance_security": "Maintained Bytecode Alliance runtime with documented security policy and fuzzing.",
+        "platform_compatibility": "Windows/Linux target build is validated in CI.",
+        "resource_impact": "Runtime adds binary size; per-store fuel and memory limits bound guest execution.",
+        "architecture_data_boundary_fit": "No WASI imports; narrow ABI exposes no Mother Core identity, sessions, database or Bridge.",
+        "integration_effort": "Standalone crate, manifest/trust/grants, CLI, bounded runtime and tests.",
+        "migration_exit": "Remove the standalone crate and registry without modifying Mother Core or Tauri."
+      },
+      {
+        "name": "Tauri native plugin API",
+        "upstream": "https://tauri.app/develop/plugins/",
+        "version": "2.x",
+        "evidence": "Official Tauri v2 guide documents Cargo crate plugins registered through Builder and explicit command permissions.",
+        "fit": "partial",
+        "disposition": "rejected",
+        "license_provenance": "No Tauri plugin dependency added here.",
+        "maintenance_security": "Official maintained framework API with command permissions and scopes.",
+        "platform_compatibility": "Desktop/mobile where native implementations exist.",
+        "resource_impact": "Native plugins are linked into the application at build time.",
+        "architecture_data_boundary_fit": "Good for trusted first-party native features, not downloaded runtime modules.",
+        "integration_effort": "Per-feature native integration; not a dynamic package manager.",
+        "migration_exit": "Keep native plugins separately permissioned and statically linked."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Wasmtime 51.0.1 in standalone Rust/Wasm plugin host",
+    "integration_boundary": "Separate apps/plugin-host-rs only. No Tauri linkage, Mother Core connection, server authority, WASI, filesystem or network imports in v1.",
+    "rationale": "The user needs runtime-loadable Rust-compiled extensions. Tauri plugins are compile-time linked and do not provide dynamic installation. Wasmtime provides an embedded Wasm engine; a narrow ABI with no WASI imports is safer than loading arbitrary native DLLs. Desktop UI wiring is a separate later task after this host is validated.",
+    "reviewed_at": "2026-12-17T17:00:00Z",
+    "reviewed_before_implementation": true
+  }
+}
