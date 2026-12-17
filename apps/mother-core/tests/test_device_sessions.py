@@ -4,6 +4,7 @@ import base64
 import hashlib
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -129,6 +130,158 @@ class DeviceSessionStoreTests(unittest.TestCase):
         page = self.store.list_devices(self.owner_token)
         self.assertFalse(page[0]["operations_write_enabled"])
         self.assertFalse(page[0]["shared_read_enabled"])
+
+    def test_claim_rejects_wrong_key_proof_without_consuming_pairing(self) -> None:
+        pairing = self.store.start_pairing(self.owner_token)
+        registered_key = Ed25519PrivateKey.generate()
+        wrong_signer = Ed25519PrivateKey.generate()
+        public_key = registered_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        signature = base64.b64encode(
+            wrong_signer.sign(pairing["challenge"].encode("utf-8"))
+        ).decode("ascii")
+
+        with self.assertRaises(IdentityError):
+            self.store.claim_pairing(
+                pairing_code=pairing["pairing_code"],
+                device_name="Wrong signer",
+                public_key=base64.b64encode(public_key).decode("ascii"),
+                signature=signature,
+            )
+
+        with self.database.connection() as connection:
+            pairing_row = connection.execute(
+                "SELECT consumed_at FROM pairing_codes WHERE code_hash=?",
+                (identity_module._token_hash(pairing["pairing_code"]),),
+            ).fetchone()
+            device_count = connection.execute(
+                "SELECT COUNT(*) FROM trusted_devices"
+            ).fetchone()[0]
+        self.assertIsNone(pairing_row["consumed_at"])
+        self.assertEqual(device_count, 1)  # only the fixture's approved device
+
+    def test_claim_retry_is_key_bound_and_idempotent(self) -> None:
+        pairing = self.store.start_pairing(self.owner_token)
+        first_key = Ed25519PrivateKey.generate()
+        first_public_key = first_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        first_signature = base64.b64encode(
+            first_key.sign(pairing["challenge"].encode("utf-8"))
+        ).decode("ascii")
+        claim = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Claimed Android",
+            public_key=base64.b64encode(first_public_key).decode("ascii"),
+            signature=first_signature,
+        )
+        retry = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Ignored retry name",
+            public_key=base64.b64encode(first_public_key).decode("ascii"),
+            signature=first_signature,
+        )
+        self.assertEqual(retry["device_id"], claim["device_id"])
+        self.assertEqual(retry["status"], "pending")
+
+        second_key = Ed25519PrivateKey.generate()
+        second_public_key = second_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        second_signature = base64.b64encode(
+            second_key.sign(pairing["challenge"].encode("utf-8"))
+        ).decode("ascii")
+        with self.assertRaises(IdentityError):
+            self.store.claim_pairing(
+                pairing_code=pairing["pairing_code"],
+                device_name="Different key",
+                public_key=base64.b64encode(second_public_key).decode("ascii"),
+                signature=second_signature,
+            )
+
+        with self.database.connection() as connection:
+            claimed = connection.execute(
+                "SELECT device_id, status FROM trusted_devices WHERE device_id=?",
+                (claim["device_id"],),
+            ).fetchall()
+            pairing_row = connection.execute(
+                "SELECT claimed_device_id FROM pairing_codes WHERE code_hash=?",
+                (identity_module._token_hash(pairing["pairing_code"]),),
+            ).fetchone()
+        self.assertEqual(len(claimed), 1)
+        self.assertEqual(claimed[0]["status"], "pending")
+        self.assertEqual(pairing_row["claimed_device_id"], claim["device_id"])
+
+    def test_concurrent_claims_for_one_pairing_create_at_most_one_device(self) -> None:
+        pairing = self.store.start_pairing(self.owner_token)
+        keys = [Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()]
+
+        def submit(key: Ed25519PrivateKey) -> dict[str, str] | str:
+            public_key = key.public_key().public_bytes(
+                serialization.Encoding.Raw, serialization.PublicFormat.Raw
+            )
+            signature = base64.b64encode(
+                key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii")
+            try:
+                result = self.store.claim_pairing(
+                    pairing_code=pairing["pairing_code"],
+                    device_name="Concurrent claim",
+                    public_key=base64.b64encode(public_key).decode("ascii"),
+                    signature=signature,
+                )
+                return result["device_id"]
+            except IdentityError:
+                return "rejected"
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            outcomes = list(executor.map(submit, keys))
+
+        self.assertEqual(outcomes.count("rejected"), 1)
+        successful_ids = [value for value in outcomes if value != "rejected"]
+        self.assertEqual(len(successful_ids), 1)
+        with self.database.connection() as connection:
+            rows = connection.execute(
+                "SELECT device_id, status FROM trusted_devices WHERE device_id=?",
+                (successful_ids[0],),
+            ).fetchall()
+            pairing_row = connection.execute(
+                "SELECT consumed_at, claimed_device_id FROM pairing_codes WHERE code_hash=?",
+                (identity_module._token_hash(pairing["pairing_code"]),),
+            ).fetchone()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "pending")
+        self.assertIsNotNone(pairing_row["consumed_at"])
+        self.assertEqual(pairing_row["claimed_device_id"], successful_ids[0])
+
+    def test_expired_pairing_cannot_create_a_pending_device(self) -> None:
+        pairing = self.store.start_pairing(self.owner_token)
+        key = Ed25519PrivateKey.generate()
+        public_key = key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        signature = base64.b64encode(
+            key.sign(pairing["challenge"].encode("utf-8"))
+        ).decode("ascii")
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE pairing_codes SET expires_at='2000-01-01T00:00:00.000Z' WHERE code_hash=?",
+                (identity_module._token_hash(pairing["pairing_code"]),),
+            )
+
+        with self.assertRaises(IdentityError):
+            self.store.claim_pairing(
+                pairing_code=pairing["pairing_code"],
+                device_name="Expired claim",
+                public_key=base64.b64encode(public_key).decode("ascii"),
+                signature=signature,
+            )
+        with self.database.connection() as connection:
+            device_count = connection.execute(
+                "SELECT COUNT(*) FROM trusted_devices"
+            ).fetchone()[0]
+        self.assertEqual(device_count, 1)  # only the fixture's approved device
 
     def test_only_owner_approved_devices_can_request_session_challenges(self) -> None:
         pairing = self.store.start_pairing(self.owner_token)
