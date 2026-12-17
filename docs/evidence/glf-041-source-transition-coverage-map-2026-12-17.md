@@ -35,7 +35,7 @@
 
 ## Remaining 041 gates
 
-- Generic step-up per-action proof mapping remains unaccepted; #989 records the exact missing Owner acceptance fields.
+- Generic step-up per-action proof mapping remains unaccepted; #989 merged the exact missing Owner acceptance worksheet, without selecting any tier/factor/freshness/TTL/replay or critical-permission values.
 - Device key rotation operation allowlist and authority/persistence/commit boundary unresolved.
 - TLS current+backup SPKI pins and permitted Android source-validation path absent.
 - Bridge TLS cross-resource intent/completion/reconciliation candidate documented in #988; runtime integration remains unresolved.
