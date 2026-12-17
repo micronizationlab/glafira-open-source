@@ -308,7 +308,7 @@ class BridgeTlsSaga:
                 cleanup_pending = False
                 try:
                     self.store.discard_operation_snapshot(operation_id)
-                except OSError:
+                except Exception:
                     cleanup_pending = True
                 return self._result(intent, metadata=verified.metadata, cleanup_pending=cleanup_pending)
             except Exception as error:
@@ -354,15 +354,13 @@ class BridgeTlsSaga:
     ) -> BridgeTlsOperationResult:
         self._validate_operation_id(operation_id)
         with self._lock:
-            staged = self.store.inspect_staged_generation(generation, bind_host)
-            expected = expected_sha256 or staged.metadata.sha256_fingerprint
             fingerprint = self._fingerprint(
                 "activate",
                 {
                     "generation": generation,
                     "bind_host": bind_host,
                     "bind_port": bind_port,
-                    "expected_sha256": expected,
+                    "expected_sha256": expected_sha256 or "",
                 },
             )
             existing = self._check_existing(operation_id, "activate", fingerprint)
@@ -376,6 +374,9 @@ class BridgeTlsSaga:
                     available = False
                 return self._result(intent, metadata=current_metadata, replayed=True, resource_available=available)
 
+            staged = self.store.inspect_staged_generation(generation, bind_host)
+            if expected_sha256 is not None and staged.metadata.sha256_fingerprint != expected_sha256:
+                raise ValueError("Staged Bridge TLS generation differs from the requested certificate fingerprint")
             prior_manifest = self.store.active_configuration()
             prior_generation = prior_manifest.get("generation") if prior_manifest else None
             target_manifest = {
@@ -397,12 +398,12 @@ class BridgeTlsSaga:
                 "operation_id": operation_id, "action": "activate",
                 "prior_manifest": prior_manifest, "target_manifest": target_manifest,
                 "bind_host": bind_host, "bind_port": bind_port,
-                "expected_sha256": expected, "target_generation": generation,
+                "expected_sha256": expected_sha256, "target_generation": generation,
                 "request_fingerprint": fingerprint,
             }
             try:
                 self.store.write_operation_snapshot(operation_id, snapshot)
-                metadata = self.store.activate(generation, bind_host, bind_port, expected)
+                metadata = self.store.activate(generation, bind_host, bind_port, expected_sha256)
                 if self.store.active_configuration() != target_manifest:
                     raise ValueError("Bridge TLS activation post-state did not match the request")
                 self._append_phase(
@@ -465,12 +466,7 @@ class BridgeTlsSaga:
         with self._lock:
             prior_manifest = self.store.active_configuration()
             prior_generation = prior_manifest.get("generation") if prior_manifest else None
-            fingerprint = self._fingerprint(
-                "disable",
-                {"prior_manifest_sha256": hashlib.sha256(
-                    json.dumps(prior_manifest, sort_keys=True, separators=(",", ":")).encode()
-                ).hexdigest() if prior_manifest is not None else "absent"},
-            )
+            fingerprint = self._fingerprint("disable", {})
             existing = self._check_existing(operation_id, "disable", fingerprint)
             if existing is not None:
                 intent, _ = existing
@@ -566,7 +562,7 @@ class BridgeTlsSaga:
                 try:
                     self.store.purge_quarantined_generation(operation_id, generation)
                     self.store.discard_operation_snapshot(operation_id)
-                except OSError:
+                except Exception:
                     cleanup_pending = True
                 return self._result(intent, replayed=True, resource_available=False, cleanup_pending=cleanup_pending)
             prior_manifest = self.store.active_configuration()
@@ -600,16 +596,13 @@ class BridgeTlsSaga:
                 try:
                     self.store.purge_quarantined_generation(operation_id, generation)
                     self.store.discard_operation_snapshot(operation_id)
-                except OSError:
+                except Exception:
                     cleanup_pending = True
                 return self._result(intent, resource_available=False, cleanup_pending=cleanup_pending)
             except Exception as error:
                 if self.store.quarantine_exists(operation_id, generation):
-                    # The quarantine is durable; never delete it before the completion event.
-                    try:
-                        self._append_reconciliation_required(intent, "retire_completion_pending")
-                    except Exception:
-                        pass
+                    # The state is known: leave the intent pending so startup/retry can
+                    # append completion and then purge the quarantine.
                     raise BridgeTlsReconciliationRequiredError(
                         "Bridge TLS retirement is quarantined pending Audit completion"
                     ) from error
@@ -643,7 +636,7 @@ class BridgeTlsSaga:
                             continue
                     try:
                         self.store.discard_operation_snapshot(op_id)
-                    except OSError:
+                    except Exception:
                         unresolved.append(op_id)
                     continue
                 if terminal == "completed":
@@ -662,6 +655,45 @@ class BridgeTlsSaga:
                 snapshot = self.store.read_operation_snapshot(op_id)
                 current = self.store.active_configuration()
                 phase: str | None = None
+
+                compensation_started = self._read_phase(op_id, "compensation_started")
+                if compensation_started is not None:
+                    try:
+                        if action == "stage" and target:
+                            self.store.discard_staged_generation(target)
+                            self._append_phase(
+                                operation_id=op_id, action=action,
+                                prior_generation=intent.get("prior_generation"),
+                                target_generation=target,
+                                request_fingerprint=intent["request_fingerprint"],
+                                phase="compensation_completed",
+                            )
+                            self.store.discard_operation_snapshot(op_id)
+                            continue
+                        if action in {"activate", "disable"} and snapshot is not None:
+                            prior = snapshot.get("prior_manifest")
+                            desired = snapshot.get("target_manifest")
+                            if current == desired:
+                                self.store.restore_manifest_snapshot(op_id, desired)
+                                current = self.store.active_configuration()
+                            if current == prior:
+                                self._append_phase(
+                                    operation_id=op_id, action=action,
+                                    prior_generation=intent.get("prior_generation"),
+                                    target_generation=target,
+                                    request_fingerprint=intent["request_fingerprint"],
+                                    phase="compensation_completed",
+                                )
+                                self.store.discard_operation_snapshot(op_id)
+                                continue
+                        self._append_reconciliation_required(intent, "compensation_state_unknown")
+                    except Exception:
+                        try:
+                            self._append_reconciliation_required(intent, "compensation_recovery_failed")
+                        except Exception:
+                            pass
+                    unresolved.append(op_id)
+                    continue
                 reason = "startup_reconciliation"
                 if action == "stage":
                     bind_host = snapshot.get("bind_host") if snapshot else None
@@ -695,22 +727,10 @@ class BridgeTlsSaga:
                         else:
                             phase = "reconciliation_required"
                             reason = f"{action}_manifest_state_unknown"
-                    elif action == "activate" and current and current.get("generation") == target:
-                        try:
-                            staged = self.store.inspect_staged_generation(target, current["bind_host"])
-                            expected = self._fingerprint(
-                                "activate",
-                                {
-                                    "generation": target,
-                                    "bind_host": current["bind_host"],
-                                    "bind_port": current["bind_port"],
-                                    "expected_sha256": staged.metadata.sha256_fingerprint,
-                                },
-                            )
-                            phase = "completed" if expected == intent["request_fingerprint"] else "reconciliation_required"
-                        except (OSError, ValueError, KeyError):
-                            phase = "reconciliation_required"
-                            reason = "activated_generation_unverifiable"
+                    elif action == "activate" and (
+                        (current.get("generation") if current else None) == intent.get("prior_generation")
+                    ):
+                        phase = "failed"
                     elif action == "disable" and (current is None or current.get("generation") is None):
                         phase = "completed"
                     elif (current.get("generation") if current else None) == intent.get("prior_generation"):
