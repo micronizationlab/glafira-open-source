@@ -22,7 +22,9 @@ fn verifies_signed_package_and_explicit_grant() {
         "manifest_version":1,"plugin_id":"sample-tool","publisher_id":"test-publisher","version":"1.0.0",
         "wasm_sha256":hex(&Sha256::digest(wasm)),"requested_capabilities":["sample.read"],"signature":""
     });
-    let payload = serde_json::to_vec(&manifest).unwrap();
+    let mut unsigned = manifest.clone();
+    unsigned.as_object_mut().unwrap().remove("signature");
+    let payload = serde_json::to_vec(&unsigned).unwrap();
     manifest["signature"] = json!(hex(&key.sign(&payload).to_bytes()));
     fs::write(dir.join("manifest.json"), serde_json::to_vec(&manifest).unwrap()).unwrap();
     let trust = HashMap::from([("test-publisher".to_string(), hex(&key.verifying_key().to_bytes()))]);
@@ -43,7 +45,9 @@ fn rejects_ungranted_capability_and_tampered_wasm() {
         "manifest_version":1,"plugin_id":"sample-tool","publisher_id":"test-publisher","version":"1.0.0",
         "wasm_sha256":hex(&Sha256::digest(wasm)),"requested_capabilities":["device.read"],"signature":""
     });
-    let payload = serde_json::to_vec(&manifest).unwrap();
+    let mut unsigned = manifest.clone();
+    unsigned.as_object_mut().unwrap().remove("signature");
+    let payload = serde_json::to_vec(&unsigned).unwrap();
     manifest["signature"] = json!(hex(&key.sign(&payload).to_bytes()));
     fs::write(dir.join("manifest.json"), serde_json::to_vec(&manifest).unwrap()).unwrap();
     let trust = HashMap::from([("test-publisher".to_string(), hex(&key.verifying_key().to_bytes()))]);
