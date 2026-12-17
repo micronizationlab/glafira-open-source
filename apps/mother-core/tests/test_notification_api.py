@@ -120,6 +120,7 @@ class AuthenticatedNotificationApiTests(unittest.TestCase):
             f"/devices/notifications/{obligation_id}/ack", headers=headers_a
         )
         self.assertEqual(ack.status_code, 200)
+        self.assertEqual(ack.headers.get("Cache-Control"), "no-store")
         self.assertTrue(ack.json()["acknowledged"])
         duplicate_ack = self.client.post(
             f"/bridge/v1/notifications/{obligation_id}/ack", headers=headers_a
