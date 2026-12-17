@@ -6,7 +6,8 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 
-RETENTION_DAYS = {"SECURITY": 365, "AUTHORITY": 2555, "OPERATION": 365, "DELIVERY": 90}
+RETENTION_DAYS = {"SECURITY": 365, "OPERATION": 365, "DELIVERY": 90}
+AUTHORITY_RETENTION_YEARS = 7
 _ALLOWED_FIELDS = {"actor_type", "actor_ref", "device_ref", "session_ref", "action", "outcome", "reason_code", "correlation_ref", "policy_revision"}
 _FORBIDDEN_PARTS = ("password", "secret", "token", "private", "recovery", "proof", "challenge", "prompt", "message", "payload", "exception")
 
@@ -70,7 +71,14 @@ class AuditJournal:
             parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
         except ValueError as exc:
             raise ValueError("occurred_at must be an ISO-8601 timestamp") from exc
-        deadline = (parsed + timedelta(days=RETENTION_DAYS[event_class])).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        if event_class == "AUTHORITY":
+            try:
+                retained_until = parsed.replace(year=parsed.year + AUTHORITY_RETENTION_YEARS)
+            except ValueError:  # February 29 into a non-leap target year.
+                retained_until = parsed.replace(year=parsed.year + AUTHORITY_RETENTION_YEARS, day=28)
+        else:
+            retained_until = parsed + timedelta(days=RETENTION_DAYS[event_class])
+        deadline = retained_until.isoformat(timespec="milliseconds").replace("+00:00", "Z")
         AuditJournal.ensure_schema(connection)
         connection.execute(
             """INSERT INTO audit_events(event_id,event_class,event_type,occurred_at,retention_until,metadata_json,policy_revision)
