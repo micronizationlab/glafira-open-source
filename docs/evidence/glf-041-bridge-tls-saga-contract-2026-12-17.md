@@ -86,3 +86,14 @@ Unknown or contradictory filesystem state is fail-closed: keep the listener disa
 ## 8. Explicit boundaries
 
 This is a Core Lite candidate protocol, not a production architecture decision. It does not select PostgreSQL, production authority, authority epochs, fencing, distributed locks, a production filesystem journal or a production crash-consistency guarantee. No TLS runtime, schema, API, dependency, Android/Windows source/build or protected path is changed. TLS SPKI pin values remain a separate missing input. PR #899 remains Draft; 047 and 042 remain paused.
+
+## 9. Operation status vocabulary
+
+- **PENDING:** intent is committed; no terminal result is established.
+- **COMPLETED:** post-state is verified and the completion Audit event is committed.
+- **FAILED:** the operation did not reach its target state and a failure event is committed.
+- **COMPENSATION_REQUIRED:** the filesystem may have changed but the prior state has not been safely restored.
+- **RECONCILIATION_REQUIRED:** observed filesystem state cannot be classified as the exact pre-state or post-state.
+- **COMPENSATED:** the exact pre-state is restored and compensation evidence is committed.
+
+Only COMPLETED may produce an HTTP success receipt. PENDING, COMPENSATION_REQUIRED and RECONCILIATION_REQUIRED must never be translated to success by a retry or status endpoint.
