@@ -1,0 +1,126 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-audit-retention-purge-001",
+  "title": "GLAFIRA 041 — implement Core Lite Audit retention purge with legal holds",
+  "module": "core-lite-audit-retention-purge",
+  "goal": "Implement the bounded Core Lite-only AuditJournal purge specified in the merged legal-hold lifecycle contract, preserving active holds and rolling back all deletes if trigger restoration or audit-of-audit append fails.",
+  "inputs": [
+    "Owner Audit policy PR #923",
+    "Merged Audit writer PR #931",
+    "Merged Audit failure tests PR #937",
+    "Merged legal-hold release PR #958",
+    "Merged legal-hold lifecycle contract PR #949"
+  ],
+  "outputs": [
+    "Core Lite AuditJournal.purge_expired implementation and failure-injection tests."
+  ],
+  "acceptance_criteria": [
+    "Require caller-owned transaction and a bounded opaque purge_id; normalize explicit timezone-aware now to UTC.",
+    "Select only events with stored retention_until <= now.",
+    "Exclude records matching any active validated legal hold selector using AND semantics and exact opaque reference matching.",
+    "Use a savepoint and temporarily drop/recreate only audit_events_no_delete; rollback savepoint on any failure.",
+    "Append one AUTHORITY audit.retention.purged event with bounded count/reason and opaque run reference before releasing savepoint.",
+    "Repeated purge_id is idempotent and cannot purge newly eligible records on replay.",
+    "Test active/released holds, exact expiry boundary, opaque_ref/range selectors, delete failure rollback, Audit append failure rollback, trigger restoration and repeated run identity.",
+    "Do not claim production purge, durability, authority, scheduler or legal compliance certification."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-audit-retention-purge-001.json",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**/android/**",
+    "apps/**/windows/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-audit-retention-purge-001.json",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Owner Audit policy PR #923",
+    "Audit writer PR #931",
+    "Audit failure tests PR #937",
+    "Legal-hold release PR #958",
+    "Hold lifecycle contract PR #949"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-audit-hold-lifecycle-contract-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-audit-retention-purge-001-v1",
+  "approval_reason": "Owner authorized autonomous completion of 041. This task implements only the accepted Core Lite test-harness retention/hold lifecycle; production purge and persistence authority remain unselected.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reused AuditJournal, the existing audit_legal_holds table, validated selector helper and append-only delete trigger.",
+      "Reviewed merged hold release implementation and the Owner retention periods.",
+      "Designed purge with a savepoint inside the caller-owned SQLite transaction so trigger state and deleted rows roll back together."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing internal AuditJournal and Core Lite Database abstraction",
+        "upstream": "internal: apps/mother-core/src/glafira_core/audit.py and apps/mother-core/src/glafira_core/database.py",
+        "version": "main@298978b5b669786600d7647cbb53764d61ea915f",
+        "evidence": "The merged AuditJournal already supplies append-only records, metadata allowlisting, retention deadlines and Owner-only legal-hold placement, but has no reader grants or export API.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party source copied.",
+        "maintenance_security": "Python standard library sqlite3/json/uuid; bounded role and field allowlists; no new dependency.",
+        "platform_compatibility": "Existing Mother Core Python 3.12 Core Lite runtime.",
+        "resource_impact": "Bounded indexed audit reads capped at 1000 rows and bounded JSON export; no background worker or external service.",
+        "architecture_data_boundary_fit": "Core Lite dev/test only; caller must supply verified principal claims; no production persistence or authority claim.",
+        "integration_effort": "Extend the existing AuditJournal with grant/revocation, bounded read and redacted export methods.",
+        "migration_exit": "Replace or migrate only after a separately approved production persistence/authentication contract."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "AuditJournal.purge_expired + existing audit_legal_holds",
+    "integration_boundary": "Core Lite test harness only; caller-owned SQLite transaction/savepoint. No production purge or durability claim.",
+    "rationale": "The merged contract explicitly requires bounded local purge behavior with active legal-hold matching and rollback; current implementation is a no-op.",
+    "reviewed_at": "2026-12-17T11:08:00Z"
+  }
+}
