@@ -573,6 +573,31 @@ class AuditJournalTests(unittest.TestCase):
                 "SELECT 1 FROM audit_events WHERE event_id='evt-opaque-held'"
             ).fetchone())
 
+    def test_purge_respects_distinct_security_and_authority_retention_periods(self):
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            AuditJournal.append(
+                connection, event_id="evt-security-366d", event_class="SECURITY",
+                event_type="security.expired", metadata={"actor_type": "OWNER"},
+                occurred_at="2025-12-16T00:00:00Z",
+            )
+            AuditJournal.append(
+                connection, event_id="evt-authority-six-years", event_class="AUTHORITY",
+                event_type="authority.not_expired", metadata={"actor_type": "OWNER"},
+                occurred_at="2020-12-17T00:00:00Z",
+            )
+            purged = AuditJournal.purge_expired(
+                connection, purge_id="purge-retention-class-check",
+                now="2026-12-17T00:00:00Z",
+            )
+            self.assertEqual(purged, 1)
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-security-366d'"
+            ).fetchone())
+            self.assertIsNotNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-authority-six-years'"
+            ).fetchone())
+
     def test_purge_rejects_naive_or_invalid_clock_values(self):
         with self.db.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
