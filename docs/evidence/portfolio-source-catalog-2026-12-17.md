@@ -1,7 +1,7 @@
 # Portfolio reusable-block source acquisition
 
-**Date:** 2026-12-17  
-**Issue:** #1081  
+**Date:** 2026-12-17
+**Issue:** #1081
 **Candidate count:** 46 public repositories
 
 ## Candidate families
