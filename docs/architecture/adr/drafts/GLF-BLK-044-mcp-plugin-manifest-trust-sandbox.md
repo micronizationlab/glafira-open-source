@@ -81,7 +81,7 @@ Fail closed, least privilege, отсутствие секретов в лога�
 
 - Owner decision: Recorded 2026-12-15 — MCP Python SDK (GLF-CAN-022); FastMCP not selected.
 - Decision date: Not assigned.
-- Conditions: owner review; no implementation authorization.
+- Conditions: owner review remains required for production integration; isolated fixture update authorized 2026-12-17.
 
 ## Governance boundary
 
