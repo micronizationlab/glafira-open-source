@@ -96,7 +96,7 @@
       "No dependency introduced."
     ],
     "external_candidates": [],
-    "decision": "adapt_existing",
+    "decision": "adapt",
     "selected_component": "AuditJournal and audit_legal_holds",
     "integration_boundary": "Core Lite helper only; caller supplies authenticated principal and transaction.",
     "rationale": "Existing table already stores release timestamps and actor. Implement release lifecycle without schema migration or purge behavior.",
