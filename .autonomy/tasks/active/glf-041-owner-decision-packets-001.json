@@ -1,0 +1,138 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-owner-decision-packets-001",
+  "title": "GLAFIRA 041 — record six owner decisions as implementation-gated decision packets",
+  "module": "mother-core-identity-governance",
+  "goal": "Create six linked, documentation-only decision packets recording the Owner's 2026-12-17 decisions for audit, notifications, device public-key rotation, Android TLS pinning, session absolute expiry and generic risk-scoped step-up. Include concrete operational defaults where the Owner delegated values, mark unresolved sub-decisions and proof gates, and provide a dependency-ordered implementation plan. Do not implement runtime behavior or select authority/fencing, production persistence, PostgreSQL or a production database.",
+  "inputs": [
+    "Owner instruction 2026-12-17: six explicit decisions and instruction to prepare decision packets before implementation.",
+    "docs/evidence/glf-041-audit-policy-decision-packet.md",
+    "docs/evidence/glf-041-notification-obligation-contract.md",
+    "docs/evidence/glf-041-device-key-rotation-assessment.md",
+    "docs/evidence/glf-041-android-tls-pinning-assessment.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-policy-version-invalidation-contract.md",
+    "docs/architecture/adr/drafts/GLF-BLK-020-tls-pinning.md",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeTlsPinning.kt",
+    "ADR-0011 Core Lite dev/test-only boundary",
+    "AGENTS.md and CONTRIBUTING.md"
+  ],
+  "outputs": [
+    "Six owner-decision packets with selected decisions, proposed operational parameters, explicit non-decisions and implementation proof gates.",
+    "A cross-packet dependency and sequencing plan with independent future implementation tasks.",
+    "A clear record that policy-version is closed by merged PR #921 and that 041 remains incomplete."
+  ],
+  "acceptance_criteria": [
+    "Audit packet records retention classes and proposed values: SECURITY 365 days, AUTHORITY 7 years, OPERATION 365 days, DELIVERY 90 days; legal hold Owner-only; readers Owner and read-only Security Auditor; export Owner-only with redaction.",
+    "Audit retention values are explicitly marked operational defaults requiring jurisdiction/legal validation, not legal advice or an assertion of statutory compliance.",
+    "Notifications packet records recipient snapshot at each source event, authenticated Mother Core polling only, exponential backoff with full jitter, seven-day expiry, and separate delivered and application-acknowledged states.",
+    "Device key rotation packet preserves Device ID, requires proof from old and new keys, defines a 24-hour transition window, revokes sessions at commit, preserves noncritical grants and requires reapproval for critical grants; lost-old-key and compromise paths are explicitly marked unresolved rather than bypassed.",
+    "TLS packet records OkHttp CertificatePinner, SPKI SHA-256 pins, current plus backup pin, ordinary certificate-chain validation and hostname verification, and fail-closed behavior.",
+    "Session packet records a hard seven-day absolute ceiling for Owner and Device session families; token renewal does not reset the immutable family start; existing 12-hour Owner and 15-minute Device TTLs remain separate idle/session TTLs unless later changed by owner decision.",
+    "Step-up packet records a risk-tier matrix as a proposed action-classification plan, distinguishes the existing device.revoke proof from unapproved generic proof formats, and leaves action mapping/proof requirements gated before implementation.",
+    "No implementation, schema, migration, runtime config, dependency, Android/Windows code/build, CI workflow, branch protection, required-ci, authority/fencing or production database changes.",
+    "One independent documentation task and one PR only; no stacked or dependent PRs.",
+    "PR #899 remains Draft and unmerged; 047 remains paused until 041 is complete."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-owner-decision-packets-001.json",
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-tls-pinning-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-session-expiry-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-step-up-risk-matrix-owner-decision-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "packages/**",
+    "scripts/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "apps/android/**",
+    "apps/desktop/**",
+    "apps/mother-core/**"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-owner-decision-packets-001.json",
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-tls-pinning-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-session-expiry-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-step-up-risk-matrix-owner-decision-2026-12-17.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Merged PR #921 closes Core Lite policy-version implementation scope.",
+    "Owner decisions supplied 2026-12-17.",
+    "Future runtime implementation remains separately gated by the packet-specific proof plans and the independent authority/persistence decision."
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-audit-policy-decision-packet.md",
+    "docs/evidence/glf-041-notification-obligation-contract.md",
+    "docs/evidence/glf-041-device-key-rotation-assessment.md",
+    "docs/evidence/glf-041-android-tls-pinning-assessment.md",
+    "docs/evidence/glf-041-policy-version-invalidation-contract.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-owner-decision-packets-001-v1",
+  "approval_reason": "The Owner explicitly authorized preparation of documentation decision packets for the six named areas. This task records those decisions and proposes delegated numeric defaults; it does not authorize implementation.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the existing audit packet and residual OQ matrix; reused the established event classes, redaction boundary, fail-closed principle and unresolved legal/persistence gates.",
+      "Inspected the notification obligation contract; preserved separation of source event, obligation, delivery and acknowledgement.",
+      "Inspected the device-key rotation evidence; preserved the distinction between session-token renewal and public-key rotation, with no in-place key replacement path currently evidenced.",
+      "Inspected Android TLS pinning evidence and GLF-BLK-020 draft; recorded the Owner's OkHttp CertificatePinner/SPKI direction while retaining chain and hostname validation requirements.",
+      "Inspected identity session lifetime evidence; preserved current 12-hour Owner and 15-minute Device TTLs as existing values, distinct from the newly owner-selected seven-day absolute ceiling.",
+      "Inspected existing device.revoke step-up proof; did not generalize its 60-second TTL or proof format to other actions."
+    ],
+    "platform_api_review": [
+      "Documentation-only task; no platform API, runtime component, persistence API or external service is introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependencies, packages, manifests or lockfiles are required or changed."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing repository evidence and Owner-provided policy decisions, consolidated into six documentation-only packets.",
+    "integration_boundary": "Six new docs/evidence decision packet files plus one active autonomy task JSON; no runtime integration.",
+    "rationale": "All six areas have enough source evidence and explicit owner policy direction to record the accepted decisions and implementation gates without changing runtime. Numeric retention defaults are delegated to this packet and clearly caveated for legal validation. Unspecified details remain open rather than inferred.",
+    "reviewed_at": "2026-12-17T09:00:00Z"
+  }
+}
