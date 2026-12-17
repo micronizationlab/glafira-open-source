@@ -126,3 +126,10 @@
 ## Evidence completeness
 
 At this snapshot, no row is declared fully closed across all fields. The ledger intentionally exposes missing evidence rather than promoting incomplete data. A row may have confirmed subfields while its overall evidence remains open.
+
+
+## Rust plugin host lockfile promotion workflow evidence — 2026-12-17
+
+| Component | Version / evidence | Boundary |
+|---|---|---|
+| Rust plugin host lockfile promotion | Workflow task #1073; candidate PR #1074 | Manual main-only dispatch; read-only validation then isolated writer; exact artifact SHA and one-file path allowlist; DCO-signed commit only to the target PR branch |

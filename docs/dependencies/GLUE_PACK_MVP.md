@@ -135,3 +135,11 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 **Immediate reuse:** keep the existing Tauri updater, FastAPI/Pydantic, Argon2/cryptography, Compose/ZXing, Android JobScheduler, GLAFIRA operation outbox and llama.cpp adapter. Do not add a package only to make the dependency list look fuller.
 
 **Supply-chain prerequisite:** Desktop npm/Cargo lockfiles remain absent from main; see #632 and #668. New Desktop plugins must wait for trusted lockfile promotion and exact MSRV/license/permission verification. Android dependency additions must update the committed Gradle lockfile and verification metadata. Core Lite additions must update both runtime/packaging locks and the license/SBOM evidence.
+
+
+## Rust plugin host lockfile promotion workflow — 2026-12-17
+
+- `.github/workflows/rust-plugin-host-lockfile-baseline.yml` is a manually dispatched, main-only workflow for promoting the exact PR Gate artifact `GLAFIRA-Rust-Plugin-Host-Cargo-Lock`.
+- Read-only validation binds the successful PR Gate run, artifact ID/digest, source SHA/branch, one open target PR and matching `apps/plugin-host-rs/Cargo.toml` blob before the writer receives contents:write.
+- The writer revalidates live PR/source state, verifies the artifact archive SHA-256 and exact one-file archive, runs `cargo metadata --locked`, and DCO-signs a commit containing only `apps/plugin-host-rs/Cargo.lock`.
+- The artifact is data only and is never executed. The workflow does not connect the host to Mother Core or alter runtime permissions.

@@ -1,0 +1,106 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "rust-plugin-host-lockfile-promotion-1073",
+  "title": "Add trusted exact-head Rust plugin host Cargo.lock artifact promotion workflow",
+  "module": "rust-plugin-host-supply-chain",
+  "goal": "Provide a manually dispatched, two-phase promotion workflow for the isolated Rust/Wasm plugin host's exact-head Cargo.lock artifact. Keep the workflow independent of the plugin implementation, validate exact provenance before any write, and commit only the allowlisted lockfile to an existing PR branch.",
+  "inputs": [
+    "Issue #1073",
+    "Existing .github/workflows/desktop-lockfile-baseline.yml trusted promotion pattern",
+    "PR #1067 exact-head Rust plugin host Cargo.lock artifact",
+    "apps/plugin-host-rs/Cargo.toml",
+    "AGENTS.md"
+  ],
+  "outputs": [
+    "Manual workflow_dispatch with strict source run/artifact/digest/branch/PR validation.",
+    "Separate read-only validation and privileged writer jobs with fresh validation before commit.",
+    "Only apps/plugin-host-rs/Cargo.lock can be promoted; artifact contents are never executed.",
+    "DCO-signed commit to the exact target PR branch.",
+    "Static workflow tests and supply-chain documentation."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/rust-plugin-host-lockfile-promotion-1073.json",
+    ".github/workflows/rust-plugin-host-lockfile-baseline.yml",
+    "scripts/tests/test_rust_plugin_lockfile_promotion_workflow.py",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md"
+  ],
+  "acceptance_criteria": [
+    "Workflow is workflow_dispatch-only and must be dispatched from refs/heads/main.",
+    "Inputs are required: source run ID, artifact ID, SHA-256 digest, source SHA, source branch and target branch.",
+    "Read-only validation requires successful same-repository source run with exact head SHA and branch; exact non-expired artifact ID/name/digest; exactly one open target PR to main; identical source/target Cargo.toml blob SHA; and absent target Cargo.lock.",
+    "Privileged writer job is separate, serialized by target branch and revalidates source run, artifact, PR head and manifest parity immediately before writing.",
+    "Downloaded archive SHA-256 must equal artifact digest; archive must contain exactly one regular file named Cargo.lock and no other path.",
+    "Only apps/plugin-host-rs/Cargo.lock may be written; cargo metadata --locked must pass before commit.",
+    "Commit is DCO-signed and pushed only to the validated target PR branch; no PR creation, merge, arbitrary path, untrusted event or artifact execution.",
+    "Static tests assert workflow_dispatch-only trigger, two-phase job boundary, least-privilege permissions, exact artifact/path allowlists, revalidation and no pull_request_target/workflow_run trigger.",
+    "No Mother Core, Desktop runtime, plugin host source or authority boundary changes.",
+    "The read-only validation job checks out trusted main and runs the static workflow-contract tests before any artifact or PR validation."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/rust-plugin-host-lockfile-promotion-1073.json",
+    ".github/workflows/rust-plugin-host-lockfile-baseline.yml",
+    "scripts/tests/test_rust_plugin_lockfile_promotion_workflow.py",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/android/**",
+    "apps/plugin-host/**",
+    "apps/plugin-host-rs/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1073"
+  ],
+  "spec_refs": [
+    "Issue #1073",
+    ".github/workflows/desktop-lockfile-baseline.yml"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Contract Compatibility",
+    "Soft CI",
+    "task-output validation",
+    "Owner workflow approval on exact SHA"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "rust-plugin-lockfile-promotion-1073-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The repository already has a privileged Desktop lockfile promotion workflow using read-only validation followed by a separate writer job.",
+      "The Rust plugin host PR Gate now generates a lockfile, tests with --locked, checks license metadata and uploads the exact-head artifact.",
+      "No existing workflow promotes apps/plugin-host-rs/Cargo.lock; direct manual copying would break artifact provenance.",
+      "This task changes only workflow infrastructure, static tests and documentation; it does not change the runtime or plugin host source."
+    ],
+    "platform_api_review": [
+      "GitHub Actions workflow_dispatch on main, actions:read, pull-requests:read and contents:write in the writer job are sufficient.",
+      "GitHub artifact metadata exposes the archive digest; the writer must verify it and inspect the exact archive file list before extraction."
+    ],
+    "approved_dependency_review": [
+      "No new external actions or runtime dependencies are required; reuse the repository's already pinned actions/checkout and actions/upload-artifact patterns."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing GitHub Actions pinned workflow primitives",
+    "integration_boundary": "Manual, main-branch-only supply-chain workflow. The artifact is data only; it is never executed. Writer may create one DCO-signed commit containing only apps/plugin-host-rs/Cargo.lock.",
+    "rationale": "The Rust host lockfile must be reproducible and committed, but direct assistant-side file transfer is not a trustworthy promotion path. Reuse the existing two-phase Desktop promotion pattern with a strict Rust-specific path allowlist.",
+    "reviewed_at": "2026-12-17T17:15:00Z",
+    "reviewed_before_implementation": true
+  }
+}
