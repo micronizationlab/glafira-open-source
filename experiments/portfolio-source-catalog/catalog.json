@@ -278,6 +278,54 @@
       "category": "object-storage",
       "reason": "Object storage server; AGPL review required",
       "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "google/tink",
+      "category": "security-crypto",
+      "reason": "Cryptographic primitives and key-management library; verify Android suitability and API boundaries",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "coil-kt/coil",
+      "category": "android-image",
+      "reason": "Kotlin-first image loading library for Android",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "square/okhttp",
+      "category": "android-network",
+      "reason": "HTTP client for Android/JVM; candidate only, no network policy selection",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "ktorio/ktor",
+      "category": "android-network",
+      "reason": "Kotlin multiplatform HTTP client/server framework",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "google/guava",
+      "category": "android-runtime",
+      "reason": "Java utility library; check Android footprint and overlap",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "google/protobuf",
+      "category": "serialization",
+      "reason": "Protocol Buffers compiler and runtime source",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "Kotlin/kotlinx.coroutines",
+      "category": "android-concurrency",
+      "reason": "Kotlin coroutines runtime used by Android and JVM",
+      "ref": "default-branch-head-at-acquisition-time"
+    },
+    {
+      "repository": "androidx/androidx",
+      "category": "androidx-platform",
+      "reason": "Official AndroidX/Jetpack monorepo source; large archive, acquisition bounded by script size cap",
+      "ref": "default-branch-head-at-acquisition-time"
     }
   ]
 }
