@@ -1,0 +1,61 @@
+name: Tauri community plugin source-cache acquisition
+
+on:
+  push:
+    branches:
+      - "experiments/tauri-community-plugin-source-cache-*"
+    paths:
+      - "experiments/tauri-community-plugin-catalog/manifest.json"
+      - "scripts/acquire_tauri_community_plugin_sources.py"
+      - ".github/workflows/tauri-community-plugin-source-cache.yml"
+  pull_request:
+    paths:
+      - "experiments/tauri-community-plugin-catalog/manifest.json"
+      - "scripts/acquire_tauri_community_plugin_sources.py"
+      - ".github/workflows/tauri-community-plugin-source-cache.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tauri-community-plugin-source-cache-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  acquire:
+    name: acquire-all-51-community-plugin-entries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact catalog revision
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12.16"
+      - name: Validate manifest and acquire source archives
+        run: |
+          set -euo pipefail
+          python scripts/acquire_tauri_community_plugin_sources.py \
+            --manifest experiments/tauri-community-plugin-catalog/manifest.json \
+            --output "$RUNNER_TEMP/tauri-community-plugin-cache"
+      - name: Package complete source cache
+        run: |
+          set -euo pipefail
+          tar -czf "$RUNNER_TEMP/GLAFIRA-Tauri-Community-Plugin-Source-Cache.tar.gz" \
+            -C "$RUNNER_TEMP/tauri-community-plugin-cache" .
+      - name: Publish source cache and inventory
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Tauri-Community-Plugin-Source-Cache
+          path: |
+            ${{ runner.temp }}/GLAFIRA-Tauri-Community-Plugin-Source-Cache.tar.gz
+            ${{ runner.temp }}/tauri-community-plugin-cache/inventory.json
+            ${{ runner.temp }}/tauri-community-plugin-cache/manifest.json
+          if-no-files-found: error
+          retention-days: 30
