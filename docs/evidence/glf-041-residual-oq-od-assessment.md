@@ -679,6 +679,6 @@ The earlier #993 attempt is merged; #996 was closed as a stale status attempt. T
 
 **PR #998 — Owner Desktop login handoff Audit gap inventory — merged.** It distinguishes malformed/untrusted requests from validated handoff expiry/supersession paths that revoke a staged Owner session or consume pending state. Candidate event names/reason codes are evidence only; no new event catalogue was accepted or implemented.
 
-**PR #995 — Owner authentication failure Audit integration — remains open.** The latest head contains the fix for the module-local `AuditJournal` import shadowing discovered by the first Core Lite test run. The new required checks are running; the prior test failure is not treated as passing evidence. Merge only after the rerun passes on the exact unchanged head.
+**PR #1000 — Owner authentication failure Audit integration — open.** Successor to #995, which passed the Core Lite test suite after fixing the module-local `AuditJournal` import shadowing but could not pass `required-ci` because its tested merge commit no longer matched the live `main` base. #1000 is rebased on current `main`; its required checks are running. The earlier test failure is fixed, but #1000 must independently pass the full suite and required-ci on its unchanged head before merge.
 
 All other gates remain as recorded in section 23. 041 remains INCOMPLETE; 047 and 042 remain paused.
