@@ -85,47 +85,9 @@
 
 ## Desktop handoff source-coverage correction — after #998/#1005/#1026
 
-- Successful Desktop handoff: \`owner.desktop_login.committed\` is appended in the same Core Lite SQLite transaction as the committed handoff state.
+- Successful Desktop handoff: `owner.desktop_login.committed` is appended in the same Core Lite SQLite transaction as the committed handoff state.
 - Failed/expired/superseded/cancelled handoff cleanup: source inventory #998 identifies the state transitions; no dedicated failure Audit event catalogue is accepted or implemented.
 - Owner failed password and cooldown denials: implemented by merged #1005 with same-transaction Audit and failure rollback tests.
 - #995 and #1000 are closed unmerged attempts; #1005 is the merged implementation.
 
 The distinction between arbitrary malformed requests and validated security-state cleanup remains mandatory. No event class, notification recipient or production transaction guarantee is inferred.
-
-
-## Owner recovery concurrency correction — PR #903 merged
-
-- **#903** implements first-accepted-ID-wins for one pending Owner recovery attempt in Core Lite.
-- Same-ID retry is idempotent; a different ID receives HTTP 409 and cannot replace the pending ID or challenge.
-- After process-epoch change, the same ID re-anchors the full 24-hour monotonic delay; a competing ID still conflicts.
-- Deterministic competing-start tests prove one winner and one conflict under the current local SQLite transaction boundary.
-- This closes the local Core Lite implementation gap only. It does not prove production multi-instance serialization, authority epochs or fencing.
-
-
-## Current implementation status correction — policy revision and notifications
-
-| Contract | Merged evidence | Current Core Lite result | Remaining boundary |
-|---|---|---|---|
-| Policy revision | #921 | Local revision state, authorization-state triggers, admission snapshot, apply-time commit revalidation, stale-operation quarantine and HTTP 409 POLICY_VERSION_MISMATCH | Production/cross-instance revision propagation, authority and fencing remain unselected |
-| Recovery notification source | #964 and #1027 | Only Owner recovery started/completed accepted; event-time trusted-Device snapshot in same caller-owned SQLite transaction as source Audit | Android client poll/display/ACK consumer absent |
-| Notification outbox | #932 and #961 | Immutable recipient snapshot, safe message allowlist, retry/expiry, snapshot failure rollback | Core Lite only; production durability not established |
-| Notification polling and ACK | #979 | Authenticated Device-bound poll/ACK; delivery state distinct from application acknowledgement | Android caller/display path absent |
-| Device revocation | #982 and #1025 | Existing obligations for exact revoked Device become revoked; no ACK fabrication or redirection | Production/multi-instance guarantee absent |
-
-Current Android source tree has no notification-named source file and code search for notification polling/ACK under apps/android returns no matches. Therefore the server-side notification subsystem is not equivalent to end-to-end Android notification delivery.
-
-
-## Audit source and lifecycle coverage correction — merged Core Lite evidence
-
-| Audit capability | Merged PRs | Current result | Remaining boundary |
-|---|---|---|---|
-| Append-only writer / metadata policy | #931 | Caller-owned SQLite transaction, append-only guards, bounded allowlist/redaction | Core Lite only; production durability unselected |
-| Append failure injection | #937 | Storage failure propagates; no event/success state persists; caller transaction rollback tested | Production store/backup failure model open |
-| Owner / Security Auditor read and export | #967 | Owner + active read-only Auditor read; Owner-only bounded redacted export; access/export are audited | Not every route/source transition integrated |
-| Access-journal failure | #978 | Reader/export fails closed if access Audit append cannot commit | Production access audit durability open |
-| Export reference redaction | #983 | Opaque session references embedded in event IDs are hashed on export | Does not establish external tamper-proof anchoring |
-| Legal-hold release and purge | #958/#970/#1013 | Owner-only idempotent release, active-hold matching, bounded purge, savepoint rollback and purge audit | Numeric retention defaults require jurisdiction/legal validation |
-| Failure matrix | #1020 | Current Core Lite failure cases mapped to tests | Cross-resource/production failure model open |
-| Selected identity transitions | #959/#964/#966/#1005 | Device authority, Owner recovery, Owner login/logout/bootstrap and failed Owner auth integrated | Desktop handoff validated cleanup and other unaccepted source families remain gaps |
-
-The recorded retention defaults are SECURITY 365d, AUTHORITY 7y, OPERATION 365d, DELIVERY 90d; these remain proposed operational defaults pending legal/jurisdiction validation. No production durability or compliance claim.
