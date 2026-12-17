@@ -4,16 +4,25 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import re
 import sys
 from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 
+_CERTIFICATE_PEM_RE = re.compile(
+    rb"\A\s*-----BEGIN CERTIFICATE-----\s*"
+    rb"[A-Za-z0-9+/=\r\n]+"
+    rb"-----END CERTIFICATE-----\s*\Z"
+)
+
 def spki_pin_from_pem(pem_data: bytes) -> str:
     """Return the OkHttp sha256/<base64> pin for one PEM X.509 certificate."""
     if not isinstance(pem_data, bytes) or not pem_data:
         raise ValueError("input is not a non-empty PEM certificate")
+    if _CERTIFICATE_PEM_RE.fullmatch(pem_data) is None:
+        raise ValueError("input must contain exactly one PEM X.509 certificate")
     try:
         certificate = x509.load_pem_x509_certificate(pem_data)
     except (TypeError, ValueError) as error:
