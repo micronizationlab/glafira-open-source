@@ -1,9 +1,9 @@
 # Tauri community plugin — UNKNOWN license provenance quarantine
 
-**Snapshot:** 2026-12-17  
-**Issue:** #1125  
-**Source evidence:** PR #1112, community source-cache artifact #17176520399  
-**Artifact SHA-256:** `824dad975307e7c261ad2f91ed597f42eb804a4e3cfb47b9549bd556069781ae`  
+**Snapshot:** 2026-12-17
+**Issue:** #1125
+**Source evidence:** PR #1112, community source-cache artifact #17176520399
+**Artifact SHA-256:** `824dad975307e7c261ad2f91ed597f42eb804a4e3cfb47b9549bd556069781ae`
 **Acquisition result:** 51 plugin entries / 48 unique repositories; 39 repositories have a license-file candidate; nine have no license file in the acquired source snapshot.
 
 ## 1. Quarantined repositories
