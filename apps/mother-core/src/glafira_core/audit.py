@@ -1,6 +1,7 @@
 """Append-only Core Lite audit journal (SQLite candidate; not production authority)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import uuid
@@ -343,7 +344,8 @@ class AuditJournal:
                 if key in _ALLOWED_FIELDS
             }
             redacted.append({
-                "event_id": event["event_id"], "event_class": event["event_class"],
+                "event_id": "sha256:" + hashlib.sha256(event["event_id"].encode("utf-8")).hexdigest(),
+                "event_class": event["event_class"],
                 "event_type": event["event_type"], "occurred_at": event["occurred_at"],
                 "retention_until": event["retention_until"],
                 "policy_revision": event["policy_revision"], "metadata": safe_metadata,
