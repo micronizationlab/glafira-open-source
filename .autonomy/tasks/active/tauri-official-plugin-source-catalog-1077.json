@@ -1,0 +1,118 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "tauri-official-plugin-source-catalog-1077",
+  "title": "Acquire all official Tauri v2 plugin sources in an isolated audit cache",
+  "module": "portfolio-plugin-acquisition",
+  "goal": "Pin every official Tauri v2 plugin crate and available NPM wrapper to an exact upstream release, download the complete source/dependency graph into an isolated CI artifact, and emit machine-readable license/provenance/platform evidence. Do not link the catalog to any GLAFIRA runtime.",
+  "inputs": [
+    "Issue #1077",
+    "Official Tauri v2 plugin catalog https://v2.tauri.app/plugin/",
+    "Official release catalog https://v2.tauri.app/release/",
+    "Official plugins-workspace branch v2 at commit 2f35a31883636d4522bb2e2f26d3389dd5cf0be4",
+    "Current Mother Desktop manifests and existing Tauri plugin integration"
+  ],
+  "outputs": [
+    "Isolated Cargo catalog manifest pinning all official plugin crates.",
+    "Isolated NPM catalog manifest pinning all official plugin JS wrappers.",
+    "CI workflow downloading Cargo vendored sources and npm node_modules into a retained artifact.",
+    "Machine-readable inventory with exact versions, licenses, upstreams and missing-license reporting.",
+    "Evidence document recording source revision, platform scope and non-runtime boundary."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/tauri-official-plugin-source-catalog-1077.json",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/package.json",
+    "scripts/audit_tauri_plugin_catalog.py",
+    ".github/workflows/tauri-plugin-source-cache.yml",
+    "docs/evidence/tauri-plugin-catalog-source-cache-2026-12-17.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "acceptance_criteria": [
+    "Catalog covers all 30 official plugins listed by the official Tauri v2 plugin catalog, including mobile-only plugins and plugins without an NPM wrapper.",
+    "Every direct Cargo crate and available NPM wrapper is pinned to an exact release version from the official Tauri release catalog.",
+    "CI resolves Cargo.lock and package-lock.json, vendors the full Cargo source dependency graph, installs the complete NPM source tree with scripts disabled, and uploads a source-cache artifact.",
+    "A machine-readable report records direct and transitive package names, versions, source/repository and license metadata; missing license metadata is explicitly listed and never guessed.",
+    "No catalog dependency is added to apps/mother-desktop, apps/mother-core, apps/android, apps/plugin-host or any production runtime manifest.",
+    "No plugin is initialized in Tauri Builder and no capability/permission is granted by this task.",
+    "Existing rfd, updater, Store and Window State overlaps are recorded for later deduplication.",
+    "CI uses read-only permissions, pinned toolchains and no secrets; no package install scripts execute.",
+    "This is acquisition only. Runtime adoption, permissions and architectural connections remain a separate audit/decision."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/tauri-official-plugin-source-catalog-1077.json",
+    "experiments/tauri-plugin-catalog/**",
+    "scripts/audit_tauri_plugin_catalog.py",
+    ".github/workflows/tauri-plugin-source-cache.yml",
+    "docs/evidence/tauri-plugin-catalog-source-cache-2026-12-17.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1077"
+  ],
+  "spec_refs": [
+    "Issue #1077",
+    "Official Tauri v2 plugin catalog",
+    "Official Tauri release catalog"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "Tauri plugin source-cache acquisition"
+  ],
+  "data_classification": "internal",
+  "external_egress": "explicitly_approved",
+  "idempotency_key": "tauri-official-plugin-source-catalog-1077-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The official Tauri plugins workspace contains all 30 maintained plugin projects; current GLAFIRA Desktop uses Tauri 2.13.0, updater, Windows rfd, and the pending Store/Window State integration PR #1072.",
+      "The repository's reuse-first component register already describes cross-stage acquisition, but no complete isolated source cache exists for the official Tauri plugin set.",
+      "This task adds a separate experiments catalog and does not change any production manifest."
+    ],
+    "platform_api_review": [
+      "Official Tauri docs list plugin platform support; mobile-only packages are acquired but not compiled into the Windows Desktop application.",
+      "Current Rust compiler baseline is 1.100.1, above the official plugin workspace minimum Rust 1.77.2."
+    ],
+    "approved_dependency_review": [
+      "No package is approved for production runtime by this task; exact upstream versions are pinned solely in the isolated catalog."
+    ],
+    "external_candidates": [
+      {
+        "name": "Official Tauri v2 plugin workspace",
+        "upstream": "https://github.com/tauri-apps/plugins-workspace",
+        "version": "v2 @ 2f35a31883636d4522bb2e2f26d3389dd5cf0be4",
+        "evidence": "Pinned official upstream workspace commit; 30 plugin crates and 27 NPM wrappers are enumerated for source acquisition.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "License provenance is not approved by source acquisition; capture SPDX metadata and root license/notice files, then manually verify.",
+        "maintenance_security": "Maintenance cadence, security advisories and publisher trust have not yet been audited.",
+        "platform_compatibility": "Platform compatibility is not yet audited; acquisition does not imply support for any GLAFIRA target.",
+        "resource_impact": "Source archive only; no runtime, memory, CPU, network or storage impact.",
+        "architecture_data_boundary_fit": "No runtime link or access to Mother Core, identity, sessions, permissions, Bridge or user data.",
+        "integration_effort": "Not estimated; this task only acquires source and metadata.",
+        "migration_exit": "Reject or delete the candidate if later license, security, platform, maintenance or architecture review fails."
+      }
+    ],
+    "decision": "custom",
+    "selected_component": "Tauri official plugin source-acquisition catalog only; no runtime component selected",
+    "integration_boundary": "Separate experiments/tauri-plugin-catalog; CI downloads sources into an artifact. No Mother Desktop/Core/Android linkage.",
+    "rationale": "This PR snapshots the official Tauri plugin source set for later audit. No plugin is selected for GLAFIRA runtime adoption in this task.",
+    "reviewed_at": "2026-12-17T17:00:00Z",
+    "reviewed_before_implementation": true
+  }
+}
