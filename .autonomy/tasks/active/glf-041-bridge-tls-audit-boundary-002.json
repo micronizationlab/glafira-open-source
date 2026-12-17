@@ -71,7 +71,10 @@
     "status": "evaluated",
     "reviewed_before_implementation": true,
     "repository_review": [
-      "Reviewed BridgeCertificateStore stage/activate/disable/retire and Owner API routes against AuditJournal caller-owned SQLite transaction semantics."
+      "Compared the boundary memo with current BridgeCertificateStore methods and Owner-only stage/activate/disable/retire handlers.",
+      "Verified merged PR #1019 adds source-grounded stage directory/rename, manifest switch and inactive generation retirement evidence to the Bridge TLS saga contract.",
+      "Verified the current handlers do not demonstrate a persisted saga operation ID or Audit intent/completion/compensation phase events.",
+      "Kept the SQLite AuditJournal and filesystem mutation boundary explicit; no cross-resource atomicity is inferred."
     ],
     "platform_api_review": [
       "No platform API introduced."
@@ -81,9 +84,9 @@
     ],
     "external_candidates": [],
     "decision": "no_new_code",
-    "selected_component": "Existing BridgeCertificateStore and AuditJournal",
-    "integration_boundary": "Documentation only; no cross-resource runtime coupling.",
-    "rationale": "A filesystem mutation and SQLite Audit append do not share a transaction; safe integration requires an explicit reconciliation contract.",
-    "reviewed_at": "2026-12-17T11:19:43Z"
+    "selected_component": "Existing BridgeCertificateStore and Owner API route handlers",
+    "integration_boundary": "Documentation only.",
+    "rationale": "Update the existing boundary evidence from merged source inspection without inventing a distributed transaction, filesystem journal or production authority.",
+    "reviewed_at": "2026-12-17T13:31:00Z"
   }
 }
