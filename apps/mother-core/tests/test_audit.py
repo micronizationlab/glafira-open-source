@@ -174,5 +174,19 @@ class AuditJournalTests(unittest.TestCase):
                 )
 
 
+    def test_empty_audit_export_returns_empty_allowlisted_document_and_audits_export(self):
+        with self.db.connection() as connection:
+            exported = AuditJournal.export_redacted(
+                connection, actor_type="OWNER", actor_ref="owner-1",
+                start="2026-12-17T00:00:00Z", end="2026-12-18T00:00:00Z",
+                event_classes=("SECURITY",), limit=10,
+            )
+            self.assertEqual(json.loads(exported), [])
+            row = connection.execute(
+                "SELECT event_type FROM audit_events WHERE event_type='audit.records.exported'"
+            ).fetchone()
+            self.assertIsNotNone(row)
+
+
 if __name__ == "__main__":
     unittest.main()
