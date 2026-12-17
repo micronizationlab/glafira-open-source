@@ -96,7 +96,23 @@
     "approved_dependency_review": [
       "No dependency introduced."
     ],
-    "external_candidates": [],
+    "external_candidates": [
+      {
+        "name": "Existing internal AuditJournal and Core Lite Database abstraction",
+        "upstream": "internal: apps/mother-core/src/glafira_core/audit.py and apps/mother-core/src/glafira_core/database.py",
+        "version": "main@298978b5b669786600d7647cbb53764d61ea915f",
+        "evidence": "The merged AuditJournal already supplies append-only records, metadata allowlisting, retention deadlines and Owner-only legal-hold placement, but has no reader grants or export API.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party source copied.",
+        "maintenance_security": "Python standard library sqlite3/json/uuid; bounded role and field allowlists; no new dependency.",
+        "platform_compatibility": "Existing Mother Core Python 3.12 Core Lite runtime.",
+        "resource_impact": "Bounded indexed audit reads capped at 1000 rows and bounded JSON export; no background worker or external service.",
+        "architecture_data_boundary_fit": "Core Lite dev/test only; caller must supply verified principal claims; no production persistence or authority claim.",
+        "integration_effort": "Extend the existing AuditJournal with grant/revocation, bounded read and redacted export methods.",
+        "migration_exit": "Replace or migrate only after a separately approved production persistence/authentication contract."
+      }
+    ],
     "decision": "adapt",
     "selected_component": "AuditJournal.append + IdentityStore",
     "integration_boundary": "Core Lite only; append shares the existing SQLite connection and transaction. No production atomicity claim.",
