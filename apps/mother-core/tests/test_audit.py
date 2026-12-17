@@ -781,5 +781,53 @@ class AuditJournalTests(unittest.TestCase):
 
 
 
+    def test_purge_preserves_events_matching_any_active_hold(self):
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            AuditJournal.append(
+                connection, event_id="evt-held-by-class", event_class="SECURITY",
+                event_type="security.test_event",
+                metadata={"actor_type": "OWNER", "actor_ref": "actor-class", "action": "test.event"},
+                occurred_at="2024-01-01T00:00:00Z",
+            )
+            AuditJournal.append(
+                connection, event_id="evt-held-by-reference", event_class="OPERATION",
+                event_type="operation.test_event",
+                metadata={"actor_type": "OWNER", "actor_ref": "actor-reference", "action": "test.event"},
+                occurred_at="2024-01-01T00:00:00Z",
+            )
+            AuditJournal.append(
+                connection, event_id="evt-not-held", event_class="DELIVERY",
+                event_type="delivery.test_event",
+                metadata={"actor_type": "OWNER", "actor_ref": "other-actor", "action": "test.event"},
+                occurred_at="2024-01-01T00:00:00Z",
+            )
+            AuditJournal.place_legal_hold(
+                connection, hold_id="hold-by-class",
+                selector={"event_class": "SECURITY"},
+                actor_type="OWNER", actor_ref="owner-1",
+            )
+            AuditJournal.place_legal_hold(
+                connection, hold_id="hold-by-reference",
+                selector={"opaque_ref": {"actor_ref": "actor-reference"}},
+                actor_type="OWNER", actor_ref="owner-1",
+            )
+            purged = AuditJournal.purge_expired(
+                connection, purge_id="purge-multiple-holds",
+                now="2026-12-17T00:00:00Z",
+            )
+            self.assertEqual(purged, 1)
+            self.assertIsNotNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-held-by-class'"
+            ).fetchone())
+            self.assertIsNotNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-held-by-reference'"
+            ).fetchone())
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-not-held'"
+            ).fetchone())
+
+
+
 if __name__ == "__main__":
     unittest.main()
