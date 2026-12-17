@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from glafira_core.database import Database
 from glafira_core.audit import AuditJournal
+from glafira_core.notifications import NotificationOutbox
 from glafira_core.identity import IdentityOwnerRecoveryTooEarlyError, IdentityStore
 import glafira_core.identity as identity_module
 
@@ -51,8 +52,20 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
         return str(row["value"]) if row is not None else None
 
 
-    def _add_trusted_device(self, device_id: str = "device_recovery_notify_01") -> str:
+    def _add_trusted_device(
+        self, device_id: str = "device_recovery_notify_01", *, valid_key: bool = False
+    ):
         occurred_at = identity_module._stamp()
+        private_key = Ed25519PrivateKey.generate() if valid_key else None
+        if private_key is None:
+            public_key = "test-public-key"
+            fingerprint = "f" * 64
+        else:
+            public_bytes = private_key.public_key().public_bytes(
+                serialization.Encoding.Raw, serialization.PublicFormat.Raw
+            )
+            public_key = base64.b64encode(public_bytes).decode("ascii")
+            fingerprint = hashlib.sha256(public_bytes).hexdigest()
         with self.database.connection() as connection:
             connection.execute(
                 """INSERT INTO trusted_devices(
@@ -60,11 +73,11 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
                        created_at, approved_at, revoked_at, last_seen_at
                    ) VALUES (?, ?, ?, ?, 'trusted', ?, ?, NULL, NULL)""",
                 (
-                    device_id, "Recovery notification device", "test-public-key",
-                    "f" * 64, occurred_at, occurred_at,
+                    device_id, "Recovery notification device", public_key,
+                    fingerprint, occurred_at, occurred_at,
                 ),
             )
-        return device_id
+        return device_id, private_key
 
     def test_start_insert_failure_leaves_no_partial_pending_state(self) -> None:
         recovery_id = "1" * 32
@@ -274,6 +287,9 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
 
     def test_start_audit_failure_rolls_back_pending_and_notification_snapshot(self) -> None:
         self._add_trusted_device()
+        with self.database.connection() as connection:
+            AuditJournal.ensure_schema(connection)
+            NotificationOutbox.ensure_schema(connection)
         recovery_id = "5" * 32
         with patch.object(
             AuditJournal, "append",
@@ -298,6 +314,8 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
         self._add_trusted_device()
         recovery_id = "6" * 32
         with self.database.connection() as connection:
+            AuditJournal.ensure_schema(connection)
+            NotificationOutbox.ensure_schema(connection)
             connection.execute("""
                 CREATE TRIGGER fail_recovery_start_notification
                 BEFORE INSERT ON notification_outbox
@@ -328,13 +346,19 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
             ).fetchone()[0], 1)
 
     def test_completion_audit_and_notification_failures_roll_back_and_replay_once(self) -> None:
-        self._add_trusted_device()
+        device_id, private_key = self._add_trusted_device(valid_key=True)
         recovery_id = "7" * 32
         now = [70_000_000_000]
         with patch.object(identity_module.time, "monotonic_ns", side_effect=lambda: now[0]):
             started = self.store.start_owner_recovery(self.recovery_key, recovery_id)
             self.assertIsNotNone(started)
             now[0] += _DAY_NS
+            challenge = self.store.create_owner_recovery_challenge(
+                self.recovery_key, recovery_id, device_id
+            )
+            proof = base64.b64encode(
+                private_key.sign(challenge["signing_message"].encode("utf-8"))
+            ).decode("ascii")
             with self.database.connection() as connection:
                 original_password_hash = connection.execute(
                     "SELECT password_hash FROM owner_credentials WHERE singleton_id=1"
@@ -345,7 +369,10 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
                 side_effect=sqlite3.IntegrityError("injected recovery completion audit failure"),
             ):
                 with self.assertRaisesRegex(sqlite3.IntegrityError, "injected recovery completion audit failure"):
-                    self.store.complete_owner_recovery(self.recovery_key, recovery_id, _NEW_PASSWORD)
+                    self.store.complete_owner_recovery(
+                        self.recovery_key, recovery_id, _NEW_PASSWORD,
+                        device_id, challenge["challenge_id"], proof,
+                    )
             self.assertIsNotNone(self._pending_value())
             self.assertIsNone(self._receipt_value())
 
@@ -356,7 +383,10 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
                     BEGIN SELECT RAISE(ABORT, 'injected recovery completion notification failure'); END
                 """)
             with self.assertRaisesRegex(sqlite3.IntegrityError, "injected recovery completion notification failure"):
-                self.store.complete_owner_recovery(self.recovery_key, recovery_id, _NEW_PASSWORD)
+                self.store.complete_owner_recovery(
+                    self.recovery_key, recovery_id, _NEW_PASSWORD,
+                    device_id, challenge["challenge_id"], proof,
+                )
             self.assertIsNotNone(self._pending_value())
             self.assertIsNone(self._receipt_value())
             with self.database.connection() as connection:
@@ -372,9 +402,15 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
                 ).fetchone()[0], 0)
                 connection.execute("DROP TRIGGER fail_recovery_completion_notification")
 
-            completed = self.store.complete_owner_recovery(self.recovery_key, recovery_id, _NEW_PASSWORD)
+            completed = self.store.complete_owner_recovery(
+                self.recovery_key, recovery_id, _NEW_PASSWORD,
+                device_id, challenge["challenge_id"], proof,
+            )
             self.assertIsNotNone(completed)
-            replay = self.store.complete_owner_recovery(self.recovery_key, recovery_id, _NEW_PASSWORD)
+            replay = self.store.complete_owner_recovery(
+                self.recovery_key, recovery_id, _NEW_PASSWORD,
+                device_id, challenge["challenge_id"], proof,
+            )
             self.assertIsNotNone(replay)
             self.assertEqual(replay["completed_at"], completed["completed_at"])
             with self.database.connection() as connection:
