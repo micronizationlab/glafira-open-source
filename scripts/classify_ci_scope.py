@@ -126,6 +126,9 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
         }:
             selected["run_python_tests"] = True
             continue
+        if path == "scripts/derive_spki_pin.py":
+            selected["run_python_tests"] = True
+            continue
         if path == "scripts/validate_architecture_contracts.py":
             selected["run_architecture"] = True
             continue
