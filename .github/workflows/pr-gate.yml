@@ -38,6 +38,7 @@ jobs:
       run_design: ${{ steps.scope.outputs.run_design }}
       run_python_tests: ${{ steps.scope.outputs.run_python_tests }}
       run_plugin_host_tests: ${{ steps.scope.outputs.run_plugin_host_tests }}
+      run_rust_plugin_host_tests: ${{ steps.scope.outputs.run_rust_plugin_host_tests }}
     steps:
       - name: Checkout exact PR head or manual-dispatch revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -155,6 +156,22 @@ jobs:
       - name: Check declared WCAG contrast pairs
         if: needs.detect-changes.outputs.run_design == 'true'
         run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
+
+      - name: Set up Rust for isolated Rust plugin host tests
+        if: needs.detect-changes.outputs.run_rust_plugin_host_tests == 'true'
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
+        with:
+          toolchain: "1.100.1"
+          cache: false
+          build-warnings: ""
+
+      - name: Generate isolated Rust plugin host lockfile
+        if: needs.detect-changes.outputs.run_rust_plugin_host_tests == 'true'
+        run: cargo generate-lockfile --manifest-path apps/plugin-host-rs/Cargo.toml
+
+      - name: Test isolated Rust plugin host
+        if: needs.detect-changes.outputs.run_rust_plugin_host_tests == 'true'
+        run: cargo test --manifest-path apps/plugin-host-rs/Cargo.toml --locked
 
       - name: Install Mother Core runtime and test dependencies
         if: needs.detect-changes.outputs.run_python_tests == 'true'
