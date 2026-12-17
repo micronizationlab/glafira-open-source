@@ -499,12 +499,24 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(first.status_code, 200)
             first_token = first.json()["access_token"]
             first_headers = {"Authorization": f"Bearer {first_token}"}
+            first_token_hash = hashlib.sha256(first_token.encode("utf-8")).hexdigest()
+            with client.app.state.database.connection() as connection:
+                absolute_before_commit = connection.execute(
+                    "SELECT absolute_expires_at FROM auth_sessions WHERE token_hash=?",
+                    (first_token_hash,),
+                ).fetchone()["absolute_expires_at"]
             first_commit = client.post(
                 "/auth/login/commit",
                 json={"client_id": client_id, "request_id": first_request_id},
                 headers=first_headers,
             )
             self.assertEqual(first_commit.status_code, 200)
+            with client.app.state.database.connection() as connection:
+                absolute_after_commit = connection.execute(
+                    "SELECT absolute_expires_at FROM auth_sessions WHERE token_hash=?",
+                    (first_token_hash,),
+                ).fetchone()["absolute_expires_at"]
+            self.assertEqual(absolute_after_commit, absolute_before_commit)
             self.assertTrue(identity_api_module._has_recently_validated_owner_token(first_token))
 
         # A new Core/TestClient process reads the same persistent client ID.
@@ -569,6 +581,22 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(payload["token_type"], "Bearer")
             self.assertEqual(payload["expires_in"], 43200)
             token = payload["access_token"]
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            with client.app.state.database.connection() as connection:
+                stored_session = connection.execute(
+                    """SELECT created_at, absolute_expires_at
+                       FROM auth_sessions WHERE token_hash=?""",
+                    (token_hash,),
+                ).fetchone()
+            created_at = datetime.fromisoformat(
+                stored_session["created_at"].replace("Z", "+00:00")
+            )
+            absolute_expires_at = datetime.fromisoformat(
+                stored_session["absolute_expires_at"].replace("Z", "+00:00")
+            )
+            self.assertEqual(
+                absolute_expires_at, created_at + timedelta(days=7)
+            )
             headers = {"Authorization": f"Bearer {token}"}
             session_status = client.get("/auth/session", headers=headers)
             self.assertEqual(session_status.status_code, 200)
@@ -577,6 +605,42 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             # A replayed or concurrent logout cannot report a second success.
             self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 401)
             self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
+
+    def test_owner_session_absolute_expiry_is_enforced(self) -> None:
+        secret = "d" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            token = client.post(
+                "/auth/login", json={"password": password}
+            ).json()["access_token"]
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            with client.app.state.database.connection() as connection:
+                absolute = connection.execute(
+                    "SELECT absolute_expires_at FROM auth_sessions WHERE token_hash=?",
+                    (token_hash,),
+                ).fetchone()["absolute_expires_at"]
+                self.assertIsNotNone(absolute)
+                connection.execute(
+                    "UPDATE auth_sessions SET absolute_expires_at=? WHERE token_hash=?",
+                    ("2000-01-01T00:00:00Z", token_hash),
+                )
+            headers = {"Authorization": f"Bearer {token}"}
+            self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
+            self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 401)
+            with client.app.state.database.connection() as connection:
+                revoked_at = connection.execute(
+                    "SELECT revoked_at FROM auth_sessions WHERE token_hash=?",
+                    (token_hash,),
+                ).fetchone()["revoked_at"]
+            self.assertIsNone(revoked_at)
 
     def test_desktop_login_does_not_store_or_recover_raw_bearer_tokens(self) -> None:
         secret = "r" * 48
@@ -2617,8 +2681,16 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         with database.connection() as connection:
             for index in range(identity_module._MAX_ACTIVE_SESSIONS):
                 connection.execute(
-                    "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)",
-                    (f"old-{index}", f"hash-{index}", identity_module._stamp(), expiry),
+                    """INSERT INTO auth_sessions(
+                           session_id, token_hash, created_at, expires_at, absolute_expires_at
+                       ) VALUES (?, ?, ?, ?, ?)""",
+                    (
+                        f"old-{index}", f"hash-{index}", identity_module._stamp(),
+                        expiry,
+                        identity_module._stamp(
+                            identity_module._now() + timedelta(days=7)
+                        ),
+                    ),
                 )
 
         class SlowVerifier:
@@ -3611,7 +3683,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
     def test_identity_schema_migrates_from_v9_without_losing_operation_journal(self) -> None:
         database = Database(Path(self.directory.name) / "mother-core.sqlite3")
         database.initialize()
-        self.assertEqual(SCHEMA_VERSION, 22)
+        self.assertEqual(SCHEMA_VERSION, 23)
         with database.connection() as connection:
             connection.execute(
                 """INSERT INTO operation_log(
@@ -3675,7 +3747,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 )
             }
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 22)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 23)
             self.assertIn("operation_log", tables)
             self.assertIn("operation_tombstones", tables)
             self.assertIn("owner_credentials", tables)

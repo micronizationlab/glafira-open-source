@@ -30,6 +30,7 @@ _PASSWORDS = PasswordHasher(
     type=Type.ID,
 )
 _SESSION_LIFETIME = timedelta(hours=12)
+_ABSOLUTE_SESSION_LIFETIME = timedelta(days=7)
 _PAIRING_LIFETIME = timedelta(minutes=5)
 _MAX_ACTIVE_PAIRING_CHALLENGES = 5
 _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
@@ -284,6 +285,17 @@ def _parse_utc_timestamp(value: object) -> datetime | None:
 
 def _token_hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _session_expiry_datetime(
+    expires_at: Any, absolute_expires_at: Any
+) -> datetime | None:
+    """Return the earlier TTL/absolute deadline; malformed persisted values fail closed."""
+    ttl_deadline = _parse_utc_timestamp(expires_at)
+    absolute_deadline = _parse_utc_timestamp(absolute_expires_at)
+    if ttl_deadline is None or absolute_deadline is None:
+        return None
+    return min(ttl_deadline, absolute_deadline)
 
 
 def _new_device_session_id() -> str:
@@ -1372,12 +1384,16 @@ class IdentityStore:
                             (now_stamp,),
                         )
                         connection.execute(
-                            "DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL OR expires_at <= ?",
-                            (now_stamp,),
+                            """DELETE FROM auth_sessions
+                               WHERE revoked_at IS NOT NULL OR expires_at <= ?
+                                  OR absolute_expires_at <= ?""",
+                            (now_stamp, now_stamp),
                         )
                         active_count = int(connection.execute(
-                            "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL AND expires_at > ?",
-                            (now_stamp,),
+                            """SELECT COUNT(*) FROM auth_sessions
+                               WHERE revoked_at IS NULL AND expires_at > ?
+                                 AND absolute_expires_at > ?""",
+                            (now_stamp, now_stamp),
                         ).fetchone()[0])
                         if active_count >= _MAX_ACTIVE_SESSIONS:
                             raise IdentitySessionLimitError(
@@ -1391,13 +1407,15 @@ class IdentityStore:
                         )
                         connection.execute(
                             """INSERT INTO auth_sessions(
-                                   session_id, token_hash, created_at, expires_at, client_id
-                               ) VALUES (?, ?, ?, ?, ?)""",
+                                   session_id, token_hash, created_at, expires_at,
+                                   absolute_expires_at, client_id
+                               ) VALUES (?, ?, ?, ?, ?, ?)""",
                             (
                                 secrets.token_urlsafe(18),
                                 token_hash,
                                 now_stamp,
                                 _stamp(expires_at),
+                                _stamp(now + _ABSOLUTE_SESSION_LIFETIME),
                                 client_id,
                             ),
                         )
@@ -1503,14 +1521,21 @@ class IdentityStore:
                     connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
                     return False
                 existing = connection.execute(
-                    """SELECT revoked_at, expires_at FROM auth_sessions
-                       WHERE token_hash=? AND client_id=?""",
+                    """SELECT revoked_at, expires_at, absolute_expires_at
+                       FROM auth_sessions WHERE token_hash=? AND client_id=?""",
                     (token_hash, client_id),
                 ).fetchone()
+                existing_deadline = (
+                    _session_expiry_datetime(
+                        existing["expires_at"], existing["absolute_expires_at"]
+                    )
+                    if existing is not None else None
+                )
                 return bool(
                     existing is not None
                     and existing["revoked_at"] is None
-                    and existing["expires_at"] > now_stamp
+                    and existing_deadline is not None
+                    and existing_deadline > now
                 )
             try:
                 pending = json.loads(str(pending_row["value"]))
@@ -1545,11 +1570,18 @@ class IdentityStore:
                 connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
                 return False
             session = connection.execute(
-                """SELECT session_id FROM auth_sessions
-                   WHERE token_hash=? AND client_id=? AND revoked_at IS NULL AND expires_at > ?""",
-                (token_hash, client_id, now_stamp),
+                """SELECT session_id, expires_at, absolute_expires_at
+                   FROM auth_sessions
+                   WHERE token_hash=? AND client_id=? AND revoked_at IS NULL""",
+                (token_hash, client_id),
             ).fetchone()
-            if session is None:
+            session_deadline = (
+                _session_expiry_datetime(
+                    session["expires_at"], session["absolute_expires_at"]
+                )
+                if session is not None else None
+            )
+            if session_deadline is None or session_deadline <= now:
                 connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
                 return False
             connection.execute(
@@ -1624,14 +1656,21 @@ class IdentityStore:
                     connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
                     return "not_found"
                 existing = connection.execute(
-                    """SELECT revoked_at, expires_at FROM auth_sessions
-                       WHERE token_hash=? AND client_id=?""",
+                    """SELECT revoked_at, expires_at, absolute_expires_at
+                       FROM auth_sessions WHERE token_hash=? AND client_id=?""",
                     (token_hash, client_id),
                 ).fetchone()
+                existing_deadline = (
+                    _session_expiry_datetime(
+                        existing["expires_at"], existing["absolute_expires_at"]
+                    )
+                    if existing is not None else None
+                )
                 if (
                     existing is not None
                     and existing["revoked_at"] is None
-                    and existing["expires_at"] > now_stamp
+                    and existing_deadline is not None
+                    and existing_deadline > now
                 ):
                     return "committed"
                 return "not_found"
@@ -1935,16 +1974,18 @@ class IdentityStore:
                             )
                             revoked_rows = connection.execute(
                                 """SELECT token_hash FROM auth_sessions
-                                   WHERE revoked_at IS NULL AND expires_at > ?""",
-                                (now_stamp,),
+                                   WHERE revoked_at IS NULL AND expires_at > ?
+                                     AND absolute_expires_at > ?""",
+                                (now_stamp, now_stamp),
                             ).fetchall()
                             revoked_token_fingerprints = tuple(
                                 str(row["token_hash"]) for row in revoked_rows
                             )
                             cursor = connection.execute(
                                 """UPDATE auth_sessions SET revoked_at=?
-                                   WHERE revoked_at IS NULL AND expires_at > ?""",
-                                (now_stamp, now_stamp),
+                                   WHERE revoked_at IS NULL AND expires_at > ?
+                                     AND absolute_expires_at > ?""",
+                                (now_stamp, now_stamp, now_stamp),
                             )
                             revoked_count = max(0, cursor.rowcount)
                             receipt = json.dumps(
@@ -2153,24 +2194,34 @@ class IdentityStore:
             return False
         with self.database.connection() as connection:
             row = connection.execute(
-                """SELECT expires_at, revoked_at FROM auth_sessions
-                   WHERE token_hash=?""",
+                """SELECT expires_at, absolute_expires_at, revoked_at
+                   FROM auth_sessions WHERE token_hash=?""",
                 (_token_hash(token),),
             ).fetchone()
-        return bool(row and row["revoked_at"] is None and row["expires_at"] > _stamp())
+        if row is None or row["revoked_at"] is not None:
+            return False
+        deadline = _session_expiry_datetime(
+            row["expires_at"], row["absolute_expires_at"]
+        )
+        return deadline is not None and deadline > _now()
 
     def session_remaining_seconds(self, token: str) -> int | None:
         if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", token):
             return None
         with self.database.connection() as connection:
             row = connection.execute(
-                "SELECT expires_at, revoked_at FROM auth_sessions WHERE token_hash=?",
+                """SELECT expires_at, absolute_expires_at, revoked_at
+                   FROM auth_sessions WHERE token_hash=?""",
                 (_token_hash(token),),
             ).fetchone()
         if row is None or row["revoked_at"] is not None:
             return None
-        expires_at = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
-        remaining = (expires_at - _now()).total_seconds()
+        deadline = _session_expiry_datetime(
+            row["expires_at"], row["absolute_expires_at"]
+        )
+        if deadline is None:
+            return None
+        remaining = (deadline - _now()).total_seconds()
         if remaining <= 0:
             return None
         return max(1, int(remaining + 0.999))
@@ -2185,8 +2236,9 @@ class IdentityStore:
             now = _stamp()
             cursor = connection.execute(
                 """UPDATE auth_sessions SET revoked_at=?
-                   WHERE token_hash=? AND revoked_at IS NULL AND expires_at > ?""",
-                (now, _token_hash(token), now),
+                   WHERE token_hash=? AND revoked_at IS NULL
+                     AND expires_at > ? AND absolute_expires_at > ?""",
+                (now, _token_hash(token), now, now),
             )
             return cursor.rowcount == 1
 
@@ -2211,14 +2263,26 @@ class IdentityStore:
         ):
             raise IdentitySessionInvalidError("Owner session is invalid or expired")
         session = connection.execute(
-            """SELECT expires_at, revoked_at FROM auth_sessions
-               WHERE token_hash=?""",
+            """SELECT expires_at, absolute_expires_at, revoked_at
+               FROM auth_sessions WHERE token_hash=?""",
             (_token_hash(owner_session_token),),
         ).fetchone()
+        ttl_deadline = (
+            _parse_utc_timestamp(session["expires_at"])
+            if session is not None else None
+        )
+        absolute_deadline = (
+            _parse_utc_timestamp(session["absolute_expires_at"])
+            if session is not None else None
+        )
+        operation_datetime = _parse_utc_timestamp(operation_time)
         if (
             session is None
             or session["revoked_at"] is not None
-            or session["expires_at"] <= operation_time
+            or ttl_deadline is None
+            or absolute_deadline is None
+            or operation_datetime is None
+            or min(ttl_deadline, absolute_deadline) <= operation_datetime
         ):
             raise IdentitySessionInvalidError("Owner session is invalid or expired")
 
@@ -2532,13 +2596,25 @@ class IdentityStore:
             now = _now()
             now_stamp = _stamp(now)
             session = connection.execute(
-                """SELECT s.session_id, s.device_id, d.status
+                """SELECT s.session_id, s.device_id, s.expires_at,
+                          s.absolute_expires_at, d.status
                    FROM device_sessions s
                    JOIN trusted_devices d ON d.device_id=s.device_id
-                   WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at > ?""",
-                (_token_hash(token), now_stamp),
+                   WHERE s.token_hash=? AND s.revoked_at IS NULL""",
+                (_token_hash(token),),
             ).fetchone()
-            if session is None or session["status"] != "trusted":
+            session_deadline = (
+                _session_expiry_datetime(
+                    session["expires_at"], session["absolute_expires_at"]
+                )
+                if session is not None else None
+            )
+            if (
+                session is None
+                or session["status"] != "trusted"
+                or session_deadline is None
+                or session_deadline <= now
+            ):
                 raise IdentityDeviceSessionInvalidError(
                     "Device session is invalid or expired"
                 )
@@ -2625,20 +2701,23 @@ class IdentityStore:
                 scopes.append("device:projects:read")
             active_count = int(connection.execute(
                 """SELECT COUNT(*) FROM device_sessions
-                   WHERE device_id=? AND revoked_at IS NULL AND expires_at > ?""",
-                (challenge["device_id"], now_stamp),
+                   WHERE device_id=? AND revoked_at IS NULL
+                     AND expires_at > ? AND absolute_expires_at > ?""",
+                (challenge["device_id"], now_stamp, now_stamp),
             ).fetchone()[0])
             if active_count >= _MAX_ACTIVE_DEVICE_SESSIONS_PER_DEVICE:
                 raise IdentityDeviceSessionLimitError()
             expires_at = _stamp(now + _DEVICE_SESSION_LIFETIME)
+            absolute_expires_at = _stamp(now + _ABSOLUTE_SESSION_LIFETIME)
             connection.execute(
                 """INSERT INTO device_sessions(
                        session_id, owner_id, device_id, token_hash, scopes_json,
-                       created_at, expires_at
-                   ) VALUES (?, 1, ?, ?, ?, ?, ?)""",
+                       created_at, expires_at, absolute_expires_at
+                   ) VALUES (?, 1, ?, ?, ?, ?, ?, ?)""",
                 (
                     session_id, challenge["device_id"], _token_hash(token),
                     json.dumps(scopes, separators=(",", ":")), now_stamp, expires_at,
+                    absolute_expires_at,
                 ),
             )
             connection.execute(
@@ -2688,7 +2767,7 @@ class IdentityStore:
             now_stamp = _stamp(now)
             current = connection.execute(
                 """SELECT s.session_id, s.device_id, s.scopes_json, s.expires_at,
-                          s.revoked_at, d.status, d.public_key,
+                          s.absolute_expires_at, s.revoked_at, d.status, d.public_key,
                           EXISTS(SELECT 1 FROM device_operation_grants g
                                  WHERE g.device_id=d.device_id AND g.revoked_at IS NULL)
                               AS operations_write_enabled,
@@ -2705,10 +2784,17 @@ class IdentityStore:
                    FROM device_auth_challenges WHERE challenge_id=?""",
                 (challenge_id,),
             ).fetchone()
+            current_deadline = (
+                _session_expiry_datetime(
+                    current["expires_at"], current["absolute_expires_at"]
+                )
+                if current is not None else None
+            )
             if (
                 current is None
                 or current["revoked_at"] is not None
-                or current["expires_at"] <= now_stamp
+                or current_deadline is None
+                or current_deadline <= now
                 or current["status"] != "trusted"
                 or challenge is None
                 or challenge["purpose"] != "renew"
@@ -2748,22 +2834,34 @@ class IdentityStore:
                 )
             ]
             expires_at = _stamp(now + _DEVICE_SESSION_LIFETIME)
-            # Insert the replacement first so the self-referencing
-            # replaced_by_session_id foreign key is satisfied in this transaction.
+            renewed_deadline = _session_expiry_datetime(
+                expires_at, current["absolute_expires_at"]
+            )
+            if renewed_deadline is None or renewed_deadline <= now:
+                raise IdentityDeviceSessionInvalidError(
+                    "Device session is invalid or expired"
+                )
+            # A renewed bearer token remains in the original session family.
+            # Never restart the seven-day absolute lifetime on token rotation.
             connection.execute(
                 """INSERT INTO device_sessions(
                        session_id, owner_id, device_id, token_hash, scopes_json,
-                       created_at, expires_at
-                   ) VALUES (?, 1, ?, ?, ?, ?, ?)""",
+                       created_at, expires_at, absolute_expires_at
+                   ) VALUES (?, 1, ?, ?, ?, ?, ?, ?)""",
                 (
                     new_session_id, current["device_id"], _token_hash(new_token),
                     json.dumps(scopes, separators=(",", ":")), now_stamp, expires_at,
+                    current["absolute_expires_at"],
                 ),
             )
             revoked = connection.execute(
                 """UPDATE device_sessions SET revoked_at=?, replaced_by_session_id=?
-                   WHERE session_id=? AND revoked_at IS NULL AND expires_at > ?""",
-                (now_stamp, new_session_id, current["session_id"], now_stamp),
+                   WHERE session_id=? AND revoked_at IS NULL
+                     AND expires_at > ? AND absolute_expires_at > ?""",
+                (
+                    now_stamp, new_session_id, current["session_id"],
+                    now_stamp, now_stamp,
+                ),
             )
             if revoked.rowcount != 1:
                 raise IdentityDeviceSessionInvalidError(
@@ -2790,7 +2888,9 @@ class IdentityStore:
         return {
             "access_token": new_token,
             "token_type": "Bearer",
-            "expires_in": int(_DEVICE_SESSION_LIFETIME.total_seconds()),
+            "expires_in": max(
+                1, int((renewed_deadline - now).total_seconds() + 0.999)
+            ),
             "device_id": str(current["device_id"]),
             "scopes": scopes,
             "owner_scope_id": owner_scope_id,
@@ -2815,7 +2915,8 @@ class IdentityStore:
         if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
             return None
         row = connection.execute(
-            """SELECT s.session_id, s.device_id, s.scopes_json, s.expires_at
+            """SELECT s.session_id, s.device_id, s.scopes_json, s.expires_at,
+                      s.absolute_expires_at
                FROM device_sessions s
                JOIN trusted_devices d ON d.device_id=s.device_id
                WHERE s.token_hash=? AND s.revoked_at IS NULL
@@ -2828,7 +2929,10 @@ class IdentityStore:
         if owner_scope_id is None:
             return None
         now = _now()
-        if str(row["expires_at"]) <= _stamp(now):
+        deadline = _session_expiry_datetime(
+            row["expires_at"], row["absolute_expires_at"]
+        )
+        if deadline is None or deadline <= now:
             return None
         try:
             scopes = json.loads(str(row["scopes_json"]))
@@ -2840,10 +2944,7 @@ class IdentityStore:
             or any(scope not in _DEVICE_SESSION_ALLOWED_SCOPES for scope in scopes)
         ):
             return None
-        expires_at = datetime.fromisoformat(
-            str(row["expires_at"]).replace("Z", "+00:00")
-        )
-        remaining = (expires_at - now).total_seconds()
+        remaining = (deadline - now).total_seconds()
         if remaining <= 0:
             return None
         return {
@@ -2900,8 +3001,9 @@ class IdentityStore:
             now_stamp = _stamp(_now())
             row = connection.execute(
                 """SELECT session_id, device_id FROM device_sessions
-                   WHERE token_hash=? AND revoked_at IS NULL AND expires_at > ?""",
-                (_token_hash(token), now_stamp),
+                   WHERE token_hash=? AND revoked_at IS NULL
+                     AND expires_at > ? AND absolute_expires_at > ?""",
+                (_token_hash(token), now_stamp, now_stamp),
             ).fetchone()
             if row is None:
                 return False

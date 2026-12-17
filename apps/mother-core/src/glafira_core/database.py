@@ -5,13 +5,14 @@ from __future__ import annotations
 import secrets
 import sqlite3
 import time
+from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
 
 POLICY_RULESET_REVISION = 1
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -829,6 +830,87 @@ class Database:
         connection.execute("PRAGMA user_version = 22")
 
     @staticmethod
+    def _migrate_v22_to_v23(connection: sqlite3.Connection) -> None:
+        """Persist the immutable seven-day absolute expiry for each session family."""
+        for table in ("auth_sessions", "device_sessions"):
+            columns = {
+                row["name"] for row in connection.execute(f"PRAGMA table_info({table})")
+            }
+            if "absolute_expires_at" not in columns:
+                connection.execute(
+                    f"ALTER TABLE {table} ADD COLUMN absolute_expires_at TEXT"
+                )
+            rows = connection.execute(
+                f"SELECT session_id, created_at, absolute_expires_at FROM {table}"
+            ).fetchall()
+            for row in rows:
+                existing = row["absolute_expires_at"]
+                if isinstance(existing, str) and existing:
+                    continue
+                created_at = row["created_at"]
+                if table == "device_sessions":
+                    # A v22 replacement row has a newer created_at than its
+                    # original session family. Walk the reverse replacement
+                    # chain so migration does not grant a fresh seven days.
+                    current_id = str(row["session_id"])
+                    seen_ids = {current_id}
+                    while True:
+                        parents = connection.execute(
+                            """SELECT session_id, created_at FROM device_sessions
+                               WHERE replaced_by_session_id=?""",
+                            (current_id,),
+                        ).fetchall()
+                        if not parents:
+                            break
+                        if len(parents) != 1:
+                            raise RuntimeError(
+                                "Device session replacement lineage is ambiguous"
+                            )
+                        parent = parents[0]
+                        parent_id = str(parent["session_id"])
+                        if parent_id in seen_ids:
+                            raise RuntimeError(
+                                "Device session replacement lineage contains a cycle"
+                            )
+                        seen_ids.add(parent_id)
+                        current_id = parent_id
+                        created_at = parent["created_at"]
+                if not isinstance(created_at, str) or not created_at:
+                    raise RuntimeError(
+                        f"Cannot backfill absolute expiry for {table} session"
+                    )
+                try:
+                    created = datetime.fromisoformat(
+                        created_at.replace("Z", "+00:00")
+                    )
+                except ValueError as error:
+                    raise RuntimeError(
+                        f"Cannot parse created_at for {table} session absolute expiry"
+                    ) from error
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                absolute_expires_at = (
+                    created + timedelta(days=7)
+                ).isoformat(timespec="microseconds").replace("+00:00", "Z")
+                connection.execute(
+                    f"UPDATE {table} SET absolute_expires_at=? WHERE session_id=?",
+                    (absolute_expires_at, row["session_id"]),
+                )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_auth_sessions_absolute_expiry "
+            "ON auth_sessions(absolute_expires_at, revoked_at)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_device_sessions_absolute_expiry "
+            "ON device_sessions(absolute_expires_at, revoked_at)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "23"),
+        )
+        connection.execute("PRAGMA user_version = 23")
+
+    @staticmethod
     def _ensure_policy_revision_state(connection: sqlite3.Connection) -> None:
         """Advance the local policy epoch when the code-owned ruleset version changes."""
         row = connection.execute(
@@ -985,6 +1067,9 @@ class Database:
                     if current_version == 21:
                         self._migrate_v21_to_v22(connection)
                         current_version = 22
+                    if current_version == 22:
+                        self._migrate_v22_to_v23(connection)
+                        current_version = 23
 
                     self._ensure_policy_revision_state(connection)
 
@@ -1026,6 +1111,20 @@ class Database:
                     or int(policy_state["ruleset_revision"]) != POLICY_RULESET_REVISION
                 ):
                     return False
+                for table in ("auth_sessions", "device_sessions"):
+                    columns = {
+                        row["name"]
+                        for row in connection.execute(f"PRAGMA table_info({table})")
+                    }
+                    if "absolute_expires_at" not in columns:
+                        return False
+                    incomplete_expiry = connection.execute(
+                        f"""SELECT 1 FROM {table}
+                            WHERE absolute_expires_at IS NULL
+                               OR absolute_expires_at='' LIMIT 1"""
+                    ).fetchone()
+                    if incomplete_expiry is not None:
+                        return False
                 memory_integrity = connection.execute(
                     """SELECT 1
                        FROM owner_memory_entries AS entry
