@@ -777,3 +777,48 @@ This section supersedes the stale active-PR status in section 25. Earlier entrie
 - Do not create Audit rows for arbitrary malformed unauthenticated requests without an accepted bounded policy; no notification recipients are inferred for Desktop handoff events.
 
 No new event catalogue or runtime change is accepted. Core Lite only. PR #899 remains Draft; 047/042 remain paused.
+
+
+## 29. Controlling residual OQ/OD delta — after PRs #903–#911 and current PR #1058
+
+This section is the current controlling reconciliation for the evidence wave tracked by Issue #912. Earlier sections remain historical; this section distinguishes merged behavior, documentation decisions and unmerged implementation candidates.
+
+### 29.1 Merged runtime and failure evidence
+
+- **#903 — concurrent Owner recovery starts:** merged implementation. The first accepted recovery ID remains the active pending attempt; the same ID is idempotent; a different ID conflicts and cannot replace/reset the first attempt. This corrects the earlier “different ID replaces pending flow” discrepancy in section 5.2.
+- **#907 — Owner recovery failure injection:** merged test coverage for failures at Owner recovery transition boundaries. This strengthens Core Lite evidence only; it does not establish production transaction or multi-instance guarantees.
+
+### 29.2 Merged decision/evidence packets — not runtime implementation
+
+- **#904 — audit policy decision packet:** merged documentation maps the 11 v0.1 audit event types, allowlist/redaction and fail-closed semantics. It explicitly leaves numeric retention periods, read roles, export policy, legal hold and deletion decisions to the Owner. No audit store, database or persistence mechanism was selected by #904.
+- **#905 — active-device recovery notification contract:** merged documentation defines durable notification obligation separately from asynchronous delivery, with no rollback of a committed identity transition on delivery failure. Recipient snapshot, channels, retry/backoff, expiry, acknowledgement and unavailable/revoked-device semantics remain Owner decisions. No delivery provider or notification runtime was selected by #905.
+- **#906 — policy-version invalidation contract:** merged documentation defines stale-authorization rejection, commit-time revalidation and POLICY_VERSION_MISMATCH semantics. Revision representation, persistence, propagation and transaction mechanism remain unselected. This is not proof of full runtime enforcement across production instances.
+- **#910 — OQ-041-015 Core Lite isolation assessment:** merged evidence confirms Core Lite is dev/test-only and identifies the non-loopback TLS Bridge configuration discrepancy against the accepted local-control-plane boundary. It did not change runtime/config/build behavior or close the OQ.
+- **#911 — OQ-041-012 Android TLS assessment:** merged evidence confirms current HttpsURLConnection/custom X509TrustManager use and saved leaf-certificate fingerprint pinning, while the GLF-BLK-020 draft identifies OkHttp CertificatePinner. Handshake-level hostname proof, chain validation, authenticated current/backup SPKI pins, rotation, expiry and recovery remain open. No Android dependency/source/build change was made.
+
+### 29.3 Bridge TLS saga — current candidate, not merged
+
+- **PR #1058** adds a Core Lite-only BridgeTlsSaga candidate over the existing filesystem BridgeCertificateStore and SQLite AuditJournal. It includes intent/completion events, 32-hex idempotency keys, compare-before-write compensation, retirement quarantine and startup reconciliation, with failure-injection tests.
+- PR #1058 is still open. Its latest PR Gate is running; earlier run exposed two failures, and the current candidate contains corrections. Do not count this as merged or accepted runtime behavior until the exact current SHA passes all required checks and is merged.
+- Even if merged, this remains Core Lite filesystem/SQLite evidence. It does not prove cross-resource atomicity, production crash consistency, distributed locking, fencing or production authority. Missing authenticated Android SPKI inputs remain a separate gate.
+
+### 29.4 Remaining Owner decisions and hard gates
+
+| Area | Current state | Required before closure |
+|---|---|---|
+| Audit retention/access/export/legal hold/deletion | Decision packet #904 merged; values not selected | Owner must select numeric retention by class, read roles, export policy, legal-hold and deletion rules |
+| Recovery notifications | Contract #905 merged; no provider/runtime selected | Owner must select recipient snapshot semantics, channels, retry/backoff, expiry and acknowledgement/unavailable-device rules |
+| Policy revision | Contract #906 merged | Select representation, persistence, propagation and commit-time enforcement boundary; production authority remains separate |
+| Core Lite isolation | Evidence #910 merged | Resolve non-loopback TLS Bridge discrepancy and prove the accepted local-only runtime boundary |
+| Android TLS | Evidence #911 merged | Authenticated current+backup SPKI pins, canonical hostname, chain/hostname validation, provenance and permitted source-validation path |
+| Device key rotation | Evidence remains only | Owner decision for lost/compromised old key, operation allowlist, critical grants and commit boundary |
+| Generic step-up | Acceptance worksheet #989 merged | Owner acceptance for every protected action: tier, proof factor, freshness, TTL, binding, replay and failure semantics |
+| Bridge TLS saga | PR #1058 open | Required checks/merge, then separate production boundary decisions; Core Lite merge does not close production OQ |
+
+### 29.5 041 disposition
+
+- **041 remains INCOMPLETE.** DeepSeek control review remains NOT_PERFORMED.
+- The #903/#907 recovery implementation/test gaps are closed in Core Lite. #904/#905/#906 are decision contracts only. #910/#911 are evidence assessments only. PR #1058 is an unmerged Core Lite candidate.
+- Production authority, persistence, database, fencing, epoch and multi-instance semantics remain unselected. Do not choose PostgreSQL.
+- PR #899 remains Draft and untouched. 047 and 042 remain paused.
+- No Android/Windows build or production Bridge traffic approval is inferred from this reconciliation.
