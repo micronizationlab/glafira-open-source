@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 
@@ -42,6 +43,10 @@ class AuditJournal:
             event_id TEXT PRIMARY KEY, event_class TEXT NOT NULL CHECK(event_class IN ('SECURITY','AUTHORITY','OPERATION','DELIVERY')),
             event_type TEXT NOT NULL, occurred_at TEXT NOT NULL, retention_until TEXT NOT NULL,
             metadata_json TEXT NOT NULL, policy_revision INTEGER NOT NULL CHECK(policy_revision >= 1)
+        )""")
+        connection.execute("""CREATE TABLE IF NOT EXISTS audit_security_auditors (
+            auditor_ref TEXT PRIMARY KEY, granted_at TEXT NOT NULL, granted_by TEXT NOT NULL,
+            revoked_at TEXT, revoked_by TEXT
         )""")
         connection.execute("""CREATE TABLE IF NOT EXISTS audit_legal_holds (
             hold_id TEXT PRIMARY KEY, selector_json TEXT NOT NULL, created_at TEXT NOT NULL,
@@ -104,6 +109,156 @@ class AuditJournal:
         AuditJournal.append(connection, event_id=f"hold:{hold_id}", event_class="AUTHORITY",
                             event_type="audit.legal_hold.placed",
                             metadata={"actor_type": actor_type, "actor_ref": actor_ref, "action": "legal_hold.place"})
+
+
+    @staticmethod
+    def _access_event(connection: sqlite3.Connection, *, event_type: str,
+                      actor_type: str, actor_ref: str, outcome: str,
+                      correlation_ref: str | None = None) -> None:
+        AuditJournal.append(
+            connection, event_id="audit-access:" + uuid.uuid4().hex,
+            event_class="AUTHORITY", event_type=event_type,
+            metadata={
+                "actor_type": actor_type, "actor_ref": actor_ref,
+                "action": event_type, "outcome": outcome,
+                **({"correlation_ref": correlation_ref} if correlation_ref else {}),
+            },
+        )
+
+    @staticmethod
+    def grant_security_auditor(connection: sqlite3.Connection, *,
+                               actor_type: str, actor_ref: str,
+                               auditor_ref: str) -> None:
+        if actor_type != "OWNER":
+            raise PermissionError("only the Owner may grant Security Auditor access")
+        if not auditor_ref or len(auditor_ref) > 128 or auditor_ref == actor_ref:
+            raise ValueError("invalid Security Auditor identity")
+        AuditJournal.ensure_schema(connection)
+        stamp = _now()
+        connection.execute(
+            """INSERT INTO audit_security_auditors(auditor_ref,granted_at,granted_by,revoked_at,revoked_by)
+               VALUES(?,?,?,NULL,NULL)
+               ON CONFLICT(auditor_ref) DO UPDATE SET
+                 granted_at=excluded.granted_at, granted_by=excluded.granted_by,
+                 revoked_at=NULL, revoked_by=NULL""",
+            (auditor_ref, stamp, actor_ref),
+        )
+        AuditJournal._access_event(
+            connection, event_type="audit.security_auditor.granted",
+            actor_type=actor_type, actor_ref=actor_ref, outcome="success",
+            correlation_ref=auditor_ref,
+        )
+
+    @staticmethod
+    def revoke_security_auditor(connection: sqlite3.Connection, *,
+                                actor_type: str, actor_ref: str,
+                                auditor_ref: str) -> bool:
+        if actor_type != "OWNER":
+            raise PermissionError("only the Owner may revoke Security Auditor access")
+        if not auditor_ref or len(auditor_ref) > 128:
+            raise ValueError("invalid Security Auditor identity")
+        AuditJournal.ensure_schema(connection)
+        stamp = _now()
+        cursor = connection.execute(
+            """UPDATE audit_security_auditors SET revoked_at=?, revoked_by=?
+               WHERE auditor_ref=? AND revoked_at IS NULL""",
+            (stamp, actor_ref, auditor_ref),
+        )
+        if cursor.rowcount:
+            AuditJournal._access_event(
+                connection, event_type="audit.security_auditor.revoked",
+                actor_type=actor_type, actor_ref=actor_ref, outcome="success",
+                correlation_ref=auditor_ref,
+            )
+        return cursor.rowcount == 1
+
+    @staticmethod
+    def read_events(connection: sqlite3.Connection, *, actor_type: str,
+                    actor_ref: str, start: str, end: str,
+                    event_classes: tuple[str, ...] = ("SECURITY", "AUTHORITY", "OPERATION", "DELIVERY"),
+                    limit: int = 500) -> list[dict[str, Any]]:
+        if actor_type not in {"OWNER", "SECURITY_AUDITOR"}:
+            raise PermissionError("audit read access is restricted to Owner and Security Auditor")
+        if not actor_ref or len(actor_ref) > 128:
+            raise ValueError("invalid audit reader identity")
+        if not 1 <= limit <= 1000:
+            raise ValueError("audit read limit must be between 1 and 1000")
+        allowed = {"SECURITY", "AUTHORITY", "OPERATION", "DELIVERY"}
+        if not event_classes or len(set(event_classes)) != len(event_classes) or set(event_classes) - allowed:
+            raise ValueError("invalid audit event class filter")
+        try:
+            start_dt = datetime.fromisoformat(start.replace("Z", "+00:00"))
+            end_dt = datetime.fromisoformat(end.replace("Z", "+00:00"))
+        except (AttributeError, ValueError) as exc:
+            raise ValueError("audit range must use ISO-8601 timestamps with explicit offsets") from exc
+        if start_dt.tzinfo is None or end_dt.tzinfo is None or start_dt >= end_dt:
+            raise ValueError("audit range must be timezone-aware and increasing")
+        start_stamp = start_dt.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        end_stamp = end_dt.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        AuditJournal.ensure_schema(connection)
+        if actor_type == "SECURITY_AUDITOR":
+            grant = connection.execute(
+                """SELECT 1 FROM audit_security_auditors
+                   WHERE auditor_ref=? AND revoked_at IS NULL""", (actor_ref,)
+            ).fetchone()
+            if grant is None:
+                raise PermissionError("Security Auditor grant is missing or revoked")
+        placeholders = ",".join("?" for _ in event_classes)
+        rows = connection.execute(
+            f"""SELECT event_id,event_class,event_type,occurred_at,retention_until,
+                       metadata_json,policy_revision
+                FROM audit_events
+                WHERE occurred_at>=? AND occurred_at<? AND event_class IN ({placeholders})
+                ORDER BY occurred_at,event_id LIMIT ?""",
+            (start_stamp, end_stamp, *event_classes, limit),
+        ).fetchall()
+        result = [{
+            "event_id": row["event_id"], "event_class": row["event_class"],
+            "event_type": row["event_type"], "occurred_at": row["occurred_at"],
+            "retention_until": row["retention_until"],
+            "metadata": json.loads(row["metadata_json"]),
+            "policy_revision": row["policy_revision"],
+        } for row in rows]
+        AuditJournal._access_event(
+            connection, event_type="audit.records.read",
+            actor_type=actor_type, actor_ref=actor_ref, outcome="success",
+            correlation_ref=f"classes:{','.join(event_classes)}",
+        )
+        return result
+
+    @staticmethod
+    def export_redacted(connection: sqlite3.Connection, *, actor_type: str,
+                        actor_ref: str, start: str, end: str,
+                        event_classes: tuple[str, ...],
+                        limit: int = 500) -> str:
+        if actor_type != "OWNER":
+            raise PermissionError("only the Owner may export audit records")
+        events = AuditJournal.read_events(
+            connection, actor_type=actor_type, actor_ref=actor_ref,
+            start=start, end=end, event_classes=event_classes, limit=limit,
+        )
+        redacted = []
+        for event in events:
+            metadata = event["metadata"]
+            safe_metadata = {
+                key: ("[REDACTED]" if key in {
+                    "actor_ref", "device_ref", "session_ref", "correlation_ref"
+                } else value)
+                for key, value in metadata.items()
+                if key in _ALLOWED_FIELDS
+            }
+            redacted.append({
+                "event_id": event["event_id"], "event_class": event["event_class"],
+                "event_type": event["event_type"], "occurred_at": event["occurred_at"],
+                "retention_until": event["retention_until"],
+                "policy_revision": event["policy_revision"], "metadata": safe_metadata,
+            })
+        AuditJournal._access_event(
+            connection, event_type="audit.records.exported",
+            actor_type=actor_type, actor_ref=actor_ref, outcome="success",
+            correlation_ref=f"count:{len(redacted)}",
+        )
+        return json.dumps(redacted, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
     @staticmethod
     def purge_expired(connection: sqlite3.Connection, *, now: str | None = None) -> int:
