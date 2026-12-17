@@ -1,7 +1,7 @@
 # GLAFIRA 041 — step-up proof gap register
 
-**Status:** Evidence reconciliation only. Candidate classifications remain unapproved.  
-**OQ:** 041-009 generic step-up.  
+**Status:** Evidence reconciliation only. Candidate classifications remain unapproved.
+**OQ:** 041-009 generic step-up.
 **Source of policy:** Owner-selected risk matrix C in merged PR #923.
 
 ## 1. Purpose and method
