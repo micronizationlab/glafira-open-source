@@ -1,0 +1,154 @@
+"""Durable Core Lite notification outbox; Mother Core polling only."""
+from __future__ import annotations
+
+import json
+import random
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from typing import Iterable, Mapping
+
+EXPIRY_DAYS = 7
+BASE_BACKOFF_SECONDS = 60
+MAX_BACKOFF_SECONDS = 6 * 60 * 60
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _stamp(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+class NotificationOutbox:
+    """Persist immutable event-time recipients and independent delivery/ack states."""
+
+    def __init__(self, database, *, random_source=None):
+        self.database = database
+        self.random = random_source or random.SystemRandom()
+
+    @staticmethod
+    def ensure_schema(connection: sqlite3.Connection) -> None:
+        connection.execute("""CREATE TABLE IF NOT EXISTS notification_outbox (
+            obligation_id TEXT PRIMARY KEY,
+            source_event_id TEXT NOT NULL,
+            device_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            next_attempt_at TEXT NOT NULL,
+            attempt_count INTEGER NOT NULL DEFAULT 0 CHECK(attempt_count >= 0),
+            delivery_status TEXT NOT NULL CHECK(delivery_status IN ('pending','delivered','expired','revoked')),
+            delivered_at TEXT,
+            acknowledgement_status TEXT NOT NULL CHECK(acknowledgement_status IN ('pending','acknowledged')),
+            acknowledged_at TEXT,
+            safe_message TEXT NOT NULL,
+            opaque_reference TEXT NOT NULL,
+            UNIQUE(source_event_id, device_id)
+        )""")
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_notification_poll ON notification_outbox(device_id, delivery_status, next_attempt_at, expires_at)")
+
+    def initialize(self) -> None:
+        with self.database.connection() as connection:
+            self.ensure_schema(connection)
+
+    @staticmethod
+    def snapshot(connection: sqlite3.Connection, *, source_event_id: str,
+                 recipients: Iterable[str], safe_message: str, opaque_reference: str,
+                 created_at: datetime | None = None) -> int:
+        """Insert one obligation per exact active Device from the event-time snapshot."""
+        if not source_event_id or len(source_event_id) > 128:
+            raise ValueError("invalid source event id")
+        if not isinstance(safe_message, str) or not safe_message or len(safe_message) > 160:
+            raise ValueError("notification must be generic safe text of at most 160 characters")
+        if not isinstance(opaque_reference, str) or not opaque_reference or len(opaque_reference) > 128:
+            raise ValueError("invalid opaque reference")
+        devices = tuple(dict.fromkeys(recipients))
+        if any(not isinstance(device, str) or not device or len(device) > 128 for device in devices):
+            raise ValueError("invalid snapshotted Device identity")
+        stamp = created_at or _now()
+        created = _stamp(stamp)
+        expires = _stamp(stamp + timedelta(days=EXPIRY_DAYS))
+        NotificationOutbox.ensure_schema(connection)
+        inserted = 0
+        for device in devices:
+            cursor = connection.execute(
+                """INSERT OR IGNORE INTO notification_outbox(
+                    obligation_id,source_event_id,device_id,created_at,expires_at,next_attempt_at,
+                    delivery_status,acknowledgement_status,safe_message,opaque_reference
+                ) VALUES(?,?,?,?,?,?,'pending','pending',?,?)""",
+                (f"{source_event_id}:{device}", source_event_id, device, created, expires, created, safe_message, opaque_reference),
+            )
+            inserted += cursor.rowcount
+        return inserted
+
+    def poll(self, *, device_id: str, now: datetime | None = None, limit: int = 50) -> list[dict[str, str]]:
+        if not device_id or not 1 <= limit <= 100:
+            raise ValueError("invalid Device or poll limit")
+        current = now or _now()
+        stamp = _stamp(current)
+        with self.database.connection() as connection:
+            self.ensure_schema(connection)
+            connection.execute(
+                """UPDATE notification_outbox SET delivery_status='expired'
+                   WHERE device_id=? AND delivery_status='pending' AND expires_at<=?""",
+                (device_id, stamp),
+            )
+            rows = connection.execute(
+                """SELECT obligation_id,safe_message,opaque_reference FROM notification_outbox
+                   WHERE device_id=? AND delivery_status='pending' AND next_attempt_at<=? AND expires_at>?
+                   ORDER BY created_at, obligation_id LIMIT ?""",
+                (device_id, stamp, stamp, limit),
+            ).fetchall()
+            result = []
+            for row in rows:
+                connection.execute(
+                    """UPDATE notification_outbox SET delivery_status='delivered', delivered_at=?
+                       WHERE obligation_id=? AND delivery_status='pending'""",
+                    (stamp, row["obligation_id"]),
+                )
+                result.append(dict(row))
+            return result
+
+    def acknowledge(self, *, device_id: str, obligation_id: str, now: datetime | None = None) -> bool:
+        stamp = _stamp(now or _now())
+        with self.database.connection() as connection:
+            self.ensure_schema(connection)
+            cursor = connection.execute(
+                """UPDATE notification_outbox SET acknowledgement_status='acknowledged', acknowledged_at=?
+                   WHERE obligation_id=? AND device_id=? AND delivery_status='delivered'
+                     AND acknowledgement_status='pending' AND expires_at>?""",
+                (stamp, obligation_id, device_id, stamp),
+            )
+            return cursor.rowcount == 1
+
+    def schedule_retry(self, *, obligation_id: str, now: datetime | None = None) -> bool:
+        """Persist exponential full-jitter retry; expiry remains anchored to source event."""
+        current = now or _now()
+        stamp = _stamp(current)
+        with self.database.connection() as connection:
+            self.ensure_schema(connection)
+            row = connection.execute(
+                """SELECT attempt_count,expires_at FROM notification_outbox
+                   WHERE obligation_id=? AND delivery_status='pending'""", (obligation_id,)
+            ).fetchone()
+            if row is None or row["expires_at"] <= stamp:
+                return False
+            ceiling = min(MAX_BACKOFF_SECONDS, BASE_BACKOFF_SECONDS * (2 ** min(int(row["attempt_count"]), 16)))
+            delay = self.random.uniform(0, ceiling)
+            next_at = _stamp(current + timedelta(seconds=delay))
+            connection.execute(
+                """UPDATE notification_outbox SET attempt_count=attempt_count+1,next_attempt_at=?
+                   WHERE obligation_id=? AND delivery_status='pending'""",
+                (next_at, obligation_id),
+            )
+            return True
+
+    @staticmethod
+    def mark_revoked(connection: sqlite3.Connection, *, device_id: str, now: datetime | None = None) -> int:
+        stamp = _stamp(now or _now())
+        NotificationOutbox.ensure_schema(connection)
+        cursor = connection.execute(
+            """UPDATE notification_outbox SET delivery_status='revoked'
+               WHERE device_id=? AND delivery_status='pending'""", (device_id,)
+        )
+        return cursor.rowcount
