@@ -147,3 +147,8 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - The catalog is not a runtime dependency. It does not add plugins to the Mother Desktop Builder, alter capabilities, or connect any plugin to Mother Core authority.
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
+
+
+### Mother Desktop official Tauri plugin integration
+
+The official Tauri Store 2.5.1 and Window State 2.5.1 plugins, plus Updater 2.14.1, are being integrated in the Desktop build. Store access is limited to typed Rust commands for the allowlisted active page; no generic WebView Store API is exposed. Window-state persistence excludes visibility to preserve close-to-tray behavior. Source versions are verified against the official Tauri v2 plugin workspace.
