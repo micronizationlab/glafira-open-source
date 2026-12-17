@@ -147,3 +147,8 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - The catalog is not a runtime dependency. It does not add plugins to the Mother Desktop Builder, alter capabilities, or connect any plugin to Mother Core authority.
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
+
+
+### Python MCP plugin host isolated end-to-end testbed
+
+Issue #1079 validates the standalone Python MCP host using a real stdio client and a signed ephemeral sample plugin. It remains isolated from Mother Core and client authority. The SDK is pinned to MCP Python SDK 2.3.0; this testbed does not add it to Mother Core's runtime dependencies.
