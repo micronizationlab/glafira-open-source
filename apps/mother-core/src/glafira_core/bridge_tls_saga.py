@@ -652,12 +652,12 @@ class BridgeTlsSaga:
                     if action == "retire" and target:
                         try:
                             self.store.purge_quarantined_generation(op_id, target)
-                        except OSError:
+                        except Exception:
                             unresolved.append(op_id)
                             continue
                     try:
                         self.store.discard_operation_snapshot(op_id)
-                    except OSError:
+                    except Exception:
                         unresolved.append(op_id)
                     continue
 
