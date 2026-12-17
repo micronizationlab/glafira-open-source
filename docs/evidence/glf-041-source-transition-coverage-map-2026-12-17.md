@@ -81,3 +81,22 @@
 6. Core Lite Audit/Notifications tests do not establish production durability or cross-resource atomicity.
 
 041 remains incomplete. 047 and 042 remain paused.
+
+
+## Current source-coverage delta — after PRs #1023–#1027
+
+| Transition / contract family | Latest merged evidence | State and boundary |
+|---|---|---|
+| Device key rotation | #1015 source map; #1023 implementation-gate packet | No key-rotation runtime; transition allowlist, old-key exception, critical grants and commit boundary remain open |
+| Bridge TLS filesystem/Audit | #1019 saga source reconciliation; #1024 boundary packet | No saga operation-ID/Audit phase runtime; filesystem and SQLite are separate resources |
+| Owner authentication/recovery | #1026 current-source inventory; #1005 failed-auth integration; #964/#966 recovery and Owner lifecycle Audit | Existing event paths mapped; Desktop handoff failure event catalogue remains unaccepted |
+| Notification recipient mapping | #1027 correction after #964/#979/#982 | Only recovery start/completion are accepted sources; exact Device recipient snapshot and poll/ACK; no redirection |
+| Notification revocation | #1025 source reconciliation | Pending/delivered unacknowledged rows become revoked for exact Device; acknowledgement remains pending; terminal timing remains open only if new state/scheduler requested |
+| Clock/deadline | #1011 inventory; #1018 candidate; #1028 pending inventory refresh | Persisted UTC deadlines remain wall-clock based; production time authority/rollback/skew policy unselected |
+
+#1028 is the only active 041 PR in this update and must pass required-ci on its current head. PR #899 remains Draft. No other 041 PR is reported as open from this work wave.
+
+041 remains incomplete. 047 and 042 remain paused.
+
+
+#1028 is merged as documentation-only clock evidence; production time authority, rollback resistance and clock-skew policy remain open.
