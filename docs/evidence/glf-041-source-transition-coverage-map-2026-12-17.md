@@ -42,3 +42,9 @@
 - Production authority/fencing/persistence remains unselected; PR #899 remains Draft.
 
 041 remains incomplete. 047 and 042 remain paused.
+
+
+## Desktop login handoff evidence
+
+- #998 — source inventory of Owner Desktop login handoff failure paths; merged as documentation only. It does not authorize additional Audit event types.
+- #1000 — checked Owner password failures and cooldown denials as SECURITY Audit events; active Core Lite implementation and test PR (successor to stale-base #995).

@@ -673,3 +673,12 @@ Current active 041 implementation:
 The earlier #993 attempt is merged; #996 was closed as a stale status attempt. The current evidence still does not provide authenticated current/backup SPKI pins, canonical production hostname, approved OkHttp version or a permitted Android source-validation path.
 
 **041 remains INCOMPLETE.** Bridge TLS runtime reconciliation, generic step-up per-action acceptance, Device key-rotation transition allowlist/commit boundary and production authority/fencing/persistence remain unresolved. #899 remains Draft; 047 and 042 remain paused.
+
+
+## 24. Controlling evidence delta — 2026-12-17 (after PR #998)
+
+**PR #998 — Owner Desktop login handoff Audit gap inventory — merged.** It distinguishes malformed/untrusted requests from validated handoff expiry/supersession paths that revoke a staged Owner session or consume pending state. Candidate event names/reason codes are evidence only; no new event catalogue was accepted or implemented.
+
+**PR #1000 — Owner authentication failure Audit integration — open.** Successor to #995, which passed the Core Lite test suite after fixing the module-local `AuditJournal` import shadowing but could not pass `required-ci` because its tested merge commit no longer matched the live `main` base. #1000 is rebased on current `main`; its required checks are running. The earlier test failure is fixed, but #1000 must independently pass the full suite and required-ci on its unchanged head before merge.
+
+All other gates remain as recorded in section 23. 041 remains INCOMPLETE; 047 and 042 remain paused.
