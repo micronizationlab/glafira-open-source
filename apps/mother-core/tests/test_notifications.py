@@ -333,12 +333,10 @@ class NotificationOutboxTests(unittest.TestCase):
             device_id="device-a", obligation_id=a_item["obligation_id"],
             now=created + timedelta(seconds=2),
         ))
-        self.assertEqual(
-            [item["obligation_id"] for item in self.outbox.poll(
-                device_id="device-b", now=created + timedelta(seconds=2)
-            )],
-            [b_item["obligation_id"]],
-        )
+        self.assertTrue(self.outbox.acknowledge(
+            device_id="device-b", obligation_id=b_item["obligation_id"],
+            now=created + timedelta(seconds=2),
+        ))
 
     def test_snapshot_insert_failure_rolls_back_source_and_event_markers(self):
         with self.db.connection() as connection:
