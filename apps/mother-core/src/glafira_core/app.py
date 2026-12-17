@@ -26,6 +26,7 @@ from .config import Settings, load_settings
 from .backup_key_store import BackupRecoveryKeyStore
 from .backup_api import router as backup_api_router
 from .bridge_certificates import BridgeCertificateStore
+from .bridge_tls_saga import BridgeTlsSaga
 from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
@@ -290,6 +291,7 @@ def create_app(
     core_data_dir = active_settings.data_dir if data_dir is None else data_dir
     database = Database(core_data_dir / "mother-core.sqlite3")
     bridge_certificate_store = BridgeCertificateStore(core_data_dir)
+    bridge_tls_saga = BridgeTlsSaga(database, bridge_certificate_store)
     bridge_certificate_sha256: str | None = None
     if active_settings.bridge_host is not None:
         if active_settings.tls_cert_file is None:
@@ -323,6 +325,14 @@ def create_app(
                 "Core Lite app lifespan is single-use; create a fresh app with create_app()"
             )
         database.initialize()
+        unresolved_bridge_tls = await asyncio.to_thread(
+            app.state.bridge_tls_saga.reconcile_pending
+        )
+        app.state.bridge_tls_reconciliation_required = unresolved_bridge_tls
+        if unresolved_bridge_tls:
+            raise RuntimeError(
+                "Bridge TLS startup reconciliation is unresolved; Core Lite remains unready"
+            )
         app.state.notification_outbox.initialize()
         cleanup_bridge_snapshot_artifacts(core_data_dir)
         _start_backup_scheduler(app, core_data_dir, database.path)
@@ -432,6 +442,8 @@ def create_app(
     app.state.data_dir = core_data_dir
     app.state.settings = active_settings
     app.state.bridge_certificate_store = bridge_certificate_store
+    app.state.bridge_tls_saga = bridge_tls_saga
+    app.state.bridge_tls_reconciliation_required = []
     app.state.bridge_certificate_sha256 = bridge_certificate_sha256
     app.state.bridge_tls_error = active_settings.bridge_tls_error
     app.state.bridge_listener_ready = False
