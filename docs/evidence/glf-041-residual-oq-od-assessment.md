@@ -768,52 +768,12 @@ This section supersedes the stale active-PR status in section 25. Earlier entrie
 **041 remains INCOMPLETE.** Do not start 047 or 042. Do not touch PR #899, production authority, PostgreSQL, authority epochs, fencing, protected paths or Android/Windows build lanes.
 
 
-## 27. Controlling evidence delta — after PRs #1023–#1027
+## 28. Desktop handoff status correction — after PRs #998, #1005 and #1026
 
-### 27.1 Newly merged gate evidence
+- **#998** merged as source inventory only. It did not approve or implement a new Desktop handoff failure Audit event catalogue.
+- **#995** and **#1000** closed unmerged; **#1005** is the merged Owner authentication failure Audit implementation. Do not report #1000 as the active successor.
+- The successful Desktop handoff path appends \`owner.desktop_login.committed\` in the same Core Lite transaction as session expiry update, pending-receipt consumption and committed-receipt creation.
+- Validated failure cleanup paths (pending receipt expiry, generation supersession, staged-session missing/expired/revoked, explicit cancellation) can mutate security/session metadata but do not currently append dedicated Audit events in the inspected method. Candidate event names in #998 remain proposals only.
+- Do not create Audit rows for arbitrary malformed unauthenticated requests without an accepted bounded policy; no notification recipients are inferred for Desktop handoff events.
 
-- **#1023 — Device rotation implementation-gate packet:** merged. Confirms no rotation runtime; current key renewal is not public-key rotation. Lost/compromised-old-key exception, transition allowlist, critical grants and commit boundary remain unresolved.
-- **#1024 — Bridge TLS Audit boundary:** merged. Confirms filesystem-local stage/manifest/retire operations are not atomic with SQLite Audit; current handlers do not implement saga operation IDs or Audit intent/completion/compensation phases.
-- **#1025 — notification revocation reconciliation:** merged. Confirms exact Device-scoped revocation changes delivery state to revoked while acknowledgement remains pending; acknowledged obligations are unchanged; no replacement-Device redirection.
-- **#1026 — Owner auth transition inventory:** merged. Reconciles bootstrap, successful login, failed password/cooldown, logout, recovery and Desktop handoff success Audit evidence; Desktop handoff failure transitions and other gaps remain explicitly unaccepted.
-- **#1027 — notification recipient gap correction:** merged. Recovery start/completion are the only accepted notification source families; recipient snapshot and exact Device-bound poll/ACK are implemented in Core Lite. Other event families are not silently added.
-
-### 27.2 Current open PR
-
-- **#1028 — clock/deadline implementation inventory refresh:** open on head `6c417dfa29772a390feb8d3ddac847a5d68a1553`, based on current main `ad1f810146bca518c878fa091ca73f4b1c6cac01`. DCO passed; PR Gate/required-ci is still pending. It corrects the historical #1009 status note and distinguishes persisted UTC wall-clock deadlines from process-local monotonic durations. Do not merge until required-ci passes on this exact head.
-
-### 27.3 Remaining hard gates — unchanged
-
-1. Production authority/persistence/fencing/database remain unresolved and unselected.
-2. Android TLS still lacks authenticated current/backup SPKI values, canonical hostname, provenance and permitted source-validation path. No OkHttp migration or Android build is performed.
-3. Device key rotation still lacks old-key-lost/compromised exception policy, transition allowlist, critical-permission classification and accepted commit boundary.
-4. Generic step-up still lacks Owner acceptance of per-action tier, proof factor, freshness, TTL, binding/replay and critical-permission classification.
-5. Bridge TLS saga runtime, cross-resource failure handling and crash reconciliation remain unimplemented.
-6. Core Lite Audit/Notifications behavior is covered by merged tests but does not establish production durability or cross-resource atomicity.
-
-**041 remains INCOMPLETE.** PR #899 remains Draft. 047 and 042 remain paused. No PostgreSQL, production authority, authority epochs, fencing, protected paths or Android/Windows build lanes are selected or changed.
-
-
-## 27. Controlling evidence delta — after PR #1028 merged
-
-### 27.1 Newly merged evidence
-- **#1023 — Device rotation implementation-gate packet:** merged. No rotation runtime; lost/compromised-old-key exception, transition allowlist, critical grants and commit boundary remain unresolved.
-- **#1024 — Bridge TLS Audit boundary:** merged. Filesystem-local stage/manifest/retire operations are not atomic with SQLite Audit; no saga operation-ID/Audit intent/completion/compensation runtime.
-- **#1025 — notification revocation reconciliation:** merged. Exact Device-scoped revocation changes delivery state without fabricating acknowledgement or redirecting obligations.
-- **#1026 — Owner auth transition inventory:** merged. Maps existing successful/failed authentication and recovery Audit paths; Desktop handoff failure transitions remain unaccepted.
-- **#1027 — notification recipient gap correction:** merged. Only Owner recovery start/completion are accepted notification sources; recipient snapshot and Device-bound poll/ACK are recorded.
-- **#1028 — clock/deadline implementation inventory refresh:** merged. Corrects historical #1009 status and reconciles UTC wall-clock persisted deadlines with process-local monotonic durations. It does not select trusted production time, rollback defense, skew limits, authority or fencing.
-
-### 27.2 Current active evidence PR
-- **#1029 — controlling status and source coverage update:** open on head \`27007368e0a0dc8eb4bbcf8292ccb284d01d3f66\` before this correction. DCO Check and PR Gate passed on that exact head; the corrected head must run checks again. It records the above evidence and keeps all remaining gates explicit.
-- **#899** remains Draft and unauthorized to merge.
-
-### 27.3 Remaining hard gates
-1. Production authority/persistence/fencing/database remain unresolved and unselected.
-2. Android TLS lacks authenticated current/backup SPKI pins, canonical hostname, provenance and permitted source-validation path.
-3. Device key rotation lacks old-key-lost/compromised exception, transition allowlist, critical-permission classification and accepted commit boundary.
-4. Generic step-up lacks Owner acceptance of per-action tier, factor, freshness, TTL, binding/replay and critical-permission classification.
-5. Bridge TLS saga runtime, cross-resource failure handling and crash reconciliation remain unimplemented.
-6. Core Lite Audit/Notifications tests do not establish production durability or cross-resource atomicity.
-
-**041 remains INCOMPLETE.** 047 and 042 remain paused. No PostgreSQL, production authority, authority epochs, fencing, protected paths or Android/Windows build lanes are selected or changed.
+No new event catalogue or runtime change is accepted. Core Lite only. PR #899 remains Draft; 047/042 remain paused.
