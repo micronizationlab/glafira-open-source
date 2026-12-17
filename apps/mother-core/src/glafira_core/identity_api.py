@@ -26,6 +26,11 @@ from starlette.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .bridge_certificates import BridgeCertificateMismatchError
+from .bridge_tls_saga import (
+    BridgeTlsOperationConflictError,
+    BridgeTlsOperationFailedError,
+    BridgeTlsReconciliationRequiredError,
+)
 from .identity import (
     IdentityActionProofInvalidError,
     IdentityBusyError,
@@ -2393,6 +2398,7 @@ def create_identity_router(
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None),
+        idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$"),
     ):
         """Validate and securely stage owner-supplied PEM without activating it."""
         await _require_owner_async(
@@ -2417,18 +2423,28 @@ def create_identity_router(
             store = request.app.state.bridge_certificate_store
             staged = await _run_auth(
                 _AUTH_DEVICE_OWNER_EXECUTOR,
-                store.stage,
+                request.app.state.bridge_tls_saga.stage,
+                idempotency_key,
                 certificate_pem,
                 private_key_pem,
                 body.bind_host,
             )
-            certificate_path, private_key_path = store._generation_paths(staged.generation)
+            generation = staged.target_generation
+            certificate_path, private_key_path = store._generation_paths(generation)
+        except BridgeTlsOperationConflictError as error:
+            raise HTTPException(status_code=409, detail="Bridge TLS idempotency key conflicts with another request") from error
+        except BridgeTlsReconciliationRequiredError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS operation requires reconciliation") from error
+        except BridgeTlsOperationFailedError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS staging did not complete") from error
         except (UnicodeEncodeError, ValueError) as error:
             raise HTTPException(status_code=400, detail="Bridge TLS certificate material is invalid") from error
         except OSError as error:
             raise HTTPException(status_code=503, detail="Bridge TLS storage is unavailable") from error
         return {
-            "generation": staged.generation,
+            "operation_id": staged.operation_id,
+            "replayed": staged.replayed,
+            "generation": generation,
             "bind_host": body.bind_host,
             "bind_port": body.bind_port,
             "certificate_path": str(certificate_path),
@@ -2445,6 +2461,7 @@ def create_identity_router(
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None),
+        idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$"),
     ):
         """Commit the active generation only after Desktop confirms listener readiness."""
         await _require_owner_async(
@@ -2452,6 +2469,34 @@ def create_identity_router(
         )
         response.headers["Cache-Control"] = "no-store"
         store = request.app.state.bridge_certificate_store
+        saga = request.app.state.bridge_tls_saga
+        try:
+            replay = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                saga.replay,
+                idempotency_key,
+                "activate",
+                {
+                    "generation": body.generation,
+                    "bind_host": body.bind_host,
+                    "bind_port": body.bind_port,
+                },
+            )
+        except BridgeTlsOperationConflictError as error:
+            raise HTTPException(status_code=409, detail="Bridge TLS idempotency key conflicts with another request") from error
+        except BridgeTlsReconciliationRequiredError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS operation requires reconciliation") from error
+        except BridgeTlsOperationFailedError as error:
+            raise HTTPException(status_code=409, detail="The prior Bridge TLS operation did not complete") from error
+        if replay is not None:
+            return {
+                "operation_id": replay.operation_id,
+                "replayed": True,
+                "enabled": True,
+                "generation": replay.target_generation,
+                "certificate_sha256": None,
+                "not_valid_after": None,
+            }
         certificate_path, private_key_path = store._generation_paths(body.generation)
         settings = request.app.state.settings
         expected_fingerprint = request.app.state.bridge_certificate_sha256
@@ -2471,12 +2516,19 @@ def create_identity_router(
         try:
             metadata = await _run_auth(
                 _AUTH_DEVICE_OWNER_EXECUTOR,
-                store.activate,
+                request.app.state.bridge_tls_saga.activate,
+                idempotency_key,
                 body.generation,
                 body.bind_host,
                 body.bind_port,
                 expected_fingerprint,
             )
+        except BridgeTlsOperationConflictError as error:
+            raise HTTPException(status_code=409, detail="Bridge TLS idempotency key conflicts with another request") from error
+        except BridgeTlsReconciliationRequiredError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS operation requires reconciliation") from error
+        except BridgeTlsOperationFailedError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS activation did not complete") from error
         except BridgeCertificateMismatchError as error:
             raise HTTPException(
                 status_code=409,
@@ -2486,12 +2538,14 @@ def create_identity_router(
             raise HTTPException(status_code=400, detail="Bridge TLS generation cannot be activated") from error
         except OSError as error:
             raise HTTPException(status_code=503, detail="Bridge TLS activation is unavailable") from error
-        request.app.state.bridge_certificate_sha256 = metadata.sha256_fingerprint
+        request.app.state.bridge_certificate_sha256 = metadata.metadata.sha256_fingerprint
         return {
+            "operation_id": metadata.operation_id,
+            "replayed": metadata.replayed,
             "enabled": True,
             "generation": body.generation,
-            "certificate_sha256": metadata.sha256_fingerprint,
-            "not_valid_after": metadata.not_valid_after,
+            "certificate_sha256": metadata.metadata.sha256_fingerprint,
+            "not_valid_after": metadata.metadata.not_valid_after,
         }
 
     @router.post("/bridge/tls/disable", status_code=200)
@@ -2499,12 +2553,31 @@ def create_identity_router(
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None),
+        idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$"),
     ):
         """Commit local Bridge disablement after Desktop confirms a no-Bridge restart."""
         await _require_owner_async(
             request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
         )
         response.headers["Cache-Control"] = "no-store"
+        saga = request.app.state.bridge_tls_saga
+        try:
+            replay = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR, saga.replay, idempotency_key, "disable", {}
+            )
+        except BridgeTlsOperationConflictError as error:
+            raise HTTPException(status_code=409, detail="Bridge TLS idempotency key conflicts with another request") from error
+        except BridgeTlsReconciliationRequiredError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS operation requires reconciliation") from error
+        except BridgeTlsOperationFailedError as error:
+            raise HTTPException(status_code=409, detail="The prior Bridge TLS operation did not complete") from error
+        if replay is not None:
+            return {
+                "operation_id": replay.operation_id,
+                "replayed": True,
+                "enabled": False,
+                "previous_generation": replay.prior_generation,
+            }
         settings = request.app.state.settings
         if (
             settings.bridge_host is not None
@@ -2516,16 +2589,25 @@ def create_identity_router(
                 status_code=409,
                 detail="Bridge listener must be stopped before committing local disablement",
             )
-        store = request.app.state.bridge_certificate_store
         try:
-            previous_generation = await _run_auth(
-                _AUTH_DEVICE_OWNER_EXECUTOR, store.active_generation
+            disabled = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR, saga.disable, idempotency_key
             )
-            await _run_auth(_AUTH_DEVICE_OWNER_EXECUTOR, store.disable)
+        except BridgeTlsOperationConflictError as error:
+            raise HTTPException(status_code=409, detail="Bridge TLS idempotency key conflicts with another request") from error
+        except BridgeTlsReconciliationRequiredError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS operation requires reconciliation") from error
+        except BridgeTlsOperationFailedError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS disablement did not complete") from error
         except (OSError, ValueError) as error:
             raise HTTPException(status_code=503, detail="Bridge TLS disablement is unavailable") from error
         request.app.state.bridge_certificate_sha256 = None
-        return {"enabled": False, "previous_generation": previous_generation}
+        return {
+            "operation_id": disabled.operation_id,
+            "replayed": disabled.replayed,
+            "enabled": False,
+            "previous_generation": disabled.prior_generation,
+        }
 
     @router.post("/bridge/tls/retire")
     async def retire_bridge_tls_generation(
@@ -2533,6 +2615,7 @@ def create_identity_router(
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None),
+        idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$"),
     ):
         """Retire only an inactive generation after the replacement is healthy."""
         await _require_owner_async(
@@ -2540,15 +2623,27 @@ def create_identity_router(
         )
         response.headers["Cache-Control"] = "no-store"
         try:
-            await _run_auth(
+            retired = await _run_auth(
                 _AUTH_DEVICE_OWNER_EXECUTOR,
-                request.app.state.bridge_certificate_store.retire_generation,
+                request.app.state.bridge_tls_saga.retire,
+                idempotency_key,
                 body.generation,
             )
+        except BridgeTlsOperationConflictError as error:
+            raise HTTPException(status_code=409, detail="Bridge TLS idempotency key conflicts with another request") from error
+        except BridgeTlsReconciliationRequiredError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS operation requires reconciliation") from error
+        except BridgeTlsOperationFailedError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS retirement did not complete") from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail="Bridge TLS generation cannot be retired") from error
         except OSError as error:
             raise HTTPException(status_code=503, detail="Bridge TLS generation retirement is unavailable") from error
-        return {"retired": True, "generation": body.generation}
+        return {
+            "operation_id": retired.operation_id,
+            "replayed": retired.replayed,
+            "retired": True,
+            "generation": body.generation,
+        }
 
     return router

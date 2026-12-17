@@ -129,3 +129,20 @@ Accordingly, the operation/event vocabulary and compensation rules in sections 2
 - No atomic cross-resource commit, production crash consistency, distributed serialization, authority, fencing or production persistence is claimed.
 
 No runtime, schema, dependency, API, Android/Windows source/build, CI/workflow or protected path is changed. TLS SPKI pin material remains separately missing. PR #899 remains Draft; 047 and 042 remain paused.
+
+
+## 11. Core Lite implementation candidate — PR #1053 (2026-12-17)
+
+**Status:** implementation is present in PR #1053 and is not merged; CI and review remain pending. Do not describe this candidate as production-ready.
+
+The branch adds `BridgeTlsSaga` and routes the four Owner Bridge TLS lifecycle endpoints through it:
+
+- Stage, activate, disable and retire require an `Idempotency-Key` containing exactly 32 lowercase hexadecimal characters.
+- Each operation writes a deterministic Audit intent event before filesystem mutation. A completion event is appended only after the requested post-state is read back and verified.
+- Stage uses a bounded operation snapshot and a generated generation ID. Activate/disable compensation uses compare-before-write against the exact target manifest; the snapshot is retained until compensation evidence commits.
+- Retire moves an inactive generation into an operation-scoped quarantine. Quarantine is purged only after the completion Audit event is committed.
+- Replays with the same operation ID and request fingerprint return the recorded terminal result; a changed action/target conflicts.
+- Core Lite startup reconciles pending intents before readiness. Unknown or contradictory states keep startup unready; no automatic success is inferred.
+- Failure-injection tests cover intent failure, partial stage cleanup, completion-audit failure, compensation failure, concurrent manifest change, retire quarantine, idempotent replay and exact/unknown startup states.
+
+**Exact boundary:** existing local SQLite AuditJournal and BridgeCertificateStore only. This is not a cross-resource atomic transaction, production crash-consistency guarantee, distributed lock, production authority or PostgreSQL decision. The production Bridge build gate and missing TLS SPKI pin inputs remain unchanged. 047 and 042 remain paused.
