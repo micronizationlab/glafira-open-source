@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-evidence-status-reconciliation-001",
+  "title": "GLAFIRA 041 — reconcile residual OQ matrix with merged evidence and owner decisions",
+  "module": "mother-core-identity-governance",
+  "goal": "Append a dated evidence delta to the GLAFIRA 041 residual OQ/OD assessment so the controlling status matrix reflects merged PRs #907, #919, #921 and #923, the closure of Issue #920, and the six Owner decisions. Preserve historical sections and clearly distinguish policy decisions from runtime implementation/proof closure. Documentation only.",
+  "inputs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "PR #907 merged recovery failure-injection evidence",
+    "PR #919 and #922 merged Core Lite loopback isolation evidence",
+    "PR #921 merged Core Lite policy-version enforcement; Issue #920 closed",
+    "PR #923 merged six Owner decision packets",
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-tls-pinning-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-session-expiry-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-step-up-risk-matrix-owner-decision-2026-12-17.md"
+  ],
+  "outputs": [
+    "A dated current-state OQ/OD matrix delta that supersedes stale historical statements without rewriting history.",
+    "A dependency-ordered list of next independent 041 implementation/evidence tasks and explicit blocked boundaries."
+  ],
+  "acceptance_criteria": [
+    "OQ-041-004 is marked closed for Core Lite implementation by merged PR #921; Issue #920 is closed; production authority/persistence guarantees remain unclaimed.",
+    "OQ-041-005 and OQ-041-006 owner policy decisions are marked accepted by PR #923 while durable implementation and failure injection remain open.",
+    "OQ-041-008 seven-day absolute session ceiling is marked owner-decided, implementation open.",
+    "OQ-041-009 risk-matrix model is marked owner-decided, exact action register and per-action proof mapping open.",
+    "OQ-041-010 planned key-rotation contract is marked owner-decided, implementation open; lost/compromised-old-key exceptions remain unresolved and fail closed.",
+    "OQ-041-012 OkHttp CertificatePinner/SPKI/current-plus-backup/chain-and-hostname direction is marked owner-decided, Android implementation and handshake proof open.",
+    "OQ-041-015 is marked closed only for the Core Lite executable loopback-isolation boundary.",
+    "PR #907 recovery failure-injection scope is marked merged; audit/outbox failure injection remains pending their durable boundaries.",
+    "PR #899 remains Draft; 047 and 042 remain paused; DeepSeek control review remains NOT_PERFORMED.",
+    "Authority/fencing, PostgreSQL, production persistence, branch protection, required-ci, P0/P1/P2, CANDIDATE, GAP_CODE, Android anomaly, RRS, Voice and Android/Windows builds are not changed.",
+    "No runtime code, tests, schema, migrations, dependencies, CI or protected files change."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-evidence-status-reconciliation-001.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "packages/**",
+    "scripts/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "apps/android/**",
+    "apps/desktop/**",
+    "apps/mother-core/**"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-evidence-status-reconciliation-001.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "PR #923 merged",
+    "PR #921 merged",
+    "PR #919 and #922 merged",
+    "PR #907 merged"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "six owner-decision packets merged in PR #923"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python scripts/validate_task_outputs.py",
+    "git diff --check",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-evidence-status-reconciliation-001-v1",
+  "approval_reason": "The Owner directed continuation of 041 and accepted the six policy decisions; this task only reconciles the repository's controlling evidence matrix with merged work.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the current residual OQ/OD assessment and identified historical statements that remain stale after PRs #907, #919, #921 and #923.",
+      "Verified PR #921 merged and Issue #920 closed; policy-version implementation is closed for Core Lite only.",
+      "Verified PR #923 merged and contains six owner decision packets; policy decisions do not imply runtime implementation closure.",
+      "Verified PR #899 remains Draft and PR #907 recovery failure injection is merged."
+    ],
+    "platform_api_review": [
+      "Documentation-only reconciliation; no platform APIs or runtime components are used."
+    ],
+    "approved_dependency_review": [
+      "No dependencies, manifests, packages or lockfiles are required or changed."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing residual OQ/OD assessment and merged repository evidence.",
+    "integration_boundary": "One dated appendix in docs/evidence/glf-041-residual-oq-od-assessment.md plus one active task JSON.",
+    "rationale": "A dated superseding appendix corrects the controlling current status while preserving historical evidence and avoiding any implementation or architecture selection.",
+    "reviewed_at": "2026-12-17T09:05:00Z"
+  }
+}

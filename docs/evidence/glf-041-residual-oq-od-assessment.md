@@ -339,3 +339,70 @@ PR #919 is merged at `f2fd6546bd846c2e00bba0e80f7f3780662074b8`.
 - This closure is limited to the Core Lite executable boundary. It is not a claim that server-hosted Mother Core deployment or end-to-end Android pairing rollout is complete.
 
 All other 041 OQ/OD statuses remain as stated in the preceding sections unless explicitly superseded here. Audit and notification owner values remain unselected; TLS pinning implementation changes remain blocked by the current draft's explicit no-implementation authorization; device public-key rotation remains open pending its owner contract. PR #899 remains Draft; 047 and 042 remain paused.
+
+## 14. Current evidence and Owner decision delta — 2026-12-17 (supersedes prior status statements)
+
+This section is the controlling current-state summary. Sections 1–13 are retained as historical evidence; where they state that an Owner decision is still pending or that a merged implementation remains open, this dated delta supersedes that statement.
+
+### 14.1 Merged implementation and evidence
+
+| PR / Issue | Current result | Precise closure boundary |
+|---|---|---|
+| PR #907 | Merged recovery failure injection | Four Core Lite recovery fault/replay cases are covered. It does not provide audit-store or notification-outbox failure injection. |
+| PR #919 and #922 | Merged Core Lite isolation | OQ-041-015 is CLOSED for the Core Lite executable loopback-only network boundary. No claim about production Mother Core deployment or end-to-end Android rollout. |
+| PR #921 | Merged policy revision enforcement | OQ-041-004 is CLOSED for the Core Lite dev/test harness: policy revision is captured at operation admission and checked at commit, with explicit mismatch handling and regression coverage. |
+| Issue #920 | Closed as completed | Tracks the implementation delivered by PR #921. |
+| PR #923 | Merged six Owner decision packets | The six policy directions below are now recorded. This is policy/contract closure only; it does not mean their runtime implementation or proof is complete. |
+
+### 14.2 Current OQ disposition
+
+| Item | Current status |
+|---|---|
+| OQ-041-001 authority epoch / fencing | OWNER_DECISION_REQUIRED. No authority epoch, fencing, multi-instance lease, production transaction or PostgreSQL decision is made. |
+| OQ-041-002 recovery delay / clock rollback | RESOLVED_BY_OWNER and implemented for the Core Lite recovery path: 24h monotonic delay; restart re-anchors a full 24h. |
+| OQ-041-003 no-active-device recovery evidence | RESOLVED_BY_OWNER and implemented in the Core Lite path: recovery key + 24h; active trusted device requires Ed25519 PoP. |
+| OQ-041-004 policy-version invalidation | CLOSED_FOR_CORE_LITE by PR #921; Issue #920 closed. Production/multi-instance guarantees remain outside scope. |
+| OQ-041-005 audit | OWNER_POLICY_DECIDED / IMPLEMENTATION_OPEN. PR #923 records SECURITY 365d, AUTHORITY 7y, OPERATION 365d, DELIVERY 90d; Owner-only legal hold; Owner + read-only Security Auditor; Owner-only redacted export. Retention periods require jurisdiction/legal validation. Durable writer/store, access enforcement, export and failure injection remain open. |
+| OQ-041-006 notifications | OWNER_POLICY_DECIDED / IMPLEMENTATION_OPEN. PR #923 records per-event recipient snapshot, authenticated Mother Core polling only, exponential backoff with full jitter, 7d expiry and separate delivery/application acknowledgement. Durable obligation/outbox, polling and failure injection remain open. |
+| OQ-041-007 challenge storage/consumption | CORE_LITE_EVIDENCE_AVAILABLE / PRODUCTION OPEN. No production persistence or transaction claim. |
+| OQ-041-008 session absolute expiry | OWNER_POLICY_DECIDED / IMPLEMENTATION_OPEN. Hard seven-day absolute ceiling for Owner and Device session families; renewal cannot extend the family deadline. Existing 12h Owner and 15m Device TTLs remain distinct current TTLs. |
+| OQ-041-009 generic step-up | OWNER_MODEL_DECIDED / ACTION_REGISTER_OPEN. Risk-tiered matrix selected. Exact action-to-tier mapping and per-action proof factors, freshness, TTL and replay rules remain to be inventoried and accepted before generic implementation. Existing device.revoke proof remains scoped only to that action. |
+| OQ-041-010 device public-key rotation | OWNER_PLANNED_ROTATION_POLICY_DECIDED / IMPLEMENTATION_OPEN. Preserve Device ID; old-key + new-key proof; 24h transition; revoke sessions at commit; preserve grants except critical grants require reapproval. Lost/compromised-old-key exception remains unresolved and must fail closed; no bypass is inferred. |
+| OQ-041-011 Android Ed25519 compatibility | EXISTING_SCOPED_OWNER_DECISION. Protected anomaly; do not touch or expand provider scope. |
+| OQ-041-012 TLS pinning | OWNER_DIRECTION_DECIDED / ANDROID_IMPLEMENTATION_AND_HANDSHAKE_PROOF_OPEN. OkHttp CertificatePinner, SPKI SHA-256, current + backup pin, normal chain validation and hostname verification. Existing custom leaf-certificate pinning is not yet migrated. |
+| OQ-041-013 backup/restore vs revoked identity | DEFERRED. PR #899 remains Draft; 047 remains paused. |
+| OQ-041-014 local identity migration | DEFERRED. 042 remains paused. |
+| OQ-041-015 Core Lite isolation | CLOSED_FOR_CORE_LITE_EXECUTABLE_LOOPBACK_BOUNDARY by PR #919/#922 only. |
+
+### 14.3 Owner decisions recorded by PR #923
+
+The following are now accepted policy inputs and must not be presented as undecided:
+
+- **Audit:** retention model B with the proposed numeric periods above; legal hold A; readers option 2; export option 2.
+- **Notifications:** recipient snapshot A; channel A; retry B; expiry B (7 days); acknowledgement C.
+- **Device key rotation:** stable Device ID; old + new key proof; 24-hour transition; revoke sessions at commit; preserve permissions except critical permissions require reapproval.
+- **TLS:** OkHttp CertificatePinner; SPKI; current + backup pin; chain + hostname + pinning.
+- **Session expiry:** hard seven-day absolute ceiling; renewal does not extend it.
+- **Generic step-up:** risk matrix option C.
+
+The six packet files are the detailed normative planning records. Unspecified sub-details remain open only where the packets explicitly say so; do not silently infer them.
+
+### 14.4 Next independent 041 work — planned sequence, no stacked PRs
+
+1. **Session absolute expiry — Core Lite implementation task.** Add family-bound absolute expiry for Owner and Device sessions; preserve the original deadline across owner-session extension and device-token replacement; prove expiry at admission, renewal, status and protected-operation boundaries. Keep current 12h/15m TTLs separate. Core Lite only.
+2. **Step-up action register — documentation task.** Inventory actual privileged actions and propose risk tiers/proof requirements individually. Do not implement a generic framework until the action register is accepted.
+3. **Device public-key rotation — Core Lite planned-path task.** Implement only the approved old-key + new-key planned rotation path, with 24h pending transition, stable Device ID, commit-time session revocation and critical-grant reapproval. Missing/compromised old key must fail closed; no recovery bypass. Critical-grant classification must be derived from the existing permission catalogue/action register.
+4. **Audit writer/store — Core Lite candidate task.** Implement the accepted audit policy in the dev/test harness only, using existing local transaction primitives as a candidate; add fail-closed/no-effect/no-receipt and redaction tests. Do not claim production durability or select production persistence.
+5. **Notification obligation/outbox — Core Lite candidate task.** Implement the accepted immutable recipient snapshot, poll-only delivery, retry, seven-day expiry and two acknowledgement states in a separate task. Add obligation-write/delivery failure injection. No push/email provider.
+6. **TLS pinning — isolated Android source task.** Migrate pairing/session requests to OkHttp CertificatePinner with SPKI current/backup pins and handshake-level proof. Do not touch the Android Ed25519 anomaly. Android/Windows builds remain outside the current instruction boundary; do not run or modify those build lanes.
+
+Each item must be an independent task/PR based on then-current main. No stacked PRs. Audit/outbox production transaction guarantees and all multi-instance semantics remain deferred to the separate authority/persistence decision.
+
+### 14.5 Explicit current boundaries
+
+- 041 remains INCOMPLETE.
+- DeepSeek control review remains NOT_PERFORMED; no architectural approval is claimed.
+- PR #899 remains Draft and must not be merged without explicit Owner approval.
+- 047 and 042 remain paused until 041 is complete.
+- SQLite remains a Core Lite candidate only. PostgreSQL, production persistence, authority epoch, fencing, multi-instance and production transaction mechanisms are not selected.
+- Do not touch #668, #402, #64, #77, #66, the Android Ed25519 anomaly, P0/P1/P2, CANDIDATE, GAP_CODE, branch protection, required-ci, RRS, Voice or Android/Windows build lanes.
