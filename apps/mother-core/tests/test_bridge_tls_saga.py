@@ -26,6 +26,10 @@ class FakeCertificateStore:
         self.quarantines = {}
         self.stage_calls = 0
         self.purge_calls = 0
+        self.staging = set()
+        self.fail_stage_after_staging = False
+        self.fail_quarantine = False
+        self.fail_restore = False
 
     def active_configuration(self):
         return dict(self.active) if self.active is not None else None
@@ -37,11 +41,15 @@ class FakeCertificateStore:
         return generation in self.generations
 
     def staging_exists(self, generation):
-        return False
+        return generation in self.staging
 
     def stage(self, certificate_pem, private_key_pem, bind_host, *, generation_id=None):
         self.stage_calls += 1
+        self.staging.add(generation_id)
+        if self.fail_stage_after_staging:
+            raise OSError("injected staging write failure")
         self.generations[generation_id] = _metadata(certificate_pem.decode("ascii"))
+        self.staging.discard(generation_id)
         return SimpleNamespace(generation=generation_id)
 
     def inspect_staged_generation(self, generation, bind_host):
@@ -54,6 +62,7 @@ class FakeCertificateStore:
 
     def discard_staged_generation(self, generation):
         self.generations.pop(generation, None)
+        self.staging.discard(generation)
 
     def write_operation_snapshot(self, operation_id, snapshot):
         self.snapshots[operation_id] = dict(snapshot)
@@ -79,12 +88,16 @@ class FakeCertificateStore:
         self.active = {"generation": None, "bind_host": None, "bind_port": None}
 
     def restore_manifest_snapshot(self, operation_id, expected_current):
+        if self.fail_restore:
+            raise OSError("injected compensation failure")
         if self.active != expected_current:
             raise ValueError("compare-before-write conflict")
         snapshot = self.snapshots[operation_id]
         self.active = snapshot["prior_manifest"]
 
     def quarantine_generation(self, generation, operation_id):
+        if self.fail_quarantine:
+            raise OSError("injected quarantine failure")
         if self.active_generation() == generation or generation not in self.generations:
             raise ValueError("generation cannot be quarantined")
         self.quarantines[(operation_id, generation)] = self.generations.pop(generation)
@@ -271,3 +284,62 @@ def test_startup_unknown_manifest_state_fails_closed(saga_env):
     )
     assert saga.reconcile_pending() == [operation_id]
     assert store.active["generation"] == "e" * 32
+
+
+def test_stage_partial_write_is_cleaned_and_failure_is_audited(saga_env):
+    _database, store, saga = saga_env
+    store.fail_stage_after_staging = True
+    with _patch_certificate_validation(), pytest.raises(BridgeTlsOperationFailedError):
+        saga.stage("f" * 32, b"cert-partial", b"private", "192.0.2.10")
+    assert store.staging == set()
+    assert store.generations == {}
+    assert "f" * 32 not in store.snapshots
+
+
+def test_disable_completion_audit_failure_restores_exact_prior_manifest(saga_env):
+    _database, store, saga = saga_env
+    prior = {"generation": "1" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
+    store.active = prior
+    original = AuditJournal.append
+
+    def fail_completion(connection, **kwargs):
+        if kwargs["event_type"] == "bridge.tls.operation.completed":
+            raise sqlite3.OperationalError("completion audit unavailable")
+        return original(connection, **kwargs)
+
+    with patch.object(AuditJournal, "append", side_effect=fail_completion):
+        with pytest.raises(BridgeTlsOperationFailedError):
+            saga.disable("2" * 32)
+    assert store.active == prior
+    assert "2" * 32 not in store.snapshots
+
+
+def test_activation_compensation_failure_retains_snapshot_and_fails_closed(saga_env):
+    _database, store, saga = saga_env
+    generation = "3" * 32
+    store.active = {"generation": "4" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
+    store.generations[generation] = True
+    store.fail_restore = True
+    original = AuditJournal.append
+
+    def fail_completion(connection, **kwargs):
+        if kwargs["event_type"] == "bridge.tls.operation.completed":
+            raise sqlite3.OperationalError("completion audit unavailable")
+        return original(connection, **kwargs)
+
+    with patch.object(AuditJournal, "append", side_effect=fail_completion):
+        with pytest.raises(BridgeTlsReconciliationRequiredError):
+            saga.activate("5" * 32, generation, "192.0.2.10", 8765, _metadata(generation).sha256_fingerprint)
+    assert store.active["generation"] == generation
+    assert "5" * 32 in store.snapshots
+
+
+def test_retire_failure_before_quarantine_preserves_generation(saga_env):
+    _database, store, saga = saga_env
+    generation = "6" * 32
+    store.generations[generation] = True
+    store.fail_quarantine = True
+    with pytest.raises(BridgeTlsOperationFailedError):
+        saga.retire("7" * 32, generation)
+    assert store.generation_exists(generation)
+    assert not store.quarantine_exists("7" * 32, generation)
