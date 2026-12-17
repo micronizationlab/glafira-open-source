@@ -214,5 +214,28 @@ class AuditJournalTests(unittest.TestCase):
             self.assertEqual([row["event_id"] for row in rows], ["evt-access-fixture"])
 
 
+    def test_audit_export_enforces_requested_time_window(self):
+        with self.db.connection() as connection:
+            AuditJournal.append(
+                connection, event_id="evt-before-window", event_class="SECURITY",
+                event_type="session.created",
+                metadata={"actor_type": "OWNER", "actor_ref": "owner-1", "action": "session.create"},
+                occurred_at="2026-12-16T23:59:59Z",
+            )
+            AuditJournal.append(
+                connection, event_id="evt-inside-window", event_class="SECURITY",
+                event_type="session.revoked",
+                metadata={"actor_type": "OWNER", "actor_ref": "owner-1", "action": "session.revoke"},
+                occurred_at="2026-12-17T12:00:00Z",
+            )
+            exported = AuditJournal.export_redacted(
+                connection, actor_type="OWNER", actor_ref="owner-1",
+                start="2026-12-17T00:00:00Z", end="2026-12-18T00:00:00Z",
+                event_classes=("SECURITY",), limit=10,
+            )
+            records = json.loads(exported)
+            self.assertEqual([row["event_id"] for row in records], ["evt-inside-window"])
+
+
 if __name__ == "__main__":
     unittest.main()
