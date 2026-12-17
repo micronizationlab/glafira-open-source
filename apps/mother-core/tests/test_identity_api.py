@@ -1483,7 +1483,13 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             persisted = connection.execute(
                 "SELECT locked_until FROM owner_credentials WHERE singleton_id=1"
             ).fetchone()["locked_until"]
+            locked_event = connection.execute(
+                "SELECT metadata_json FROM audit_events "
+                "WHERE event_type='owner.authentication.failed' ORDER BY occurred_at DESC LIMIT 1"
+            ).fetchone()
         self.assertEqual(persisted, expiry)
+        self.assertIsNotNone(locked_event)
+        self.assertEqual(json.loads(locked_event["metadata_json"])["reason_code"], "cooldown_active")
 
         class AcceptVerify:
             def verify(self, encoded: str, candidate: str) -> bool:
