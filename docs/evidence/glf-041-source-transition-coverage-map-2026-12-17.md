@@ -106,7 +106,7 @@ The distinction between arbitrary malformed requests and validated security-stat
 ### Current supersession and remaining gates
 
 - The earlier row describing #1053 as an unmerged candidate is historical; #1058 is the merged successor.
-- PR #1058 does not close the Core Lite non-loopback TLS configuration discrepancy from #910 unless separately corrected and verified.
+- The Core Lite non-loopback TLS discrepancy from #910 was already closed for the executable network boundary by PR #919/#922; #1058 adds a separate Core Lite filesystem/Audit saga.
 - Authenticated Android current/backup SPKI pins and canonical hostname remain absent.
 - Device key-rotation exception/allowlist/critical grants/commit boundary remain Owner decisions.
 - Generic step-up per-action tier/factor/freshness/TTL/binding/replay/failure acceptance remains Owner-unaccepted.
@@ -114,3 +114,14 @@ The distinction between arbitrary malformed requests and validated security-stat
 - Production authority, persistence, fencing, epochs and database remain unselected. DeepSeek review remains NOT_PERFORMED.
 
 041 remains INCOMPLETE. 047 and 042 remain paused.
+
+
+## Core Lite executable isolation — current closure evidence
+
+| Evidence | State | Exact closure boundary |
+|---|---|---|
+| PR #919 merged at `f2fd6546bd846c2e00bba0e80f7f3780662074b8`; PR #922 companion evidence | **CLOSED** for OQ-041-015 | Local profile only; `GLAFIRA_CORE_HOST=127.0.0.1`; legacy Bridge host/port/TLS environment settings disabled; one loopback control socket; no second non-loopback Bridge socket/TLS server |
+| Tests in `apps/mother-core/tests/test_bridge_transport.py` | Merged regression evidence | Non-loopback/TLS env ignored, port-only cannot enable listener, entrypoint binds only loopback |
+| Production deployment / Android end-to-end | **NOT PROVEN** | No inference about production network isolation, SPKI trust, server authority or rollout |
+
+This supersedes the earlier statement that the Core Lite non-loopback discrepancy remained open. 041 remains INCOMPLETE for the other unresolved gates.
