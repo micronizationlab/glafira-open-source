@@ -346,7 +346,7 @@ class NotificationOutboxTests(unittest.TestCase):
                 CREATE TRIGGER fail_notification_recipient_insert
                 BEFORE INSERT ON notification_outbox
                 BEGIN
-                    SELECT RAISE(ABORT, 'simulated notification recipient insert failure');
+                    SELECT RAISE(ROLLBACK, 'simulated notification recipient insert failure');
                 END
             """)
         with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated notification recipient insert failure"):
