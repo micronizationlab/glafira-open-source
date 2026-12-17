@@ -154,6 +154,14 @@ class NotificationOutboxTests(unittest.TestCase):
             device_id="device-a", obligation_id=first[0]["obligation_id"],
             now=created + timedelta(seconds=60),
         ))
+        self.assertTrue(self.outbox.acknowledge(
+            device_id="device-a", obligation_id=first[0]["obligation_id"],
+            now=created + timedelta(seconds=61),
+        ))
+        self.assertFalse(self.outbox.acknowledge(
+            device_id="device-b", obligation_id=first[0]["obligation_id"],
+            now=created + timedelta(seconds=61),
+        ))
         self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(minutes=3)), [])
 
     def test_retry_persists_attempt_without_extending_expiry(self):
