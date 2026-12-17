@@ -573,6 +573,18 @@ class AuditJournalTests(unittest.TestCase):
                 "SELECT 1 FROM audit_events WHERE event_id='evt-opaque-held'"
             ).fetchone())
 
+    def test_purge_rejects_naive_or_invalid_clock_values(self):
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            with self.assertRaisesRegex(ValueError, "timezone-aware"):
+                AuditJournal.purge_expired(
+                    connection, purge_id="purge-naive-time", now="2026-12-17T00:00:00"
+                )
+            with self.assertRaisesRegex(ValueError, "purge_id"):
+                AuditJournal.purge_expired(
+                    connection, purge_id="", now="2026-12-17T00:00:00Z"
+                )
+
     def test_purge_requires_caller_transaction_and_purge_id_is_idempotent(self):
         with self.db.connection() as connection:
             self._append_expired_event(connection, "evt-idempotent-purge")
