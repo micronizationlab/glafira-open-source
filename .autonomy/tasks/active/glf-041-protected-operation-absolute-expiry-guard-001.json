@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-protected-operation-absolute-expiry-guard-001",
+  "title": "GLAFIRA 041 — enforce absolute Device session expiry at protected-operation commit",
+  "module": "mother-core-device-session-absolute-expiry",
+  "goal": "Close the missed protected-write enforcement path from the Owner-approved seven-day absolute Device session-family expiry policy in the Core Lite dev/test harness only. Protected operation admission must reject a Device session whose immutable absolute deadline is expired, missing or malformed even when its shorter expires_at TTL remains live.",
+  "inputs": [
+    "Owner-approved seven-day absolute session expiry policy in PR #925",
+    "Merged PR #925 and schema v23 absolute_expires_at migration",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/tests/test_operations.py",
+    "Issue #1008"
+  ],
+  "outputs": [
+    "OperationJournal protected-write grant check enforces the exact Device session's absolute_expires_at.",
+    "Regression tests cover expired, missing and malformed absolute session deadlines with a still-live short TTL."
+  ],
+  "acceptance_criteria": [
+    "The exact Device session used for protected-operation authorization must have a non-empty, parseable, timezone-aware absolute_expires_at.",
+    "A session whose absolute_expires_at is at or before the transaction's current time is rejected even when expires_at is later.",
+    "NULL, empty, malformed or timezone-naive absolute_expires_at values fail closed.",
+    "The existing short expires_at TTL, trusted-device status, owner/device/session binding, active operation grant and device:operations:write scope checks remain intact.",
+    "A rejected operation is quarantined using the existing fail-closed permission failure path; its domain handler is not invoked and no result_json or committed_at success receipt is stored.",
+    "The check runs inside the existing protected-operation write transaction and introduces no second authority or persistence mechanism.",
+    "Tests cover expired absolute deadline with live short TTL, missing deadline and malformed/naive deadline.",
+    "No database schema, identity code, Android/Windows source or build, dependency, CI/workflow, branch protection, required-ci, production persistence, authority, fencing, PostgreSQL, 047 or 042 change."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-protected-operation-absolute-expiry-guard-001.json",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/tests/test_operations.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/desktop/**",
+    "apps/mother-desktop/**",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-protected-operation-absolute-expiry-guard-001.json",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/tests/test_operations.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Owner-approved seven-day absolute session expiry policy in PR #925",
+    "Core Lite schema v23"
+  ],
+  "spec_refs": [
+    "Issue #1008",
+    "PR #925",
+    "ADR-0011 Core Lite dev/test-only boundary"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest apps.mother-core.tests.test_operations",
+    "Mother Core targeted unit tests",
+    "PR Gate",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-protected-operation-absolute-expiry-guard-001-v1",
+  "approval_reason": "The Owner explicitly approved a hard seven-day absolute session-family expiry in PR #925 and authorized autonomous completion of 041. This task only enforces that already-approved rule at a missed Core Lite protected-write boundary; it makes no production authority, persistence or fencing decision.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected OperationJournal._has_live_device_write_grant: it selects scopes_json and checks only s.expires_at > now; it does not inspect absolute_expires_at.",
+      "Inspected the merged schema v23 migration from PR #925: device_sessions.absolute_expires_at is backfilled and indexed.",
+      "Inspected existing test_operations.py protected-write grant fixtures and confirmed the test suite already uses the exact session/device/grant relationship.",
+      "Reviewed PR #925 acceptance: protected-operation authorization must reject sessions at or after absolute expiry; this task closes that specific missed call site."
+    ],
+    "platform_api_review": [
+      "No platform API introduced; reuse the existing SQLite transaction and Python datetime parsing."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced; use Python standard-library datetime parsing."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing OperationJournal protected-write grant guard",
+        "upstream": "internal: apps/mother-core/src/glafira_core/operations.py",
+        "version": "main@3855ec8d7711ae4da250e1634675d1fe715c78b1",
+        "evidence": "The existing guard already binds owner, device, session, active grant and scopes inside the write transaction; only absolute session-family expiry is missing.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party code.",
+        "maintenance_security": "A single additional fail-closed check reuses the existing transaction and avoids a parallel authorization path.",
+        "platform_compatibility": "Python 3.12 Core Lite.",
+        "resource_impact": "Negligible; one selected timestamp is parsed.",
+        "architecture_data_boundary_fit": "Core Lite dev/test only; no production authority or persistence semantics.",
+        "integration_effort": "Select absolute_expires_at, parse as timezone-aware, and reject absent/invalid/expired values before accepting the write grant.",
+        "migration_exit": "Revert the isolated guard and tests; no schema/data migration."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing OperationJournal protected-write grant guard",
+    "integration_boundary": "apps/mother-core/src/glafira_core/operations.py and tests/test_operations.py only.",
+    "rationale": "The existing write-transaction grant guard is the correct enforcement point. A separate session authority or schema migration is unnecessary and prohibited by this task.",
+    "reviewed_at": "2026-12-17T12:58:00Z"
+  }
+}
