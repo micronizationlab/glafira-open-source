@@ -1,7 +1,7 @@
 # GLAFIRA 041 — controlling residual status delta 012
 
-**Snapshot:** 2026-12-17  
-**Issue:** #1114  
+**Snapshot:** 2026-12-17
+**Issue:** #1114
 **Disposition:** GLAFIRA 041 remains **INCOMPLETE**. DeepSeek control review remains **NOT_PERFORMED**.
 
 ## 1. New merged decision packets
