@@ -682,3 +682,49 @@ The earlier #993 attempt is merged; #996 was closed as a stale status attempt. T
 **PR #1000 — Owner authentication failure Audit integration — open.** Successor to #995, which passed the Core Lite test suite after fixing the module-local `AuditJournal` import shadowing but could not pass `required-ci` because its tested merge commit no longer matched the live `main` base. #1000 is rebased on current `main`; its required checks are running. The earlier test failure is fixed, but #1000 must independently pass the full suite and required-ci on its unchanged head before merge.
 
 All other gates remain as recorded in section 23. 041 remains INCOMPLETE; 047 and 042 remain paused.
+
+
+## 25. Controlling evidence delta — 2026-12-17 (after PRs #910, #911, #915, #925 and current work)
+
+This section records merged evidence and current independent work. Earlier sections remain historical where explicitly superseded below.
+
+### 25.1 Newly merged source assessments and runtime evidence
+
+- **#910 — Core Lite isolation assessment:** confirms ADR-0011's dev/test-only boundary and records the earlier optional non-loopback Bridge-listener discrepancy. The assessment is documentation-only and does not itself close the runtime discrepancy.
+- **#911 — Android Bridge TLS pinning assessment:** confirms pairing and session call sites use leaf-certificate SHA-256 pinning through a custom trust manager; this is not SPKI pinning or the draft's OkHttp CertificatePinner path. Chain validation, handshake hostname evidence and backup-pin rotation remain open.
+- **#915 — Device public-key rotation assessment:** confirms session bearer-token renewal uses the existing device public key; no in-place trusted-device public-key rotation path was found. OQ-041-010 remains open.
+- **#921 — Core Lite policy revision binding:** merged. Schema v22 stores a monotonic harness revision; authorization-relevant Owner/device/grant changes advance it, operations capture it at admission and revalidate it inside the local write transaction before invoking a handler, and stale operations are quarantined without a success receipt. This closes the Core Lite implementation slice only; it does not select production persistence, authority or cross-instance enforcement.
+- **#994 — Bridge TLS filesystem/Audit reconciliation candidate protocol:** merged as documentation only. It specifies operation identity, intent/completion/failure phases, compensation, crash windows and fail-closed reconciliation for the Core Lite candidate. It does not implement runtime integration or claim filesystem/SQLite atomicity; the cross-resource runtime gate remains open.
+- **#925 — seven-day session absolute-expiry Core Lite change:** merged. This is Core Lite implementation evidence only; it does not establish production clock rollback resistance, production persistence, authority or multi-instance fencing.
+
+### 25.2 Current independent PRs
+
+| PR | Scope | Current disposition |
+|---|---|---|
+| #1000 | Owner authentication failure Audit integration | Closed/superseded after reuse-first validation rejected the rewritten branch history; no implementation merge is claimed. Replacement #1005 preserves the task-only preflight commit in history. |
+| #1001 | Offline SPKI pin derivation utility | Merged after #1004. DCO and PR Gate passed; policy checks ran Python unit/regression tests while Android APK, Core Lite wheel and Tauri native build jobs were skipped. The utility does not supply authenticated pin values or integrate Android TLS. |
+| #1004 | Python-only CI scope for the offline SPKI CLI | Merged; exact-path classifier rule and regression test now select Python tests only while preserving fail-closed behavior for other unknown scripts. |
+| #994 | Bridge TLS filesystem/Audit reconciliation candidate protocol | Merged as documentation-only; #988 was closed/superseded. Runtime integration and crash-reconciliation tests remain open. |
+| #1005 | Owner authentication failure Audit integration | Merged; Core Lite tests, wheel build, DCO, Contract Compatibility and required-ci passed. |
+| #1007 | Strict single-certificate PEM input for the offline SPKI utility | Rebased on current main at head 16581e57af6db5a2e4173a877c389ce6d20bd22f; Python-only regression task, checks rerunning. Rejects PEM bundles and trailing non-whitespace input. |
+| #1009 | Protected Device operation absolute-expiry guard | Rebased on current main at head 687815619ead5561476b06324c6d5fea87a2aae0; DCO, Contract Compatibility and PR Gate are rerunning. Enforces the seven-day deadline at protected-write authorization. |
+| #1011 | Clock/deadline implementation inventory refresh | Open; documentation-only update records schema v23 session deadlines, UTC wall-clock validation and the unresolved rollback/production time-authority boundary. |
+
+Both PRs are independent and target main. Neither is merge-ready until all required checks pass on the unchanged current head.
+
+### 25.3 Core Lite isolation follow-up
+
+The current main source snapshot shows load_settings() ignoring legacy Bridge host/port/certificate environment settings, returning no Bridge host or TLS paths, and surfacing a disabled-profile diagnostic when legacy settings are present. The runtime entry point calls the single _bind_local_listener() helper and passes that listener to Uvicorn; the helper binds the validated loopback host. Existing source-level coverage asserts one socket factory call and the loopback bind tuple. PR #919 subsequently implemented and merged this exact runtime boundary, including legacy Bridge configuration disablement, the single loopback listener and source-level entrypoint regression coverage. Issue #918 is closed against that merged implementation. This closes the local Core Lite listener discrepancy only; it does not prove Android client migration or server-hosted Mother Core integration.
+
+### 25.4 Unchanged hard gates
+
+- OQ-041-001 production authority/fencing/persistence remains unresolved and unselected.
+- OQ-041-004 Core Lite policy-revision enforcement is implemented by #921; production persistence/authority and cross-instance guarantees remain unselected.
+- OQ-041-009 generic step-up remains acceptance/evidence only; no generic runtime is authorized.
+- OQ-041-010 device public-key rotation remains open; session-token renewal is not key rotation.
+- OQ-041-012 Android TLS remains open: the new SPKI derivation utility is not authenticated pin material, and Android source integration/hostname/chain/backup-pin proof remains absent.
+- Bridge TLS Audit cross-resource reconciliation remains blocked by filesystem/SQLite atomicity and crash-recovery requirements.
+- PR #899 remains Draft and unauthorized to merge.
+- 047 and 042 remain paused. SQLite remains Core Lite-only; no PostgreSQL, production authority, epoch, fencing or multi-instance semantics are selected.
+
+**041 remains INCOMPLETE.** This update reconciles evidence; it does not declare Audit, Notifications, TLS, identity or Core Lite isolation complete. Do not start 047 or 042.
