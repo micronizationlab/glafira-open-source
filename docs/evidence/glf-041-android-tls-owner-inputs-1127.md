@@ -1,8 +1,8 @@
 # GLAFIRA 041 — Android Bridge TLS Owner input gate 1127
 
-**Issue:** #1127  
-**Current status:** OWNER INPUT REQUIRED — IMPLEMENTATION BLOCKED  
-**Selected component:** OkHttp CertificatePinner (GLF-CAN-097), already selected by Owner  
+**Issue:** #1127
+**Current status:** OWNER INPUT REQUIRED — IMPLEMENTATION BLOCKED
+**Selected component:** OkHttp CertificatePinner (GLF-CAN-097), already selected by Owner
 **Build status:** NO ANDROID BUILD AUTHORIZED BY THIS DOCUMENT
 
 ## 1. Existing source and design discrepancy
