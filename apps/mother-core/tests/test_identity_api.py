@@ -5180,7 +5180,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             staged = client.post(
                 "/bridge/tls/stage",
-                headers=headers,
+                headers={**headers, "Idempotency-Key": "a" * 32},
                 json={
                     "bind_host": "192.0.2.10",
                     "bind_port": 8765,
@@ -5195,11 +5195,24 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertTrue(Path(staged_data["certificate_path"]).is_file())
             self.assertTrue(Path(staged_data["private_key_path"]).is_file())
             self.assertNotIn(private_key_pem, staged.text)
+            staged_replay = client.post(
+                "/bridge/tls/stage",
+                headers={**headers, "Idempotency-Key": "a" * 32},
+                json={
+                    "bind_host": "192.0.2.10",
+                    "bind_port": 8765,
+                    "certificate_pem": certificate_pem,
+                    "private_key_pem": private_key_pem,
+                },
+            )
+            self.assertEqual(staged_replay.status_code, 201, staged_replay.text)
+            self.assertTrue(staged_replay.json()["replayed"])
+            self.assertEqual(staged_replay.json()["generation"], generation)
 
             original_settings = client.app.state.settings
             blocked_activation = client.post(
                 "/bridge/tls/activate",
-                headers=headers,
+                headers={**headers, "Idempotency-Key": "b" * 32},
                 json={"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765},
             )
             self.assertEqual(blocked_activation.status_code, 409)
@@ -5214,18 +5227,31 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             client.app.state.bridge_certificate_sha256 = "0" * 64
             fingerprint_mismatch = client.post(
                 "/bridge/tls/activate",
-                headers=headers,
+                headers={**headers, "Idempotency-Key": "b" * 32},
                 json={"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765},
             )
             self.assertEqual(fingerprint_mismatch.status_code, 409)
             client.app.state.bridge_certificate_sha256 = staged_data["certificate_sha256"]
             activated = client.post(
                 "/bridge/tls/activate",
-                headers=headers,
+                headers={**headers, "Idempotency-Key": "b" * 32},
                 json={"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765},
             )
             self.assertEqual(activated.status_code, 200, activated.text)
             self.assertEqual(activated.json()["generation"], generation)
+            activated_replay = client.post(
+                "/bridge/tls/activate",
+                headers={**headers, "Idempotency-Key": "b" * 32},
+                json={"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765},
+            )
+            self.assertEqual(activated_replay.status_code, 200, activated_replay.text)
+            self.assertTrue(activated_replay.json()["replayed"])
+            changed_replay = client.post(
+                "/bridge/tls/activate",
+                headers={**headers, "Idempotency-Key": "b" * 32},
+                json={"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8766},
+            )
+            self.assertEqual(changed_replay.status_code, 409)
             self.assertEqual(
                 client.get("/bridge/tls/status", headers=headers).json(),
                 {
@@ -5254,29 +5280,49 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             active_retire = client.post(
                 "/bridge/tls/retire",
-                headers=headers,
+                headers={**headers, "Idempotency-Key": "d" * 32},
                 json={"generation": generation},
             )
             self.assertEqual(active_retire.status_code, 400)
 
-            blocked_disable = client.post("/bridge/tls/disable", headers=headers)
+            blocked_disable = client.post("/bridge/tls/disable", headers={**headers, "Idempotency-Key": "c" * 32})
             self.assertEqual(blocked_disable.status_code, 409)
 
             client.app.state.settings = original_settings
             client.app.state.bridge_listener_ready = False
-            disabled = client.post("/bridge/tls/disable", headers=headers)
+            disabled = client.post("/bridge/tls/disable", headers={**headers, "Idempotency-Key": "c" * 32})
             self.assertEqual(disabled.status_code, 200, disabled.text)
             self.assertEqual(disabled.json(), {
+                "operation_id": "c" * 32,
+                "replayed": False,
                 "enabled": False,
                 "previous_generation": generation,
             })
+            disabled_replay = client.post(
+                "/bridge/tls/disable",
+                headers={**headers, "Idempotency-Key": "c" * 32},
+            )
+            self.assertEqual(disabled_replay.status_code, 200, disabled_replay.text)
+            self.assertTrue(disabled_replay.json()["replayed"])
             retired = client.post(
                 "/bridge/tls/retire",
-                headers=headers,
+                headers={**headers, "Idempotency-Key": "d" * 32},
                 json={"generation": generation},
             )
             self.assertEqual(retired.status_code, 200, retired.text)
-            self.assertEqual(retired.json(), {"retired": True, "generation": generation})
+            self.assertEqual(retired.json(), {
+                "operation_id": "d" * 32,
+                "replayed": False,
+                "retired": True,
+                "generation": generation,
+            })
+            retired_replay = client.post(
+                "/bridge/tls/retire",
+                headers={**headers, "Idempotency-Key": "d" * 32},
+                json={"generation": generation},
+            )
+            self.assertEqual(retired_replay.status_code, 200, retired_replay.text)
+            self.assertTrue(retired_replay.json()["replayed"])
             self.assertFalse(Path(staged_data["certificate_path"]).exists())
             self.assertFalse(Path(staged_data["private_key_path"]).exists())
             self.assertEqual(
@@ -5303,6 +5349,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(
                 client.post(
                     "/bridge/tls/stage",
+                    headers={"Idempotency-Key": "e" * 32},
                     json={
                         "bind_host": "192.0.2.10",
                         "bind_port": 8765,
@@ -5342,7 +5389,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             invalid = client.post(
                 "/bridge/tls/stage",
-                headers=headers,
+                headers={**headers, "Idempotency-Key": "e" * 32},
                 json={
                     "bind_host": "192.0.2.10",
                     "bind_port": 8765,
@@ -5356,7 +5403,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             unsafe_host = client.post(
                 "/bridge/tls/stage",
-                headers=headers,
+                headers={**headers, "Idempotency-Key": "f" * 32},
                 json={
                     "bind_host": "127.0.0.1",
                     "bind_port": 8765,
