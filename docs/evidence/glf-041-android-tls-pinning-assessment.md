@@ -1,9 +1,9 @@
 # GLAFIRA 041 — Android Bridge TLS pinning implementation evidence
 
-**Governing issue:** #909  
-**Related owner-selected direction:** `docs/architecture/adr/drafts/GLF-BLK-020-tls-pinning.md`  
-**Snapshot:** 2026-12-17  
-**Status:** PAIRING/SESSION LEAF-CERTIFICATE PINNING EXISTS IN SOURCE; COMPONENT, CHAIN-VALIDATION AND ROTATION ALIGNMENT REMAIN OPEN.  
+**Governing issue:** #909
+**Related owner-selected direction:** `docs/architecture/adr/drafts/GLF-BLK-020-tls-pinning.md`
+**Snapshot:** 2026-12-17
+**Status:** PAIRING/SESSION LEAF-CERTIFICATE PINNING EXISTS IN SOURCE; COMPONENT, CHAIN-VALIDATION AND ROTATION ALIGNMENT REMAIN OPEN.
 **Scope:** Documentation-only inspection. No Android runtime, dependency, Gradle, CI or build changes.
 
 ## 1. Existing implementation evidence
