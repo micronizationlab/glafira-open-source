@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-core-lite-loopback-only-001",
+  "title": "Enforce the accepted Core Lite loopback-only runtime boundary",
+  "module": "mother-core-core-lite-isolation",
+  "goal": "Remove the optional non-loopback Bridge listener from the shipped Core Lite executable so the accepted ADR-0011 dev/test-only profile exposes only its loopback control socket. Legacy Bridge environment configuration must fail safe without starting any remote listener. Preserve internal route unit tests only as in-process test fixtures; they are not production listener evidence.",
+  "inputs": [
+    "Issue #918",
+    "ADR-0011 Windows Core Lite Profile (Accepted)",
+    "docs/evidence/glf-041-core-lite-isolation-assessment.md",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/__main__.py",
+    "apps/mother-core/tests/test_bridge_transport.py",
+    "AGENTS.md",
+    "CONTRIBUTING.md"
+  ],
+  "outputs": [
+    "Core Lite load_settings disables legacy non-loopback Bridge listener configuration",
+    "Core Lite executable starts exactly one loopback listener and no TLS Bridge listener",
+    "Regression tests for legacy Bridge env settings and executable listener boundary"
+  ],
+  "acceptance_criteria": [
+    "load_settings never returns an active non-loopback bridge_host for the local Core Lite profile, even when valid legacy Bridge TLS files are configured.",
+    "Legacy Bridge environment settings are disabled with a bounded non-secret diagnostic; they do not prevent the loopback Core Lite control plane from starting.",
+    "The Core Lite entrypoint binds and serves only the loopback control listener; it has no second Bridge socket/server lifecycle.",
+    "Tests prove the local profile cannot bind a non-loopback Bridge listener and verify legacy configuration fails safe.",
+    "In-process TestClient coverage does not claim that a network Bridge listener exists.",
+    "No Android or Windows build is run; no Android source or Ed25519 compatibility anomaly is changed.",
+    "No database, production persistence, authority, fencing, PostgreSQL, dependency, CI, branch protection or required-ci changes are made.",
+    "Only the exact allowed paths are changed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-core-lite-loopback-only-001.json",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/__main__.py",
+    "apps/mother-core/tests/test_bridge_transport.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/desktop/**",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/operations.py",
+    ".github/workflows/**",
+    "branch protection",
+    "required-ci",
+    "P0/P1/P2",
+    "CANDIDATE",
+    "GAP_CODE",
+    "RRS/**",
+    "Voice/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-core-lite-loopback-only-001.json",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/__main__.py",
+    "apps/mother-core/tests/test_bridge_transport.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "dependencies": [
+    "Accepted ADR-0011",
+    "Issue #918"
+  ],
+  "spec_refs": [
+    "Issue #918",
+    "ADR-0011 Windows Core Lite Profile (Accepted)",
+    "docs/evidence/glf-041-core-lite-isolation-assessment.md"
+  ],
+  "required_checks": [
+    "python -m unittest apps.mother-core.tests.test_bridge_transport",
+    "Mother Core targeted unit tests",
+    "PR Gate",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-core-lite-loopback-only-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected config.py: local profile fixes the Core control host to 127.0.0.1 but accepts GLAFIRA_BRIDGE_HOST as a specific non-loopback IPv4 address and validates external TLS material.",
+      "Inspected __main__.py: the executable creates a second socket and uvicorn TLS server when Settings.bridge_host is populated.",
+      "Inspected test_bridge_transport.py: existing tests explicitly assert that valid TLS material enables the non-loopback listener; these expectations must be replaced with fail-closed local-profile assertions.",
+      "Inspected ADR-0011 evidence: accepted owner boundary explicitly prohibits a product Bridge listener and Android production traffic to Core Lite."
+    ],
+    "platform_api_review": [
+      "Reuse the existing Python socket listener and Uvicorn local server; no additional platform API or external service is needed.",
+      "The executable will retain its existing loopback bind host and port behavior."
+    ],
+    "approved_dependency_review": [
+      "No new dependencies. Reuse Python standard library ipaddress/os/socket and the existing Uvicorn server."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing local Core Lite socket boundary",
+        "upstream": "internal: apps/mother-core/src/glafira_core/config.py and __main__.py",
+        "version": "main@9223f4b6f2925d454c13958c2ba8e65504359025",
+        "evidence": "Current code already binds the local control listener to 127.0.0.1; the discrepancy is the additional optional Bridge listener. Removing that second listener reuses the established loopback server and requires no new component.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned implementation; no third-party code or license changes.",
+        "maintenance_security": "One network listener and one app lifespan reduce the exposed attack surface; stale remote Bridge configuration is disabled fail-safe.",
+        "platform_compatibility": "Uses the existing socket and Uvicorn APIs already supported by the Mother Core runtime.",
+        "resource_impact": "Removes a second socket and server task; no additional runtime cost.",
+        "architecture_data_boundary_fit": "Enforces ADR-0011's local dev/test boundary and does not create shared authority or production fallback.",
+        "integration_effort": "Focused changes to config parsing, executable listener lifecycle and existing Bridge listener tests.",
+        "migration_exit": "Revert the isolated config/entrypoint/test change; no data migration or dependency changes."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing loopback Core Lite socket and Uvicorn server",
+    "integration_boundary": "apps/mother-core/src/glafira_core/config.py and __main__.py; regression tests in test_bridge_transport.py.",
+    "rationale": "The repository already has a loopback-only local control socket. The accepted ADR-0011 prohibits Core Lite from exposing a product Bridge listener. Adapting the existing local runtime to reject/disable legacy remote Bridge settings is smaller and safer than preserving a second TLS listener or adding a new network component.",
+    "reviewed_at": "2026-12-17T05:30:00Z"
+  }
+}
