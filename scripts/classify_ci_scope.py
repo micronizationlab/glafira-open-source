@@ -20,6 +20,7 @@ FLAGS = (
     "run_license",
     "run_design",
     "run_python_tests",
+    "run_plugin_host_tests",
 )
 
 
@@ -99,6 +100,13 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
                 "run_android": True,
                 "run_architecture": True,
                 "run_license": True,
+            })
+            continue
+        if path.startswith("apps/plugin-host/"):
+            selected.update({
+                "run_architecture": True,
+                "run_license": True,
+                "run_plugin_host_tests": True,
             })
             continue
         if path.startswith("apps/mother-core/"):
