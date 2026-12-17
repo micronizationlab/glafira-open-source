@@ -133,6 +133,7 @@ class AuthenticatedNotificationApiTests(unittest.TestCase):
             "/bridge/v1/notifications", headers=headers_a
         )
         self.assertEqual(bridge_poll.status_code, 200)
+        self.assertEqual(bridge_poll.headers.get("Cache-Control"), "no-store")
         self.assertEqual(bridge_poll.json()["notifications"], [])
 
     def test_invalid_or_revoked_session_cannot_poll_or_ack(self) -> None:
