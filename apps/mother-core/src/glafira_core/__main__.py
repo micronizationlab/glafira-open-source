@@ -82,6 +82,22 @@ def _clear_secret(secret: bytearray | None) -> None:
     secret.clear()
 
 
+def _bind_local_listener(settings):
+    """Bind the sole Core Lite listener to the validated loopback host."""
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        listener.bind((settings.host, settings.port))
+        listener.listen()
+        listener.setblocking(False)
+        bound_host, bound_port = listener.getsockname()
+        return listener, bound_host, int(bound_port)
+    except BaseException:
+        listener.close()
+        raise
+
+
 def main() -> None:
     settings = load_settings()
     setup_token: bytearray | None = None
@@ -101,13 +117,7 @@ def main() -> None:
     try:
         # ADR-0011: Core Lite exposes one loopback-only control listener.
         # It never creates a second non-loopback Bridge socket or TLS server.
-        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        listener.bind((settings.host, settings.port))
-        listener.listen()
-        listener.setblocking(False)
-        bound_host, bound_port = listener.getsockname()
+        listener, bound_host, bound_port = _bind_local_listener(settings)
 
         try:
             app = create_app(
