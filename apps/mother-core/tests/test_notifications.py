@@ -12,6 +12,11 @@ class FixedRandom:
         return high
 
 
+class ZeroRandom:
+    def uniform(self, low, high):
+        return low
+
+
 class RaisingRandom:
     def uniform(self, low, high):
         raise RuntimeError("simulated delivery scheduling failure")
@@ -234,6 +239,25 @@ class NotificationOutboxTests(unittest.TestCase):
                 "WHERE source_event_id='evt-backoff-cap' AND device_id='device-a'"
             ).fetchone()
             self.assertEqual(row["next_attempt_at"], "2026-01-01T06:00:00.000Z")
+
+
+    def test_notification_retry_full_jitter_includes_zero_lower_bound(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(
+                connection, source_event_id="evt-zero-jitter",
+                safe_message="A security event needs review",
+                opaque_reference="opaque", created_at=created,
+            )
+        zero_jitter = NotificationOutbox(self.db, random_source=ZeroRandom())
+        self.assertEqual(len(zero_jitter.poll(device_id="device-a", now=created)), 1)
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT next_attempt_at,attempt_count FROM notification_outbox "
+                "WHERE source_event_id='evt-zero-jitter' AND device_id='device-a'"
+            ).fetchone()
+            self.assertEqual(row["next_attempt_at"], "2026-01-01T00:00:00.000Z")
+            self.assertEqual(row["attempt_count"], 1)
 
 
 if __name__ == "__main__":
