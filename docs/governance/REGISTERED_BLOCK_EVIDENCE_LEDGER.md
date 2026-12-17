@@ -126,3 +126,13 @@
 ## Evidence completeness
 
 At this snapshot, no row is declared fully closed across all fields. The ledger intentionally exposes missing evidence rather than promoting incomplete data. A row may have confirmed subfields while its overall evidence remains open.
+
+
+## Tauri Desktop plugin evidence — 2026-12-17
+
+| Plugin | Pin | Actual use | Permission / data boundary |
+|---|---|---|---|
+| `tauri-plugin-store` | 2.5.1 | Non-sensitive active navigation page preference via typed Rust commands | No `store:default`; no WebView store access; no auth/session/authority data |
+| `tauri-plugin-window-state` | 2.5.1 | Window position, size and maximized state | VISIBLE excluded to preserve close-to-tray |
+| `tauri-plugin-updater` | 2.14.1 | Existing signed Desktop update flow | Existing signature verification retained |
+| Tauri core / build / CLI | 2.13.1 / 2.8.1 / 2.13.1 | Desktop runtime and packaging | Exact pins; exact-head lockfile artifact required |
