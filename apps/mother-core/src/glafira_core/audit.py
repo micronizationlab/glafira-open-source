@@ -68,7 +68,7 @@ class AuditJournal:
             raise ValueError("policy_revision must be positive")
         stamp = occurred_at or _now()
         try:
-            parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc)
         except ValueError as exc:
             raise ValueError("occurred_at must be an ISO-8601 timestamp") from exc
         if event_class == "AUTHORITY":
