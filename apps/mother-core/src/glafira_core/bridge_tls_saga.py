@@ -14,7 +14,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from .audit import AuditJournal
-from .bridge_certificates import BridgeCertificateStore, validate_certificate_pair
+from .bridge_certificates import (
+    BridgeCertificateMismatchError,
+    BridgeCertificateStore,
+    validate_certificate_pair,
+)
 
 
 _OPERATION_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -401,7 +405,7 @@ class BridgeTlsSaga:
 
             staged = self.store.inspect_staged_generation(generation, bind_host)
             if expected_sha256 is not None and staged.metadata.sha256_fingerprint != expected_sha256:
-                raise ValueError("Staged Bridge TLS generation differs from the requested certificate fingerprint")
+                raise BridgeCertificateMismatchError("Staged Bridge TLS generation differs from the requested certificate fingerprint")
             prior_manifest = self.store.active_configuration()
             prior_generation = prior_manifest.get("generation") if prior_manifest else None
             target_manifest = {
