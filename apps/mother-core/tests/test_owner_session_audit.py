@@ -94,6 +94,19 @@ class OwnerSessionAuditTests(unittest.TestCase):
                 "SELECT COUNT(*) FROM audit_events WHERE event_type='owner.desktop_login.committed'"
             ).fetchone()[0], 0)
 
+        with patch.object(
+            AuditJournal, "append",
+            side_effect=sqlite3.IntegrityError("injected desktop login audit failure"),
+        ):
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.store.commit_login(token, client_id, request_id)
+        with self.database.connection() as connection:
+            committed = connection.execute(
+                "SELECT 1 FROM core_metadata WHERE key=?",
+                (f"desktop_login_committed:{request_id}",),
+            ).fetchone()
+            self.assertIsNone(committed)
+
         self.assertTrue(self.store.commit_login(token, client_id, request_id))
         self.assertTrue(self.store.commit_login(token, client_id, request_id))
         with self.database.connection() as connection:
