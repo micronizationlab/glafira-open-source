@@ -6,7 +6,9 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import pytest
+import tempfile
+import unittest
+from pathlib import Path
 
 from glafira_core.audit import AuditJournal
 from glafira_core.bridge_tls_saga import (
@@ -117,14 +119,6 @@ def _metadata(seed: str):
     )
 
 
-@pytest.fixture
-def saga_env(tmp_path):
-    database = Database(tmp_path / "mother-core.sqlite3")
-    database.initialize()
-    store = FakeCertificateStore()
-    return database, store, BridgeTlsSaga(database, store)
-
-
 def _patch_certificate_validation():
     return patch(
         "glafira_core.bridge_tls_saga.validate_certificate_pair",
@@ -132,214 +126,226 @@ def _patch_certificate_validation():
     )
 
 
-def test_audit_intent_failure_prevents_filesystem_mutation(saga_env):
-    _database, store, saga = saga_env
-    original = AuditJournal.append
+class BridgeTlsSagaTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database = Database(Path(self.temp_dir.name) / "mother-core.sqlite3")
+        self.database.initialize()
+        self.store = FakeCertificateStore()
+        self.saga = BridgeTlsSaga(self.database, self.store)
 
-    def fail_intent(connection, **kwargs):
-        if kwargs["event_type"] == "bridge.tls.operation.intent":
-            raise sqlite3.OperationalError("audit unavailable")
-        return original(connection, **kwargs)
-
-    with _patch_certificate_validation(), patch.object(AuditJournal, "append", side_effect=fail_intent):
-        with pytest.raises(sqlite3.OperationalError):
-            saga.stage("a" * 32, b"cert-a", b"private", "192.0.2.10")
-    assert store.stage_calls == 0
-    assert store.generations == {}
+    def tearDown(self):
+        self.temp_dir.cleanup()
 
 
-def test_stage_replay_is_idempotent_and_changed_payload_conflicts(saga_env):
-    _database, store, saga = saga_env
-    with _patch_certificate_validation():
-        first = saga.stage("b" * 32, b"cert-a", b"private", "192.0.2.10")
-        replay = saga.stage("b" * 32, b"cert-a", b"private", "192.0.2.10")
-        assert replay.replayed is True
-        assert replay.target_generation == first.target_generation
-        assert store.stage_calls == 1
-        with pytest.raises(BridgeTlsOperationConflictError):
-            saga.stage("b" * 32, b"cert-b", b"private", "192.0.2.10")
+    def test_audit_intent_failure_prevents_filesystem_mutation(self):
+        store, saga = self.store, self.saga
+        original = AuditJournal.append
+
+        def fail_intent(connection, **kwargs):
+            if kwargs["event_type"] == "bridge.tls.operation.intent":
+                raise sqlite3.OperationalError("audit unavailable")
+            return original(connection, **kwargs)
+
+        with _patch_certificate_validation(), patch.object(AuditJournal, "append", side_effect=fail_intent):
+            with self.assertRaises(sqlite3.OperationalError):
+                saga.stage("a" * 32, b"cert-a", b"private", "192.0.2.10")
+        assert store.stage_calls == 0
+        assert store.generations == {}
 
 
-def test_activate_completion_audit_failure_compensates_exact_prior_manifest(saga_env):
-    database, store, saga = saga_env
-    generation = "c" * 32
-    prior = {"generation": "d" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
-    store.active = prior
-    store.generations[generation] = True
-    original = AuditJournal.append
+    def test_stage_replay_is_idempotent_and_changed_payload_conflicts(self):
+        store, saga = self.store, self.saga
+        with _patch_certificate_validation():
+            first = saga.stage("b" * 32, b"cert-a", b"private", "192.0.2.10")
+            replay = saga.stage("b" * 32, b"cert-a", b"private", "192.0.2.10")
+            assert replay.replayed is True
+            assert replay.target_generation == first.target_generation
+            assert store.stage_calls == 1
+            with self.assertRaises(BridgeTlsOperationConflictError):
+                saga.stage("b" * 32, b"cert-b", b"private", "192.0.2.10")
 
-    def fail_completion(connection, **kwargs):
-        if kwargs["event_type"] == "bridge.tls.operation.completed":
-            raise sqlite3.OperationalError("completion audit unavailable")
-        return original(connection, **kwargs)
 
-    with patch.object(AuditJournal, "append", side_effect=fail_completion):
-        with pytest.raises(BridgeTlsOperationFailedError):
-            saga.activate("e" * 32, generation, "192.0.2.10", 8765, _metadata(generation).sha256_fingerprint)
+    def test_activate_completion_audit_failure_compensates_exact_prior_manifest(self):
+        database, store, saga = self.database, self.store, self.saga
+        generation = "c" * 32
+        prior = {"generation": "d" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
+        store.active = prior
+        store.generations[generation] = True
+        original = AuditJournal.append
 
-    assert store.active == prior
-    assert "e" * 32 not in store.snapshots
-    with database.connection() as connection:
-        phases = {
-            row["event_type"]
-            for row in connection.execute("SELECT event_type FROM audit_events").fetchall()
+        def fail_completion(connection, **kwargs):
+            if kwargs["event_type"] == "bridge.tls.operation.completed":
+                raise sqlite3.OperationalError("completion audit unavailable")
+            return original(connection, **kwargs)
+
+        with patch.object(AuditJournal, "append", side_effect=fail_completion):
+            with self.assertRaises(BridgeTlsOperationFailedError):
+                saga.activate("e" * 32, generation, "192.0.2.10", 8765, _metadata(generation).sha256_fingerprint)
+
+        assert store.active == prior
+        assert "e" * 32 not in store.snapshots
+        with database.connection() as connection:
+            phases = {
+                row["event_type"]
+                for row in connection.execute("SELECT event_type FROM audit_events").fetchall()
+            }
+        assert "bridge.tls.operation.compensation_started" in phases
+        assert "bridge.tls.operation.compensation_completed" in phases
+        assert "bridge.tls.operation.completed" not in phases
+
+
+    def test_concurrent_manifest_change_is_never_overwritten_by_compensation(self):
+        store, saga = self.store, self.saga
+        generation = "f" * 32
+        prior = {"generation": "1" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
+        newer = {"generation": "2" * 32, "bind_host": "192.0.2.12", "bind_port": 8766}
+        store.active = prior
+        store.generations[generation] = True
+        original = AuditJournal.append
+
+        def change_manifest_before_completion(connection, **kwargs):
+            if kwargs["event_type"] == "bridge.tls.operation.completed":
+                store.active = newer
+                raise sqlite3.OperationalError("completion audit unavailable")
+            return original(connection, **kwargs)
+
+        with patch.object(AuditJournal, "append", side_effect=change_manifest_before_completion):
+            with self.assertRaises(BridgeTlsReconciliationRequiredError):
+                saga.activate("3" * 32, generation, "192.0.2.10", 8765, _metadata(generation).sha256_fingerprint)
+        assert store.active == newer
+
+
+    def test_retire_keeps_quarantine_when_completion_audit_fails(self):
+        store, saga = self.store, self.saga
+        generation = "4" * 32
+        store.generations[generation] = True
+        original = AuditJournal.append
+
+        def fail_completion(connection, **kwargs):
+            if kwargs["event_type"] == "bridge.tls.operation.completed":
+                raise sqlite3.OperationalError("completion audit unavailable")
+            return original(connection, **kwargs)
+
+        with patch.object(AuditJournal, "append", side_effect=fail_completion):
+            with self.assertRaises(BridgeTlsReconciliationRequiredError):
+                saga.retire("5" * 32, generation)
+        assert not store.generation_exists(generation)
+        assert store.quarantine_exists("5" * 32, generation)
+        assert store.purge_calls == 0
+
+
+    def test_startup_reconciliation_completes_exact_verified_post_state(self):
+        database, store, saga = self.database, self.store, self.saga
+        operation_id = "6" * 32
+        generation = "7" * 32
+        prior = {"generation": "8" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
+        target = {"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765}
+        fingerprint = "9" * 64
+        store.active = target
+        store.snapshots[operation_id] = {
+            "operation_id": operation_id,
+            "action": "activate",
+            "prior_manifest": prior,
+            "target_manifest": target,
+            "target_generation": generation,
+            "request_fingerprint": fingerprint,
         }
-    assert "bridge.tls.operation.compensation_started" in phases
-    assert "bridge.tls.operation.compensation_completed" in phases
-    assert "bridge.tls.operation.completed" not in phases
+        saga._append_phase(
+            operation_id=operation_id, action="activate",
+            prior_generation=prior["generation"], target_generation=generation,
+            request_fingerprint=fingerprint, phase="intent",
+        )
+        assert saga.reconcile_pending() == []
+        assert store.active == target
+        assert operation_id not in store.snapshots
+        with database.connection() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id=?",
+                (f"bridge-tls:{operation_id}:completed",),
+            ).fetchone()
+        assert row is not None
 
 
-def test_concurrent_manifest_change_is_never_overwritten_by_compensation(saga_env):
-    _database, store, saga = saga_env
-    generation = "f" * 32
-    prior = {"generation": "1" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
-    newer = {"generation": "2" * 32, "bind_host": "192.0.2.12", "bind_port": 8766}
-    store.active = prior
-    store.generations[generation] = True
-    original = AuditJournal.append
-
-    def change_manifest_before_completion(connection, **kwargs):
-        if kwargs["event_type"] == "bridge.tls.operation.completed":
-            store.active = newer
-            raise sqlite3.OperationalError("completion audit unavailable")
-        return original(connection, **kwargs)
-
-    with patch.object(AuditJournal, "append", side_effect=change_manifest_before_completion):
-        with pytest.raises(BridgeTlsReconciliationRequiredError):
-            saga.activate("3" * 32, generation, "192.0.2.10", 8765, _metadata(generation).sha256_fingerprint)
-    assert store.active == newer
-
-
-def test_retire_keeps_quarantine_when_completion_audit_fails(saga_env):
-    _database, store, saga = saga_env
-    generation = "4" * 32
-    store.generations[generation] = True
-    original = AuditJournal.append
-
-    def fail_completion(connection, **kwargs):
-        if kwargs["event_type"] == "bridge.tls.operation.completed":
-            raise sqlite3.OperationalError("completion audit unavailable")
-        return original(connection, **kwargs)
-
-    with patch.object(AuditJournal, "append", side_effect=fail_completion):
-        with pytest.raises(BridgeTlsReconciliationRequiredError):
-            saga.retire("5" * 32, generation)
-    assert not store.generation_exists(generation)
-    assert store.quarantine_exists("5" * 32, generation)
-    assert store.purge_calls == 0
+    def test_startup_unknown_manifest_state_fails_closed(self):
+        store, saga = self.store, self.saga
+        operation_id = "a" * 32
+        generation = "b" * 32
+        prior = {"generation": "c" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
+        target = {"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765}
+        fingerprint = "d" * 64
+        store.active = {"generation": "e" * 32, "bind_host": "192.0.2.12", "bind_port": 8766}
+        store.snapshots[operation_id] = {
+            "operation_id": operation_id,
+            "action": "activate",
+            "prior_manifest": prior,
+            "target_manifest": target,
+            "target_generation": generation,
+            "request_fingerprint": fingerprint,
+        }
+        saga._append_phase(
+            operation_id=operation_id, action="activate",
+            prior_generation=prior["generation"], target_generation=generation,
+            request_fingerprint=fingerprint, phase="intent",
+        )
+        assert saga.reconcile_pending() == [operation_id]
+        assert store.active["generation"] == "e" * 32
 
 
-def test_startup_reconciliation_completes_exact_verified_post_state(saga_env):
-    database, store, saga = saga_env
-    operation_id = "6" * 32
-    generation = "7" * 32
-    prior = {"generation": "8" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
-    target = {"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765}
-    fingerprint = "9" * 64
-    store.active = target
-    store.snapshots[operation_id] = {
-        "operation_id": operation_id,
-        "action": "activate",
-        "prior_manifest": prior,
-        "target_manifest": target,
-        "target_generation": generation,
-        "request_fingerprint": fingerprint,
-    }
-    saga._append_phase(
-        operation_id=operation_id, action="activate",
-        prior_generation=prior["generation"], target_generation=generation,
-        request_fingerprint=fingerprint, phase="intent",
-    )
-    assert saga.reconcile_pending() == []
-    assert store.active == target
-    assert operation_id not in store.snapshots
-    with database.connection() as connection:
-        row = connection.execute(
-            "SELECT 1 FROM audit_events WHERE event_id=?",
-            (f"bridge-tls:{operation_id}:completed",),
-        ).fetchone()
-    assert row is not None
+    def test_stage_partial_write_is_cleaned_and_failure_is_audited(self):
+        store, saga = self.store, self.saga
+        store.fail_stage_after_staging = True
+        with _patch_certificate_validation(), self.assertRaises(BridgeTlsOperationFailedError):
+            saga.stage("f" * 32, b"cert-partial", b"private", "192.0.2.10")
+        assert store.staging == set()
+        assert store.generations == {}
+        assert "f" * 32 not in store.snapshots
 
 
-def test_startup_unknown_manifest_state_fails_closed(saga_env):
-    _database, store, saga = saga_env
-    operation_id = "a" * 32
-    generation = "b" * 32
-    prior = {"generation": "c" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
-    target = {"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765}
-    fingerprint = "d" * 64
-    store.active = {"generation": "e" * 32, "bind_host": "192.0.2.12", "bind_port": 8766}
-    store.snapshots[operation_id] = {
-        "operation_id": operation_id,
-        "action": "activate",
-        "prior_manifest": prior,
-        "target_manifest": target,
-        "target_generation": generation,
-        "request_fingerprint": fingerprint,
-    }
-    saga._append_phase(
-        operation_id=operation_id, action="activate",
-        prior_generation=prior["generation"], target_generation=generation,
-        request_fingerprint=fingerprint, phase="intent",
-    )
-    assert saga.reconcile_pending() == [operation_id]
-    assert store.active["generation"] == "e" * 32
+    def test_disable_completion_audit_failure_restores_exact_prior_manifest(self):
+        store, saga = self.store, self.saga
+        prior = {"generation": "1" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
+        store.active = prior
+        original = AuditJournal.append
+
+        def fail_completion(connection, **kwargs):
+            if kwargs["event_type"] == "bridge.tls.operation.completed":
+                raise sqlite3.OperationalError("completion audit unavailable")
+            return original(connection, **kwargs)
+
+        with patch.object(AuditJournal, "append", side_effect=fail_completion):
+            with self.assertRaises(BridgeTlsOperationFailedError):
+                saga.disable("2" * 32)
+        assert store.active == prior
+        assert "2" * 32 not in store.snapshots
 
 
-def test_stage_partial_write_is_cleaned_and_failure_is_audited(saga_env):
-    _database, store, saga = saga_env
-    store.fail_stage_after_staging = True
-    with _patch_certificate_validation(), pytest.raises(BridgeTlsOperationFailedError):
-        saga.stage("f" * 32, b"cert-partial", b"private", "192.0.2.10")
-    assert store.staging == set()
-    assert store.generations == {}
-    assert "f" * 32 not in store.snapshots
+    def test_activation_compensation_failure_retains_snapshot_and_fails_closed(self):
+        store, saga = self.store, self.saga
+        generation = "3" * 32
+        store.active = {"generation": "4" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
+        store.generations[generation] = True
+        store.fail_restore = True
+        original = AuditJournal.append
+
+        def fail_completion(connection, **kwargs):
+            if kwargs["event_type"] == "bridge.tls.operation.completed":
+                raise sqlite3.OperationalError("completion audit unavailable")
+            return original(connection, **kwargs)
+
+        with patch.object(AuditJournal, "append", side_effect=fail_completion):
+            with self.assertRaises(BridgeTlsReconciliationRequiredError):
+                saga.activate("5" * 32, generation, "192.0.2.10", 8765, _metadata(generation).sha256_fingerprint)
+        assert store.active["generation"] == generation
+        assert "5" * 32 in store.snapshots
 
 
-def test_disable_completion_audit_failure_restores_exact_prior_manifest(saga_env):
-    _database, store, saga = saga_env
-    prior = {"generation": "1" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
-    store.active = prior
-    original = AuditJournal.append
-
-    def fail_completion(connection, **kwargs):
-        if kwargs["event_type"] == "bridge.tls.operation.completed":
-            raise sqlite3.OperationalError("completion audit unavailable")
-        return original(connection, **kwargs)
-
-    with patch.object(AuditJournal, "append", side_effect=fail_completion):
-        with pytest.raises(BridgeTlsOperationFailedError):
-            saga.disable("2" * 32)
-    assert store.active == prior
-    assert "2" * 32 not in store.snapshots
-
-
-def test_activation_compensation_failure_retains_snapshot_and_fails_closed(saga_env):
-    _database, store, saga = saga_env
-    generation = "3" * 32
-    store.active = {"generation": "4" * 32, "bind_host": "192.0.2.11", "bind_port": 8765}
-    store.generations[generation] = True
-    store.fail_restore = True
-    original = AuditJournal.append
-
-    def fail_completion(connection, **kwargs):
-        if kwargs["event_type"] == "bridge.tls.operation.completed":
-            raise sqlite3.OperationalError("completion audit unavailable")
-        return original(connection, **kwargs)
-
-    with patch.object(AuditJournal, "append", side_effect=fail_completion):
-        with pytest.raises(BridgeTlsReconciliationRequiredError):
-            saga.activate("5" * 32, generation, "192.0.2.10", 8765, _metadata(generation).sha256_fingerprint)
-    assert store.active["generation"] == generation
-    assert "5" * 32 in store.snapshots
-
-
-def test_retire_failure_before_quarantine_preserves_generation(saga_env):
-    _database, store, saga = saga_env
-    generation = "6" * 32
-    store.generations[generation] = True
-    store.fail_quarantine = True
-    with pytest.raises(BridgeTlsOperationFailedError):
-        saga.retire("7" * 32, generation)
-    assert store.generation_exists(generation)
-    assert not store.quarantine_exists("7" * 32, generation)
+    def test_retire_failure_before_quarantine_preserves_generation(self):
+        store, saga = self.store, self.saga
+        generation = "6" * 32
+        store.generations[generation] = True
+        store.fail_quarantine = True
+        with self.assertRaises(BridgeTlsOperationFailedError):
+            saga.retire("7" * 32, generation)
+        assert store.generation_exists(generation)
+        assert not store.quarantine_exists("7" * 32, generation)
