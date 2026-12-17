@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Owner decision: lost or compromised Device key (delta 013)
 
-**Decision date:** 2026-12-18  
-**Owner decision:** OPTION A ACCEPTED — STRICT FAIL-CLOSED  
+**Decision date:** 2026-12-18
+**Owner decision:** OPTION A ACCEPTED — STRICT FAIL-CLOSED
 **Source:** Owner response to PR #1102; decision issue #1101 (closed as completed); tracking issue #1118.
 
 ## Accepted rule
