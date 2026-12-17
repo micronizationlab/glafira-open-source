@@ -57,34 +57,6 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
     def _signature(key: Ed25519PrivateKey, message: str) -> str:
         return base64.b64encode(key.sign(message.encode("utf-8"))).decode("ascii")
 
-    def _pair_and_approve(self, key: Ed25519PrivateKey) -> str:
-        pairing = self.client.post(
-            "/devices/pairing",
-            headers=self.owner_headers,
-        )
-        self.assertEqual(pairing.status_code, 201, pairing.text)
-        pairing_data = pairing.json()
-        public_key = base64.b64encode(self._public_key(key)).decode("ascii")
-        claim = self.client.post(
-            "/devices/claim",
-            json={
-                "pairing_code": pairing_data["pairing_code"],
-                "device_name": "E2E trusted device",
-                "public_key": public_key,
-                "signature": self._signature(key, pairing_data["challenge"]),
-            },
-        )
-        self.assertEqual(claim.status_code, 202, claim.text)
-        device_id = claim.json()["device_id"]
-        self.assertEqual(claim.json()["status"], "pending")
-        approval = self.client.post(
-            f"/devices/{device_id}/approve",
-            headers=self.owner_headers,
-        )
-        self.assertEqual(approval.status_code, 200, approval.text)
-        self.assertEqual(approval.json()["status"], "trusted")
-        return device_id
-
     def _issue_device_session(
         self, device_id: str, key: Ed25519PrivateKey
     ) -> dict[str, object]:
@@ -229,6 +201,10 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         )
         self.assertEqual(revoked.status_code, 200, revoked.text)
         self.assertEqual(revoked.json()["status"], "revoked")
+        post_revoke_challenge = self.client.post(
+            f"/devices/{device_id}/session/challenge"
+        )
+        self.assertEqual(post_revoke_challenge.status_code, 401)
 
         stale_session = self.client.get(
             "/devices/session",
