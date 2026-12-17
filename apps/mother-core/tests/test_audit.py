@@ -211,6 +211,15 @@ class AuditJournalTests(unittest.TestCase):
             self.assertEqual([row["event_type"] for row in rows], ["session.created"])
 
 
+    def test_legal_hold_id_is_bounded_for_audit_event_identity(self):
+        with self.db.connection() as connection:
+            with self.assertRaisesRegex(ValueError, "hold_id must be"):
+                AuditJournal.place_legal_hold(
+                    connection, hold_id="h" * 116,
+                    selector={"event_class": "SECURITY"},
+                    actor_type="OWNER", actor_ref="owner-1",
+                )
+
     def test_legal_hold_selector_validates_bounded_fields_and_normalizes_range(self):
         valid = AuditJournal._validate_hold_selector({
             "event_class": "SECURITY",
