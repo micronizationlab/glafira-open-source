@@ -188,5 +188,14 @@ class AuditJournalTests(unittest.TestCase):
             self.assertIsNotNone(row)
 
 
+    def test_audit_read_rejects_naive_time_range(self):
+        with self.db.connection() as connection:
+            with self.assertRaisesRegex(ValueError, "timezone-aware"):
+                AuditJournal.read_events(
+                    connection, actor_type="OWNER", actor_ref="owner-1",
+                    start="2026-12-17T00:00:00", end="2026-12-18T00:00:00Z",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
