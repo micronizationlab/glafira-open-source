@@ -326,3 +326,16 @@ PR #907 closes four recovery-specific fault/replay cases in the Core Lite harnes
 - authority/persistence decision remains separate and unselected.
 
 No work on 047 or 042 is authorized until 041 is complete. PR #899 remains Draft and frozen. SQLite remains a Core Lite candidate only; PostgreSQL, production persistence, authority epoch, fencing, multi-instance and production transaction guarantees remain unselected.
+
+
+## 13. Core Lite isolation closure delta — PR #919
+
+PR #919 is merged at `f2fd6546bd846c2e00bba0e80f7f3780662074b8`.
+
+- OQ-041-015: **CLOSED FOR THE CORE LITE EXECUTABLE NETWORK-ISOLATION BOUNDARY**. The executable now binds only one validated loopback control socket; legacy non-loopback Bridge host/port/TLS configuration is disabled. The second TLS Bridge socket/server lifecycle is removed.
+- Runtime tests prove legacy Bridge configuration cannot enable the listener and the entrypoint binds exactly one loopback socket. Core Lite wheel/unit tests, required-ci, policy-checks, Contract Compatibility and DCO passed. Android APK and Tauri native build jobs were skipped.
+- Read-only inspection of Android `BridgePairingClient`, `BridgeConnectionStore` and `BridgeSessionClient` found that pairing/session requests use the explicit QR/saved Bridge URL; no automatic local Core Lite endpoint fallback was found in those inspected paths.
+- The Android source still has a historical comment naming the Core Lite Bridge route. The server-hosted Mother Core must provide the compatible QR endpoint/API for Stage 1 pairing. No Android source or build was changed.
+- This closure is limited to the Core Lite executable boundary. It is not a claim that server-hosted Mother Core deployment or end-to-end Android pairing rollout is complete.
+
+All other 041 OQ/OD statuses remain as stated in the preceding sections unless explicitly superseded here. Audit and notification owner values remain unselected; TLS pinning implementation changes remain blocked by the current draft's explicit no-implementation authorization; device public-key rotation remains open pending its owner contract. PR #899 remains Draft; 047 and 042 remain paused.
