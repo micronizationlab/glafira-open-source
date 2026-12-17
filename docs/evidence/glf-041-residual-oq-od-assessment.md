@@ -1,0 +1,197 @@
+# GLAFIRA 041 — residual OQ / OD evidence assessment
+
+**Snapshot:** 2026-12-17
+**Status:** 041 INCOMPLETE — residual contract and implementation gates remain.
+**DeepSeek control review:** NOT_PERFORMED.
+**Alternate review:** owner accepted the documented provisional alternate review and residual risks in Issue #862; this is not DeepSeek review or architectural approval.
+**Implementation:** PRs #890–#893 merged. Their merge does not close the remaining OQ/OD set.
+
+## 1. Authority and scope boundaries
+
+- Mother Core remains the sole authority for shared identity and recovery state.
+- Core Lite is a dev/test harness only. Existing SQLite behavior below is implementation evidence for that harness; it does not select production persistence or authority topology.
+- SQLite remains a candidate only. No PostgreSQL, database, production persistence, fencing, epoch, multi-instance or transaction mechanism is selected here.
+- The pinned identity-transition-contract-suite-v0.1.md at commit bf36c1ff1a5a481897d59924e1a5f935d65fec9e is immutable evidence. This assessment does not rewrite it or change its status.
+- 047 is paused until 041 is complete. PR #899 remains Draft and is not authorized to merge. 042 migration is not started.
+
+## 2. Owner decisions already resolved
+
+| Item | Disposition | Evidence / qualification |
+|---|---|---|
+| Recovery minimum delay | RESOLVED_BY_OWNER | Minimum 24 continuous hours. This is a minimum delay, not a recovery-key expiry. |
+| Clock safety | RESOLVED_BY_OWNER | Mother Core time.monotonic_ns(); wall-clock changes do not advance the delay. After process restart, the next recovery operation re-anchors the attempt and requires a fresh full 24 hours. |
+| Recovery with active trusted devices | RESOLVED_BY_OWNER | Recovery key plus Ed25519 proof-of-possession from a currently trusted device, bound to the exact recovery attempt and challenge. |
+| Recovery with no active trusted devices | RESOLVED_BY_OWNER | Recovery key plus the full 24-hour delay; no device proof is available or required. |
+| Recovery key lifecycle | RESOLVED_BY_OWNER | Key remains valid until explicitly replaced. Rotation invalidates pending recovery. Without the key, recovery is impossible. |
+| Email / support | RESOLVED_BY_OWNER | Neither is recovery proof. |
+| Notification obligation | RESOLVED_AS_POLICY_REQUIREMENT | Active devices must be notified. Durable obligation schema, delivery, retries and evidence remain OPEN. |
+
+Primary evidence: docs/architecture/contracts/recovery-evidence-plan-v0.1.md (merged PR #872), PR #892 implementation and the owner decision recorded on Issue #862.
+
+## 3. Identity token and step-up proof — implementation facts
+
+These are facts about the current Core Lite implementation, not a new production mechanism selection.
+
+### 3.1 Session token / verifier
+
+- Owner bearer token is generated with secrets.token_urlsafe(32) (256 bits of source entropy).
+- The database stores SHA-256(token) in auth_sessions.token_hash, not the open bearer token.
+- Current code constants: owner session lifetime 12 hours; device session lifetime 15 minutes.
+- The pinned v0.1 contract's candidate seven-day absolute session ceiling is not an accepted owner policy value. The current code's 12h / 15m TTLs are implementation facts; do not silently relabel them as a production absolute-expiry policy.
+- A successor contract must distinguish session TTL from an absolute lifetime ceiling and specify whether renewal can extend the latter. No new expiry value is selected here.
+
+Evidence: apps/mother-core/src/glafira_core/identity.py (_SESSION_LIFETIME, _DEVICE_SESSION_LIFETIME, _token_hash, owner login/session issuance); apps/mother-core/src/glafira_core/database.py (auth_sessions schema).
+
+**Disposition:** EVIDENCE_AVAILABLE; contract reconciliation required before declaring the complete session-lifetime OQ closed.
+
+### 3.2 Owner step-up proof
+
+Current implementation for the specific device.revoke action:
+
+- Fresh owner password verification uses the accepted Argon2id password verifier.
+- Proof is a random secrets.token_urlsafe(32) value; only its SHA-256 hash is stored.
+- Proof is bound to the hash of the current owner-session token, action device.revoke, and exact device ID.
+- TTL is 60 seconds.
+- A new proof invalidates prior unconsumed proofs for the same session/action/device.
+- Consumption and device revocation occur under the same SQLite write transaction in the current Core Lite implementation.
+- Five failed password checks produce a five-minute lockout. This is current code behavior, not a general policy for every proof type.
+- Do not generalize this proof format or TTL to other critical actions without an explicit contract.
+
+Evidence: identity.py (issue_owner_action_proof, revoke_device); database.py (owner_action_proofs); PR #344 / #349 lineage and merged 041 implementation.
+
+**Disposition:** EVIDENCE_AVAILABLE for device.revoke; generic step-up scope remains OPEN until the action matrix and proof requirements are reconciled.
+
+## 4. Audit — current state and required closure
+
+The v0.1 contract's Section G provides an 11-event audit catalogue and forbids passwords, recovery keys, private keys, open session tokens, raw challenges, backup keys, owner content, chat payloads, prompts and model output. It defines symbolic retention classes only.
+
+Repository inspection of the current Mother Core identity path found:
+- no durable general identity-audit event table or audit writer in identity.py, identity_api.py or database.py;
+- selected warning logs for authentication / step-up failures contain bounded event metadata, not a durable transition history;
+- per-device grant event records are narrower than the required Owner / Device / Session / Permission / Recovery audit stream.
+
+| Audit question | Status | Required closure |
+|---|---|---|
+| Event schema | PARTIALLY_SPECIFIED | Normalize Section G into a versioned allowlist schema: event ID, correlation ID, opaque object refs, transition, result/reason class, policy revision where available, safe timestamp evidence and affected-object counts. No arbitrary payload field. |
+| Retention | OWNER_DECISION_REQUIRED | Choose explicit durations for SECURITY, AUTHORITY, OPERATION and DELIVERY classes, plus legal hold / deletion rules. Current contract has no numeric periods. |
+| Access | OWNER_DECISION_REQUIRED | Define append/read/export roles. Recommended least-privilege baseline for owner review: Mother Core append-only; Owner-only read; no client, support or external-provider access; no default export. This is a proposal, not a selected policy. |
+| Redaction | PARTIALLY_SPECIFIED | Preserve the v0.1 forbidden-field list; define an allowlist serializer and tests that reject secrets, payloads, prompts, model output and free-form exception text. |
+| Audit storage unavailable | PRINCIPLE_FIXED / IMPLEMENTATION_OPEN | Security-critical transitions fail closed with AUDIT_UNAVAILABLE; no success receipt or state transition may be reported. The durable storage/transaction mechanism and operational recovery path remain unselected. |
+
+No audit implementation or retention/access policy is approved by this assessment. Before implementation, the owner must resolve retention and access policy; persistence/transaction mechanics remain subject to the separate authority decision.
+
+## 5. Recovery — notification, concurrency, limits and failure evidence
+
+### 5.1 Active-device notification
+
+- Owner-selected requirement: notify active trusted devices about recovery.
+- Contract semantics: create a durable notification obligation separately from delivery; delivery failure must not be reported as delivery success and must not silently roll back a committed recovery.
+- Current identity runtime has no durable notification outbox / delivery worker / delivery evidence path.
+- Required event minimum: recovery started, recovery completed, and recovery-key replacement where it affects an active recovery. Message body must be generic and must not contain recovery keys, proof, secrets or private owner content.
+- Retry, unavailable-device, expiry and acknowledgement semantics remain to be specified.
+
+**Disposition:** OWNER POLICY RESOLVED; IMPLEMENTATION OPEN. Delivery mechanism is not selected.
+
+### 5.2 Concurrent recovery starts — concrete current-code discrepancy
+
+Current IdentityStore.start_owner_recovery behavior:
+- BEGIN IMMEDIATE serializes writes in the current SQLite harness.
+- A repeated start with the same recovery ID resumes the same pending record.
+- A start with a different recovery ID replaces the single pending record and re-anchors a fresh 24-hour interval.
+
+The v0.1 race table requires one pending recovery flow. The current “different ID replaces pending flow” behavior is not a proven safe resolution of that contract and can let a second attempt reset/supersede the first.
+
+**Required correction for the next implementation task:** first accepted recovery ID remains the active attempt; same ID is idempotent; a distinct ID receives a conflict and cannot replace or reset the pending attempt. Only an explicit abort/expiry or completed lifecycle may permit a new ID. This is derived from the existing one-pending-flow invariant, not a new database/locking selection. Add deterministic competing-start tests.
+
+**Disposition:** OPEN_IMPLEMENTATION_GAP.
+
+### 5.3 Rate-limit / lockout evidence
+
+Current implementation evidence:
+- Owner password / step-up failure counter: five failures trigger a five-minute lockout.
+- Argon2 work is bounded by two verification slots, a 30-second admission deadline and a bounded FIFO admission queue.
+- Device claim attempts are limited to five per 60 seconds per hashed pairing code in a bounded process-local limiter; this limiter is not durable across process restart.
+- Recovery-session retry markers are kept in core_metadata; existing tests cover retry history surviving login-counter reset and preserving live markers under capacity pressure.
+
+These are not interchangeable limits. The device-claim limiter is process-local; do not claim restart durability or multi-instance enforcement.
+
+**Disposition:** EVIDENCE_AVAILABLE for current local behavior; production/shared rate-limit policy and cross-instance enforcement remain OPEN under the authority/persistence decision.
+
+### 5.4 Failure injection
+
+Existing test_identity_api.py covers recovery receipt replay, retry-marker capacity and lockout-related cases. The current suite does not establish the full required failure-injection matrix for:
+- crash/failure before and after recovery state commit;
+- recovery completion racing with login, session renewal, enrollment and permission change;
+- concurrent distinct recovery IDs;
+- unavailable audit storage;
+- notification obligation commit vs delivery failure;
+- process restart at each recovery transition boundary.
+
+Audit-unavailable and notification-delivery injection cannot be meaningfully completed until those boundaries exist.
+
+**Disposition:** OPEN_EVIDENCE. Add deterministic fault hooks only within a separately scoped test/implementation task; do not change production runtime while documenting this matrix.
+
+## 6. Policy-version invalidation
+
+The v0.1 contract requires current policy checks and rejects stale-policy operations. Inspection of the current identity runtime did not find a persisted policy revision/version field or a consistent policy-version comparison at session, grant and operation commit boundaries.
+
+Required contract semantics to carry forward:
+1. a policy revision change invalidates any cached authorization result derived from the prior revision;
+2. every protected operation is checked against the current policy at commit, not only at request preflight;
+3. a stale client cache or session claim never preserves a revoked or narrowed grant;
+4. the failure is explicit (POLICY_VERSION_MISMATCH) and does not create an effect or receipt.
+
+The version representation, persistence, invalidation propagation and transaction mechanism are not selected here.
+
+**Disposition:** OPEN_IMPLEMENTATION_GAP; mechanism remains unselected.
+
+## 7. Authority epoch, fencing and transaction guarantees
+
+No authority epoch, fencing token, multi-instance lease, serialization protocol, database isolation level or production transaction guarantee is selected by this document.
+
+The current BEGIN IMMEDIATE SQLite behavior proves only local harness write serialization. It does not prove single-writer fencing across Mother Core instances, restart-safe authority epochs, cross-process uniqueness or production atomicity.
+
+**Disposition:** OWNER_DECISION_REQUIRED — separate decision required before designing or implementing multi-instance authority/fencing and production transaction guarantees. Do not select PostgreSQL or infer a production database from the current harness.
+
+## 8. Remaining OQ / OD disposition
+
+| Item | Status | Notes |
+|---|---|---|
+| OQ-041-001 authority epoch / fencing | OWNER_DECISION_REQUIRED | Separate owner architecture decision; no mechanism selected. |
+| OQ-041-002 24h delay / clock rollback | RESOLVED_BY_OWNER | 24h monotonic; restart resets to full 24h. |
+| OQ-041-003 no-active-device evidence | RESOLVED_BY_OWNER | Recovery key + 24h; active device requires Ed25519 PoP. |
+| OQ-041-004 policy-version invalidation | OPEN_IMPLEMENTATION_GAP | Contract semantics exist; current runtime lacks version enforcement. |
+| OQ-041-005 audit unavailable | PRINCIPLE_FIXED / IMPLEMENTATION_OPEN | Fail closed; schema, retention/access, durable store and failure evidence incomplete. |
+| OQ-041-006 notifications | OWNER POLICY RESOLVED / IMPLEMENTATION OPEN | Active devices must be notified; obligation/delivery system absent. |
+| OQ-041-007 challenge storage/consumption | EVIDENCE_AVAILABLE / PRODUCTION OPEN | Harness has pairing/device challenge and owner-action-proof records; this is not a production persistence choice. |
+| OQ-041-008 session token/verifier | EVIDENCE_AVAILABLE | 256-bit token, SHA-256 verifier storage; 12h owner / 15m device TTL. Absolute-expiry semantics still need reconciliation. |
+| OQ-041-009 step-up proof | EVIDENCE_AVAILABLE / SCOPE OPEN | Exact device.revoke proof is specified above; do not generalize to all actions. |
+| OQ-041-010 device key rotation | OPEN / SEPARATE IDENTITY WORK | Not closed by PRs #890–#893 or this assessment. |
+| OQ-041-011 Android Ed25519 compatibility | EXISTING SCOPED OWNER DECISION | Do not touch Android anomaly or expand provider scope. |
+| OQ-041-012 TLS pinning integration | OPEN / SEPARATE INTEGRATION | No certificate format or integration mechanism selected here. |
+| OQ-041-013 backup/restore vs revoked identity | OPEN / DEFERRED | 047 remains paused until 041 completion. |
+| OQ-041-014 local identity migration | OPEN / DEFERRED | 042 remains paused until 041 completion and separate persistence/authority decision. |
+| OQ-041-015 Core Lite isolation evidence | RULE FIXED / EVIDENCE OPEN | Core Lite remains dev/test only; detailed isolation proof is not supplied here. |
+| OD-041-001 ADR reference | REPOSITORY EVIDENCE RESOLVED | Actual ADR-0049 is Localization & Dynamic Layout, Proposed. No identity ADR-049 artifact was found in the ADR index. Do not treat ADR-0049 as identity authority; rely only on the accepted controlling ADRs already identified in v0.1 unless the owner supplies another exact artifact. |
+| OD-041-002 implementation-ADR gate | PARTIALLY RESOLVED | Owner accepted provisional alternate review and authorized the four staged PRs. That authorization does not approve production architecture or close remaining OQs. |
+| OD-041-003 disposition of OQ-041-001…015 | OPEN | This matrix classifies each item; unresolved owner decisions and proof gates remain open. |
+| OD-041-004 recovery/session candidate values | PARTIALLY RESOLVED | Recovery 24h accepted. The seven-day session candidate is not accepted; current code TTLs are evidence, not a replacement owner policy. |
+
+## 9. Next 041 work — ordered, independent subjects
+
+1. **Audit policy decision packet:** settle retention durations and access roles; preserve fail-closed and redaction invariants. No storage implementation until authority/persistence is separately decided.
+2. **Recovery race correction + tests:** enforce one pending recovery ID; same-ID retry idempotent; different-ID start conflicts; add deterministic competing-start and failure-injection tests.
+3. **Notification obligation contract:** specify durable obligation fields, recipients, retry/ack/unavailable-device semantics and safe message content. Do not select delivery infrastructure.
+4. **Identity contract successor:** reconcile token/session TTL and absolute-expiry semantics; specify policy-revision invalidation and exact step-up action matrix without selecting a persistence or fencing mechanism.
+5. **Authority decision packet:** prepare options and consequences for epoch/fencing and transaction guarantees only after the separate owner decision.
+
+Each implementation or documentation subject remains its own independent PR based on the then-current main. No stacked PRs.
+
+## 10. Explicit non-claims
+
+- 041 is not complete.
+- DeepSeek review was not performed.
+- No production database, persistence, authority, fencing, transaction, audit-storage or notification-delivery mechanism is selected.
+- No code, schema, dependencies, migrations, runtime configuration, CI, branch protection, required-ci, Android anomaly, P0/P1/P2, CANDIDATE, GAP_CODE, RRS or Voice scope is changed.
+- PR #899 remains Draft and is not authorized to merge.
+- 047 and 042 remain paused until 041 is complete.
