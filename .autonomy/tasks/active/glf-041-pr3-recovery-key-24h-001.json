@@ -1,0 +1,154 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-pr3-recovery-key-24h-001",
+  "title": "GLAFIRA 041 PR 3 — recovery key and 24-hour recovery lifecycle",
+  "module": "mother-core-owner-recovery",
+  "goal": "Implement the accepted Owner recovery policy in Mother Core: the recovery key remains valid until explicitly replaced; every recovery waits at least 24 continuous hours measured only by the approved Mother Core monotonic clock; a Mother Core process restart conservatively restarts the full 24-hour wait; if one or more trusted devices exist, completion additionally requires Ed25519 proof-of-possession from a currently trusted device bound to that recovery attempt; if no trusted devices exist, recovery key plus elapsed delay is sufficient. Email and support are never evidence. Begin with the existing IdentityStore, API, metadata storage and Ed25519/Argon2 implementations. The task plan and reuse-first audit must precede all runtime edits. Do not select production persistence/authority or a database.",
+  "inputs": [
+    "AGENTS.md and CONTRIBUTING.md",
+    "Owner decision in conversation 2026-12-17: use Mother Core monotonic clock; after a Mother Core process restart the full 24-hour delay starts again; never permit completion before 24 continuous hours",
+    "Owner decision in conversation 2026-12-17: 24-hour minimum delay from recovery start; recovery key valid until replacement; trusted-device PoP required when trusted devices exist; without trusted devices recovery key plus elapsed delay is sufficient; no key means no recovery; email/support are not proof",
+    "docs/architecture/adr/0016-stage1-owner-authentication-cryptography.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/database.py (read-only inspection; no edits)",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    ".autonomy/tasks/schema.json",
+    "docs/dependencies/reuse-first-policy.json"
+  ],
+  "outputs": [
+    "Task JSON and updated reuse-first preflight passed before runtime implementation.",
+    "Add focused tests for recovery-key initialization/provisioning, verifier-only storage, replacement invalidating the old key, and no expiry of an unchanged recovery key.",
+    "Add focused tests proving recovery start persists one start record and a monotonic 24-hour deadline; completion before the deadline is denied and completion at/after the deadline is permitted only with all required evidence.",
+    "Add tests proving trusted-device presence requires a valid Ed25519 proof bound to the exact recovery attempt and a currently trusted device; wrong key, revoked/untrusted device, wrong attempt, replay and expired challenge fail closed.",
+    "Add tests proving that when no trusted devices exist, recovery key plus elapsed 24 hours is sufficient, while no recovery key, invalid key, email or support claims cannot start or complete recovery.",
+    "Add tests for single active recovery, recovery restrictions, atomic completion, replacement of owner credentials, revocation of old sessions/device access, privacy-safe audit metadata, and process-restart behavior.",
+    "Use only time.monotonic_ns() for elapsed recovery time. Persist no wall-clock-derived recovery deadline and never compare wall-clock timestamps to authorize completion.",
+    "On every Mother Core process restart, any pending recovery must be re-anchored to a fresh monotonic start and must wait a new full 24 hours; restart may lengthen but must never shorten the delay.",
+    "Change runtime code only after focused tests and only within the existing Mother Core IdentityStore/API implementation; no parallel identity subsystem."
+  ],
+  "acceptance_criteria": [
+    "Recovery key has no time-based expiry; it remains valid until an authenticated explicit replacement or successful owner-approved rotation.",
+    "Recovery key plaintext is never persisted, logged, placed in URLs, or included in audit/evidence; only a verifier or digest is stored.",
+    "Recovery start and completion are Mother Core-authoritative; client timestamps and client assertions cannot set the start time, deadline, device inventory or recovery state.",
+    "The minimum delay is exactly 24 continuous hours measured with the approved Mother Core monotonic_ns clock; completion before the deadline is denied.",
+    "A Mother Core process restart conservatively resets the elapsed interval to zero; after restart, a pending recovery must wait a fresh full 24 hours.",
+    "Wall-clock time, client clocks, persisted UTC timestamps and wall-clock adjustments are never used to satisfy or shorten the recovery delay.",
+    "If at least one trusted device exists at the policy-defined proof check, completion requires Ed25519 proof-of-possession from a currently trusted device, bound to the exact Owner, Device, recovery attempt and challenge; an untrusted, revoked or different device cannot satisfy it.",
+    "If no trusted devices exist, recovery key plus elapsed 24-hour delay is sufficient; no email, support ticket, password reset link or external provider is accepted as evidence.",
+    "Without a valid recovery key, recovery cannot start or complete, regardless of email/support assertions.",
+    "Recovery completion updates owner credentials and revokes prior sessions/access atomically according to the existing semantic contract; old sessions are never restored.",
+    "A lost response/replay cannot complete recovery twice, shorten the delay, or revoke access created after a prior committed recovery.",
+    "No new dependency, cryptographic provider, API identity provider, database choice, persistence/authority decision, schema migration or client implementation is introduced.",
+    "Use the existing Mother Core database abstraction and existing core_metadata key/value facility only if preflight confirms its current guarantees are sufficient; do not make a production database decision.",
+    "Only the task JSON, apps/mother-core/src/glafira_core/identity.py, apps/mother-core/src/glafira_core/identity_api.py and apps/mother-core/tests/test_identity_api.py may change; one PR contains this one task.",
+    "Focused recovery tests, complete Mother Core unit/regression tests, DCO, policy checks and required-ci must pass on the final PR head before merge."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-pr3-recovery-key-24h-001.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_api.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/BLOCK_REGISTRY.md",
+    "docs/architecture/adr/**",
+    "docs/architecture/adr/drafts/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/dependencies/**",
+    "scripts/**",
+    "secrets/**",
+    ".env*",
+    "**/requirements*.txt",
+    "**/requirements*.lock",
+    "**/pyproject.toml",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/gradle.lockfile",
+    "**/libs.versions.toml"
+  ],
+  "risk_level": "critical",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "PR #891 merged at e26327a5082c47077e7626432c125d59ffa7e0aa"
+  ],
+  "spec_refs": [
+    "Owner decision 2026-12-17: recovery key + 24-hour minimum delay + conditional trusted-device PoP",
+    "GLAFIRA 041 Identity Transition Contract Suite v0.1 pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e",
+    "ADR-0016 Argon2id and Ed25519 implementation boundaries",
+    "ADR-0013 device/session lifecycle"
+  ],
+  "required_checks": [
+    "PYTHONPATH=apps/mother-core/src python -m unittest discover -s apps/mother-core/tests -p 'test_identity_api.py'",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate: policy-checks",
+    "PR Gate: required-ci",
+    "DCO Check"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-pr3-recovery-key-24h-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "IdentityStore currently has password-authenticated session-slot recovery with durable idempotency receipts; it is not Owner recovery-key recovery and does not implement a 24-hour delay.",
+      "Owner setup currently persists only the Argon2id password verifier; no recovery-key lifecycle or recovery-pending state exists.",
+      "The existing core_metadata key/value facility is used for bounded durable lifecycle markers and recovery receipts; its transaction semantics were reviewed before implementation, and the recovery protocol stores a process epoch plus monotonic_ns anchor without a wall-clock deadline.",
+      "Trusted-device enrollment and device-session issuance already use the pinned cryptography Ed25519 verifier and trusted_devices status; current device PoP challenge purpose is limited to session issue/renew and does not yet bind a recovery attempt.",
+      "The repository already uses monotonic clocks for process-local elapsed-time controls, while existing recovery receipts use UTC timestamps only for receipt retention and are not safe elapsed-time authority. New recovery delay uses only the owner-approved time.monotonic_ns() and restart-reset behavior."
+    ],
+    "platform_api_review": [
+      "Reuse FastAPI, existing bounded auth execution lanes and no-store response conventions; no external identity provider.",
+      "Reuse existing Ed25519 verification and current trusted-device public-key binding; no custom crypto.",
+      "Reuse existing Argon2id password verifier for any new owner password supplied during recovery; no new password-hashing package.",
+      "Do not add client implementation or alter Android/Windows builds."
+    ],
+    "approved_dependency_review": [
+      "cryptography 46.0.5 is already selected by ADR-0016 for Ed25519 verification.",
+      "argon2-cffi 25.1.0 is already selected by ADR-0016 for password hashing.",
+      "Reuse Python unittest, FastAPI TestClient and existing test helpers; no new dependencies."
+    ],
+    "external_candidates": [
+      {
+        "name": "cryptography",
+        "upstream": "https://github.com/pyca/cryptography",
+        "version": "46.0.5",
+        "evidence": "The base GLUE_PACK_MVP.md already registers cryptography (its row records 46.0.3); ADR-0016 and the pinned dependency lock select 46.0.5. This task reuses the existing package and does not change its version.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing dependency register and ADR-0016 identify Apache-2.0 OR BSD-3-Clause licensing.",
+        "maintenance_security": "Existing pinned provider; no version change or new provider is proposed.",
+        "platform_compatibility": "Already used by the Mother Core Python runtime.",
+        "resource_impact": "No additional runtime dependency or material resource class beyond existing Ed25519 verification.",
+        "architecture_data_boundary_fit": "Local Mother Core verification only; no external egress or third-party identity service.",
+        "integration_effort": "Reuse existing Ed25519 public-key verification helpers and trusted-device records.",
+        "migration_exit": "No migration; future provider change remains a separate ADR/owner decision."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing IdentityStore metadata and trusted-device Ed25519 proof path, adapted for Owner recovery-key lifecycle and a recovery-attempt-bound proof.",
+    "integration_boundary": "Task JSON, identity.py, identity_api.py and test_identity_api.py only. Existing database abstraction/core_metadata may be used only after preflight; database.py, migrations, client code and ADR/contracts are out of scope.",
+    "rationale": "The current password-based session recovery is not semantically equivalent to Owner recovery-key recovery. The task adapts existing Mother Core credential verification, metadata, transaction and Ed25519 boundaries rather than introducing a second identity subsystem or external provider. The owner has approved the 24-hour minimum, conditional trusted-device proof, and a monotonic-clock rule that restarts the full wait after every Mother Core process restart. Persistence/authority and production database selection remain outside this task.",
+    "reviewed_at": "2026-12-17T06:08:32.012Z",
+    "reviewed_before_implementation": true
+  },
+  "required_output_paths": [
+    "apps/mother-core/tests/test_identity_api.py"
+  ]
+}
