@@ -13,6 +13,8 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from glafira_core.database import Database
+from glafira_core.audit import AuditJournal
+from glafira_core.notifications import NotificationOutbox
 from glafira_core.identity import IdentityOwnerRecoveryTooEarlyError, IdentityStore
 import glafira_core.identity as identity_module
 
@@ -48,6 +50,22 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
                 "SELECT value FROM core_metadata WHERE key='owner_recovery_last_receipt'"
             ).fetchone()
         return str(row["value"]) if row is not None else None
+
+
+    def _add_trusted_device(self, device_id: str = "device_recovery_notify_01") -> str:
+        occurred_at = identity_module._stamp()
+        with self.database.connection() as connection:
+            connection.execute(
+                """INSERT INTO trusted_devices(
+                       device_id, device_name, public_key, key_fingerprint, status,
+                       created_at, approved_at, revoked_at, last_seen_at
+                   ) VALUES (?, ?, ?, ?, 'trusted', ?, ?, NULL, NULL)""",
+                (
+                    device_id, "Recovery notification device", "test-public-key",
+                    "f" * 64, occurred_at, occurred_at,
+                ),
+            )
+        return device_id
 
     def test_start_insert_failure_leaves_no_partial_pending_state(self) -> None:
         recovery_id = "1" * 32
@@ -242,6 +260,124 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
             self.assertIsNotNone(session["revoked_at"])
             self.assertEqual(receipt["recovery_id_hash"], hashlib.sha256(recovery_id.encode("ascii")).hexdigest())
             self.assertEqual(receipt["status"], "committed")
+
+
+    def test_start_audit_failure_rolls_back_pending_and_notification_snapshot(self) -> None:
+        self._add_trusted_device()
+        recovery_id = "5" * 32
+        with patch.object(
+            AuditJournal, "append",
+            side_effect=sqlite3.IntegrityError("injected recovery start audit failure"),
+        ):
+            with patch.object(identity_module.time, "monotonic_ns", return_value=50_000_000_000):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    self.store.start_owner_recovery(self.recovery_key, recovery_id)
+        self.assertIsNone(self._pending_value())
+        with self.database.connection() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM audit_events WHERE event_type='owner.recovery.started'"
+            ).fetchone()[0], 0)
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM notification_event_snapshots"
+            ).fetchone()[0], 0)
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM notification_outbox"
+            ).fetchone()[0], 0)
+
+    def test_start_notification_failure_rolls_back_pending_and_audit(self) -> None:
+        self._add_trusted_device()
+        recovery_id = "6" * 32
+        with self.database.connection() as connection:
+            connection.execute("""
+                CREATE TRIGGER fail_recovery_start_notification
+                BEFORE INSERT ON notification_outbox
+                BEGIN SELECT RAISE(ABORT, 'injected recovery start notification failure'); END
+            """)
+        with patch.object(identity_module.time, "monotonic_ns", return_value=60_000_000_000):
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "injected recovery start notification failure"):
+                self.store.start_owner_recovery(self.recovery_key, recovery_id)
+        self.assertIsNone(self._pending_value())
+        with self.database.connection() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM audit_events WHERE event_type='owner.recovery.started'"
+            ).fetchone()[0], 0)
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM notification_event_snapshots"
+            ).fetchone()[0], 0)
+            connection.execute("DROP TRIGGER fail_recovery_start_notification")
+        with patch.object(identity_module.time, "monotonic_ns", return_value=60_000_000_000):
+            started = self.store.start_owner_recovery(self.recovery_key, recovery_id)
+        self.assertIsNotNone(started)
+        with self.database.connection() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM audit_events WHERE event_type='owner.recovery.started'"
+            ).fetchone()[0], 1)
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM notification_outbox WHERE source_event_id=?",
+                (f"owner-recovery-start:{hashlib.sha256(recovery_id.encode('ascii')).hexdigest()}",),
+            ).fetchone()[0], 1)
+
+    def test_completion_audit_and_notification_failures_roll_back_and_replay_once(self) -> None:
+        self._add_trusted_device()
+        recovery_id = "7" * 32
+        now = [70_000_000_000]
+        with patch.object(identity_module.time, "monotonic_ns", side_effect=lambda: now[0]):
+            started = self.store.start_owner_recovery(self.recovery_key, recovery_id)
+            self.assertIsNotNone(started)
+            now[0] += _DAY_NS
+            with self.database.connection() as connection:
+                original_password_hash = connection.execute(
+                    "SELECT password_hash FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["password_hash"]
+
+            with patch.object(
+                AuditJournal, "append",
+                side_effect=sqlite3.IntegrityError("injected recovery completion audit failure"),
+            ):
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "injected recovery completion audit failure"):
+                    self.store.complete_owner_recovery(self.recovery_key, recovery_id, _NEW_PASSWORD)
+            self.assertIsNotNone(self._pending_value())
+            self.assertIsNone(self._receipt_value())
+
+            with self.database.connection() as connection:
+                connection.execute("""
+                    CREATE TRIGGER fail_recovery_completion_notification
+                    BEFORE INSERT ON notification_outbox
+                    BEGIN SELECT RAISE(ABORT, 'injected recovery completion notification failure'); END
+                """)
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "injected recovery completion notification failure"):
+                self.store.complete_owner_recovery(self.recovery_key, recovery_id, _NEW_PASSWORD)
+            self.assertIsNotNone(self._pending_value())
+            self.assertIsNone(self._receipt_value())
+            with self.database.connection() as connection:
+                current_password_hash = connection.execute(
+                    "SELECT password_hash FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["password_hash"]
+                self.assertEqual(current_password_hash, original_password_hash)
+                self.assertEqual(connection.execute(
+                    "SELECT COUNT(*) FROM audit_events WHERE event_type='owner.recovery.completed'"
+                ).fetchone()[0], 0)
+                self.assertEqual(connection.execute(
+                    "SELECT COUNT(*) FROM notification_event_snapshots WHERE source_event_id LIKE 'owner-recovery-complete:%'"
+                ).fetchone()[0], 0)
+                connection.execute("DROP TRIGGER fail_recovery_completion_notification")
+
+            completed = self.store.complete_owner_recovery(self.recovery_key, recovery_id, _NEW_PASSWORD)
+            self.assertIsNotNone(completed)
+            replay = self.store.complete_owner_recovery(self.recovery_key, recovery_id, _NEW_PASSWORD)
+            self.assertIsNotNone(replay)
+            self.assertEqual(replay["completed_at"], completed["completed_at"])
+            with self.database.connection() as connection:
+                self.assertEqual(connection.execute(
+                    "SELECT COUNT(*) FROM audit_events WHERE event_type='owner.recovery.completed'"
+                ).fetchone()[0], 1)
+                self.assertEqual(connection.execute(
+                    "SELECT COUNT(*) FROM notification_event_snapshots WHERE source_event_id LIKE 'owner-recovery-complete:%'"
+                ).fetchone()[0], 1)
+                self.assertEqual(connection.execute(
+                    "SELECT COUNT(*) FROM notification_outbox WHERE source_event_id LIKE 'owner-recovery-complete:%'"
+                ).fetchone()[0], 1)
+
 
 
 if __name__ == "__main__":
