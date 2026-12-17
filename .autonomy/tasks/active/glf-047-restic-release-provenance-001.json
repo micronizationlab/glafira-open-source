@@ -1,0 +1,131 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-047-restic-release-provenance-001",
+  "title": "GLAFIRA 047 — record restic stable release provenance candidate",
+  "module": "backup-restore-operations",
+  "goal": "Record authoritative upstream provenance for the current stable restic release candidate and define the remaining binary-integrity verification gate. This is documentation-only research. Do not download/install a binary, pin a dependency, modify the dependency ledger, choose a target OS/architecture, or authorize production use.",
+  "inputs": [
+    "AGENTS.md and CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "docs/dependencies/reuse-first-policy.json",
+    "docs/evidence/glf-047-restic-restore-drill-plan.md",
+    "docs/architecture/adr/drafts/GLF-BLK-047-backup-restore-drill-first.md",
+    "docs/architecture/adr/drafts/GLF-BLK-051-backup-engine-selection.md",
+    "https://github.com/restic/restic/releases/tag/v0.20.0",
+    "https://api.github.com/repos/restic/restic/releases/latest",
+    "https://api.github.com/repos/restic/restic/git/tags/6c0695bb831a7daf901cf9aaa357a94ca59eb5de",
+    "https://github.com/restic/restic/blob/master/doc/020_installation.rst",
+    "https://raw.githubusercontent.com/restic/restic/v0.20.0/LICENSE"
+  ],
+  "outputs": [
+    "Create docs/evidence/glf-047-restic-release-provenance.md with release identity, signed-tag verification evidence, official GPG fingerprint, GitHub asset digests, BSD-2-Clause license evidence, platform artifact inventory and the explicit binary-verification gate.",
+    "Classify restic 0.20.0 as a verified upstream release-tag candidate, not an approved or pinned platform binary."
+  ],
+  "acceptance_criteria": [
+    "The official GitHub latest-release API and release page identify v0.20.0 as stable, non-draft and non-prerelease, published 2026-11-19.",
+    "The annotated v0.20.0 tag object SHA, target commit SHA, tagger and GitHub verification result are recorded exactly; no claim is made that tag verification independently validates the release binary bytes.",
+    "The official installation documentation's PGP verification procedure and full GPG key fingerprint are recorded; the GPG key ID matches the verified tag metadata.",
+    "GitHub release asset SHA-256 metadata is recorded for the signed checksum assets and representative Windows amd64 and Linux amd64 binaries, clearly labelled as GitHub-provided asset digests and not independently rehashed.",
+    "The exact release LICENSE is recorded as BSD 2-Clause; legal compatibility is not silently declared and the license notice requirement is documented.",
+    "The document explicitly states that SHA256SUMS.asc signature verification and independent binary SHA-256 comparison have not been performed in this environment; therefore no binary artifact is approved or pinned.",
+    "No target platform is selected; Windows/Linux artifacts are listed as available evidence only, not as build or deployment instructions.",
+    "No binary is downloaded or installed; no dependency ledger, SBOM, manifest, lockfile, runtime config, source code, tests, CI/workflows, secrets, database, persistence or authority choice is changed.",
+    "Only this task JSON and the single declared evidence document are changed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-047-restic-release-provenance-001.json",
+    "docs/evidence/glf-047-restic-release-provenance.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "api/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    "docs/dependencies/**",
+    "config/**",
+    "configs/**",
+    "deploy/**",
+    "infra/**",
+    "secrets/**",
+    ".env*",
+    "**/requirements*.txt",
+    "**/requirements*.lock",
+    "**/pyproject.toml",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/gradle.lockfile",
+    "**/libs.versions.toml",
+    "RRS/**",
+    "Voice/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "approval_reason": "The owner directed GLAFIRA to continue creating focused PRs after merges and approved the GLF-BLK-047 plan-first path. This task only records public upstream provenance; it does not authorize binary installation, dependency pinning, runtime integration or production use.",
+  "spec_refs": [
+    "Issue #896",
+    "GLF-BLK-047 restic restore-drill evidence plan",
+    "GLF-BLK-051 restic engine selection",
+    "Official restic v0.20.0 release and installation documentation"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate: policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "public",
+  "external_egress": "explicitly_approved",
+  "idempotency_key": "glf-047-restic-release-provenance-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected docs/dependencies/dependency-ledger.csv and docs/dependencies/GLUE_PACK_MVP.md: no restic binary/package artifact or version pin is recorded.",
+      "Inspected the merged GLF-BLK-047 plan and existing backup modules; no restic binary is integrated or installed by the repository.",
+      "This task adds only public-source provenance evidence and does not add a package, binary, dependency manifest or runtime invocation."
+    ],
+    "platform_api_review": [
+      "Official restic release metadata exposes precompiled Windows amd64 and Linux amd64 assets; the project target platform for the backup host remains unselected.",
+      "Official installation documentation describes verifying SHA256SUMS with SHA256SUMS.asc and publishes the GPG fingerprint; this task records that procedure but does not execute binary installation or source builds.",
+      "No package manager, self-update mechanism, shell invocation or platform-specific deployment is selected."
+    ],
+    "approved_dependency_review": [
+      "restic v0.20.0 is a current stable upstream release candidate, not an already approved GLAFIRA binary dependency.",
+      "The annotated tag is reported by GitHub as cryptographically verified; GitHub release metadata publishes per-asset SHA-256 digests.",
+      "The release LICENSE is BSD 2-Clause. Exact binary verification, target platform selection and project dependency-ledger acceptance remain separate gates."
+    ],
+    "external_candidates": [
+      {
+        "name": "restic",
+        "upstream": "https://github.com/restic/restic",
+        "version": "0.20.0 candidate",
+        "evidence": "Official latest release API reports v0.20.0 as stable and non-prerelease; GitHub tag verification reports valid signature; release metadata includes asset SHA-256 digests and signed checksum assets.",
+        "fit": "fit",
+        "disposition": "deferred",
+        "license_provenance": "The exact v0.20.0 LICENSE file states BSD 2-Clause. Distribution must retain copyright notice, conditions and disclaimer; project legal compatibility review is not replaced by this record.",
+        "maintenance_security": "Published 2026-11-19; release notes include restore/security fixes. Tag verification is valid according to GitHub API. Release cadence and subsequent security advisories must be checked again before any pin.",
+        "platform_compatibility": "Official release metadata lists Windows amd64 and Linux amd64 binaries. The actual GLAFIRA backup-host target platform is not selected in this task.",
+        "resource_impact": "GitHub release metadata lists the Windows amd64 ZIP at 13,944,434 bytes and Linux amd64 compressed binary at 12,639,573 bytes; runtime CPU, I/O and storage impact remain unmeasured.",
+        "architecture_data_boundary_fit": "Potentially suitable for owner-selected local disk and offsite media repositories, with cloud destinations still excluded by GLAFIRA policy; no integration or egress is enabled here.",
+        "integration_effort": "Unknown until target platform, source snapshot boundary, key layering, credential custody and operational process are resolved.",
+        "migration_exit": "No repository has been initialized and no binary is pinned; the candidate can be deferred or rejected without data migration."
+      }
+    ],
+    "decision": "no_new_code",
+    "selected_component": "restic v0.20.0 upstream release-tag candidate only; no platform binary selected or pinned.",
+    "integration_boundary": "Documentation only: this task JSON and docs/evidence/glf-047-restic-release-provenance.md. No dependency, binary, runtime, configuration, secret or deployment change.",
+    "rationale": "The official stable release tag is cryptographically verified by GitHub and release asset digests are published, but the signed SHA256SUMS file and actual binary bytes have not been independently verified here. Recording the candidate and the precise remaining gate is safer than silently pinning an artifact based only on release metadata.",
+    "reviewed_at": "2026-12-17T06:41:18.139Z",
+    "reviewed_before_implementation": true
+  },
+  "required_output_paths": [
+    "docs/evidence/glf-047-restic-release-provenance.md"
+  ]
+}
