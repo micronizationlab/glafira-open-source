@@ -22,7 +22,7 @@ def main():
     if m.get("entry_count")!=51 or len(entries)!=51: raise SystemExit("expected exactly 51 catalog entries")
     if len({e["entry_id"] for e in entries})!=51: raise SystemExit("duplicate entry_id")
     for e in entries:
-        if not re.match(r"^https://[^\\s]+\\.git$",e["source_url"]) or e.get("runtime_adoption_approved") is not False:
+        if not re.match(r"^https://[^\s]+\.git$",e["source_url"]) or e.get("runtime_adoption_approved") is not False:
             raise SystemExit("invalid source URL or runtime-adoption flag: "+e["entry_id"])
     out=a.output.resolve(); repos={}; (out/"archives").mkdir(parents=True,exist_ok=True); (out/"checkouts").mkdir(exist_ok=True)
     for e in entries:
