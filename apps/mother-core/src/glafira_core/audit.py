@@ -343,8 +343,21 @@ class AuditJournal:
                 for key, value in metadata.items()
                 if key in _ALLOWED_FIELDS
             }
+            raw_event_id = event["event_id"]
+            embedded_references = (
+                metadata.get("actor_ref"), metadata.get("device_ref"),
+                metadata.get("session_ref"), metadata.get("correlation_ref"),
+            )
+            exported_event_id = raw_event_id
+            if any(
+                isinstance(reference, str) and reference and reference in raw_event_id
+                for reference in embedded_references
+            ):
+                exported_event_id = (
+                    "sha256:" + hashlib.sha256(raw_event_id.encode("utf-8")).hexdigest()
+                )
             redacted.append({
-                "event_id": "sha256:" + hashlib.sha256(event["event_id"].encode("utf-8")).hexdigest(),
+                "event_id": exported_event_id,
                 "event_class": event["event_class"],
                 "event_type": event["event_type"], "occurred_at": event["occurred_at"],
                 "retention_until": event["retention_until"],
