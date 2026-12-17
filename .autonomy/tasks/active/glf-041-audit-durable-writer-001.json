@@ -1,0 +1,121 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-audit-durable-writer-001",
+  "title": "GLAFIRA 041 — durable append-only Audit writer in Core Lite",
+  "module": "mother-core-audit-writer",
+  "goal": "Implement an append-only structured audit writer and Owner-only legal-hold placement boundary in Core Lite. SQLite is a dev/test candidate only; no production durability or transaction-coupling claim.",
+  "inputs": [
+    "Owner instructions 2026-12-17 for GLAFIRA 041",
+    "Owner decision packets recorded in merged PR #923",
+    "ADR-0011 Core Lite dev/test-only boundary",
+    "Existing Core Lite Database abstraction and unittest suite"
+  ],
+  "outputs": [
+    "AuditJournal with metadata allowlist, append-only guards, retention deadlines and Owner-only legal-hold placement.",
+    "Unit tests for persistence, immutability, metadata rejection and role gate."
+  ],
+  "acceptance_criteria": [
+    "Audit records persist across Database connections and are append-only at the SQLite table boundary.",
+    "Only explicit scalar allowlisted metadata is accepted; sensitive/free-form fields are rejected.",
+    "Retention deadlines are recorded from immutable event timestamps using owner-selected class periods.",
+    "Only Owner can place a legal hold.",
+    "Production purge, read/export API, legal-hold release, audit-of-audit, protected-state transaction coupling and production durability remain explicitly open."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-audit-durable-writer-001.json",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/android/**",
+    "apps/desktop/**",
+    "apps/mother-desktop/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-audit-durable-writer-001.json",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner-approved Audit and Notifications policy packets in PR #923",
+    "Core Lite only; SQLite is a candidate and no production persistence/authority/fencing choice is made"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "ADR-0011"
+  ],
+  "required_checks": [
+    "python -m unittest apps.mother-core.tests.test_audit",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-audit-durable-writer-001-v1",
+  "approval_reason": "Owner explicitly instructed durable Core Lite implementation while prohibiting production durability and production database/authority choices.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the current Core Lite Database.connection transaction and file-backed SQLite initialization before implementation.",
+      "Inspected the existing OperationJournal for local idempotency and transaction patterns; this task adds isolated tables and does not change protected domain transitions.",
+      "Reviewed owner-approved policy boundaries and non-claims."
+    ],
+    "platform_api_review": [
+      "Reuse existing Python sqlite3 and Core Lite Database abstraction; no external transport, provider or service."
+    ],
+    "approved_dependency_review": [
+      "No new dependency; Python standard library only."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Core Lite Database abstraction",
+        "upstream": "internal: apps/mother-core/src/glafira_core/database.py",
+        "version": "main@b15caff1ebc76495ebccce095f251f7b35bfff48",
+        "evidence": "Core Lite already exposes file-backed SQLite connections with transaction scopes, WAL mode and bounded busy timeout.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party source copied.",
+        "maintenance_security": "Python standard library sqlite3 with explicit SQL constraints and bounded data model.",
+        "platform_compatibility": "Existing Mother Core Python 3.12 runtime.",
+        "resource_impact": "Small structured rows; no external service or long-running worker.",
+        "architecture_data_boundary_fit": "Core Lite dev/test only; does not establish production authority or persistence.",
+        "integration_effort": "Isolated Python module, lazy idempotent table creation and unittest coverage.",
+        "migration_exit": "Replace or migrate only after a separately approved production persistence contract."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "Existing Core Lite Database abstraction",
+    "integration_boundary": "Local Core Lite SQLite connection only; source-transition integration remains a separate task.",
+    "rationale": "Reuse the existing Core Lite database abstraction to exercise durable journal/outbox behavior without selecting production persistence, authority, fencing or a production database.",
+    "reviewed_at": "2026-12-17T09:27:00Z"
+  }
+}
