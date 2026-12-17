@@ -1,0 +1,114 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "desktop-lockfile-promotion-recovery-632",
+  "title": "Recover the missing Desktop npm and Cargo lockfile promotion",
+  "module": "desktop-supply-chain",
+  "goal": "Promote the exact previously reviewed Desktop lockfile artifact into the dedicated maintenance branch and deliver both lockfiles in a fresh PR.",
+  "inputs": [
+    "Issue #632",
+    "Merged PR #620 effective diff (task record only)",
+    "Merged PR #622 event-safe Desktop promotion workflow",
+    "Successful source run 49458677017",
+    "Artifact 16841801290 with digest sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c",
+    "Source SHA 0678c17a35dd1b8cd4861c89b30048c6322c0fee"
+  ],
+  "outputs": [
+    "Promote the exact reviewed npm dependency lockfile artifact into the dedicated Desktop maintenance branch",
+    "Promote the exact reviewed Cargo dependency lockfile artifact into the dedicated Desktop maintenance branch"
+  ],
+  "acceptance_criteria": [
+    "Use only the exact reviewed artifact GLAFIRA-Desktop-Dependency-Lock-Baseline from successful run 49458677017, source branch fix/desktop-workflow-input-context-2026-12-15, exact SHA 0678c17a35dd1b8cd4861c89b30048c6322c0fee and digest sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c.",
+    "The event-safe promotion workflow verifies run conclusion, source branch/SHA, artifact ID/name/digest and exact package.json/Cargo.toml parity before promotion.",
+    "The final PR diff contains both package-lock.json and Cargo.lock plus this recovery task record.",
+    "No package.json, Cargo.toml, source files, dependency versions, workflows or unrelated files change.",
+    "npm ci and cargo build --locked pass with dependency/license/SBOM checks.",
+    "Required CI passes on the exact final PR head SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-promotion-recovery-632.json",
+    "apps/mother-desktop/package-lock.json",
+    "apps/mother-desktop/src-tauri/Cargo.lock"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/**/src/**",
+    "contracts/**",
+    "scripts/**",
+    ".github/**",
+    "docs/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #632",
+    "PR #622 merged",
+    "Source run 49458677017 completed successfully",
+    "Artifact 16841801290 exact SHA/digest verified"
+  ],
+  "spec_refs": [
+    "Issue #632",
+    "Issue #513",
+    "docs/dependencies/DEPENDENCY_MANAGEMENT.md",
+    ".github/workflows/desktop-lockfile-baseline.yml"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Full CI",
+    "Dependency and license audit"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "desktop-lockfile-promotion-recovery-632-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected PR #620's effective changed-file list and confirmed it contains only the task record; neither promised lockfile reached main.",
+      "Confirmed both lockfiles remain absent from current main and the dedicated maintenance branch still points to the pre-fix head.",
+      "Verified PR #622 merged the event-safe workflow context fix and the existing promotion workflow already enforces exact source artifact identity and maintenance-branch-only writes."
+    ],
+    "platform_api_review": [
+      "Reuse the existing GitHub Actions artifact API and desktop-lockfile-baseline.yml workflow; no new platform API is needed.",
+      "The source artifact run, artifact ID, digest, branch and SHA are already recorded and can be checked without regenerating dependencies."
+    ],
+    "approved_dependency_review": [
+      "No new npm or Cargo dependency is selected; package.json and Cargo.toml remain unchanged.",
+      "Reuse the exact existing package-lock.json and Cargo.lock candidate produced by the reviewed successful CI run."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing exact-SHA reviewed Desktop lockfile artifact and promotion workflow",
+        "upstream": "internal: GitHub Actions run 49458677017 artifact 16841801290; .github/workflows/desktop-lockfile-baseline.yml",
+        "version": "source SHA 0678c17a35dd1b8cd4861c89b30048c6322c0fee",
+        "evidence": "The successful source run and unexpired artifact have exact recorded ID 16841801290 and digest sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c; the existing workflow verifies these values and manifest parity.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "The artifact is generated from the repository's existing npm and Cargo manifests and dependency/license checks; no new package source is introduced.",
+        "maintenance_security": "Immutable artifact identity is checked against the successful source run, source SHA and digest before any write.",
+        "platform_compatibility": "The existing Windows Desktop npm/Cargo build and lockfile workflow already consume these formats.",
+        "resource_impact": "No new runtime package, build tool or service; only two lockfiles are promoted.",
+        "architecture_data_boundary_fit": "Supply-chain metadata only; no application source, user data, external provider or runtime authority changes.",
+        "integration_effort": "Reuse the existing dedicated maintenance-branch promotion workflow after bringing its branch up to the merged event-safe workflow.",
+        "migration_exit": "If manifests change later, generate a new reviewed artifact and repeat the same exact-SHA promotion; revert only the two lockfiles if the baseline is withdrawn."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing exact-SHA reviewed Desktop lockfile artifact and dedicated maintenance-branch promotion workflow",
+    "integration_boundary": "Only apps/mother-desktop/package-lock.json and apps/mother-desktop/src-tauri/Cargo.lock are promoted; manifests and source remain unchanged.",
+    "rationale": "The missing deliverable is not a need for a new lockfile generator or dependency. The exact reviewed artifact and promotion workflow already exist; the prior PR merged without the promised files. Complete the promotion using those existing verified outputs rather than regenerate or hand-edit them.",
+    "reviewed_at": "2026-12-14T14:36:18Z"
+  },
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-promotion-recovery-632.json",
+    "apps/mother-desktop/package-lock.json",
+    "apps/mother-desktop/src-tauri/Cargo.lock"
+  ]
+}
