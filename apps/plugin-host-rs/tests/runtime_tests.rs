@@ -2,10 +2,12 @@ use ed25519_dalek::{Signer, SigningKey};
 use glafira_rust_plugin_host::verify_package;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, fs, path::PathBuf};
+use std::{collections::HashMap, fs, path::PathBuf, sync::atomic::{AtomicU64, Ordering}};
 
 fn temp_dir() -> PathBuf {
-    let path = std::env::temp_dir().join(format!("glafira-plugin-test-{}", std::process::id()));
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("glafira-plugin-test-{}-{sequence}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
     fs::create_dir_all(&path).unwrap();
     path
