@@ -1,7 +1,7 @@
 # GLAFIRA 041 — per-action generic step-up Owner acceptance worksheet
 
-**Date:** 2026-12-17  
-**Owner model:** Risk model C selected.  
+**Date:** 2026-12-17
+**Owner model:** Risk model C selected.
 **Status:** Evidence and acceptance worksheet only. No generic step-up contract is accepted by this document.
 
 ## 1. Current route evidence
