@@ -870,3 +870,37 @@ This section is the current controlling reconciliation for the evidence wave tra
 - `test_bridge_transport.py` verifies that legacy non-loopback/TLS settings are disabled, a port-only setting cannot enable a listener, and the entrypoint binds only `127.0.0.1`. The Bridge ASGI route tests use an in-process test client and do not prove a network listener exists.
 - This closure is limited to the **Core Lite executable network boundary**. It does not prove production Mother Core deployment isolation, Android end-to-end rollout, production TLS trust, server authority, persistence, fencing or multi-instance semantics.
 - The previous §30 wording that the discrepancy remained open is superseded by this §31 correction. Delta 009 is a historical snapshot and is superseded by this delta.
+
+
+## 32. Controlling Owner-decision and implementation delta — after Issue #1090
+
+This section supersedes older statements about the Owner decisions and Core Lite evidence listed here. Historical sections remain unchanged.
+
+### 32.1 Accepted Owner policy
+
+- Audit retention defaults: SECURITY 365 days, OPERATION 365 days, DELIVERY 90 days, AUTHORITY 7 years. Owner controls legal holds; Owner and granted Security Auditors may read; redacted export is Owner-only.
+- Recovery notifications: immutable event-time recipient snapshot, authenticated Mother Core polling, bounded exponential full-jitter retry, seven-day expiry, and separate delivery/acknowledgement states.
+- Device key rotation: stable Device ID; old-key and new-key proof; 24-hour transition; Device-session revocation at commit; critical grants require Owner reapproval. Lost/compromised old-key rotation remains fail-closed.
+- Risk model C is selected for step-up. Per-action tier/factor/freshness/TTL/binding/replay/failure mapping remains unaccepted.
+- Android TLS direction is OkHttp CertificatePinner with SPKI SHA-256 current and backup pins. Authenticated pin values, canonical hostname and permitted no-build validation path remain absent.
+- Seven-day absolute session-family ceiling is accepted; #925 implements the Core Lite slice.
+
+### 32.2 Core Lite implementation evidence
+
+- Audit source-transition coverage: #959/#964/#965/#966; reader/export access: #967; retention/legal holds: #970; access-journal fail-closed evidence: #978; export event-ID redaction: #983.
+- Notification outbox: #932; recovery event-time recipient snapshot: #964; authenticated Device polling/ACK: #979. Core Lite uses bounded exponential full-jitter retries and seven-day expiry.
+- Recovery distinct-ID conflict: #903; recovery failure injection: #907.
+- Seven-day absolute session-family expiry: #925.
+- Policy-revision enforcement at Core Lite protected-write boundary: #921.
+- Loopback-only Core Lite executable boundary: #919/#922; OQ-041-015 is closed only for that boundary.
+- Bridge TLS filesystem/SQLite saga: #1058, Core Lite only.
+
+### 32.3 Remaining gates
+
+- Device key-rotation runtime and tests are not implemented. Critical-grant classification must be explicit before the reapproval rule is wired to grants.
+- Generic step-up runtime is blocked on the per-action Owner acceptance matrix.
+- Android TLS is blocked on authenticated current/backup SPKI pins, canonical hostname and the approved no-build validation path.
+- Production authority, persistence, database, transaction model, epoch, fencing, multi-instance semantics and production durability remain unselected.
+- DeepSeek control review remains NOT_PERFORMED; the Owner-accepted alternate review is not DeepSeek approval.
+
+**041 remains INCOMPLETE. 047 and 042 remain paused.** No PostgreSQL or production authority/fencing choice is made.
