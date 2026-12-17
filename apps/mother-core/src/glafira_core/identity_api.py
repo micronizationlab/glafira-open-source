@@ -2480,7 +2480,6 @@ def create_identity_router(
                     "generation": body.generation,
                     "bind_host": body.bind_host,
                     "bind_port": body.bind_port,
-                    "expected_sha256": request.app.state.bridge_certificate_sha256 or "",
                 },
             )
         except BridgeTlsOperationConflictError as error:
