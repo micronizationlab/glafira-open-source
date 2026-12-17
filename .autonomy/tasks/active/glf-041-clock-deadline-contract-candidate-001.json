@@ -1,0 +1,107 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-clock-deadline-contract-candidate-001",
+  "title": "GLAFIRA 041 — record cross-cutting clock and deadline contract candidate",
+  "module": "architecture-clock-deadline-contract",
+  "goal": "Document a new internal block candidate for consistent UTC instants, elapsed-time measurement and restart-safe deadlines surfaced by session expiry, notification retry/expiry, audit retention and Device key-rotation windows. This is an evidence/intake contract only; it must not choose an authoritative clock source, skew tolerance, database, authority or fencing mechanism.",
+  "inputs": [
+    "Owner-approved GLAFIRA 041 decisions recorded in merged PR #923",
+    "Core Lite session absolute-expiry implementation merged in PR #925",
+    "Open Core Lite Audit writer PR #931 and Notifications outbox PR #932",
+    "ADR-0039 kotlinx-datetime selection and its stated implementation boundary",
+    "Existing Core Lite and Bridge time-handling code"
+  ],
+  "outputs": [
+    "One architecture candidate memo defining the problem, scope, invariants, unresolved decisions and evidence gates.",
+    "A reuse-first task record that makes no dependency or runtime selection."
+  ],
+  "acceptance_criteria": [
+    "Distinguish persisted UTC instants from monotonic elapsed-time measurements.",
+    "Explicitly state that monotonic readings are process/boot scoped and cannot be persisted as cross-restart deadlines.",
+    "Identify clock rollback, clock jump, skew, malformed timestamps and restart as required test scenarios.",
+    "Map the contract to session absolute expiry, notification retry/expiry, audit retention and the 24-hour Device rotation window.",
+    "Do not select a trusted time source, skew bound, fallback, database, authority, fencing or external clock dependency.",
+    "Keep Core Lite as a test harness only; no production durability or authority claim.",
+    "No runtime, dependency, lockfile, Android/Windows source/build, CI/workflow, branch protection or protected project boundary changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-clock-deadline-contract-candidate-001.json",
+    "docs/architecture/blocks/glf-blk-clock-deadline-contract-candidate-v0.1.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-clock-deadline-contract-candidate-001.json",
+    "docs/architecture/blocks/glf-blk-clock-deadline-contract-candidate-v0.1.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Core Lite session expiry evidence from PR #925",
+    "Audit/notification implementation remains provisional in open PRs #931 and #932",
+    "ADR-0039 remains selected for Kotlin time representation only; no clock authority or runtime implementation is selected"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0039-kotlinx-datetime-bridge-time-contract.md",
+    "docs/evidence/glf-041-session-expiry-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-clock-deadline-contract-candidate-001-v1",
+  "approval_reason": "The Owner asked to identify and add new useful project blocks as architecture progresses. Recent 041 work now depends on several security-relevant deadlines; a cross-cutting time contract is a newly evidenced gap, but the memo deliberately leaves all time authority and implementation choices unresolved.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed ADR-0039: kotlinx-datetime is selected for Kotlin time representation, but wire format and implementation remain separately gated.",
+      "Reviewed session absolute expiry: persisted wall-clock deadline is now enforced in Core Lite.",
+      "Reviewed open Audit and Notifications tasks: both compute retention/expiry/retry deadlines from UTC wall-clock timestamps.",
+      "Reviewed Device key rotation owner decision: a 24-hour transition window is selected but authority and persistence gates remain unresolved."
+    ],
+    "platform_api_review": [
+      "No platform API is introduced; this is an architecture candidate only."
+    ],
+    "approved_dependency_review": [
+      "No new dependency; ADR-0039 is referenced without changing its implementation authorization."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "None — intake-only candidate; no component or dependency selected",
+    "integration_boundary": "Documentation only; future implementation requires a separate task and explicit owner decisions on time authority and skew policy.",
+    "rationale": "The new requirement is a cross-cutting contract gap, not a need for another date/time library. Existing UTC and monotonic APIs can be evaluated later after policy decisions.",
+    "reviewed_at": "2026-12-17T09:42:00Z"
+  }
+}
