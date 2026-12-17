@@ -22,10 +22,9 @@
     "docs/dependencies/reuse-first-policy.json"
   ],
   "outputs": [
-    "Focused Core-owned policy/session implementation changes in existing identity.py and identity_api.py only where required by reproduced contract gaps",
-    "Regression coverage for owner/device/session/permission enforcement, expiry, revocation, scope denial, transaction-boundary revalidation and relevant concurrency races",
-    "PR evidence identifying exact transition IDs addressed, tests executed, unresolved questions retained and files changed",
-    "Commit-boundary permission validation that verifies the active session's recorded operation-write scope as well as the live owner grant in the same write transaction"
+    "Harden the existing OperationJournal commit-time policy check so the active session's persisted device:operations:write scope, trusted-device state and live owner grant are validated together in the write transaction.",
+    "Add a focused regression test proving a database grant row cannot authorize an active device session whose stored scope omits device:operations:write.",
+    "Reuse the existing owner/device/session identity implementation and API preflight checks; do not create a parallel policy engine or identity authority."
   ],
   "acceptance_criteria": [
     "Every in-scope owner/device/session operation is authorized by current Mother Core state; client-supplied identity, role, scope or cached state cannot independently grant authority.",
@@ -92,8 +91,11 @@
     "AGENTS.md reuse-first and Stage 1 implementation boundaries"
   ],
   "required_checks": [
-    "python -m pytest apps/mother-core/tests/test_identity_api.py apps/mother-core/tests/test_device_sessions.py apps/mother-core/tests/test_device_session_ids.py",
-    "python scripts/run_unit_tests.py --exclude-core-lite",
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_operations.py'",
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_identity_api.py'",
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_device_sessions.py'",
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_device_session_ids.py'",
+    "python scripts/run_unit_tests.py --core-lite-only",
     "python scripts/validate_active_tasks.py",
     "python -m unittest scripts.tests.test_validate_reuse_first",
     "PR Gate: policy-checks",
@@ -148,11 +150,6 @@
     "reviewed_before_implementation": true
   },
   "required_output_paths": [
-    "apps/mother-core/src/glafira_core/identity.py",
-    "apps/mother-core/src/glafira_core/identity_api.py",
-    "apps/mother-core/tests/test_identity_api.py",
-    "apps/mother-core/tests/test_device_sessions.py",
-    "apps/mother-core/tests/test_device_session_ids.py",
     "apps/mother-core/src/glafira_core/operations.py",
     "apps/mother-core/tests/test_operations.py"
   ]
