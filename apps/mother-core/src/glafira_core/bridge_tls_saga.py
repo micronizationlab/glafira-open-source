@@ -386,7 +386,6 @@ class BridgeTlsSaga:
                     "generation": generation,
                     "bind_host": bind_host,
                     "bind_port": bind_port,
-                    "expected_sha256": expected_sha256 or "",
                 },
             )
             existing = self._check_existing(operation_id, "activate", fingerprint)
