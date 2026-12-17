@@ -708,6 +708,7 @@ This section records merged evidence and current independent work. Earlier secti
 | #1005 | Owner authentication failure Audit integration | Merged; Core Lite tests, wheel build, DCO, Contract Compatibility and required-ci passed. |
 | #1007 | Strict single-certificate PEM input for the offline SPKI utility | Rebased on current main at head 16581e57af6db5a2e4173a877c389ce6d20bd22f; Python-only regression task, checks rerunning. Rejects PEM bundles and trailing non-whitespace input. |
 | #1009 | Protected Device operation absolute-expiry guard | Rebased on current main at head 687815619ead5561476b06324c6d5fea87a2aae0; DCO, Contract Compatibility and PR Gate are rerunning. Enforces the seven-day deadline at protected-write authorization. |
+| #1011 | Clock/deadline implementation inventory refresh | Open; documentation-only update records schema v23 session deadlines, UTC wall-clock validation and the unresolved rollback/production time-authority boundary. |
 
 Both PRs are independent and target main. Neither is merge-ready until all required checks pass on the unchanged current head.
 
