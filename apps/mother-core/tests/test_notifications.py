@@ -316,6 +316,7 @@ class NotificationOutboxTests(unittest.TestCase):
 
     def test_snapshot_insert_failure_rolls_back_source_and_event_markers(self):
         with self.db.connection() as connection:
+            NotificationOutbox.ensure_schema(connection)
             connection.execute("CREATE TABLE source_transition_marker(event_id TEXT PRIMARY KEY)")
             connection.execute("""
                 CREATE TRIGGER fail_notification_recipient_insert
