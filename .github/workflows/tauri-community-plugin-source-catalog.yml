@@ -47,19 +47,24 @@ jobs:
         run: |
           python scripts/fetch_tauri_community_plugin_sources.py \
             --catalog experiments/tauri-community-plugin-catalog/catalog.json \
-            --output "$RUNNER_TEMP/tauri-community-plugin-cache" \
+            --output "$GITHUB_WORKSPACE/.cache/tauri-community-plugin-cache" \
             --workers 4
+      - name: Verify acquisition output directory
+        run: |
+          test -s .cache/tauri-community-plugin-cache/inventory.json
+          find .cache/tauri-community-plugin-cache -maxdepth 2 -type f -printf '%p %s bytes\\n' | sort
+
       - name: Publish complete source cache
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-Tauri-Community-Plugin-Source-Cache
-          path: \${{ runner.temp }}/tauri-community-plugin-cache/
+          path: \${{ github.workspace }}/.cache/tauri-community-plugin-cache/
           if-no-files-found: error
           retention-days: 90
       - name: Publish small inventory separately for audit
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-Tauri-Community-Plugin-Inventory
-          path: \${{ runner.temp }}/tauri-community-plugin-cache/inventory.json
+          path: \${{ github.workspace }}/.cache/tauri-community-plugin-cache/inventory.json
           if-no-files-found: error
           retention-days: 90
