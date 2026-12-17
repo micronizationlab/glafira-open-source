@@ -1,8 +1,8 @@
 # Official Tauri v2 plugin source-cache acquisition
 
-**Date:** 2026-12-17  
-**Issue:** #1077  
-**Upstream:** https://github.com/tauri-apps/plugins-workspace/tree/v2  
+**Date:** 2026-12-17
+**Issue:** #1077
+**Upstream:** https://github.com/tauri-apps/plugins-workspace/tree/v2
 **Pinned upstream revision:** `2f35a31883636d4522bb2e2f26d3389dd5cf0be4`
 
 ## Scope
