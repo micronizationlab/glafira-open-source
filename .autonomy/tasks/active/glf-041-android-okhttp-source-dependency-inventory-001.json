@@ -89,7 +89,23 @@
     "approved_dependency_review": [
       "No dependency introduced."
     ],
-    "external_candidates": [],
+    "external_candidates": [
+      {
+        "name": "Existing Android TLS client and Gradle dependency declarations",
+        "upstream": "internal: apps/android/app/build.gradle; apps/android/gradle/libs.versions.toml; apps/android/app/gradle.lockfile",
+        "version": "main@995311154d8310a40e3af0d2804ec47fa2189dd3",
+        "evidence": "Current pairing/session clients use HttpsURLConnection and custom leaf-certificate TrustManager; no OkHttp/Okio dependency is declared in the inspected app configuration or lockfile.",
+        "fit": "partial",
+        "disposition": "not_selected",
+        "license_provenance": "No third-party source copied; no dependency added.",
+        "maintenance_security": "No dependency change; existing TLS trust-manager discrepancy remains documented.",
+        "platform_compatibility": "Android app Gradle source configuration inspected statically only.",
+        "resource_impact": "Documentation only.",
+        "architecture_data_boundary_fit": "Source/dependency readiness inventory only.",
+        "integration_effort": "Requires authenticated SPKI material, hostname, approved OkHttp version and permitted source-validation path.",
+        "migration_exit": "No Android source/dependency/build change in this task."
+      }
+    ],
     "decision": "no_new_code",
     "selected_component": "Existing Android TLS source and Gradle dependency declarations",
     "integration_boundary": "Documentation only; no Android source/dependency/build changes.",
