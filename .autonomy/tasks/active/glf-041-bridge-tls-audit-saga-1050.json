@@ -38,7 +38,8 @@
     "apps/mother-core/tests/test_bridge_certificates.py",
     "docs/evidence/glf-041-bridge-tls-saga-contract-2026-12-17.md",
     "docs/evidence/glf-041-residual-oq-od-assessment.md",
-    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md",
+    "apps/mother-core/tests/test_audit.py"
   ],
   "acceptance_criteria": [
     "All four lifecycle operations require Idempotency-Key with exactly 32 lowercase hexadecimal characters; no raw key material or PEM is included in Audit metadata.",
@@ -66,7 +67,8 @@
     "apps/mother-core/tests/test_bridge_certificates.py",
     "docs/evidence/glf-041-bridge-tls-saga-contract-2026-12-17.md",
     "docs/evidence/glf-041-residual-oq-od-assessment.md",
-    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md",
+    "apps/mother-core/tests/test_audit.py"
   ],
   "forbidden_paths": [
     "apps/android/**",
