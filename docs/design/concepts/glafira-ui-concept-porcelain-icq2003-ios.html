@@ -4,9 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light" />
-  <title>GLAFIRA UI Concept — Porcelain ICQ2003 × iOS v3</title>
-  <!-- GLAFIRA_PORCELAIN_CONCEPT_V3: replace entire previous concept file with this file -->
+  <title>GLAFIRA UI Concept — Porcelain ICQ2003 × iOS v3.3</title>
+  <!-- PORCELAIN_V3.3_SINGLE_FILE -->
+  <!-- PORCELAIN_V3.3_AUTHORITY_COPY_FIX -->
   <style>
+    /* version-marker: porcelain v3.3 */
     :root {
       --canvas-a:#edf3f8;--canvas-b:#f8fbff;--canvas-c:#e8f2ec;
       --porcelain-white:#fff;--porcelain-cool:#f8fbff;--porcelain-deep:#e7edf5;
@@ -80,7 +82,6 @@
     .phone-screen{position:relative;z-index:1;min-height:575px;padding:14px;background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(248,250,252,.62))}
     .phone-header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
     .flower{width:36px;height:36px;flex:0 0 auto;filter:drop-shadow(0 4px 8px rgba(21,128,61,.18))}
-    .petal{fill:url(#petalGrad);stroke:rgba(255,255,255,.76);stroke-width:.7}
     .phone-title{font-size:18px;font-weight:880;letter-spacing:-.02em;color:var(--ink);text-shadow:0 1px 0 rgba(255,255,255,.94)}
     .phone-sub{margin-top:2px;font-size:12px;color:var(--muted);text-shadow:0 1px 0 rgba(255,255,255,.86)}
     .segmented{display:flex;gap:6px;padding:5px;margin-bottom:14px;border-radius:18px}
@@ -114,37 +115,66 @@
     .badge.danger{color:var(--red);background:radial-gradient(ellipse at 28% 0%,rgba(255,255,255,.96),rgba(255,255,255,.45) 30%,transparent 60%),linear-gradient(180deg,#fff 0%,var(--red-soft) 58%,var(--red-edge) 100%)}
     .caption{max-width:1560px;margin:18px auto 0;color:#475569;font-size:13px;line-height:1.45;text-shadow:0 1px 0 rgba(255,255,255,.86)}
     .version-marker{display:inline-flex;align-items:center;min-height:26px;padding:4px 9px;border-radius:var(--radius-pill);font-size:11px;font-weight:850;color:#475569;background:linear-gradient(180deg,#fff,#f1f5f9);border:1px solid rgba(148,163,184,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.96),0 4px 10px rgba(15,23,42,.05)}
+    .nav-item[aria-disabled="true"],.seg[aria-disabled="true"]{opacity:.48;cursor:not-allowed;pointer-events:none}
+    .nav-item:focus-visible,.seg:focus-visible,.btn:focus-visible{outline:3px solid rgba(37,99,235,.35);outline-offset:2px}
     @media(prefers-reduced-motion:reduce){*{transition:none!important;transform:none!important}}
     @media(max-width:1220px){.board{grid-template-columns:1fr}.desktop-body{grid-template-columns:1fr}.sidebar,.inspector{display:none}.grid{grid-template-columns:1fr}}
   </style>
 </head>
-<body data-concept-version="porcelain-v3">
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="petalGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#bbf7d0"/><stop offset="45%" stop-color="#4ade80"/><stop offset="100%" stop-color="#15803d"/></linearGradient></defs></svg>
+<body data-concept-version="porcelain-v3.3-single-file">
   <div class="board">
     <section class="frame" aria-label="GLAFIRA Desktop concept">
-      <div class="frame-head"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="frame-title">GLAFIRA Mother Desktop</span><span class="spacer"></span><span class="version-marker">porcelain v3</span><span class="badge ok">Core Lite: loopback</span><span class="badge info">Owner session active</span></div>
+      <div class="frame-head"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="frame-title">GLAFIRA Mother Desktop</span><span class="spacer"></span><span class="version-marker">porcelain v3.3</span><span class="badge ok">Mother Core · server connected</span><span class="badge info">Core Lite: dev/test harness</span><span class="badge info">Owner session active</span></div>
       <div class="desktop-body">
         <aside class="sidebar">
           <div class="nav-group"><div class="nav-label">Workspace</div><div class="nav-item active" tabindex="0"><span class="nav-icon"></span><span>Overview</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Tasks</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Memory</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Bridge</span></div></div>
           <div class="nav-group"><div class="nav-label">Control</div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Models</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Agents</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Diagnostics</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Settings</span></div></div>
         </aside>
         <main class="content">
-          <div class="page-head"><div><h1 class="h1">Owner-controlled environment</h1><p class="sub">Local authority, bounded devices, explicit consent.</p></div><div class="owner-card"><div class="avatar">OW</div><div class="owner-meta"><div>Owner</div><div>win-local · session active</div></div></div></div>
+          <div class="page-head"><div><h1 class="h1">Owner-controlled environment</h1><p class="sub">Local authority, bounded devices, explicit consent. Local authority applies only to client-local data; Mother Core remains the sole shared-data authority.</p></div><div class="owner-card"><div class="avatar">OW</div><div class="owner-meta"><div>Owner</div><div>win-local · session active</div></div></div></div>
           <div class="grid">
-            <article class="card"><div class="card-head"><div><div class="card-title">Task queue</div><div class="card-sub">Core Lite authority</div></div><span class="badge ok">2 queued</span></div><div class="list"><div class="row"><div><div class="title">Prepare backup snapshot</div><div class="desc">restic · local disk · owner key</div></div><span class="spacer"></span><span class="badge info">running</span></div><div class="row"><div><div class="title">Review Android pairing</div><div class="desc">Ed25519 · scoped session · owner confirm</div></div><span class="spacer"></span><span class="badge warn">needs owner</span></div></div></article>
+            <article class="card"><div class="card-head"><div><div class="card-title">Task queue</div><div class="card-sub">Mother Core authority</div></div><span class="badge ok">2 queued</span></div><div class="list"><div class="row"><div><div class="title">Prepare backup snapshot</div><div class="desc">restic · local disk · owner key</div></div><span class="spacer"></span><span class="badge info">running</span></div><div class="row"><div><div class="title">Review Android pairing</div><div class="desc">Ed25519 · scoped session · owner confirm</div></div><span class="spacer"></span><span class="badge warn">needs owner</span></div></div></article>
             <article class="card"><div class="card-head"><div><div class="card-title">Model Router</div><div class="card-sub">No provider connected</div></div><span class="badge">disabled</span></div><div class="kv"><div class="k">Endpoint</div><div class="v mono">127.0.0.1:8080</div><div class="k">Policy</div><div class="v">loopback only</div><div class="k">Egress</div><div class="v">blocked</div></div><div class="progress" aria-hidden="true"><span></span></div><div class="card-sub" style="margin-top:8px">Resource budget: 64%</div><div class="actions"><button class="btn disabled" type="button" disabled><span>Enable endpoint</span></button></div></article>
             <article class="card"><div class="card-head"><div><div class="card-title">Bridge &amp; devices</div><div class="card-sub">Transport only</div></div><span class="badge ok">1 paired</span></div><div class="list"><div class="row"><div><div class="title">Android client</div><div class="desc">API 34 · TLS pinning · outbox bounded</div></div><span class="spacer"></span><span class="badge ok">fresh</span></div><div class="row"><div><div class="title">Pending revocation</div><div class="desc">session fence · tombstone sync</div></div><span class="spacer"></span><span class="badge danger">action</span></div></div></article>
-            <article class="card"><div class="card-head"><div><div class="card-title">Owner memory</div><div class="card-sub">Owner-controlled</div></div><span class="badge info">FTS5</span></div><div class="kv"><div class="k">Records</div><div class="v">128</div><div class="k">Retention</div><div class="v">owner-controlled</div><div class="k">Auto-extraction</div><div class="v">off</div></div></article>
+            <article class="card"><div class="card-head"><div><div class="card-title">Owner memory</div><div class="card-sub">Owner-controlled</div></div><span class="badge info">Local index</span></div><div class="kv"><div class="k">Records</div><div class="v">128</div><div class="k">Retention</div><div class="v">owner-controlled</div><div class="k">Auto-extraction</div><div class="v">off</div></div></article>
           </div>
         </main>
-        <aside class="inspector"><h3>Diagnostics</h3><div class="trace"><div class="trace-item"><div class="trace-id">req: 7f3a...c91</div><div class="trace-line">Bridge auth → Core policy → SQLite txn</div></div><div class="trace-item"><div class="trace-id">req: 19bd...440</div><div class="trace-line">Redacted event · no content captured</div></div><div class="trace-item"><div class="trace-id">backup: rstr-004</div><div class="trace-line">restore drill scheduled · evidence pending</div></div></div><div class="privacy-note">Local-first logs. Redaction before export. Consent-gated telemetry.</div></aside>
+        <aside class="inspector"><h3>Diagnostics</h3><div class="trace"><div class="trace-item"><div class="trace-id">req: 7f3a...c91</div><div class="trace-line">Bridge auth → Mother Core policy → durable audit</div></div><div class="trace-item"><div class="trace-id">req: 19bd...440</div><div class="trace-line">Redacted event · no content captured</div></div><div class="trace-item"><div class="trace-id">backup: rstr-004</div><div class="trace-line">restore drill scheduled · evidence pending</div></div></div><div class="privacy-note">Local-first logs. Redaction before export. Consent-gated telemetry.</div></aside>
       </div>
     </section>
     <div class="phone-stack">
       <section class="frame android-frame" aria-label="GLAFIRA Android Notes concept">
         <div class="frame-head"><span class="frame-title">Android · Notes</span><span class="spacer"></span><span class="badge ok">offline cache</span></div>
         <div class="phone-screen">
-          <div class="phone-header"><img class="flower" src="../assets/glafira-flower.svg" alt="GLAFIRA five-petal green flower" /><div><div class="phone-title">GLAFIRA</div><div class="phone-sub">private notes · bounded outbox</div></div></div>
+          <div class="phone-header"><svg class="flower" width="36" height="36" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="glafira-flower-title glafira-flower-desc"><title id="glafira-flower-title">GLAFIRA original five-petal flower</title><desc id="glafira-flower-desc">Faithful SVG rendering of the owner-approved Compose Canvas logo: five overlapping glossy green circular petals with individual radial shading and highlights around a warm pale center.</desc><defs>
+    <radialGradient id="glafira-petal0" gradientUnits="userSpaceOnUse" cx="43.84" cy="26.4" r="37.4" fx="43.84" fy="26.4">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-petal1" gradientUnits="userSpaceOnUse" cx="60" cy="38.15" r="37.4" fx="60" fy="38.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-petal2" gradientUnits="userSpaceOnUse" cx="53.82" cy="57.15" r="37.4" fx="53.82" fy="57.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-petal3" gradientUnits="userSpaceOnUse" cx="33.86" cy="57.15" r="37.4" fx="33.86" fy="57.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-petal4" gradientUnits="userSpaceOnUse" cx="27.68" cy="38.15" r="37.4" fx="27.68" fy="38.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+  </defs><g>
+    <circle cx="50" cy="33" r="22" fill="url(#glafira-petal0)"/>
+    <circle cx="43.84" cy="26.4" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="66.16" cy="44.75" r="22" fill="url(#glafira-petal1)"/>
+    <circle cx="60" cy="38.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="59.98" cy="63.75" r="22" fill="url(#glafira-petal2)"/>
+    <circle cx="53.82" cy="57.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="40.02" cy="63.75" r="22" fill="url(#glafira-petal3)"/>
+    <circle cx="33.86" cy="57.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="33.84" cy="44.75" r="22" fill="url(#glafira-petal4)"/>
+    <circle cx="27.68" cy="38.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="50" cy="50" r="7" fill="#FFF3C6"/>
+  </g></svg><div><div class="phone-title">GLAFIRA</div><div class="phone-sub">private notes · bounded outbox</div></div></div>
           <div class="segmented" role="tablist"><div class="seg active" tabindex="0">Notes</div><div class="seg" tabindex="0">Shared</div><div class="seg" tabindex="0">Sync</div></div>
           <article class="note-card"><div class="note-title">Architecture review</div><div class="note-text">Keep Core Lite as dev/test harness. Mother Core remains authority. No dual-write in migration.</div><div class="meta-row"><span>local only</span><span class="badge ok">saved</span></div></article>
           <article class="note-card"><div class="note-title">Pairing checklist</div><div class="note-text">Verify Ed25519 scoped provider on API 26–32 before enabling LAN exposure.</div><div class="meta-row"><span>outbox: 1 op</span><span class="badge warn">pending ack</span></div></article>
@@ -162,8 +192,8 @@
       </section>
     </div>
   </div>
-  <p class="caption">GLAFIRA porcelain concept v3 — documentation-only visual exploration.
+  <p class="caption">GLAFIRA porcelain concept v3.3 — documentation-only visual exploration.
     Dense ceramic surfaces, single top-left light source, convex lacquered controls, engraved text, ICQ2003 density with modern iOS softness.
-    Flower is a placeholder, not a final brand asset.</p>
+    Flower is the real, owner-approved GLAFIRA SVG asset, embedded inline for a self-contained preview.</p>
 </body>
 </html>
