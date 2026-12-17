@@ -41,6 +41,18 @@ _LOGGER = logging.getLogger("glafira.auth")
 # Retransmission deduplication is needed only while a native submission is in
 # flight; a fresh submission after restart receives a new attempt ID.
 _RECOVERY_ATTEMPT_FINGERPRINT_KEY = secrets.token_bytes(32)
+# The recovery delay is process-local elapsed time. A new process epoch forces
+# every pending attempt to begin a fresh full interval on its first use.
+_RECOVERY_CLOCK_EPOCH = secrets.token_hex(16)
+_OWNER_RECOVERY_KEY_META = "owner_recovery_key_verifier"
+_OWNER_RECOVERY_PENDING_META = "owner_recovery_pending"
+_OWNER_RECOVERY_CHALLENGE_META = "owner_recovery_challenge"
+_OWNER_RECOVERY_RECEIPT_META = "owner_recovery_last_receipt"
+_OWNER_RECOVERY_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+_OWNER_RECOVERY_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{40,128}$")
+_OWNER_RECOVERY_CHALLENGE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{24,64}$")
+_OWNER_RECOVERY_DELAY_NS = 24 * 60 * 60 * 1_000_000_000
+_OWNER_RECOVERY_CHALLENGE_TTL_NS = 60 * 1_000_000_000
 _COOLDOWN_VERIFY_INTERVAL_SECONDS = 1.0
 _MAX_COOLDOWN_ADMISSION_QUEUE = 8
 _COOLDOWN_ADMISSION_CONDITION = threading.Condition()
@@ -302,6 +314,22 @@ class IdentityRecoveryReceiptUnavailableError(IdentityError):
     """A stored recovery receipt exists but cannot be safely interpreted."""
 
 
+class IdentityOwnerRecoveryTooEarlyError(IdentityError):
+    """The owner recovery delay has not elapsed."""
+
+    def __init__(self, remaining_seconds: int) -> None:
+        self.remaining_seconds = max(1, int(remaining_seconds))
+        super().__init__("Owner recovery delay has not elapsed")
+
+
+class IdentityOwnerRecoveryProofRequiredError(IdentityError):
+    """A currently trusted device must prove possession to complete recovery."""
+
+
+class IdentityOwnerRecoveryProofInvalidError(IdentityError):
+    """The trusted-device recovery proof is missing, invalid, expired or replayed."""
+
+
 class RecoveryCount(int):
     """Integer-compatible recovery result with precise cache invalidation metadata."""
 
@@ -502,19 +530,20 @@ class IdentityStore:
             return None
         return self._reserve_desktop_login_generation(client_id)
 
-    def setup_owner(self, password: str) -> None:
+    def setup_owner(self, password: str) -> str:
+        """Initialize owner credentials and return a one-time recovery key."""
         self._validate_password(password)
-        # Do not spend Argon2 memory on repeated setup attempts. The shared
-        # semaphore bounds setup hashing together with login verification.
         if self.owner_exists():
             raise IdentityError("Owner credentials are already initialized")
         if not _AUTH_VERIFY_SLOTS.acquire(blocking=False):
             raise IdentityBusyError("Owner setup is temporarily unavailable")
+        recovery_key = secrets.token_urlsafe(32)
         try:
             if self.owner_exists():
                 raise IdentityError("Owner credentials are already initialized")
             try:
-                encoded = _PASSWORDS.hash(password)
+                password_hash = _PASSWORDS.hash(password)
+                recovery_key_hash = _PASSWORDS.hash(recovery_key)
             except HashingError as error:
                 if _is_argon2_resource_error(error):
                     raise IdentityBusyError(
@@ -532,10 +561,652 @@ class IdentityStore:
                     """INSERT INTO owner_credentials
                        (singleton_id, password_hash, created_at, updated_at)
                        VALUES (1, ?, ?, ?)""",
-                    (encoded, now, now),
+                    (password_hash, now, now),
                 )
+                connection.execute(
+                    """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                       ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                    (_OWNER_RECOVERY_KEY_META, recovery_key_hash),
+                )
+            return recovery_key
         finally:
             _AUTH_VERIFY_SLOTS.release()
+
+    def _verified_owner_recovery_verifier(self, recovery_key: str) -> str | None:
+        if (
+            not isinstance(recovery_key, str)
+            or not _OWNER_RECOVERY_KEY_RE.fullmatch(recovery_key)
+        ):
+            return None
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (_OWNER_RECOVERY_KEY_META,),
+            ).fetchone()
+        if row is None:
+            return None
+        encoded = str(row["value"])
+        cooldown_ticket, verification_deadline = _acquire_verification_slot(
+            self.database, reserve_recovery_slot=True
+        )
+        try:
+            valid = self._verify_password(
+                encoded,
+                recovery_key,
+                cooldown_ticket,
+                verification_deadline,
+                self.database,
+                reserve_recovery_slot=True,
+            )
+        finally:
+            _AUTH_VERIFY_SLOTS.release()
+            if cooldown_ticket is not None:
+                _release_cooldown_admission(cooldown_ticket)
+        return encoded if valid else None
+
+    @staticmethod
+    def _owner_recovery_id_hash(recovery_id: str) -> str:
+        return hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+
+    @staticmethod
+    def _owner_recovery_remaining_seconds(pending: dict[str, Any], now_ns: int) -> int | None:
+        started = pending.get("started_monotonic_ns")
+        if type(started) is not int or started < 0 or started > now_ns:
+            return None
+        remaining_ns = _OWNER_RECOVERY_DELAY_NS - (now_ns - started)
+        return max(0, (remaining_ns + 999_999_999) // 1_000_000_000)
+
+    @staticmethod
+    def _owner_recovery_proof_message(
+        recovery_id: str, device_id: str, challenge_id: str, nonce: str
+    ) -> str:
+        return "\\n".join((
+            "GLAFIRA-OWNER-RECOVERY-V1",
+            recovery_id,
+            device_id,
+            challenge_id,
+            nonce,
+        ))
+
+    def rotate_owner_recovery_key(
+        self, owner_session_token: str, password: str
+    ) -> str | None:
+        """Replace the owner-held recovery key after fresh owner authentication."""
+        self._validate_password(password)
+        if (
+            not isinstance(owner_session_token, str)
+            or not _SESSION_TOKEN_RE.fullmatch(owner_session_token)
+        ):
+            raise IdentitySessionInvalidError("Owner session is invalid or expired")
+        with self.database.connection() as connection:
+            credentials = connection.execute(
+                "SELECT password_hash FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
+        if credentials is None:
+            return None
+        encoded_password = str(credentials["password_hash"])
+        cooldown_ticket, verification_deadline = _acquire_verification_slot(self.database)
+        try:
+            valid = self._verify_password(
+                encoded_password, password, cooldown_ticket,
+                verification_deadline, self.database,
+            )
+        finally:
+            _AUTH_VERIFY_SLOTS.release()
+            if cooldown_ticket is not None:
+                _release_cooldown_admission(cooldown_ticket)
+        if not valid:
+            return None
+        recovery_key = secrets.token_urlsafe(32)
+        if not _AUTH_VERIFY_SLOTS.acquire(blocking=False):
+            raise IdentityBusyError("Recovery-key rotation is temporarily unavailable")
+        try:
+            try:
+                recovery_key_hash = _PASSWORDS.hash(recovery_key)
+            except HashingError as error:
+                if _is_argon2_resource_error(error):
+                    raise IdentityBusyError(
+                        "Recovery-key rotation is temporarily unavailable"
+                    ) from error
+                raise
+        finally:
+            _AUTH_VERIFY_SLOTS.release()
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now_stamp = _stamp(_now())
+            current = connection.execute(
+                "SELECT password_hash FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
+            if current is None or current["password_hash"] != encoded_password:
+                return None
+            self._require_active_owner_session(
+                connection, owner_session_token, now_stamp
+            )
+            connection.execute(
+                """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                   ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                (_OWNER_RECOVERY_KEY_META, recovery_key_hash),
+            )
+            connection.execute(
+                "DELETE FROM core_metadata WHERE key IN (?, ?)",
+                (_OWNER_RECOVERY_PENDING_META, _OWNER_RECOVERY_CHALLENGE_META),
+            )
+            connection.execute(
+                "UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL, updated_at=? WHERE singleton_id=1",
+                (now_stamp,),
+            )
+        return recovery_key
+
+    def start_owner_recovery(
+        self, recovery_key: str, recovery_id: str
+    ) -> dict[str, Any] | None:
+        """Start or safely resume one recovery attempt using the owner-held key."""
+        if (
+            not isinstance(recovery_id, str)
+            or not _OWNER_RECOVERY_ID_RE.fullmatch(recovery_id)
+        ):
+            return None
+        verified_verifier = self._verified_owner_recovery_verifier(recovery_key)
+        if verified_verifier is None:
+            return None
+        recovery_id_hash = self._owner_recovery_id_hash(recovery_id)
+        now_ns = time.monotonic_ns()
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            current_key = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (_OWNER_RECOVERY_KEY_META,),
+            ).fetchone()
+            if (
+                current_key is None
+                or not secrets.compare_digest(str(current_key["value"]), verified_verifier)
+            ):
+                return None
+            pending_row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (_OWNER_RECOVERY_PENDING_META,),
+            ).fetchone()
+            reset = False
+            if pending_row is None:
+                pending = {
+                    "recovery_id_hash": recovery_id_hash,
+                    "clock_epoch": _RECOVERY_CLOCK_EPOCH,
+                    "started_monotonic_ns": now_ns,
+                }
+                reset = True
+            else:
+                try:
+                    pending = json.loads(str(pending_row["value"]))
+                except (TypeError, ValueError, RecursionError) as error:
+                    raise IdentityRecoveryReceiptUnavailableError(
+                        "Stored owner recovery state is unreadable"
+                    ) from error
+                if (
+                    not isinstance(pending, dict)
+                    or not isinstance(pending.get("recovery_id_hash"), str)
+                ):
+                    raise IdentityRecoveryReceiptUnavailableError(
+                        "Stored owner recovery state is malformed"
+                    )
+                remaining = self._owner_recovery_remaining_seconds(pending, now_ns)
+                if (
+                    pending.get("recovery_id_hash") != recovery_id_hash
+                    or pending.get("clock_epoch") != _RECOVERY_CLOCK_EPOCH
+                    or remaining is None
+                ):
+                    pending = {
+                        "recovery_id_hash": recovery_id_hash,
+                        "clock_epoch": _RECOVERY_CLOCK_EPOCH,
+                        "started_monotonic_ns": now_ns,
+                    }
+                    reset = True
+            if reset:
+                connection.execute(
+                    """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                       ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                    (
+                        _OWNER_RECOVERY_PENDING_META,
+                        json.dumps(pending, separators=(",", ":"), sort_keys=True),
+                    ),
+                )
+                connection.execute(
+                    "DELETE FROM core_metadata WHERE key=?",
+                    (_OWNER_RECOVERY_CHALLENGE_META,),
+                )
+            remaining_seconds = self._owner_recovery_remaining_seconds(pending, now_ns)
+            if remaining_seconds is None:
+                raise IdentityRecoveryReceiptUnavailableError(
+                    "Stored owner recovery clock state is invalid"
+                )
+            trusted_count = int(connection.execute(
+                "SELECT COUNT(*) FROM trusted_devices WHERE status='trusted'"
+            ).fetchone()[0])
+        return {
+            "recovery_id": recovery_id,
+            "status": "ready" if remaining_seconds == 0 else "waiting",
+            "remaining_seconds": remaining_seconds,
+            "trusted_device_proof_required": trusted_count > 0,
+        }
+
+    def create_owner_recovery_challenge(
+        self, recovery_key: str, recovery_id: str, device_id: str
+    ) -> dict[str, Any] | None:
+        """Create a short-lived Ed25519 challenge after the 24-hour delay."""
+        if (
+            not isinstance(recovery_id, str)
+            or not _OWNER_RECOVERY_ID_RE.fullmatch(recovery_id)
+            or not isinstance(device_id, str)
+            or not _DEVICE_ID_RE.fullmatch(device_id)
+        ):
+            return None
+        verified_verifier = self._verified_owner_recovery_verifier(recovery_key)
+        if verified_verifier is None:
+            return None
+        now_ns = time.monotonic_ns()
+        recovery_id_hash = self._owner_recovery_id_hash(recovery_id)
+        challenge_id = secrets.token_urlsafe(24)
+        nonce = secrets.token_urlsafe(32)
+        reset_remaining: int | None = None
+        result: dict[str, Any] | None = None
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            current_key = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (_OWNER_RECOVERY_KEY_META,),
+            ).fetchone()
+            pending_row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (_OWNER_RECOVERY_PENDING_META,),
+            ).fetchone()
+            if (
+                current_key is None
+                or not secrets.compare_digest(str(current_key["value"]), verified_verifier)
+                or pending_row is None
+            ):
+                return None
+            try:
+                pending = json.loads(str(pending_row["value"]))
+            except (TypeError, ValueError, RecursionError) as error:
+                raise IdentityRecoveryReceiptUnavailableError(
+                    "Stored owner recovery state is unreadable"
+                ) from error
+            if (
+                not isinstance(pending, dict)
+                or pending.get("recovery_id_hash") != recovery_id_hash
+            ):
+                return None
+            remaining = self._owner_recovery_remaining_seconds(pending, now_ns)
+            if pending.get("clock_epoch") != _RECOVERY_CLOCK_EPOCH or remaining is None:
+                pending = {
+                    "recovery_id_hash": recovery_id_hash,
+                    "clock_epoch": _RECOVERY_CLOCK_EPOCH,
+                    "started_monotonic_ns": now_ns,
+                }
+                connection.execute(
+                    """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                       ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                    (
+                        _OWNER_RECOVERY_PENDING_META,
+                        json.dumps(pending, separators=(",", ":"), sort_keys=True),
+                    ),
+                )
+                connection.execute(
+                    "DELETE FROM core_metadata WHERE key=?",
+                    (_OWNER_RECOVERY_CHALLENGE_META,),
+                )
+                reset_remaining = 24 * 60 * 60
+            elif remaining > 0:
+                reset_remaining = remaining
+            else:
+                device = connection.execute(
+                    "SELECT public_key, status FROM trusted_devices WHERE device_id=?",
+                    (device_id,),
+                ).fetchone()
+                if device is None or device["status"] != "trusted":
+                    raise IdentityOwnerRecoveryProofInvalidError(
+                        "Recovery device is not currently trusted"
+                    )
+                challenge = {
+                    "challenge_id_hash": hashlib.sha256(
+                        challenge_id.encode("ascii")
+                    ).hexdigest(),
+                    "recovery_id_hash": recovery_id_hash,
+                    "device_id": device_id,
+                    "nonce": nonce,
+                    "clock_epoch": _RECOVERY_CLOCK_EPOCH,
+                    "expires_monotonic_ns": now_ns + _OWNER_RECOVERY_CHALLENGE_TTL_NS,
+                }
+                connection.execute(
+                    """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                       ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                    (
+                        _OWNER_RECOVERY_CHALLENGE_META,
+                        json.dumps(challenge, separators=(",", ":"), sort_keys=True),
+                    ),
+                )
+                result = {
+                    "challenge_id": challenge_id,
+                    "device_id": device_id,
+                    "signing_message": self._owner_recovery_proof_message(
+                        recovery_id, device_id, challenge_id, nonce
+                    ),
+                    "expires_in_seconds": 60,
+                }
+        if reset_remaining is not None:
+            raise IdentityOwnerRecoveryTooEarlyError(reset_remaining)
+        return result
+
+    def complete_owner_recovery(
+        self,
+        recovery_key: str,
+        recovery_id: str,
+        new_password: str,
+        device_id: str | None = None,
+        challenge_id: str | None = None,
+        signature: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Atomically replace owner credentials and revoke every prior session."""
+        if (
+            not isinstance(recovery_id, str)
+            or not _OWNER_RECOVERY_ID_RE.fullmatch(recovery_id)
+        ):
+            return None
+        self._validate_password(new_password)
+        verified_verifier = self._verified_owner_recovery_verifier(recovery_key)
+        if verified_verifier is None:
+            return None
+        recovery_id_hash = self._owner_recovery_id_hash(recovery_id)
+        now_ns = time.monotonic_ns()
+        with self.database.connection() as connection:
+            pending_row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (_OWNER_RECOVERY_PENDING_META,),
+            ).fetchone()
+            receipt_row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (_OWNER_RECOVERY_RECEIPT_META,),
+            ).fetchone()
+        if pending_row is None:
+            if receipt_row is None:
+                return None
+            try:
+                receipt = json.loads(str(receipt_row["value"]))
+            except (TypeError, ValueError, RecursionError) as error:
+                raise IdentityRecoveryReceiptUnavailableError(
+                    "Stored owner recovery receipt is unreadable"
+                ) from error
+            if (
+                isinstance(receipt, dict)
+                and receipt.get("recovery_id_hash") == recovery_id_hash
+                and receipt.get("status") == "committed"
+            ):
+                return dict(receipt)
+            return None
+        try:
+            pending_snapshot = json.loads(str(pending_row["value"]))
+        except (TypeError, ValueError, RecursionError) as error:
+            raise IdentityRecoveryReceiptUnavailableError(
+                "Stored owner recovery state is unreadable"
+            ) from error
+        if (
+            not isinstance(pending_snapshot, dict)
+            or pending_snapshot.get("recovery_id_hash") != recovery_id_hash
+        ):
+            return None
+        remaining = self._owner_recovery_remaining_seconds(pending_snapshot, now_ns)
+        if (
+            pending_snapshot.get("clock_epoch") != _RECOVERY_CLOCK_EPOCH
+            or remaining is None
+        ):
+            with self.database.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current_row = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (_OWNER_RECOVERY_PENDING_META,),
+                ).fetchone()
+                if current_row is not None:
+                    try:
+                        current_pending = json.loads(str(current_row["value"]))
+                    except (TypeError, ValueError, RecursionError):
+                        current_pending = {}
+                    if (
+                        isinstance(current_pending, dict)
+                        and current_pending.get("recovery_id_hash") == recovery_id_hash
+                    ):
+                        reset = {
+                            "recovery_id_hash": recovery_id_hash,
+                            "clock_epoch": _RECOVERY_CLOCK_EPOCH,
+                            "started_monotonic_ns": now_ns,
+                        }
+                        connection.execute(
+                            """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                               ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                            (
+                                _OWNER_RECOVERY_PENDING_META,
+                                json.dumps(reset, separators=(",", ":"), sort_keys=True),
+                            ),
+                        )
+                        connection.execute(
+                            "DELETE FROM core_metadata WHERE key=?",
+                            (_OWNER_RECOVERY_CHALLENGE_META,),
+                        )
+            raise IdentityOwnerRecoveryTooEarlyError(24 * 60 * 60)
+        if remaining > 0:
+            raise IdentityOwnerRecoveryTooEarlyError(remaining)
+        if not _AUTH_VERIFY_SLOTS.acquire(blocking=False):
+            raise IdentityBusyError("Owner recovery is temporarily unavailable")
+        try:
+            try:
+                new_password_hash = _PASSWORDS.hash(new_password)
+            except HashingError as error:
+                if _is_argon2_resource_error(error):
+                    raise IdentityBusyError(
+                        "Owner recovery is temporarily unavailable"
+                    ) from error
+                raise
+        finally:
+            _AUTH_VERIFY_SLOTS.release()
+
+        proof_error: IdentityError | None = None
+        too_early: IdentityOwnerRecoveryTooEarlyError | None = None
+        result: dict[str, Any] | None = None
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            current_key = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (_OWNER_RECOVERY_KEY_META,),
+            ).fetchone()
+            current_pending_row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (_OWNER_RECOVERY_PENDING_META,),
+            ).fetchone()
+            if (
+                current_key is None
+                or not secrets.compare_digest(str(current_key["value"]), verified_verifier)
+                or current_pending_row is None
+            ):
+                return None
+            try:
+                pending = json.loads(str(current_pending_row["value"]))
+            except (TypeError, ValueError, RecursionError) as error:
+                raise IdentityRecoveryReceiptUnavailableError(
+                    "Stored owner recovery state is unreadable"
+                ) from error
+            if (
+                not isinstance(pending, dict)
+                or pending.get("recovery_id_hash") != recovery_id_hash
+            ):
+                return None
+            commit_now_ns = time.monotonic_ns()
+            remaining = self._owner_recovery_remaining_seconds(pending, commit_now_ns)
+            if pending.get("clock_epoch") != _RECOVERY_CLOCK_EPOCH or remaining is None:
+                reset = {
+                    "recovery_id_hash": recovery_id_hash,
+                    "clock_epoch": _RECOVERY_CLOCK_EPOCH,
+                    "started_monotonic_ns": commit_now_ns,
+                }
+                connection.execute(
+                    """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                       ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                    (
+                        _OWNER_RECOVERY_PENDING_META,
+                        json.dumps(reset, separators=(",", ":"), sort_keys=True),
+                    ),
+                )
+                connection.execute(
+                    "DELETE FROM core_metadata WHERE key=?",
+                    (_OWNER_RECOVERY_CHALLENGE_META,),
+                )
+                too_early = IdentityOwnerRecoveryTooEarlyError(24 * 60 * 60)
+            elif remaining > 0:
+                too_early = IdentityOwnerRecoveryTooEarlyError(remaining)
+            else:
+                trusted_devices = connection.execute(
+                    "SELECT device_id FROM trusted_devices WHERE status='trusted' ORDER BY device_id"
+                ).fetchall()
+                if trusted_devices:
+                    if (
+                        not isinstance(device_id, str)
+                        or not _DEVICE_ID_RE.fullmatch(device_id)
+                        or not isinstance(challenge_id, str)
+                        or not _OWNER_RECOVERY_CHALLENGE_ID_RE.fullmatch(challenge_id)
+                        or not isinstance(signature, str)
+                    ):
+                        proof_error = IdentityOwnerRecoveryProofRequiredError(
+                            "A trusted-device proof is required"
+                        )
+                    else:
+                        challenge_row = connection.execute(
+                            "SELECT value FROM core_metadata WHERE key=?",
+                            (_OWNER_RECOVERY_CHALLENGE_META,),
+                        ).fetchone()
+                        device = connection.execute(
+                            "SELECT public_key, status FROM trusted_devices WHERE device_id=?",
+                            (device_id,),
+                        ).fetchone()
+                        try:
+                            challenge = (
+                                json.loads(str(challenge_row["value"]))
+                                if challenge_row is not None else {}
+                            )
+                        except (TypeError, ValueError, RecursionError):
+                            challenge = {}
+                        challenge_hash = hashlib.sha256(
+                            challenge_id.encode("ascii")
+                        ).hexdigest()
+                        if (
+                            not isinstance(challenge, dict)
+                            or challenge.get("challenge_id_hash") != challenge_hash
+                            or challenge.get("recovery_id_hash") != recovery_id_hash
+                            or challenge.get("device_id") != device_id
+                            or challenge.get("clock_epoch") != _RECOVERY_CLOCK_EPOCH
+                            or type(challenge.get("expires_monotonic_ns")) is not int
+                            or challenge["expires_monotonic_ns"] <= commit_now_ns
+                            or device is None
+                            or device["status"] != "trusted"
+                        ):
+                            proof_error = IdentityOwnerRecoveryProofInvalidError(
+                                "Trusted-device proof is invalid or expired"
+                            )
+                        else:
+                            try:
+                                self._verify_device_session_signature(
+                                    str(device["public_key"]),
+                                    signature,
+                                    self._owner_recovery_proof_message(
+                                        recovery_id, device_id, challenge_id,
+                                        str(challenge.get("nonce", "")),
+                                    ),
+                                )
+                            except IdentityDeviceSessionInvalidError as error:
+                                proof_error = IdentityOwnerRecoveryProofInvalidError(
+                                    "Trusted-device proof is invalid"
+                                )
+                                proof_error.__cause__ = error
+                elif any(value is not None for value in (device_id, challenge_id, signature)):
+                    proof_error = IdentityOwnerRecoveryProofInvalidError(
+                        "No trusted-device proof is required for this recovery"
+                    )
+
+                if proof_error is None:
+                    now_stamp = _stamp(_now())
+                    current_owner = connection.execute(
+                        "SELECT singleton_id FROM owner_credentials WHERE singleton_id=1"
+                    ).fetchone()
+                    if current_owner is None:
+                        return None
+                    session_rows = connection.execute(
+                        "SELECT token_hash FROM auth_sessions WHERE revoked_at IS NULL"
+                    ).fetchall()
+                    revoked_token_fingerprints = tuple(
+                        str(row["token_hash"]) for row in session_rows
+                    )
+                    revoked_sessions = connection.execute(
+                        "UPDATE auth_sessions SET revoked_at=? WHERE revoked_at IS NULL",
+                        (now_stamp,),
+                    ).rowcount
+                    device_session_rows = connection.execute(
+                        """SELECT session_id, device_id FROM device_sessions
+                           WHERE revoked_at IS NULL"""
+                    ).fetchall()
+                    for session in device_session_rows:
+                        connection.execute(
+                            """INSERT INTO device_session_events(
+                                   event_type, actor, device_id, session_id, occurred_at
+                               ) VALUES ('revoked', 'owner', ?, ?, ?)""",
+                            (session["device_id"], session["session_id"], now_stamp),
+                        )
+                    revoked_device_sessions = connection.execute(
+                        "UPDATE device_sessions SET revoked_at=? WHERE revoked_at IS NULL",
+                        (now_stamp,),
+                    ).rowcount
+                    connection.execute(
+                        """UPDATE owner_credentials
+                           SET password_hash=?, failed_attempts=0, locked_until=NULL, updated_at=?
+                           WHERE singleton_id=1""",
+                        (new_password_hash, now_stamp),
+                    )
+                    connection.execute("DELETE FROM owner_action_proofs")
+                    connection.execute(
+                        "DELETE FROM core_metadata WHERE key IN (?, ?)",
+                        (_OWNER_RECOVERY_PENDING_META, _OWNER_RECOVERY_CHALLENGE_META),
+                    )
+                    result = {
+                        "recovery_id_hash": recovery_id_hash,
+                        "status": "committed",
+                        "revoked_sessions": int(revoked_sessions),
+                        "revoked_device_sessions": int(revoked_device_sessions),
+                        "completed_at": now_stamp,
+                        "_revoked_token_fingerprints": revoked_token_fingerprints,
+                    }
+                    stored_receipt = {
+                        key: value for key, value in result.items()
+                        if key != "_revoked_token_fingerprints"
+                    }
+                    connection.execute(
+                        """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                           ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                        (
+                            _OWNER_RECOVERY_RECEIPT_META,
+                            json.dumps(stored_receipt, separators=(",", ":"), sort_keys=True),
+                        ),
+                    )
+        if too_early is not None:
+            raise too_early
+        if proof_error is not None:
+            raise proof_error
+        if result is not None:
+            _LOGGER.warning(
+                "owner_recovery_completed",
+                extra={
+                    "event": "owner_recovery_completed",
+                    "revoked_sessions": result["revoked_sessions"],
+                    "revoked_device_sessions": result["revoked_device_sessions"],
+                    "trusted_device_proof_used": device_id is not None,
+                },
+            )
+        return result
+
 
     def authenticate(
         self,
