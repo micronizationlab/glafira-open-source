@@ -39,7 +39,7 @@ PR #925 merged schema v23 support for persisted absolute session-family deadline
 
 The current IdentityStore clock helper is still `datetime.now(timezone.utc)`. Session validity, remaining-time reporting, renewal challenge creation and renewal commit compare persisted UTC-normalized deadlines against that wall-clock value. UTC normalization removes timezone-representation ambiguity; it does not make the wall clock trusted, monotonic across restarts or resistant to rollback.
 
-The merged PR #925 task also requires protected-operation authorization to enforce the absolute Device deadline inside the write transaction. A source inspection of current main after #1005 found that OperationJournal._has_live_device_write_grant still checked the shorter expires_at field but omitted absolute_expires_at. PR #1009 is the isolated Core Lite follow-up for that missed enforcement point. Until #1009 passes required checks and merges, do not claim that every protected-write path enforces the seven-day ceiling.
+The merged PR #925 task also requires protected-operation authorization to enforce the absolute Device deadline inside the write transaction. A source inspection of current main after #1005 found that OperationJournal._has_live_device_write_grant still checked the shorter expires_at field but omitted absolute_expires_at. PR #1009 is the isolated Core Lite follow-up for that missed enforcement point. Historical note: at the time this paragraph was first written, #1009 had not yet passed. PR #1009 subsequently merged; the protected-write path now checks the seven-day absolute deadline in addition to the shorter Device session expiry. The production clock-authority caveat remains unchanged.
 
 ## Current clock-risk interpretation
 
@@ -48,3 +48,25 @@ The merged PR #925 task also requires protected-operation authorization to enfor
 - A process-local monotonic clock cannot be persisted as a portable cross-restart deadline.
 - This inventory does not prescribe a high-water timestamp, trusted time source, skew tolerance, failover clock, database, authority epoch or fencing mechanism.
 - The production time-authority and rollback policy remain explicit Owner/architecture decisions. Core Lite evidence is not production assurance.
+
+
+## Current-source reconciliation — after PRs #1009 and #1018
+
+**Inspected main:** c5f8428c078b1a3fe2d214026adb17366367380c.
+
+- Owner and Device session-family deadlines are persisted as UTC wall-clock instants. Owner extension and Device token renewal preserve the original seven-day absolute family deadline.
+- PR #1009 merged the missing protected-write guard: Device protected-write authorization now checks both the shorter session expiry and the persisted absolute family expiry before invoking the operation handler. This closes that Core Lite enforcement gap only.
+- Identity session/challenge validation uses the current UTC wall-clock helper. AuditJournal normalizes supplied offset-aware timestamps to UTC and derives persisted class retention deadlines; NotificationOutbox persists event expiry and retry timestamps in UTC form.
+- Database startup retry and recovery cooldown use process-local monotonic time for elapsed-time limits. These values are not persisted as cross-restart deadlines and do not establish production time authority.
+- Device key rotation's 24-hour window remains policy only; no rotation runtime state, start timestamp or expiry enforcement exists.
+
+### Updated gap classification
+
+| Time domain | Current state | What it proves | What it does not prove |
+|---|---|---|---|
+| Persisted session/notification/audit timestamps | UTC wall-clock instants | Stable representation and restart-readable deadlines | Correctness, synchronization, rollback resistance or trusted authority |
+| Process-local startup/cooldown durations | Monotonic elapsed-time values | Bounded duration within the current process/clock domain | Restart-stable or multi-instance expiry |
+| Protected Device writes | Shorter and absolute session expiry checked in Core Lite | Seven-day session-family ceiling is enforced on this protected write path | Production authority/fencing or trusted time |
+| Planned key rotation | 24-hour policy window only | Owner policy requirement exists | Any implemented state machine or expiry behavior |
+
+The merged Clock/Deadline candidate #1018 remains candidate/evidence only. No trusted-time provider, skew tolerance, rollback high-water algorithm, failover clock, clock-health gate, database, authority epoch, fencing or multi-instance behavior is selected. UTC normalization is not a rollback defense. Core Lite evidence is not production assurance. No runtime, schema, dependency, Android/Windows source/build or CI/workflow change is made.

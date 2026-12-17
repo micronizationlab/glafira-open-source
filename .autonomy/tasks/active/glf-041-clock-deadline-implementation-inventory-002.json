@@ -78,7 +78,10 @@
     "status": "evaluated",
     "reviewed_before_implementation": true,
     "repository_review": [
-      "Reviewed the merged Clock/Deadline candidate contract and current clock helpers in source."
+      "Reconciled the clock inventory with merged PR #1009 absolute protected-operation expiry and PR #1018 Clock/Deadline candidate evidence.",
+      "Inspected IdentityStore, AuditJournal, NotificationOutbox, Database startup retry and recovery cooldown time helpers on current main.",
+      "Verified persisted UTC absolute deadlines remain wall-clock based; process-local monotonic timers are not persisted across restarts.",
+      "Confirmed no production clock authority, skew bound, rollback policy, database, authority or fencing choice is made."
     ],
     "platform_api_review": [
       "No platform API introduced."
@@ -91,6 +94,6 @@
     "selected_component": "Existing time helpers and candidate contract",
     "integration_boundary": "Documentation only; no runtime behavior or clock authority change.",
     "rationale": "The candidate contract needs source-grounded implementation evidence before any future authority decision.",
-    "reviewed_at": "2026-12-17T10:40:00Z"
+    "reviewed_at": "2026-12-17T13:36:00Z"
   }
 }
