@@ -64,13 +64,18 @@ class AuditJournal:
             raise ValueError("unknown audit event class")
         if not event_id or len(event_id) > 128 or not event_type or len(event_type) > 96:
             raise ValueError("invalid audit event identity or type")
-        if policy_revision < 1:
-            raise ValueError("policy_revision must be positive")
+        if isinstance(policy_revision, bool) or not isinstance(policy_revision, int) or policy_revision < 1:
+            raise ValueError("policy_revision must be a positive integer")
         stamp = occurred_at or _now()
         try:
-            parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc)
+            supplied = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            if supplied.tzinfo is None or supplied.utcoffset() is None:
+                raise ValueError("occurred_at must include an explicit UTC offset")
+            parsed = supplied.astimezone(timezone.utc)
         except ValueError as exc:
-            raise ValueError("occurred_at must be an ISO-8601 timestamp") from exc
+            raise ValueError("occurred_at must be an ISO-8601 timestamp with an explicit UTC offset") from exc
+        # Persist one canonical UTC representation, not the caller's local offset.
+        stamp = parsed.isoformat(timespec="milliseconds").replace("+00:00", "Z")
         if event_class == "AUTHORITY":
             try:
                 retained_until = parsed.replace(year=parsed.year + AUTHORITY_RETENTION_YEARS)
