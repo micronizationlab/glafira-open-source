@@ -23,6 +23,7 @@ from argon2.exceptions import HashingError, InvalidHashError, VerificationError,
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from .audit import AuditJournal
 from .database import Database
 
 _PASSWORDS = PasswordHasher(
@@ -2473,10 +2474,17 @@ class IdentityStore:
                 (device_id, device_name.strip(), base64.b64encode(key_bytes).decode("ascii"),
                  fingerprint, operation_time),
             )
-            connection.execute(
+            source_event = connection.execute(
                 """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
                    VALUES ('device_claimed', 'device', ?, ?)""",
                 (device_id, operation_time),
+            )
+            AuditJournal.append(
+                connection, event_id=f"identity:device-claimed:{source_event.lastrowid}",
+                event_class="SECURITY", event_type="device.claimed",
+                metadata={"actor_type": "DEVICE", "device_ref": device_id,
+                          "action": "device.claim", "outcome": "pending"},
+                occurred_at=operation_time,
             )
         return {"device_id": device_id, "status": "pending", "key_fingerprint": fingerprint}
 
@@ -3095,10 +3103,17 @@ class IdentityStore:
                    WHERE device_id=? AND status='pending'""",
                 (occurred_at, device_id),
             )
-            connection.execute(
+            source_event = connection.execute(
                 """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
                    VALUES ('device_approved', 'owner', ?, ?)""",
                 (device_id, occurred_at),
+            )
+            AuditJournal.append(
+                connection, event_id=f"identity:device-approved:{source_event.lastrowid}",
+                event_class="AUTHORITY", event_type="device.approved",
+                metadata={"actor_type": "OWNER", "device_ref": device_id,
+                          "action": "device.approve", "outcome": "trusted"},
+                occurred_at=occurred_at,
             )
 
     def set_device_operations_write(
@@ -3147,10 +3162,18 @@ class IdentityStore:
                    WHERE device_id=? AND revoked_at IS NULL AND expires_at > ?""",
                 (occurred_at, device_id, occurred_at),
             ).rowcount
-            connection.execute(
+            source_event = connection.execute(
                 """INSERT INTO device_operation_grant_events(device_id, action, actor, occurred_at)
                    VALUES (?, ?, 'owner', ?)""",
                 (device_id, action, occurred_at),
+            )
+            AuditJournal.append(
+                connection, event_id=f"identity:operations-write-{action}:{source_event.lastrowid}",
+                event_class="AUTHORITY", event_type=f"device.operations_write.{action}",
+                metadata={"actor_type": "OWNER", "device_ref": device_id,
+                          "action": f"device.operations_write.{action}",
+                          "outcome": "enabled" if enabled else "disabled"},
+                occurred_at=occurred_at,
             )
             return {"enabled": enabled, "sessions_invalidated": invalidated > 0}
 
@@ -3199,10 +3222,18 @@ class IdentityStore:
                    WHERE device_id=? AND revoked_at IS NULL AND expires_at > ?""",
                 (occurred_at, device_id, occurred_at),
             ).rowcount
-            connection.execute(
+            source_event = connection.execute(
                 """INSERT INTO device_shared_read_grant_events(device_id, action, actor, occurred_at)
                    VALUES (?, ?, 'owner', ?)""",
                 (device_id, action, occurred_at),
+            )
+            AuditJournal.append(
+                connection, event_id=f"identity:shared-read-{action}:{source_event.lastrowid}",
+                event_class="AUTHORITY", event_type=f"device.shared_read.{action}",
+                metadata={"actor_type": "OWNER", "device_ref": device_id,
+                          "action": f"device.shared_read.{action}",
+                          "outcome": "enabled" if enabled else "disabled"},
+                occurred_at=occurred_at,
             )
             return {"enabled": enabled, "sessions_invalidated": invalidated > 0}
 
@@ -3445,10 +3476,17 @@ class IdentityStore:
                         (device_id, occurred_at),
                     )
 
-            connection.execute(
+            source_event = connection.execute(
                 """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
                    VALUES ('device_revoked', 'owner', ?, ?)""",
                 (device_id, occurred_at),
+            )
+            AuditJournal.append(
+                connection, event_id=f"identity:device-revoked:{source_event.lastrowid}",
+                event_class="AUTHORITY", event_type="device.revoked",
+                metadata={"actor_type": "OWNER", "device_ref": device_id,
+                          "action": "device.revoke", "outcome": "revoked"},
+                occurred_at=occurred_at,
             )
 
     def device_events(
