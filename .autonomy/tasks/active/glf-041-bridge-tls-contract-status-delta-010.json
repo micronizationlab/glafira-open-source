@@ -95,7 +95,7 @@
         "upstream": "internal: docs/evidence/glf-041-residual-oq-od-assessment.md; docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md",
         "version": "main@3f719d9e73ec36fe14d82986bce17af866a615c4",
         "evidence": "Existing controlling evidence records current PR states and transition coverage.",
-        "fit": "full",
+        "fit": "fit",
         "disposition": "selected",
         "license_provenance": "Existing project documentation.",
         "maintenance_security": "Documentation-only.",
