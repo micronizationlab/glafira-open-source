@@ -47,10 +47,10 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Set up Python 3.12.10
+      - name: Set up Python 3.14.11
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
-          python-version: "3.12.10"
+          python-version: "3.14.11"
 
       - name: Create isolated Python environment
         working-directory: apps/mother-core
@@ -109,10 +109,10 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Set up Python 3.12
+      - name: Set up Python 3.14.11
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
-          python-version: "3.12"
+          python-version: "3.14.11"
 
       - name: Download the tested Core Lite runtime
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
