@@ -160,5 +160,37 @@ class AuditJournalTests(unittest.TestCase):
             self.assertEqual(row["event_id"], "evt-after-storage-recovery")
 
 
+    def test_audit_append_failure_rolls_back_callers_core_lite_transaction(self):
+        with self.db.connection() as connection:
+            connection.execute("CREATE TABLE audit_source_marker(marker_id TEXT PRIMARY KEY)")
+            connection.execute("""
+                CREATE TRIGGER rollback_audit_insert
+                BEFORE INSERT ON audit_events
+                BEGIN
+                    SELECT RAISE(ROLLBACK, 'simulated audit transaction rollback');
+                END
+            """)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated audit transaction rollback"):
+            with self.db.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    "INSERT INTO audit_source_marker(marker_id) VALUES('source-change')"
+                )
+                AuditJournal.append(
+                    connection, event_id="evt-caller-rollback",
+                    event_class="SECURITY", event_type="session.created",
+                    metadata={"action": "session.create"},
+                )
+        with self.db.connection() as connection:
+            marker = connection.execute(
+                "SELECT 1 FROM audit_source_marker WHERE marker_id='source-change'"
+            ).fetchone()
+            event = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-caller-rollback'"
+            ).fetchone()
+            self.assertIsNone(marker)
+            self.assertIsNone(event)
+
+
 if __name__ == "__main__":
     unittest.main()
