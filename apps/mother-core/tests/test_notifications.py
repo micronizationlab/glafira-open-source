@@ -370,5 +370,36 @@ class NotificationOutboxTests(unittest.TestCase):
 
 
 
+    def test_event_time_snapshot_does_not_backfill_later_trusted_devices(self):
+        with self.db.connection() as connection:
+            connection.execute("DELETE FROM trusted_devices")
+            inserted = NotificationOutbox.snapshot(
+                connection, source_event_id="evt-no-recipients-at-commit",
+                safe_message="A security event needs review",
+                opaque_reference="opaque-no-recipients",
+                created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            )
+            self.assertEqual(inserted, 0)
+            connection.execute(
+                """INSERT INTO trusted_devices(
+                       device_id,device_name,public_key,key_fingerprint,status,
+                       created_at,approved_at,revoked_at,last_seen_at
+                   ) VALUES('device-added-later','Later Device','public-key','f', 'trusted',
+                            '2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',NULL,NULL)"""
+            )
+            replay = NotificationOutbox.snapshot(
+                connection, source_event_id="evt-no-recipients-at-commit",
+                safe_message="A security event needs review",
+                opaque_reference="opaque-no-recipients",
+                created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            )
+            self.assertEqual(replay, 0)
+            count = connection.execute(
+                "SELECT COUNT(*) FROM notification_outbox WHERE source_event_id='evt-no-recipients-at-commit'"
+            ).fetchone()[0]
+            self.assertEqual(count, 0)
+
+
+
 if __name__ == "__main__":
     unittest.main()
