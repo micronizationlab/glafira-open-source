@@ -87,3 +87,32 @@ The Desktop resource README says the executable and `_internal` directory are po
 - It does not select PostgreSQL, production persistence, authority/fencing or multi-instance behavior.
 - It does not change the pinned identity-transition contract, ADR-0011, runtime code, configuration, CI, branch protection, required-ci, Android/Windows builds, RRS, Voice, P0/P1/P2, CANDIDATE or GAP_CODE.
 - PR #899 remains Draft; 047 remains paused until 041 is complete.
+
+
+## 8. Runtime boundary implemented — PR #919 merged
+
+**Merge commit:** `f2fd6546bd846c2e00bba0e80f7f3780662074b8`
+**PR:** https://github.com/micronizationlab/glafira-open-source/pull/919
+
+The shipped Core Lite executable now enforces the accepted ADR-0011 local-only boundary:
+
+- `load_settings()` no longer activates a non-loopback Bridge host. Legacy `GLAFIRA_BRIDGE_HOST`, `GLAFIRA_BRIDGE_PORT` and TLS certificate/key environment variables are disabled in the local profile; the returned settings contain no Bridge host, no TLS paths and port 0, with a bounded diagnostic.
+- `__main__.py` creates one socket through `_bind_local_listener`, bound to the validated `127.0.0.1` host. The second non-loopback socket and TLS Uvicorn server lifecycle have been removed.
+- Regression tests cover legacy configuration being disabled and the entrypoint binding exactly one loopback socket. Existing Bridge route tests are in-process TestClient fixtures only; they do not prove or start a network listener.
+
+**CI evidence:** required-ci, Core Lite wheel/unit tests, policy-checks, Contract Compatibility and DCO all succeeded. Android APK and Tauri native build jobs were skipped; no Android or Windows build was run.
+
+### 8.1 Android pairing path inspection (read-only)
+
+The inspected Android pairing/session path does not choose a default Core Lite address:
+- `BridgePairingClient.claim` constructs its endpoint from the explicit `payload.bridgeUrl` supplied by the scanned QR.
+- `BridgeConnectionStore` persists that explicit URL and the pin as pairing metadata.
+- `BridgeSessionClient` loads the saved pairing and builds requests from its stored `bridgeUrl`.
+
+No automatic fallback to a local Core Lite endpoint was found in these inspected files. This is source-level evidence only, not an Android build or a full deployment integration test. The Android source comment still names the historical Core Lite Bridge route; the local Core Lite executable no longer exposes that route over a non-loopback listener. A server-hosted Mother Core must supply the compatible owner-approved QR endpoint and Bridge API for Stage 1 pairing.
+
+### 8.2 Disposition
+
+OQ-041-015 is **CLOSED FOR THE CORE LITE EXECUTABLE NETWORK-ISOLATION BOUNDARY**: the packaged entrypoint exposes only the loopback control socket, legacy remote Bridge settings cannot activate a listener, and the inspected Android pairing/session path uses an explicit QR/saved endpoint rather than a local fallback.
+
+This does not claim that the server-hosted Mother Core deployment or end-to-end Android pairing rollout is complete. Those are separate Stage 1 integration evidence. No Android source, Ed25519 compatibility anomaly, Android/Windows build, production persistence, authority, fencing or database selection changed.
