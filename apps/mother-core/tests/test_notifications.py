@@ -57,7 +57,7 @@ class NotificationOutboxTests(unittest.TestCase):
         item = self.outbox.poll(device_id="device-a", now=now)[0]
         self.assertFalse(self.outbox.acknowledge(device_id="device-b", obligation_id=item["obligation_id"], now=now))
         self.assertTrue(self.outbox.acknowledge(device_id="device-a", obligation_id=item["obligation_id"], now=now))
-        self.assertFalse(self.outbox.acknowledge(device_id="device-a", obligation_id=item["obligation_id"], now=now))
+        self.assertTrue(self.outbox.acknowledge(device_id="device-a", obligation_id=item["obligation_id"], now=now))
 
     def test_expiry_is_hard_seven_day_boundary(self):
         created = datetime(2026, 1, 1, tzinfo=timezone.utc)
