@@ -93,10 +93,17 @@
       "No new package, service, action or dependency."
     ],
     "external_candidates": [],
-    "decision": "adapt",
-    "selected_component": "Base-revision allowlist in task-output presence policy",
+    "decision": "no_new_code",
+    "selected_component": "Existing task-output validator and repository policy; no external component",
     "integration_boundary": "One task ID, one idempotency key, two exact paths, one artifact identity and one maintenance branch.",
-    "rationale": "The lockfile promotion workflow creates the two outputs only after a successful PR validation. The validator must allow only those exact deferred files while preserving strict presence/diff enforcement for every other output and preventing policy self-authorization.",
+    "rationale": "The repository already contains the validator, policy file and test harness needed for this narrowly scoped correction. Reuse those existing components; no external library, service, action or dependency is needed. The exact base-revision allowlist remains limited to one task, two lockfiles and one pinned trusted artifact.",
     "reviewed_at": "2026-12-17T14:35:00Z"
-  }
+  },
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-deferred-output-policy-668.json",
+    "docs/dependencies/task-output-presence-policy.json",
+    "scripts/validate_task_outputs.py",
+    "scripts/tests/test_validate_task_outputs.py",
+    "docs/evidence/desktop-lockfile-deferred-output-policy-668.md"
+  ]
 }
