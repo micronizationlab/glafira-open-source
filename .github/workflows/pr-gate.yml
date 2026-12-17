@@ -160,6 +160,40 @@ jobs:
         if: needs.detect-changes.outputs.run_python_tests == 'true'
         run: python -m pip install --disable-pip-version-check -e "apps/mother-core[test]"
 
+      - name: Set up Rust 1.100.1 for isolated Rust plugin host
+        if: needs.detect-changes.outputs.run_plugin_host_tests == 'true' && hashFiles('apps/plugin-host-rs/Cargo.toml') != ''
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
+        with:
+          toolchain: "1.100.1"
+          components: rustfmt
+          cache: false
+          build-warnings: ""
+
+      - name: Generate exact-head Rust plugin host lockfile
+        if: needs.detect-changes.outputs.run_plugin_host_tests == 'true' && hashFiles('apps/plugin-host-rs/Cargo.toml') != ''
+        run: cargo generate-lockfile --manifest-path apps/plugin-host-rs/Cargo.toml
+
+      - name: Check isolated Rust plugin host formatting
+        if: needs.detect-changes.outputs.run_plugin_host_tests == 'true' && hashFiles('apps/plugin-host-rs/Cargo.toml') != ''
+        run: cargo fmt --manifest-path apps/plugin-host-rs/Cargo.toml -- --check
+
+      - name: Run isolated Rust/Wasm plugin host tests with locked dependencies
+        if: needs.detect-changes.outputs.run_plugin_host_tests == 'true' && hashFiles('apps/plugin-host-rs/Cargo.toml') != ''
+        run: cargo test --manifest-path apps/plugin-host-rs/Cargo.toml --locked
+
+      - name: Verify complete Rust plugin host dependency licenses
+        if: needs.detect-changes.outputs.run_plugin_host_tests == 'true' && hashFiles('apps/plugin-host-rs/Cargo.toml') != ''
+        run: python scripts/verify_plugin_host_licenses.py
+
+      - name: Upload exact-head Rust plugin host Cargo.lock for review
+        if: always() && needs.detect-changes.outputs.run_plugin_host_tests == 'true' && hashFiles('apps/plugin-host-rs/Cargo.toml') != ''
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Rust-Plugin-Host-Cargo-Lock
+          path: apps/plugin-host-rs/Cargo.lock
+          if-no-files-found: ignore
+          retention-days: 90
+
       - name: Install isolated plugin host test dependencies
         if: needs.detect-changes.outputs.run_plugin_host_tests == 'true' && hashFiles('apps/plugin-host/pyproject.toml') != ''
         run: python -m pip install --disable-pip-version-check -e "apps/plugin-host[test]"

@@ -8,12 +8,14 @@ WORKFLOW = Path(".github/workflows/rust-plugin-host-lockfile-baseline.yml").read
 
 
 class RustPluginLockfilePromotionWorkflowTests(unittest.TestCase):
-    def test_manual_dispatch_only_and_main_branch_gate(self):
+    def test_manual_dispatch_and_marker_gated_push_only(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
+        self.assertIn("push:", WORKFLOW)
+        self.assertIn("plugins/rust-wasm-plugin-host-v1-1059", WORKFLOW)
         self.assertIn("if: github.ref == 'refs/heads/main'", WORKFLOW)
+        self.assertIn("[promote-rust-plugin-lockfiles]", WORKFLOW)
         self.assertNotIn("\n  pull_request:", WORKFLOW)
         self.assertNotIn("\n  workflow_run:", WORKFLOW)
-        self.assertNotIn("\n  push:", WORKFLOW)
 
     def test_read_only_validation_precedes_separate_writer(self):
         self.assertIn("validate-candidate:", WORKFLOW)
@@ -40,7 +42,7 @@ class RustPluginLockfilePromotionWorkflowTests(unittest.TestCase):
             'git commit -s -m "chore(plugins): promote reviewed Rust host Cargo.lock"',
             WORKFLOW,
         )
-        self.assertIn('git push origin HEAD:"${{ inputs.target_branch }}"', WORKFLOW)
+        self.assertIn('git push origin HEAD:"$TARGET_BRANCH"', WORKFLOW)
         self.assertIn("git check-ref-format --branch", WORKFLOW)
         self.assertIn(
             "test \"$(jq -r '.head.sha' \"$RUNNER_TEMP/live-pr.json\")\" = \"$BRANCH_SHA\"",

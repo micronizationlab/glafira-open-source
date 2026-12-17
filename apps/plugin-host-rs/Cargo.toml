@@ -1,0 +1,17 @@
+[package]
+name = "glafira-rust-plugin-host"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+license = "Apache-2.0"
+description = "Isolated Wasmtime host for signed Rust-compiled GLAFIRA plugins"
+
+[dependencies]
+ed25519-dalek = "=2.2.0"
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.149"
+sha2 = "=0.10.9"
+wasmtime = { version = "=51.0.1", default-features = false, features = ["cranelift", "runtime"] }
+
+[dev-dependencies]
+wat = "=1.263.0"
