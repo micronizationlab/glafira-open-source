@@ -742,6 +742,7 @@ class IdentityStore:
                 "SELECT value FROM core_metadata WHERE key=?",
                 (_OWNER_RECOVERY_PENDING_META,),
             ).fetchone()
+            new_start = pending_row is None
             reset = False
             if pending_row is None:
                 pending = {
@@ -795,6 +796,30 @@ class IdentityStore:
                 connection.execute(
                     "DELETE FROM core_metadata WHERE key=?",
                     (_OWNER_RECOVERY_CHALLENGE_META,),
+                )
+            if new_start:
+                from .audit import AuditJournal
+                from .notifications import NotificationOutbox
+
+                event_time = _now()
+                event_stamp = _stamp(event_time)
+                source_event_id = f"owner-recovery-start:{recovery_id_hash}"
+                AuditJournal.append(
+                    connection, event_id=source_event_id, event_class="AUTHORITY",
+                    event_type="owner.recovery.started",
+                    metadata={
+                        "actor_type": "OWNER_RECOVERY",
+                        "action": "owner.recovery.start",
+                        "outcome": "pending",
+                        "correlation_ref": recovery_id_hash,
+                    },
+                    occurred_at=event_stamp,
+                )
+                NotificationOutbox.snapshot(
+                    connection, source_event_id=source_event_id,
+                    safe_message="A security event needs review",
+                    opaque_reference=recovery_id_hash,
+                    created_at=event_time,
                 )
             remaining_seconds = self._owner_recovery_remaining_seconds(pending, now_ns)
             if remaining_seconds is None:
@@ -1213,6 +1238,28 @@ class IdentityStore:
                             _OWNER_RECOVERY_RECEIPT_META,
                             json.dumps(stored_receipt, separators=(",", ":"), sort_keys=True),
                         ),
+                    )
+                    from .audit import AuditJournal
+                    from .notifications import NotificationOutbox
+
+                    source_event_id = f"owner-recovery-complete:{recovery_id_hash}"
+                    event_time = datetime.fromisoformat(now_stamp.replace("Z", "+00:00"))
+                    AuditJournal.append(
+                        connection, event_id=source_event_id, event_class="AUTHORITY",
+                        event_type="owner.recovery.completed",
+                        metadata={
+                            "actor_type": "OWNER_RECOVERY",
+                            "action": "owner.recovery.complete",
+                            "outcome": "committed",
+                            "correlation_ref": recovery_id_hash,
+                        },
+                        occurred_at=now_stamp,
+                    )
+                    NotificationOutbox.snapshot(
+                        connection, source_event_id=source_event_id,
+                        safe_message="A security event needs review",
+                        opaque_reference=recovery_id_hash,
+                        created_at=event_time,
                     )
         if too_early is not None:
             raise too_early
