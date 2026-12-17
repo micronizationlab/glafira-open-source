@@ -1,9 +1,9 @@
 # GLAFIRA 041 — Core Lite isolation evidence assessment
 
-**Governing issue:** #908  
-**Controlling owner decision:** ADR-0011 — Windows Core Lite Profile (Accepted)  
-**Snapshot:** 2026-12-17  
-**Status:** DEV/TEST-ONLY INTENT IS ACCEPTED; RUNTIME BOUNDARY HAS AN UNRESOLVED BRIDGE-LISTENER DISCREPANCY.  
+**Governing issue:** #908
+**Controlling owner decision:** ADR-0011 — Windows Core Lite Profile (Accepted)
+**Snapshot:** 2026-12-17
+**Status:** DEV/TEST-ONLY INTENT IS ACCEPTED; RUNTIME BOUNDARY HAS AN UNRESOLVED BRIDGE-LISTENER DISCREPANCY.
 **Scope:** Documentation-only inspection. No runtime, configuration, CI, packaging, Android/Windows build, persistence or authority changes.
 
 ## 1. Accepted isolation contract
