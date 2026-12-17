@@ -41,13 +41,16 @@ class FakeCertificateStore:
 
     def stage(self, certificate_pem, private_key_pem, bind_host, *, generation_id=None):
         self.stage_calls += 1
-        self.generations[generation_id] = True
+        self.generations[generation_id] = _metadata(certificate_pem.decode("ascii"))
         return SimpleNamespace(generation=generation_id)
 
     def inspect_staged_generation(self, generation, bind_host):
         if generation not in self.generations:
             raise ValueError("missing generation")
-        return SimpleNamespace(generation=generation, metadata=_metadata(generation))
+        metadata = self.generations[generation]
+        if metadata is True:
+            metadata = _metadata(generation)
+        return SimpleNamespace(generation=generation, metadata=metadata)
 
     def discard_staged_generation(self, generation):
         self.generations.pop(generation, None)
