@@ -2729,11 +2729,21 @@ class IdentityStore:
                 "UPDATE trusted_devices SET last_seen_at=? WHERE device_id=?",
                 (now_stamp, challenge["device_id"]),
             )
-            connection.execute(
+            source_event = connection.execute(
                 """INSERT INTO device_session_events(
                        event_type, actor, device_id, session_id, occurred_at
                    ) VALUES ('issued', 'device', ?, ?, ?)""",
                 (challenge["device_id"], session_id, now_stamp),
+            )
+            from .audit import AuditJournal
+
+            AuditJournal.append(
+                connection, event_id=f"identity:device-session-issued:{source_event.lastrowid}",
+                event_class="SECURITY", event_type="device.session.issued",
+                metadata={"actor_type": "DEVICE", "device_ref": str(challenge["device_id"]),
+                          "session_ref": session_id, "action": "device.session.issue",
+                          "outcome": "issued"},
+                occurred_at=now_stamp,
             )
             owner_scope_id = self._owner_scope_id_in_connection(connection)
             if owner_scope_id is None:
@@ -2876,11 +2886,21 @@ class IdentityStore:
                 "UPDATE trusted_devices SET last_seen_at=? WHERE device_id=?",
                 (now_stamp, current["device_id"]),
             )
-            connection.execute(
+            source_event = connection.execute(
                 """INSERT INTO device_session_events(
                        event_type, actor, device_id, session_id, occurred_at
                    ) VALUES ('renewed', 'device', ?, ?, ?)""",
                 (current["device_id"], new_session_id, now_stamp),
+            )
+            from .audit import AuditJournal
+
+            AuditJournal.append(
+                connection, event_id=f"identity:device-session-renewed:{source_event.lastrowid}",
+                event_class="SECURITY", event_type="device.session.renewed",
+                metadata={"actor_type": "DEVICE", "device_ref": str(current["device_id"]),
+                          "session_ref": new_session_id, "action": "device.session.renew",
+                          "outcome": "renewed"},
+                occurred_at=now_stamp,
             )
             owner_scope_id = self._owner_scope_id_in_connection(connection)
             if owner_scope_id is None:
@@ -3011,11 +3031,21 @@ class IdentityStore:
                 "UPDATE device_sessions SET revoked_at=? WHERE session_id=? AND revoked_at IS NULL",
                 (now_stamp, row["session_id"]),
             )
-            connection.execute(
+            source_event = connection.execute(
                 """INSERT INTO device_session_events(
                        event_type, actor, device_id, session_id, occurred_at
                    ) VALUES ('revoked', 'device', ?, ?, ?)""",
                 (row["device_id"], row["session_id"], now_stamp),
+            )
+            from .audit import AuditJournal
+
+            AuditJournal.append(
+                connection, event_id=f"identity:device-session-revoked:{source_event.lastrowid}",
+                event_class="SECURITY", event_type="device.session.revoked",
+                metadata={"actor_type": "DEVICE", "device_ref": str(row["device_id"]),
+                          "session_ref": str(row["session_id"]), "action": "device.session.revoke",
+                          "outcome": "revoked"},
+                occurred_at=now_stamp,
             )
             return True
 
