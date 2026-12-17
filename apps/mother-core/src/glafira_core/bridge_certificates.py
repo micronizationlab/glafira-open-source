@@ -378,14 +378,19 @@ class BridgeCertificateStore:
 
     @_serialized
     def stage(
-        self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str
+        self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str,
+        *, generation_id: str | None = None,
     ) -> StagedCertificate:
         """Write and validate an immutable generation without changing the active pair."""
         metadata = validate_certificate_pair(certificate_pem, private_key_pem, bind_host)
         self._secure_directory()
-        generation = secrets.token_hex(16)
+        generation = secrets.token_hex(16) if generation_id is None else generation_id
+        if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
+            raise ValueError("Bridge TLS generation reference is invalid")
         staging = self.root / f".staging-{generation}"
         final = self.root / generation
+        if staging.exists() or final.exists():
+            raise ValueError("Bridge TLS generation already exists")
         staging.mkdir(mode=0o700)
         try:
             self._reject_reparse(staging)
@@ -693,3 +698,279 @@ class BridgeCertificateStore:
                 raise ValueError("Bridge TLS generation material is not a regular file")
             material.unlink()
         directory.rmdir()
+
+
+    @staticmethod
+    def _validate_operation_id(operation_id: str) -> None:
+        if not isinstance(operation_id, str) or not re.fullmatch(r"[0-9a-f]{32}", operation_id):
+            raise ValueError("Bridge TLS operation reference is invalid")
+
+    @_serialized
+    def _saga_directory(self):
+        self._secure_directory()
+        directory = self.root / ".saga"
+        self._reject_reparse(directory)
+        if not directory.exists():
+            directory.mkdir(mode=0o700)
+        self._reject_reparse(directory)
+        if not directory.is_dir():
+            raise ValueError("Bridge TLS saga storage is not a directory")
+        if os.name == "nt":
+            self._apply_windows_acl(directory, directory=True)
+        else:
+            os.chmod(directory, 0o700)
+        return directory
+
+    @_serialized
+    def write_operation_snapshot(self, operation_id: str, snapshot: dict) -> None:
+        """Persist a bounded Core Lite recovery record; never store PEM or private-key bytes."""
+        self._validate_operation_id(operation_id)
+        if not isinstance(snapshot, dict):
+            raise ValueError("Bridge TLS operation snapshot must be an object")
+        allowed = {
+            "operation_id", "action", "prior_manifest", "target_manifest",
+            "bind_host", "bind_port", "certificate_sha256", "expected_sha256",
+            "target_generation", "request_fingerprint",
+        }
+        if set(snapshot) - allowed or snapshot.get("operation_id") != operation_id:
+            raise ValueError("Bridge TLS operation snapshot contains unsupported fields")
+        if snapshot.get("action") not in {"stage", "activate", "disable", "retire"}:
+            raise ValueError("Bridge TLS operation snapshot action is invalid")
+        for key in ("prior_manifest", "target_manifest"):
+            manifest = snapshot.get(key)
+            if manifest is not None:
+                if not isinstance(manifest, dict) or set(manifest) != {"generation", "bind_host", "bind_port"}:
+                    raise ValueError("Bridge TLS operation snapshot manifest is invalid")
+                generation = manifest["generation"]
+                if generation is not None and (
+                    not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation)
+                ):
+                    raise ValueError("Bridge TLS operation snapshot generation is invalid")
+                if manifest["bind_host"] is not None and not isinstance(manifest["bind_host"], str):
+                    raise ValueError("Bridge TLS operation snapshot host is invalid")
+                if manifest["bind_port"] is not None and (
+                    not isinstance(manifest["bind_port"], int) or isinstance(manifest["bind_port"], bool)
+                ):
+                    raise ValueError("Bridge TLS operation snapshot port is invalid")
+        for key in ("certificate_sha256", "expected_sha256", "request_fingerprint"):
+            value = snapshot.get(key)
+            if value is not None and (
+                not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+            ):
+                raise ValueError("Bridge TLS operation snapshot fingerprint is invalid")
+        target_generation = snapshot.get("target_generation")
+        if target_generation is not None and (
+            not isinstance(target_generation, str) or not re.fullmatch(r"[0-9a-f]{32}", target_generation)
+        ):
+            raise ValueError("Bridge TLS operation snapshot target is invalid")
+        payload = json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        if len(payload) > 4096:
+            raise ValueError("Bridge TLS operation snapshot exceeds its size limit")
+        directory = self._saga_directory()
+        path = directory / f"{operation_id}.json"
+        self._reject_reparse(path)
+        if path.exists():
+            if path.read_bytes() == payload:
+                return
+            raise ValueError("Bridge TLS operation snapshot conflicts with an existing record")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        descriptor = os.open(path, flags, 0o600)
+        with os.fdopen(descriptor, "wb", closefd=True) as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if os.name == "nt":
+            self._apply_windows_acl(path, directory=False)
+        else:
+            os.chmod(path, 0o600)
+
+    @_serialized
+    def read_operation_snapshot(self, operation_id: str) -> dict | None:
+        self._validate_operation_id(operation_id)
+        directory = self._saga_directory()
+        path = directory / f"{operation_id}.json"
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return None
+        self._reject_reparse(path)
+        if not path.is_file() or path.stat().st_size > 4096:
+            raise ValueError("Bridge TLS operation snapshot is unavailable")
+        snapshot = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(snapshot, dict) or snapshot.get("operation_id") != operation_id:
+            raise ValueError("Bridge TLS operation snapshot is invalid")
+        return snapshot
+
+    @_serialized
+    def discard_operation_snapshot(self, operation_id: str) -> None:
+        self._validate_operation_id(operation_id)
+        directory = self._saga_directory()
+        path = directory / f"{operation_id}.json"
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return
+        self._reject_reparse(path)
+        if not path.is_file():
+            raise ValueError("Bridge TLS operation snapshot is not a regular file")
+        path.unlink()
+
+    @_serialized
+    def inspect_staged_generation(self, generation: str, bind_host: str) -> StagedCertificate:
+        certificate, private_key = self._generation_paths(generation)
+        self._ensure_private_key_protected(private_key)
+        metadata = validate_certificate_pair(certificate.read_bytes(), private_key.read_bytes(), bind_host)
+        return StagedCertificate(generation=generation, metadata=metadata)
+
+    @_serialized
+    def generation_exists(self, generation: str) -> bool:
+        if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
+            raise ValueError("Bridge TLS generation reference is invalid")
+        path = self.root / generation
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return False
+        self._reject_reparse(path)
+        return path.is_dir()
+
+    @_serialized
+    def staging_exists(self, generation: str) -> bool:
+        if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
+            raise ValueError("Bridge TLS generation reference is invalid")
+        path = self.root / f".staging-{generation}"
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return False
+        self._reject_reparse(path)
+        return path.is_dir()
+
+    @_serialized
+    def discard_staged_generation(self, generation: str) -> None:
+        """Delete only the exact inactive generation or staging directory named by the intent."""
+        if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
+            raise ValueError("Bridge TLS generation reference is invalid")
+        self._secure_directory()
+        if self.active_generation() == generation:
+            raise ValueError("Cannot discard the active Bridge TLS generation")
+        import shutil
+        for directory in (self.root / f".staging-{generation}", self.root / generation):
+            try:
+                directory.lstat()
+            except FileNotFoundError:
+                continue
+            self._reject_reparse(directory)
+            if not directory.is_dir():
+                raise ValueError("Bridge TLS staging path is not a directory")
+            for material in (directory / "certificate.pem", directory / "private-key.pem"):
+                try:
+                    material.lstat()
+                except FileNotFoundError:
+                    continue
+                self._reject_reparse(material)
+                if not material.is_file():
+                    raise ValueError("Bridge TLS staging material is not a regular file")
+                material.unlink()
+            directory.rmdir()
+
+    @_serialized
+    def _quarantine_path(self, operation_id: str, generation: str):
+        self._validate_operation_id(operation_id)
+        if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
+            raise ValueError("Bridge TLS generation reference is invalid")
+        return self.root / f".quarantine-{operation_id}-{generation}"
+
+    @_serialized
+    def quarantine_exists(self, operation_id: str, generation: str) -> bool:
+        path = self._quarantine_path(operation_id, generation)
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return False
+        self._reject_reparse(path)
+        return path.is_dir()
+
+    @_serialized
+    def quarantine_generation(self, generation: str, operation_id: str) -> None:
+        """Atomically move an inactive generation into an operation-scoped quarantine."""
+        self._secure_directory()
+        if self.active_generation() == generation:
+            raise ValueError("Cannot retire the active Bridge TLS generation")
+        source = self.root / generation
+        quarantine = self._quarantine_path(operation_id, generation)
+        try:
+            source.lstat()
+        except FileNotFoundError:
+            if quarantine.exists():
+                self._reject_reparse(quarantine)
+                return
+            raise ValueError("Bridge TLS generation is unavailable")
+        self._reject_reparse(source)
+        if not source.is_dir():
+            raise ValueError("Bridge TLS generation path is not a directory")
+        if quarantine.exists():
+            self._reject_reparse(quarantine)
+            raise ValueError("Bridge TLS quarantine already exists")
+        for material in (source / "certificate.pem", source / "private-key.pem"):
+            try:
+                material.lstat()
+            except FileNotFoundError:
+                continue
+            self._reject_reparse(material)
+            if not material.is_file():
+                raise ValueError("Bridge TLS generation material is not a regular file")
+        os.replace(source, quarantine)
+        self._reject_reparse(quarantine)
+
+    @_serialized
+    def purge_quarantined_generation(self, operation_id: str, generation: str) -> None:
+        """Purge a quarantined generation only after its Audit completion event is committed."""
+        self._secure_directory()
+        quarantine = self._quarantine_path(operation_id, generation)
+        try:
+            quarantine.lstat()
+        except FileNotFoundError:
+            return
+        self._reject_reparse(quarantine)
+        if not quarantine.is_dir():
+            raise ValueError("Bridge TLS quarantine is not a directory")
+        for material in (quarantine / "certificate.pem", quarantine / "private-key.pem"):
+            try:
+                material.lstat()
+            except FileNotFoundError:
+                continue
+            self._reject_reparse(material)
+            if not material.is_file():
+                raise ValueError("Bridge TLS quarantine material is not a regular file")
+            material.unlink()
+        quarantine.rmdir()
+
+    @_serialized
+    def restore_manifest_snapshot(self, operation_id: str, expected_current: dict | None) -> dict | None:
+        """Restore the prior manifest only when the current manifest still matches this operation."""
+        snapshot = self.read_operation_snapshot(operation_id)
+        if snapshot is None:
+            raise ValueError("Bridge TLS operation snapshot is missing")
+        current = self.active_configuration()
+        if current != expected_current:
+            raise ValueError("Bridge TLS manifest changed before compensation")
+        prior = snapshot.get("prior_manifest")
+        if prior is None:
+            manifest = self.root / "active.json"
+            try:
+                manifest.lstat()
+            except FileNotFoundError:
+                return None
+            self._reject_reparse(manifest)
+            if not manifest.is_file():
+                raise ValueError("Bridge TLS manifest is not a regular file")
+            manifest.unlink()
+        elif prior.get("generation") is None:
+            self._atomic_manifest(None)
+        else:
+            self.restore(prior["generation"], prior["bind_host"], prior["bind_port"])
+        self.discard_operation_snapshot(operation_id)
+        return self.active_configuration()
