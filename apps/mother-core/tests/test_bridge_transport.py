@@ -56,120 +56,56 @@ def write_tls_pair(
 
 
 class BridgeListenerConfigurationTests(unittest.TestCase):
-    def test_invalid_or_missing_tls_keeps_local_core_available_and_disables_bridge(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            with patch.dict(os.environ, {
-                "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
-                "GLAFIRA_DATA_DIR": str(root / "data"),
-            }, clear=True):
-                settings = load_settings()
-            self.assertIsNone(settings.bridge_host)
-            self.assertIsNone(settings.tls_cert_file)
-            self.assertIsNotNone(settings.bridge_tls_error)
-
-    def test_non_loopback_bind_accepts_existing_tls_pair(self) -> None:
+    def test_legacy_non_loopback_bridge_and_tls_configuration_is_disabled(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cert = root / "bridge.crt"
             key = root / "bridge.key"
             write_tls_pair(cert, key)
-            from glafira_core.bridge_certificates import BridgeCertificateStore
-            data_dir = root / "data"
-            store = BridgeCertificateStore(data_dir, _key_protector=lambda _path: None)
-            staged = store.stage(cert.read_bytes(), key.read_bytes(), "192.0.2.10")
-            cert, key = store._generation_paths(staged.generation)
             with patch.dict(os.environ, {
                 "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
-                "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert),
-                "GLAFIRA_BRIDGE_TLS_KEY_FILE": str(key),
-                "GLAFIRA_DATA_DIR": str(data_dir),
-            }, clear=True), patch.object(
-                BridgeCertificateStore, "_protect_private_key_with_windows_efs",
-                new=staticmethod(lambda _path: None),
-            ):
-                settings = load_settings()
-            self.assertEqual(settings.host, "127.0.0.1")
-            self.assertEqual(settings.bridge_host, "192.0.2.10")
-            self.assertEqual(settings.bridge_port, 8765)
-            self.assertEqual(settings.tls_cert_file, cert)
-            self.assertEqual(settings.tls_key_file, key)
-
-    def test_wrong_san_disables_bridge_without_stopping_local_core(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            cert = root / "bridge.crt"
-            key = root / "bridge.key"
-            private_key = ec.generate_private_key(ec.SECP256R1())
-            now = datetime.now(timezone.utc)
-            subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "GLAFIRA Bridge Test")])
-            certificate = (
-                x509.CertificateBuilder()
-                .subject_name(subject)
-                .issuer_name(subject)
-                .public_key(private_key.public_key())
-                .serial_number(x509.random_serial_number())
-                .not_valid_before(now - timedelta(minutes=1))
-                .not_valid_after(now + timedelta(days=1))
-                .add_extension(
-                    x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("192.0.2.11"))]),
-                    critical=False,
-                )
-                .sign(private_key, hashes.SHA256())
-            )
-            cert.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
-            key.write_bytes(private_key.private_bytes(
-                serialization.Encoding.PEM,
-                serialization.PrivateFormat.PKCS8,
-                serialization.NoEncryption(),
-            ))
-            with patch.dict(os.environ, {
-                "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
+                "GLAFIRA_BRIDGE_PORT": "8765",
                 "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert),
                 "GLAFIRA_BRIDGE_TLS_KEY_FILE": str(key),
                 "GLAFIRA_DATA_DIR": str(root / "data"),
             }, clear=True):
                 settings = load_settings()
-            self.assertIsNone(settings.bridge_host)
-            self.assertIsNone(settings.tls_cert_file)
-            self.assertIn("Bridge is disabled", settings.bridge_tls_error)
 
-    def test_expired_tls_disables_bridge_without_stopping_local_core(self) -> None:
+        self.assertEqual(settings.host, "127.0.0.1")
+        self.assertIsNone(settings.bridge_host)
+        self.assertEqual(settings.bridge_port, 0)
+        self.assertIsNone(settings.tls_cert_file)
+        self.assertIsNone(settings.tls_key_file)
+        self.assertIn("disabled in the local Core Lite profile", settings.bridge_tls_error)
+
+    def test_bridge_tls_files_without_host_are_also_disabled(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cert = root / "bridge.crt"
-            key = root / "bridge.key"
-            now = datetime.now(timezone.utc)
-            write_tls_pair(
-                cert,
-                key,
-                not_valid_before=now - timedelta(days=2),
-                not_valid_after=now - timedelta(days=1),
-            )
-            with patch.dict(os.environ, {
-                "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
-                "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert),
-                "GLAFIRA_BRIDGE_TLS_KEY_FILE": str(key),
-                "GLAFIRA_DATA_DIR": str(root / "data"),
-            }, clear=True):
-                settings = load_settings()
-            self.assertIsNone(settings.bridge_host)
-            self.assertIsNone(settings.tls_cert_file)
-            self.assertIn("Bridge is disabled", settings.bridge_tls_error)
-
-    def test_partial_tls_files_disable_bridge_without_stopping_local_core(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            cert = root / "bridge.crt"
-            cert.write_text("certificate placeholder", encoding="utf-8")
+            cert.write_text("legacy certificate path", encoding="utf-8")
             with patch.dict(os.environ, {
                 "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert),
                 "GLAFIRA_DATA_DIR": str(root / "data"),
             }, clear=True):
                 settings = load_settings()
-            self.assertIsNone(settings.bridge_host)
-            self.assertIsNone(settings.tls_key_file)
-            self.assertIn("Bridge is disabled", settings.bridge_tls_error)
+
+        self.assertIsNone(settings.bridge_host)
+        self.assertEqual(settings.bridge_port, 0)
+        self.assertIsNone(settings.tls_cert_file)
+        self.assertIsNone(settings.tls_key_file)
+        self.assertIn("disabled in the local Core Lite profile", settings.bridge_tls_error)
+
+    def test_bridge_port_alone_cannot_enable_a_listener(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "GLAFIRA_BRIDGE_PORT": "8765",
+                "GLAFIRA_DATA_DIR": str(Path(directory) / "data"),
+            }, clear=True):
+                settings = load_settings()
+
+        self.assertIsNone(settings.bridge_host)
+        self.assertEqual(settings.bridge_port, 0)
+        self.assertIn("disabled in the local Core Lite profile", settings.bridge_tls_error)
 
 
 class BridgeRemoteBoundaryTests(unittest.TestCase):
