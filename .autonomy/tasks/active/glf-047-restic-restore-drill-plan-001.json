@@ -1,0 +1,134 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-047-restic-restore-drill-plan-001",
+  "title": "GLAFIRA 047 — restic restore-drill evidence plan",
+  "module": "backup-restore-operations",
+  "goal": "Prepare a repository-grounded, plan-only evidence and execution sequence for GLF-BLK-047. Reconcile the already owner-selected restic engine, separate local disk plus offsite media, owner-held key plus offline escrow, 14 daily plus 3–5 manual snapshots with weekly/monthly tiering, and isolated restore with failure injection against the existing Mother Core backup implementation. Identify gaps and independently reviewable follow-up tasks. Do not implement, install, pin or configure restic; do not select a destination provider, secret manager, exact retention tier counts, production schedule, database, persistence or authority.",
+  "inputs": [
+    "AGENTS.md and CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "docs/dependencies/reuse-first-policy.json",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/adr/drafts/GLF-BLK-047-backup-restore-drill-first.md",
+    "docs/architecture/adr/drafts/GLF-BLK-051-backup-engine-selection.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md",
+    "docs/governance/workstreams/WS-08-data-backup.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/backup_retention.py",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-core/tests/test_backup.py",
+    "apps/mother-core/tests/test_encrypted_backup.py",
+    "apps/mother-core/tests/test_backup_key_store.py",
+    "apps/mother-core/tests/test_backup_retention.py",
+    "apps/mother-core/tests/test_backup_scheduler.py",
+    "apps/mother-core/tests/test_backup_update.py"
+  ],
+  "outputs": [
+    "Create docs/evidence/glf-047-restic-restore-drill-plan.md with current implementation inventory, owner-decision traceability, unresolved evidence gaps, failure-injection matrix, measured RPO/RTO plan and separately reviewable follow-up task boundaries.",
+    "Explicitly identify encryption/key layering between existing AES-256-GCM archives and restic repository encryption as an unresolved design question; do not silently double-encrypt or merge owner identity recovery keys with backup keys.",
+    "Define release-provenance gate requiring an exact stable restic release and upstream signature and/or checksum verification before any binary pin or installation."
+  ],
+  "acceptance_criteria": [
+    "The plan accurately inventories existing SQLite online snapshot, AES-256-GCM archive, Windows CurrentUser DPAPI key store, scheduler, retention planner and isolated pre-update restore implementation without claiming restic integration.",
+    "The plan records all owner-selected GLF-BLK-047 decisions exactly: restic; separate local disk plus offsite media; owner-held key plus offline escrow; 14 daily and 3–5 manual snapshots plus weekly/monthly tiering; exact stable release only after upstream signature and/or checksum verification; isolated restore plus failure injection.",
+    "Cloud destinations remain excluded. No cloud provider, secret-management vendor, exact restic version, production schedule, weekly/monthly counts, or key-storage implementation is selected.",
+    "The plan separates owner identity recovery material, backup encryption material, host-local DPAPI operational storage and restic repository credentials; no secret values are included.",
+    "The plan defines the consistent snapshot input boundary and explicitly prohibits backing up a live SQLite database by ad hoc file copy or promoting a restore before integrity, owner-isolation, revocation, operation/ACK/tombstone and single-authority checks pass.",
+    "The failure matrix covers wrong/missing key, corrupt or missing pack/chunk, truncated/incomplete transfer, interrupted backup/restore, unavailable local/offsite destination, host loss, schema mismatch, corrupted database, revoked-device state, and split-brain prevention.",
+    "RPO ≤24 hours and RTO ≤8 hours are recorded as targets only; the plan specifies clean-environment measurements and does not claim achieved guarantees.",
+    "The plan lists exact unresolved owner/evidence gates and splits any later implementation into independent, non-stacked tasks/PRs.",
+    "No runtime code, tests, dependencies, lockfiles, binary artifacts, runtime configuration, CI/workflows, secrets, database choice, persistence/authority decision, backup rollout, or forbidden workstream is changed.",
+    "Only this task JSON and the single declared plan document are changed in this one planning task."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-047-restic-restore-drill-plan-001.json",
+    "docs/evidence/glf-047-restic-restore-drill-plan.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "api/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    "docs/dependencies/**",
+    "config/**",
+    "configs/**",
+    "deploy/**",
+    "infra/**",
+    "secrets/**",
+    ".env*",
+    "**/requirements*.txt",
+    "**/requirements*.lock",
+    "**/pyproject.toml",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/gradle.lockfile",
+    "**/libs.versions.toml",
+    "RRS/**",
+    "Voice/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "approval_reason": "The owner explicitly instructed GLAFIRA to begin the next stage with a plan and not write code without a plan. This task is documentation/planning only; it does not authorize implementation, binary installation, production backup rollout or any unresolved architecture choice.",
+  "spec_refs": [
+    "Owner decisions recorded in GLF-BLK-047 and ADR-051",
+    "ADR-0008 backup destinations and retention baseline",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md",
+    "WS-08 data and backup boundaries",
+    "Issue #894 governing task and subject reservation"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate: policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-047-restic-restore-drill-plan-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "backup.py already uses SQLite's online backup API to create a consistent snapshot and refuses to overwrite an existing destination; it is not a restic adapter.",
+      "encrypted_backup.py already implements a versioned AES-256-GCM archive, validates authenticated metadata and SQLite integrity, and keeps the generated owner recovery key outside the module's persistence; this creates a key-layering question if restic repository encryption is added.",
+      "backup_key_store.py persists a backup recovery key in a Windows CurrentUser DPAPI-protected blob under data_dir/security, separate from the backup directory; this is not equivalent to the owner-selected offline escrow procedure.",
+      "backup_retention.py already plans 14 automatic and up to 5 manual snapshots, requires owner confirmation before manual pruning, and protects the newest verified recovery point; weekly/monthly tiering is not implemented there.",
+      "backup_scheduler.py already provides scheduled local encrypted snapshots, primary and additional filesystem destinations, and configurable daily/manual retention; the current scheduler is not a restic repository manager and does not prove offline-media rotation.",
+      "backup_update.py already stages encrypted restore into an isolated location and verifies database invariants before activation; existing tests cover parts of local archive restore but are not a restic restore drill.",
+      "The current dependency ledger and GLUE_PACK_MVP do not contain a pinned restic binary/package artifact; no exact restic release, checksum/signature, provenance or license notice is recorded there."
+    ],
+    "platform_api_review": [
+      "Reuse the existing SQLite online backup API for consistent database snapshots; never use an ad hoc copy of a live SQLite database as the backup source.",
+      "The existing scheduler and filesystem abstractions are the current local backup boundary. No restic process adapter, command invocation contract, binary lifecycle or offsite-media workflow is present in the inspected application paths.",
+      "Windows CurrentUser DPAPI is platform-specific and cannot be treated as the cross-platform owner-held offline escrow mechanism selected for GLF-BLK-047.",
+      "The future plan must distinguish restic repository encryption from the existing AES-256-GCM archive envelope and prove one coherent key-custody/restore path before any implementation."
+    ],
+    "approved_dependency_review": [
+      "restic is the owner-selected engine family in ADR-051 and GLF-BLK-047, but the exact stable release is deliberately unpinned pending upstream signature and/or checksum verification.",
+      "No new package, binary artifact, version, runtime dependency, secret-management vendor or cloud destination is approved by this planning task.",
+      "Existing cryptography-based AES-256-GCM archive encryption and SQLite snapshot code are reused as current implementation evidence, not silently replaced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing Mother Core SQLite snapshot, AES-256-GCM archive, DPAPI backup-key store, retention planner, scheduler and isolated restore path; owner-selected restic engine remains unpinned.",
+    "integration_boundary": "Documentation only: this task JSON and docs/evidence/glf-047-restic-restore-drill-plan.md. No runtime, test, dependency, binary, configuration, secret, workflow, database or authority changes.",
+    "rationale": "The repository already has substantial local encrypted backup and isolated restore primitives. The missing work is a grounded restic integration and recovery-evidence plan that avoids duplicating snapshot/encryption logic, conflating owner and backup keys, or claiming an offsite/restore guarantee that has not been drilled. The exact restic artifact is intentionally not pinned until upstream provenance is verified.",
+    "reviewed_at": "2026-12-17T06:29:04.919Z",
+    "reviewed_before_implementation": true
+  },
+  "required_output_paths": [
+    "docs/evidence/glf-047-restic-restore-drill-plan.md"
+  ]
+}
