@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Bridge TLS filesystem/Audit reconciliation contract
 
-**Date:** 2026-12-17  
-**Status:** Core Lite candidate protocol for review; no runtime implementation in this PR.  
+**Date:** 2026-12-17
+**Status:** Core Lite candidate protocol for review; no runtime implementation in this PR.
 **Source boundary:** BridgeCertificateStore filesystem generations/active manifest plus caller-owned SQLite AuditJournal.
 
 ## 1. Why this is a separate commit protocol
