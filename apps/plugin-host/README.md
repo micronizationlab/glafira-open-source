@@ -16,7 +16,7 @@
 From the repository root:
 
     uv sync --project apps/plugin-host --extra test
-    uv run --project apps/plugin-host pytest apps/plugin-host/tests -q
+    uv run --project apps/plugin-host python -m pytest apps/plugin-host/tests -q
     uv run --project apps/plugin-host glafira-plugin-host --plugins ./plugin-data --trust-store ./trust-store.json --grants ./grants.json
 
 The host uses stdio. Do not expose it through a network transport or connect it to Mother Core. Trust store and grants are operator-controlled local files; protect them with OS file permissions.
@@ -42,7 +42,11 @@ It writes exactly one JSON object to stdout:
 
 Diagnostics must go to stderr. Workers must not write additional stdout lines.
 
-## End-to-end testbed\n\nThe repository includes `experiments/python_plugin_testbed/smoke.py`, which generates an ephemeral signed sample plugin, launches this host as a separate process over MCP stdio, discovers the tool through the SDK client and invokes it. The test is included in `apps/plugin-host/tests` and runs in Soft CI. See `docs/evidence/python-plugin-host-testbed-integration-2026-12-17.md`.\n\n## Security boundary and limitations
+## End-to-end testbed
+
+The repository includes `experiments/python_plugin_testbed/smoke.py`, which generates an ephemeral signed sample plugin, launches this host as a separate process over MCP stdio, discovers the tool through the SDK client and invokes it. The test is included in `apps/plugin-host/tests` and runs in PR Gate. See `docs/evidence/python-plugin-host-testbed-integration-2026-12-17.md`.
+
+## Security boundary and limitations
 
 This is a real host process with a separate child process per invocation, not an in-process extension loader. The child does not inherit the parent's environment or working directory, and it is started with Python isolated mode. The worker request/response and execution time are bounded.
 
