@@ -146,22 +146,21 @@ class NotificationOutboxTests(unittest.TestCase):
             self.assertEqual(row["attempt_count"], 0)
         self.assertEqual(len(self.outbox.poll(device_id="device-a", now=created)), 1)
 
-    def test_unacknowledged_poll_delivery_is_retried_with_persisted_backoff(self):
+    def test_delivered_unacknowledged_obligation_is_not_retried(self):
         created = datetime(2026, 1, 1, tzinfo=timezone.utc)
         with self.db.connection() as connection:
-            NotificationOutbox.snapshot(connection, source_event_id="evt-redelivery",
+            NotificationOutbox.snapshot(connection, source_event_id="evt-no-redelivery",
                 safe_message="A security event needs review", opaque_reference="opaque", created_at=created)
         first = self.outbox.poll(device_id="device-a", now=created)
         self.assertEqual(len(first), 1)
-        self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(seconds=59)), [])
-        second = self.outbox.poll(device_id="device-a", now=created + timedelta(seconds=60))
-        self.assertEqual(second[0]["obligation_id"], first[0]["obligation_id"])
+        self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(seconds=60)), [])
         with self.db.connection() as connection:
             row = connection.execute(
-                "SELECT attempt_count,acknowledgement_status FROM notification_outbox WHERE obligation_id=?",
+                "SELECT attempt_count,delivery_status,acknowledgement_status FROM notification_outbox WHERE obligation_id=?",
                 (first[0]["obligation_id"],),
             ).fetchone()
-            self.assertEqual(row["attempt_count"], 2)
+            self.assertEqual(row["attempt_count"], 1)
+            self.assertEqual(row["delivery_status"], "delivered")
             self.assertEqual(row["acknowledgement_status"], "pending")
         self.assertTrue(self.outbox.acknowledge(
             device_id="device-a", obligation_id=first[0]["obligation_id"],
