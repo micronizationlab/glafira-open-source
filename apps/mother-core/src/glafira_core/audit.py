@@ -146,7 +146,7 @@ class AuditJournal:
                          actor_type: str, actor_ref: str) -> None:
         if actor_type != "OWNER":
             raise PermissionError("only the Owner may place an audit legal hold")
-        if not isinstance(hold_id, str) or not hold_id or len(hold_id) > 128:
+        if not isinstance(hold_id, str) or not hold_id or len(hold_id) > 115:
             raise ValueError("hold_id must be a bounded opaque string")
         if not isinstance(actor_ref, str) or not actor_ref or len(actor_ref) > 128:
             raise ValueError("actor_ref must be a bounded opaque string")
@@ -163,7 +163,7 @@ class AuditJournal:
                            actor_type: str, actor_ref: str, released_at: str | None = None) -> bool:
         if actor_type != "OWNER":
             raise PermissionError("only the Owner may release an audit legal hold")
-        if not isinstance(hold_id, str) or not hold_id or len(hold_id) > 128:
+        if not isinstance(hold_id, str) or not hold_id or len(hold_id) > 115:
             raise ValueError("hold_id must be a bounded opaque string")
         if not isinstance(actor_ref, str) or not actor_ref or len(actor_ref) > 128:
             raise ValueError("actor_ref must be a bounded opaque string")
