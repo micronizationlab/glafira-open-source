@@ -15,7 +15,8 @@
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/glf-041-device-rotation-owner-decision-013.json",
-    "docs/evidence/glf-041-device-rotation-owner-decision-013.md"
+    "docs/evidence/glf-041-device-rotation-owner-decision-013.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
   ],
   "acceptance_criteria": [
     "Record option A as accepted: abort old-key rotation, revoke existing Device, re-enroll with new Device ID.",
@@ -28,7 +29,8 @@
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/glf-041-device-rotation-owner-decision-013.json",
-    "docs/evidence/glf-041-device-rotation-owner-decision-013.md"
+    "docs/evidence/glf-041-device-rotation-owner-decision-013.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
   ],
   "forbidden_paths": [
     "apps/**",
