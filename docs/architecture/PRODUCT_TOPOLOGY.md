@@ -11,7 +11,7 @@ This document defines product and authority boundaries. It does not claim that s
 Stage 1 is a local Windows-hosted integration test build. It does **not** require a separate server, rented infrastructure, PostgreSQL, Redis, Docker, Ollama or an LLM.
 
 - **GLAFIRA Server Desktop:** Windows application built with Tauri 2 + React/TypeScript. It provides the UI, navigation, narrow OS integration and lifecycle supervision for Core Lite.
-- **Windows Core Lite:** separate Python 3.12 / FastAPI process hosted on the same Windows computer. It owns shared business logic, policy checks, durable task/operation state and SQLite persistence. It is the sole Stage 1 shared-data authority.
+- **Windows Core Lite:** separate Python 3.14.11 / FastAPI process hosted on the same Windows computer. It owns shared business logic, policy checks, durable task/operation state and SQLite persistence. It is the sole Stage 1 shared-data authority.
 - **SQLite:** durable store owned exclusively by Core Lite. Neither the renderer nor Android accesses the database directly.
 - **GLAFIRA Android:** authenticated client. It owns only explicitly device-local data and a bounded durable outbox; queued work does not become authoritative until Core Lite validates and commits it.
 - **Bridge:** authenticated Android-to-Core Lite transport boundary. The Core Lite listener remains loopback-only until the ADR-0013 pairing, TLS/pinning, authorization and LAN exposure requirements are implemented and verified.
