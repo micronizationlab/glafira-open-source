@@ -61,7 +61,7 @@
 | Device public-key rotation | #1015 merged source evidence | No rotation runtime; old-key exception, allowlist, critical grants and commit boundary remain open |
 | Android TLS/SPKI | #1016 material readiness; #1017 Android dependency inventory; #1007 offline PEM/SPKI parser hardening | Authenticated current/backup SPKI pins and canonical hostname missing; no Android integration |
 | Clock/deadline semantics | #1011 implementation inventory; #1018 candidate contract evidence | UTC wall-clock evidence only; production time authority/rollback/skew policy unselected |
-| Bridge TLS filesystem/Audit | #994 candidate protocol; #1019 current-source reconciliation | Runtime saga integration and cross-resource failure/reconciliation remain open |
+| Bridge TLS filesystem/Audit | #994 candidate protocol; #1019 current-source reconciliation; #1053 Core Lite runtime candidate | PR #1053 adds Audit saga, idempotency, compensation, quarantine and startup reconciliation; not merged, CI/review pending |
 | Audit/Notifications failure injection | #1020 matrix reconciled with Audit/Outbox tests | Core Lite test coverage mapped; production guarantees not inferred |
 
 ### Supersession notes
@@ -77,7 +77,7 @@
 2. Android requires authenticated current/backup SPKI material, canonical hostname, provenance and a separately authorized source-validation path; no Android/Windows build was run.
 3. Device key rotation still needs lost/compromised-old-key policy, transition allowlist, critical-grant classification and an approved commit boundary.
 4. Generic step-up still needs Owner acceptance of every action's tier, proof, freshness, TTL, binding, replay and failure behavior.
-5. Bridge TLS filesystem/Audit saga runtime and crash-reconciliation tests remain open.
+5. Bridge TLS Core Lite saga runtime and crash-reconciliation tests are implemented as a candidate in PR #1053; merge/CI remain pending. Production guarantees remain open.
 6. Core Lite Audit/Notifications tests do not establish production durability or cross-resource atomicity.
 
 041 remains incomplete. 047 and 042 remain paused.
