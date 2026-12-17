@@ -53,3 +53,14 @@ Do not select PostgreSQL or infer a production database from Core Lite SQLite ev
 - **047 and 042 remain paused.**
 - PR #899 remains Draft and unauthorized to merge.
 - This delta supersedes older statements that the policy choices in the table above are still awaiting Owner selection. It does not close the associated implementation or production gates.
+
+
+## 6. Subsequent Owner decisions recorded after delta 011
+
+### 6.1 Device rotation lost-old-key exception
+
+On 2026-12-17 23:29 UTC the Owner selected **Option A — strict fail-closed and new Device enrollment**. Lost, inaccessible or suspected compromised old key cannot bypass old-key proof through continuity recovery or an offline credential. Revoke the old Device using the existing proof contract and enroll a new Device ID. No session or grant transfer. This does not change the accepted planned rotation path with old+new proof, 24-hour transition, stable Device ID, session revocation at commit, permission preservation and critical-grant Owner reapproval.
+
+### 6.2 Step-up scope/factors
+
+Previously accepted Step-up scope: recovery-key change, revoke-all, data export and permission changes. Accepted factor set: password, biometrics or recovery key; recovery additionally requires proof-of-possession and existing-Device confirmation when available. Risk model C remains selected. The exact per-action tier/factor/freshness/TTL/binding/replay/failure matrix in PR #1097 remains pending Owner acceptance.

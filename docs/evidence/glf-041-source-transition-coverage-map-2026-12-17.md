@@ -143,3 +143,14 @@ This supersedes the earlier statement that the Core Lite non-loopback discrepanc
 | Bridge TLS lifecycle | #1058 | Core Lite filesystem/SQLite saga only; production/distributed guarantees open |
 
 **041 remains INCOMPLETE.** DeepSeek control review remains NOT_PERFORMED. 047 and 042 remain paused.
+
+
+## 2026-12-17 controlling Device rotation and Step-up decision delta 013
+
+| Contract | Owner decision | Current implementation status |
+|---|---|---|
+| Planned Device key rotation | Stable Device ID; old+new key proof; 24-hour transition; old key active until commit; revoke all Device sessions at commit; preserve eligible permissions; critical permissions require Owner reapproval | Runtime not yet implemented; exact critical-vs-noncritical grant map still required |
+| Lost/inaccessible/compromised old Device key | **Option A selected:** strict fail-closed; revoke old Device using existing Owner proof and enroll new Device ID; no bypass, continuity exception, offline credential, session or grant transfer | No exception runtime; existing revoke and enrollment contracts are reused |
+| Step-up | Scope: recovery-key change, revoke-all, data export, permission changes. Factors: password, biometrics or recovery key; recovery also requires proof-of-possession and existing-Device confirmation when available. Risk model C selected. | Per-action tier/factor/freshness/TTL/binding/replay/failure matrix remains pending; no generic runtime |
+
+**041 remains INCOMPLETE.** DeepSeek control review remains NOT_PERFORMED. Production authority/persistence remains unselected. 047 and 042 remain paused.

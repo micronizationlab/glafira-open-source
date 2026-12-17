@@ -45,3 +45,6 @@
 - Production authority/persistence: remains a separate reserved decision; this delta makes no selection.
 
 No implementation or architecture approval is inferred from merging the decision packets. 041 remains **INCOMPLETE**.
+
+
+**Superseding decision note:** The Owner selected Device rotation exception Option A on 2026-12-17 23:29 UTC. The earlier statement in this historical delta that A/B/C/D were unselected is superseded by delta 013. The Step-up scope/factor clarification is also recorded in delta 013; per-action matrix acceptance remains pending.

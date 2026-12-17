@@ -922,3 +922,16 @@ See `docs/evidence/glf-041-residual-reconciliation-012.md`. PR #1097 merged the 
 Desktop Store/Window State integration is in PR #1100 and remains subject to required CI and per-SHA Owner approval for workflow changes. The Tauri Community source cache PR #1112 is separate from 041 and is source acquisition only.
 
 Production Audit/Notifications durability and delivery, Android TLS pin/hostname validation, production authority/persistence, fencing and multi-instance semantics remain open. Core Lite Audit/Notification slices are implemented only within the boundaries recorded in delta 010. Do not select PostgreSQL. DeepSeek review remains NOT_PERFORMED; 041 remains INCOMPLETE; 047 and 042 remain paused.
+
+
+## 34. Owner selection of Device rotation exception Option A — delta 013 (2026-12-17)
+
+The Owner selected **Option A — strict fail-closed and new Device enrollment** for a lost, inaccessible or suspected compromised old Device key (2026-12-17 23:29 UTC). No old-key bypass, continuity-recovery exception or offline recovery credential is permitted. Revoke the old Device using the existing revoke proof contract (fresh Owner password, one-time, Owner-session/action/exact-Device-bound, 60-second TTL), then enroll and approve a new Device with a new Device ID. No sessions or grants transfer. If revoke proof cannot be satisfied, the old Device remains blocked.
+
+The accepted planned rotation path is unchanged: preserve Device ID; prove possession of old and new keys; 24-hour transition with old key active until commit; replace key/fingerprint and revoke all Device sessions at commit; preserve eligible permissions; critical permissions remain ineffective until Owner reapproval. Exact critical-vs-noncritical permission classification is still unresolved; do not infer it from permission names or revoke all grants as a substitute.
+
+The Owner's previously accepted Step-up scope is recovery-key change, revoke-all, data export and permission changes. Accepted factor set is password, biometrics or recovery key; recovery additionally requires proof-of-possession and existing-Device confirmation when available. Risk model C remains selected. The per-action tier/factor/freshness/TTL/binding/replay/failure matrix remains pending Owner acceptance; no generic Step-up runtime is authorized.
+
+Other accepted Owner policies and Core Lite evidence remain as recorded in delta 013: Audit retention/access/legal hold/export; Notification recipient snapshot/polling/full-jitter retry/seven-day expiry/separate acknowledgement; seven-day session-family ceiling (#925); policy-revision guard (#921); loopback-only Core Lite isolation (#919/#922); Bridge TLS filesystem/SQLite saga (#1058). Production authority, persistence, database, epoch, fencing and multi-instance semantics remain unselected. Android TLS still lacks authenticated pins, canonical hostname and approved no-build validation path.
+
+**041 remains INCOMPLETE.** DeepSeek control review remains NOT_PERFORMED. 047 and 042 remain paused.
