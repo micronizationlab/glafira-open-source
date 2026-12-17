@@ -285,6 +285,19 @@ class AuditJournalTests(unittest.TestCase):
                     actor_type="OWNER", actor_ref="owner-1", released_at=123,
                 )
 
+    def test_legal_hold_release_rejects_unknown_hold_without_audit_event(self):
+        with self.db.connection() as connection:
+            with self.assertRaises(KeyError):
+                AuditJournal.release_legal_hold(
+                    connection, hold_id="hold-does-not-exist",
+                    actor_type="OWNER", actor_ref="owner-1",
+                    released_at="2026-12-17T10:00:00Z",
+                )
+            event = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='hold-release:hold-does-not-exist'"
+            ).fetchone()
+            self.assertIsNone(event)
+
     def test_legal_hold_release_rolls_back_with_caller_transaction(self):
         with self.db.connection() as connection:
             AuditJournal.place_legal_hold(
