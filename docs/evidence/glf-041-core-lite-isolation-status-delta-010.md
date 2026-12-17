@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Core Lite isolation status delta 010
 
-**Snapshot:** 2026-12-17  
-**Scope:** correct the latest closeout status using already-merged PR #919/#922.  
+**Snapshot:** 2026-12-17
+**Scope:** correct the latest closeout status using already-merged PR #919/#922.
 **Disposition:** OQ-041-015 CLOSED for the Core Lite executable loopback-only network boundary; 041 remains INCOMPLETE.
 
 ## Merged evidence
