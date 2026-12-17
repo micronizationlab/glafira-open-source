@@ -267,6 +267,35 @@ class NotificationOutboxTests(unittest.TestCase):
             self.assertEqual(row["attempt_count"], 1)
 
 
+    def test_ack_can_confirm_prepared_delivery_before_background_marker(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(
+                connection, source_event_id="evt-ack-race",
+                safe_message="A security event needs review",
+                opaque_reference="opaque-ack-race", created_at=created,
+            )
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            item = self.outbox.prepare_poll_in_connection(
+                connection, device_id="device-a", now=created,
+            )[0]
+            self.assertTrue(NotificationOutbox.acknowledge_in_connection(
+                connection, device_id="device-a",
+                obligation_id=item["obligation_id"], now=created,
+            ))
+            self.assertEqual(NotificationOutbox.mark_delivered_in_connection(
+                connection, device_id="device-a",
+                obligation_ids=[item["obligation_id"]], delivered_at=created,
+            ), 0)
+            row = connection.execute(
+                "SELECT delivery_status,acknowledgement_status FROM notification_outbox "
+                "WHERE obligation_id=? AND device_id='device-a'",
+                (item["obligation_id"],),
+            ).fetchone()
+            self.assertEqual(row["delivery_status"], "delivered")
+            self.assertEqual(row["acknowledgement_status"], "acknowledged")
+
     def test_unconfirmed_poll_retries_but_confirmed_delivery_stops_retry(self):
         created = datetime(2026, 1, 1, tzinfo=timezone.utc)
         with self.db.connection() as connection:
