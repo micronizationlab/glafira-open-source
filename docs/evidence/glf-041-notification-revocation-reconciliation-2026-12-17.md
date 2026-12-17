@@ -26,3 +26,26 @@ PR #956 records that only the terminal vocabulary and reconciliation timing for 
 5. Repeated revocation is idempotent and does not rewrite the event-time recipient snapshot.
 
 **Disposition:** observed Core Lite behavior documented; terminal reconciliation timing remains an explicit Owner decision if a new state or scheduler is required.
+
+
+## Current-source reconciliation — 2026-12-17
+
+**Inspected main:** `aa5d172ffd137b4ced459c130a7efa2ef0936cf2`.
+
+`NotificationOutbox.mark_revoked` updates only rows matching the exact Device ID where delivery status is `pending` or `delivered` and acknowledgement status is still `pending`. It changes delivery status to `revoked`; it does not change acknowledgement status, rewrite event-time recipient identity or extend/shorten the fixed expiry. Already acknowledged obligations are left untouched.
+
+The authenticated poll path checks that the exact Device remains trusted before returning obligations. ACK is bound to the exact Device ID and obligation ID. The Device revocation transaction invokes the outbox revocation transition on the same caller-owned SQLite connection. A different/new Device ID does not inherit the prior recipient snapshot.
+
+### Test evidence already present
+
+- `test_revoked_device_cannot_poll_or_acknowledge`
+- `test_revocation_marks_delivered_unacknowledged_obligation_revoked`
+- `test_revocation_does_not_reopen_or_rewrite_acknowledged_obligation`
+- `test_revocation_is_scoped_to_exact_snapshotted_device`
+- `test_event_time_snapshot_does_not_backfill_later_trusted_devices`
+
+### Exact remaining boundary
+
+There is no background reconciliation scheduler or new terminal acknowledgement status in the inspected implementation. Expiry is enforced during polling using the persisted fixed deadline. If the Owner wants a separate terminal reconciliation schedule, archival state or ACK-terminal state after revocation, that is a new policy decision and separate implementation task. Do not invent it here.
+
+Core Lite only; no production delivery guarantee, cross-instance scheduler, database, authority, fencing or retention choice is made. No runtime, schema, API, Android/Windows source/build or CI/workflow change.
