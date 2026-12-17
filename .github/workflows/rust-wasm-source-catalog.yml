@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - "experiments/rust-wasm-source-catalog/**"
-      - "scripts/fetch_portfolio_source_catalog.py"
+      - "scripts/fetch_rust_wasm_source_catalog.py"
       - ".github/workflows/rust-wasm-source-catalog.yml"
   workflow_dispatch:
 
@@ -39,6 +39,10 @@ jobs:
             --catalog experiments/rust-wasm-source-catalog/catalog.json \
             --output "$RUNNER_TEMP/rust-wasm-source-catalog" \
             --workers 4
+
+      - name: Run source-acquisition unit tests
+        run: |
+          python -m unittest discover -s scripts/tests -p 'test_fetch_rust_wasm_source_catalog.py' -v
 
       - name: Publish full source cache
         uses: actions/upload-artifact@v4
