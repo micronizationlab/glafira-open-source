@@ -187,6 +187,25 @@ class BridgeTlsSaga:
             )
         return intent, terminal
 
+    def replay(
+        self, operation_id: str, action: str, values: dict[str, Any]
+    ) -> BridgeTlsOperationResult | None:
+        """Return an existing terminal receipt before external readiness preconditions."""
+        self._validate_operation_id(operation_id)
+        if action not in {"activate", "disable", "retire"}:
+            raise ValueError("Bridge TLS replay action is invalid")
+        fingerprint = self._fingerprint(action, values)
+        with self._lock:
+            existing = self._check_existing(operation_id, action, fingerprint)
+            if existing is None:
+                return None
+            intent, _ = existing
+            return self._result(
+                intent,
+                replayed=True,
+                resource_available=action != "retire",
+            )
+
     def _append_failure(
         self, intent: dict, reason_code: str
     ) -> None:
@@ -561,8 +580,6 @@ class BridgeTlsSaga:
         if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
             raise ValueError("Bridge TLS generation reference is invalid")
         with self._lock:
-            if self.store.active_generation() == generation:
-                raise ValueError("Cannot retire the active Bridge TLS generation")
             fingerprint = self._fingerprint("retire", {"generation": generation})
             existing = self._check_existing(operation_id, "retire", fingerprint)
             if existing is not None:
@@ -574,6 +591,8 @@ class BridgeTlsSaga:
                 except Exception:
                     cleanup_pending = True
                 return self._result(intent, replayed=True, resource_available=False, cleanup_pending=cleanup_pending)
+            if self.store.active_generation() == generation:
+                raise ValueError("Cannot retire the active Bridge TLS generation")
             prior_manifest = self.store.active_configuration()
             prior_generation = prior_manifest.get("generation") if prior_manifest else None
             intent = {
