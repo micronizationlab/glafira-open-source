@@ -24,7 +24,7 @@
     "All writes use the caller-supplied Core Lite SQLite connection; no production authority, persistence or transaction guarantee is claimed."
   ],
   "allowed_paths": [
-    ".autonomy/tasks/active/glf-041-audit-access-export-001.json",
+    ".autonomy/tasks/active/glf-041-audit-access-export-004.json",
     "apps/mother-core/src/glafira_core/audit.py",
     "apps/mother-core/tests/test_audit.py"
   ],
@@ -53,7 +53,7 @@
     "dependency manifests and lockfiles"
   ],
   "required_output_paths": [
-    ".autonomy/tasks/active/glf-041-audit-access-export-001.json",
+    ".autonomy/tasks/active/glf-041-audit-access-export-004.json",
     "apps/mother-core/src/glafira_core/audit.py",
     "apps/mother-core/tests/test_audit.py"
   ],
