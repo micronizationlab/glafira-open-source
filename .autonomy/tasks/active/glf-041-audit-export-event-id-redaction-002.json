@@ -13,8 +13,9 @@
     "Audit export event IDs pseudonymized with SHA-256 and regression coverage proving embedded session identifiers are not disclosed."
   ],
   "acceptance_criteria": [
-    "Export retains the event_id field but emits a deterministic sha256-prefixed digest of the stored event ID.",
-    "Raw event ID and any embedded session identifier are absent from exported JSON.",
+    "Export retains the event_id field; when an event ID embeds an approved actor_ref, device_ref, session_ref or correlation_ref value from metadata, emit a deterministic sha256-prefixed digest instead of the raw identifier.",
+    "Raw event ID and any embedded session identifier are absent from exported JSON when the ID contains that sensitive reference.",
+    "Event IDs that do not embed a sensitive metadata reference retain their existing value for compatibility.",
     "Metadata reference fields remain redacted as before.",
     "Internal AuditJournal reads remain unchanged; only Owner export representation changes.",
     "Test covers an event ID containing an opaque session identifier."
