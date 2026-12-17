@@ -574,3 +574,44 @@ Also merged in this cycle: #932 NotificationOutbox, #937 Audit append failure te
 - Production backup/restore, authority epoch, fencing, multi-instance semantics and PostgreSQL remain unselected.
 
 **041 remains INCOMPLETE.** The implementable Core Lite audit and notification slices have materially advanced, but active PRs and the explicit Owner hard gates remain open. Do not start 047 or 042. SQLite remains a Core Lite dev/test candidate only; no production durability or transaction guarantee is claimed.
+
+
+## 19. Controlling evidence delta — 2026-12-17 (after merge wave #966–#980)
+
+This section supersedes active-work references in sections 15–18.
+
+### Newly merged implementation/evidence
+
+- #961 — Notification snapshot failure injection, including rollback of source marker, snapshot marker and partial recipient rows.
+- #966 — Owner bootstrap, password login, desktop login commit and logout Audit events with fail-closed tests.
+- #972 — Generic step-up Owner acceptance packet; candidate-only, no runtime authorization.
+- #973 — Device key rotation implementation gates; policy remains accepted, implementation remains blocked.
+- #974 — Exact current/backup SPKI pin material readiness packet; no pins fabricated.
+- #975 — Notification revocation terminal-state reconciliation evidence.
+- #976 — Bridge TLS filesystem/SQLite Audit boundary evidence; no false atomicity claim.
+- #979 — Authenticated Device notification poll/ACK, exact session-bound Device identity and response-safe retry behavior.
+- #980 — Regression tests for all Owner-approved Audit retention periods.
+- #958/#959/#964/#965/#967/#932/#937/#949 remain merged as previously recorded.
+
+### Active Core Lite PRs at this snapshot
+
+| PR | Scope | Current state |
+|---|---|---|
+| #970 | Audit retention purge with legal holds | Open; fixing/rerunning Core Lite test suite after a missing test import was found. |
+| #978 | Audit reader/export failure injection | Open; current revision uses SQLite trigger-based failures; required checks running. |
+| #982 | Device revocation reconciles existing notification obligations | Open; task contract corrected on a fresh successor branch; required checks running. |
+| #983 | Hash event IDs in Owner Audit exports to prevent embedded session-ref leakage | Open; required checks running. |
+
+Earlier #962 and #977/#981 attempts are closed/superseded and are not completion evidence.
+
+### Remaining hard gates and explicit non-decisions
+
+1. OQ-041-001 authority/fencing/production persistence remains unresolved and unselected.
+2. OQ-041-009 generic step-up has a candidate acceptance packet, but no per-action tier/factor/freshness/TTL/replay/critical-permission map is accepted; no runtime may be inferred.
+3. OQ-041-010 Device key rotation policy is fixed, but transition allowlist and authority/persistence/commit boundary remain unresolved; lost-old-key path remains fail-closed.
+4. OQ-041-012 TLS pinning direction is fixed, but authenticated current+backup SPKI pins, canonical hostname and permitted Android source-validation path remain absent.
+5. Bridge TLS Audit integration remains blocked by filesystem/SQLite cross-resource commit and crash-reconciliation semantics.
+6. Notification source mapping is accepted for Owner recovery start/completion only; no additional event families are promoted without an accepted mapping. Device revocation reconciliation is a separate cleanup of already-snapshotted obligations, not a new notification source.
+7. PR #899 remains Draft; no backup/restore approval or completion claim.
+
+**041 remains INCOMPLETE.** Finish #970/#978/#982/#983 with required checks green and unchanged heads. Do not start 047 or 042. SQLite remains Core Lite-only; do not select PostgreSQL, authority epoch, fencing, multi-instance or production transaction semantics. Protected paths, Android Ed25519 anomaly and Android/Windows build prohibitions remain untouched.
