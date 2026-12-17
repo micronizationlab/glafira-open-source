@@ -46,7 +46,7 @@
     .nav-item.active{color:var(--brand-lacquer);border-color:rgba(255,255,255,.97);background:radial-gradient(ellipse at 28% 10%,#fff 0%,rgba(255,255,255,.76) 24%,transparent 56%),linear-gradient(180deg,#fff 0%,var(--brand-soft) 46%,var(--brand-edge) 100%);box-shadow:inset 0 2px 0 #fff,inset 0 -10px 18px rgba(21,128,61,.14),0 12px 24px var(--brand-shadow),0 2px 6px rgba(15,23,42,.10);text-shadow:0 1px 0 rgba(255,255,255,.98),0 -1px 1px rgba(15,23,42,.34),0 2px 3px rgba(15,23,42,.12)}
     .nav-item.active:active{transform:translateY(1px) scale(.99);box-shadow:inset 0 4px 10px rgba(15,23,42,.18),inset 0 -1px 0 rgba(255,255,255,.66),0 4px 10px rgba(15,23,42,.10)}
     .nav-icon{width:20px;height:20px;border-radius:8px;background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.96),rgba(255,255,255,.38) 45%,transparent 72%),linear-gradient(180deg,#e2e8f0,#cbd5e1);box-shadow:inset 0 1px 0 rgba(255,255,255,.96),inset 0 -2px 5px rgba(15,23,42,.08),0 2px 5px rgba(15,23,42,.08)}
-    .nav-item.active .nav-icon{background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.98),rgba(255,255,255,.48) 45%,transparent 72%),linear-gradient(180deg,#bbf7d0,#4ade80);box-shadow:inset 0 1px 0 rgba(255,255,255,.96),inset 0 -2px 6px rgba(21,128,61,.16),0 3px 8px rgba(21,128,61,.16)}
+    .nav-item.active .nav-icon{background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.98),rgba(255,255,255,.58) 45%,transparent 72%),linear-gradient(180deg,#fff,#e7edf5);box-shadow:inset 0 1px 0 rgba(255,255,255,.98),inset 0 -2px 6px rgba(15,23,42,.08),0 2px 5px rgba(15,23,42,.06)}
     .content{padding:20px 22px}
     .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
     .h1{margin:0 0 5px;font-size:24px;line-height:1.18;font-weight:860;letter-spacing:-.02em;color:var(--ink);text-shadow:0 1px 0 rgba(255,255,255,.94)}
@@ -81,7 +81,7 @@
     .android-frame{max-width:390px;width:100%;margin:0 auto;border-radius:34px}
     .phone-screen{position:relative;z-index:1;min-height:575px;padding:14px;background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(248,250,252,.62))}
     .phone-header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-    .flower{width:36px;height:36px;flex:0 0 auto;filter:drop-shadow(0 4px 8px rgba(21,128,61,.18))}
+    .flower{width:36px;height:36px;flex:0 0 auto;filter:drop-shadow(0 4px 8px rgba(21,128,61,.18))}\n    .brand-mark{width:30px;height:30px;flex:0 0 auto;filter:drop-shadow(0 3px 6px rgba(21,128,61,.16))}
     .phone-title{font-size:18px;font-weight:880;letter-spacing:-.02em;color:var(--ink);text-shadow:0 1px 0 rgba(255,255,255,.94)}
     .phone-sub{margin-top:2px;font-size:12px;color:var(--muted);text-shadow:0 1px 0 rgba(255,255,255,.86)}
     .segmented{display:flex;gap:6px;padding:5px;margin-bottom:14px;border-radius:18px}
@@ -124,7 +124,35 @@
 <body data-concept-version="porcelain-v3.3-single-file">
   <div class="board">
     <section class="frame" aria-label="GLAFIRA Desktop concept">
-      <div class="frame-head"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="frame-title">GLAFIRA Mother Desktop</span><span class="spacer"></span><span class="version-marker">porcelain v3.3</span><span class="badge ok">Mother Core · server connected</span><span class="badge info">Core Lite: dev/test harness</span><span class="badge info">Owner session active</span></div>
+      <div class="frame-head"><svg class="brand-mark" width="36" height="36" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="glafira-desktop-title glafira-desktop-desc"><title id="glafira-desktop-title">GLAFIRA original five-petal flower</title><desc id="glafira-desktop-desc">Faithful SVG rendering of the owner-approved Compose Canvas logo: five overlapping glossy green circular petals with individual radial shading and highlights around a warm pale center.</desc><defs>
+    <radialGradient id="glafira-desktop-petal0" gradientUnits="userSpaceOnUse" cx="43.84" cy="26.4" r="37.4" fx="43.84" fy="26.4">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-desktop-petal1" gradientUnits="userSpaceOnUse" cx="60" cy="38.15" r="37.4" fx="60" fy="38.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-desktop-petal2" gradientUnits="userSpaceOnUse" cx="53.82" cy="57.15" r="37.4" fx="53.82" fy="57.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-desktop-petal3" gradientUnits="userSpaceOnUse" cx="33.86" cy="57.15" r="37.4" fx="33.86" fy="57.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-desktop-petal4" gradientUnits="userSpaceOnUse" cx="27.68" cy="38.15" r="37.4" fx="27.68" fy="38.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+  </defs><g>
+    <circle cx="50" cy="33" r="22" fill="url(#glafira-desktop-petal0)"/>
+    <circle cx="43.84" cy="26.4" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="66.16" cy="44.75" r="22" fill="url(#glafira-desktop-petal1)"/>
+    <circle cx="60" cy="38.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="59.98" cy="63.75" r="22" fill="url(#glafira-desktop-petal2)"/>
+    <circle cx="53.82" cy="57.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="40.02" cy="63.75" r="22" fill="url(#glafira-desktop-petal3)"/>
+    <circle cx="33.86" cy="57.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="33.84" cy="44.75" r="22" fill="url(#glafira-desktop-petal4)"/>
+    <circle cx="27.68" cy="38.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="50" cy="50" r="7" fill="#FFF3C6"/>
+  </g></svg><span class="frame-title">GLAFIRA · Mother Desktop</span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="spacer"></span><span class="version-marker">porcelain v3.3</span><span class="badge ok">Mother Core · server connected</span><span class="badge info">Core Lite: dev/test harness</span><span class="badge info">Owner session active</span></div>
       <div class="desktop-body">
         <aside class="sidebar">
           <div class="nav-group"><div class="nav-label">Workspace</div><div class="nav-item active" tabindex="0"><span class="nav-icon"></span><span>Overview</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Tasks</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Memory</span></div><div class="nav-item" tabindex="0"><span class="nav-icon"></span><span>Bridge</span></div></div>
@@ -184,7 +212,35 @@
       </section>
       <section class="frame android-frame" aria-label="GLAFIRA Android Pairing concept">
         <div class="frame-head"><span class="frame-title">Android · Pairing</span><span class="spacer"></span><span class="badge danger">owner action</span></div>
-        <div class="phone-screen"><div class="phone-header"><div><div class="phone-title">Pair device</div><div class="phone-sub">QR payload · explicit confirmation · no silent trust</div></div></div>
+        <div class="phone-screen"><div class="phone-header"><svg class="flower" width="36" height="36" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="glafira-pairing-title glafira-pairing-desc"><title id="glafira-pairing-title">GLAFIRA original five-petal flower</title><desc id="glafira-pairing-desc">Faithful SVG rendering of the owner-approved Compose Canvas logo: five overlapping glossy green circular petals with individual radial shading and highlights around a warm pale center.</desc><defs>
+    <radialGradient id="glafira-pairing-petal0" gradientUnits="userSpaceOnUse" cx="43.84" cy="26.4" r="37.4" fx="43.84" fy="26.4">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-pairing-petal1" gradientUnits="userSpaceOnUse" cx="60" cy="38.15" r="37.4" fx="60" fy="38.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-pairing-petal2" gradientUnits="userSpaceOnUse" cx="53.82" cy="57.15" r="37.4" fx="53.82" fy="57.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-pairing-petal3" gradientUnits="userSpaceOnUse" cx="33.86" cy="57.15" r="37.4" fx="33.86" fy="57.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+    <radialGradient id="glafira-pairing-petal4" gradientUnits="userSpaceOnUse" cx="27.68" cy="38.15" r="37.4" fx="27.68" fy="38.15">
+      <stop offset="0" stop-color="#DDF5AC"/><stop offset=".5" stop-color="#83BF46"/><stop offset="1" stop-color="#3E6F20"/>
+    </radialGradient>
+  </defs><g>
+    <circle cx="50" cy="33" r="22" fill="url(#glafira-pairing-petal0)"/>
+    <circle cx="43.84" cy="26.4" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="66.16" cy="44.75" r="22" fill="url(#glafira-pairing-petal1)"/>
+    <circle cx="60" cy="38.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="59.98" cy="63.75" r="22" fill="url(#glafira-pairing-petal2)"/>
+    <circle cx="53.82" cy="57.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="40.02" cy="63.75" r="22" fill="url(#glafira-pairing-petal3)"/>
+    <circle cx="33.86" cy="57.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="33.84" cy="44.75" r="22" fill="url(#glafira-pairing-petal4)"/>
+    <circle cx="27.68" cy="38.15" r="4.4" fill="#fff" fill-opacity=".22"/>
+    <circle cx="50" cy="50" r="7" fill="#FFF3C6"/>
+  </g></svg><div><div class="phone-title">Pair device</div><div class="phone-sub">QR payload · explicit confirmation · no silent trust</div></div></div>
           <div class="qr-box">Camera preview placeholder.<br />Scan Desktop QR to request scoped device session.</div>
           <article class="pair-card" style="margin-top:12px"><div class="note-title">Desktop request</div><div class="note-text">win-local · Ed25519 fingerprint · scopes: bridge.read, outbox.write</div><div class="meta-row"><span>TLS pin: backup available</span><span class="badge info">review</span></div><div class="actions"><button class="btn primary" type="button"><span>Confirm pairing</span></button><button class="btn secondary" type="button"><span>Reject</span></button></div></article>
           <div class="privacy-note" style="margin-top:12px">Pairing does not grant Core authority. Sessions remain revocable.</div>
