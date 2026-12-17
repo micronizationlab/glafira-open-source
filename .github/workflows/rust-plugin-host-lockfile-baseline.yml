@@ -1,0 +1,221 @@
+name: Rust plugin host lockfile promotion
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful PR Gate run that generated the lockfile artifact
+        required: true
+        type: string
+        default: "50109028751"
+      artifact_id:
+        description: Exact Rust plugin host lockfile artifact ID
+        required: true
+        type: string
+        default: "17142865794"
+      artifact_digest:
+        description: Exact GitHub artifact SHA-256 digest
+        required: true
+        type: string
+        default: "sha256:c0abac8c6dc52f68edbacef65f1b795e863c37c2d3e65eb57ed70bf684bbc073"
+      source_sha:
+        description: Exact source commit SHA
+        required: true
+        type: string
+        default: "7a5abb085e098407b4fe10faa0cd2bbf5e07c284"
+      source_branch:
+        description: Exact source branch
+        required: true
+        type: string
+        default: "plugins/rust-wasm-host-v1-1059"
+      target_branch:
+        description: Existing open PR branch to receive Cargo.lock
+        required: true
+        type: string
+        default: "plugins/rust-wasm-host-v1-1059"
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: rust-plugin-lockfile-promotion-${{ inputs.target_branch }}
+  cancel-in-progress: false
+
+jobs:
+  validate-candidate:
+    name: rust-plugin-lockfile-read-only-validation
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      ready: ${{ steps.validate.outputs.ready }}
+      branch_sha: ${{ steps.validate.outputs.branch_sha }}
+      pr_number: ${{ steps.validate.outputs.pr_number }}
+    steps:
+      - name: Checkout trusted main workflow tests
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up Python for static workflow tests
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Test lockfile promotion workflow contract
+        run: python -m unittest scripts.tests.test_rust_plugin_lockfile_promotion_workflow
+
+      - name: Verify exact source run, artifact and target PR (read-only)
+        id: validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact_name="GLAFIRA-Rust-Plugin-Host-Cargo-Lock"
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ && "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          git check-ref-format --branch "$SOURCE_BRANCH"
+          git check-ref-format --branch "$TARGET_BRANCH"
+          test "$TARGET_BRANCH" != "main"
+
+          run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          test "$(jq -r '.name' <<<"$run_json")" = "PR Gate"
+          test "$(jq -r '.event' <<<"$run_json")" = "pull_request"
+          test "$(jq -r '.head_sha' <<<"$run_json")" = "$SOURCE_SHA"
+          test "$(jq -r '.head_branch' <<<"$run_json")" = "$SOURCE_BRANCH"
+          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+          test "$(jq -r '.head_repository.full_name // ""' <<<"$run_json")" = "$GITHUB_REPOSITORY"
+
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts" > "$RUNNER_TEMP/artifacts.json"
+          count="$(jq --argjson id "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" --arg name "$artifact_name" '[.artifacts[] | select(.id == $id and .name == $name and .digest == $digest and .expired == false)] | length' "$RUNNER_TEMP/artifacts.json")"
+          test "$count" = "1"
+
+          owner="${GITHUB_REPOSITORY%%/*}"
+          gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$owner:$TARGET_BRANCH&base=main" > "$RUNNER_TEMP/prs.json"
+          test "$(jq 'length' "$RUNNER_TEMP/prs.json")" = "1"
+          pr_number="$(jq -r '.[0].number' "$RUNNER_TEMP/prs.json")"
+          branch_sha="$(jq -r '.[0].head.sha' "$RUNNER_TEMP/prs.json")"
+          [[ "$branch_sha" =~ ^[0-9a-f]{40}$ ]]
+
+          source_manifest="$(gh api "repos/$GITHUB_REPOSITORY/contents/apps/plugin-host-rs/Cargo.toml?ref=$SOURCE_SHA" --jq '.sha')"
+          target_manifest="$(gh api "repos/$GITHUB_REPOSITORY/contents/apps/plugin-host-rs/Cargo.toml?ref=$branch_sha" --jq '.sha')"
+          test "$source_manifest" = "$target_manifest"
+          if gh api "repos/$GITHUB_REPOSITORY/contents/apps/plugin-host-rs/Cargo.lock?ref=$branch_sha" >/dev/null 2>&1; then
+            echo "Refusing to overwrite an existing Cargo.lock"
+            exit 1
+          fi
+          {
+            echo "ready=true"
+            echo "branch_sha=$branch_sha"
+            echo "pr_number=$pr_number"
+          } >> "$GITHUB_OUTPUT"
+
+  promote-reviewed-candidate:
+    name: rust-plugin-lockfile-privileged-promotion
+    needs: validate-candidate
+    if: ${{ needs.validate-candidate.outputs.ready == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: rust-plugin-lockfile-writer-${{ needs.validate-candidate.outputs.pr_number }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Checkout validated target PR branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ inputs.target_branch }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Revalidate live PR and source artifact before write
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_SHA: ${{ needs.validate-candidate.outputs.branch_sha }}
+          PR_NUMBER: ${{ needs.validate-candidate.outputs.pr_number }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_BRANCH: ${{ inputs.source_branch }}
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BRANCH_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/live-pr.json"
+          test "$(jq -r '.state' "$RUNNER_TEMP/live-pr.json")" = "open"
+          test "$(jq -r '.head.ref' "$RUNNER_TEMP/live-pr.json")" = "$TARGET_BRANCH"
+          test "$(jq -r '.head.sha' "$RUNNER_TEMP/live-pr.json")" = "$BRANCH_SHA"
+          test "$(jq -r '.base.ref' "$RUNNER_TEMP/live-pr.json")" = "main"
+          run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          test "$(jq -r '.name' <<<"$run_json")" = "PR Gate"
+          test "$(jq -r '.event' <<<"$run_json")" = "pull_request"
+          test "$(jq -r '.head_sha' <<<"$run_json")" = "$SOURCE_SHA"
+          test "$(jq -r '.head_branch' <<<"$run_json")" = "$SOURCE_BRANCH"
+          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+          test "$(jq -r '.head_repository.full_name // ""' <<<"$run_json")" = "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts" > "$RUNNER_TEMP/artifacts.json"
+          count="$(jq --argjson id "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" '[.artifacts[] | select(.id == $id and .name == "GLAFIRA-Rust-Plugin-Host-Cargo-Lock" and .digest == $digest and .expired == false)] | length' "$RUNNER_TEMP/artifacts.json")"
+          test "$count" = "1"
+          source_manifest="$(gh api "repos/$GITHUB_REPOSITORY/contents/apps/plugin-host-rs/Cargo.toml?ref=$SOURCE_SHA" --jq '.sha')"
+          target_manifest="$(gh api "repos/$GITHUB_REPOSITORY/contents/apps/plugin-host-rs/Cargo.toml?ref=$BRANCH_SHA" --jq '.sha')"
+          test "$source_manifest" = "$target_manifest"
+
+      - name: Download and verify exact Cargo.lock artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/rust-plugin-lock.zip"
+          gh api --method GET -H "Accept: application/vnd.github+json" "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
+          printf '%s  %s\n' "${ARTIFACT_DIGEST#sha256:}" "$archive" | sha256sum --check --status
+          test "$(unzip -Z1 "$archive")" = "Cargo.lock"
+          mkdir -p "$RUNNER_TEMP/candidate"
+          unzip -q "$archive" -d "$RUNNER_TEMP/candidate"
+          test -f "$RUNNER_TEMP/candidate/Cargo.lock"
+          test ! -L "$RUNNER_TEMP/candidate/Cargo.lock"
+          test -s "$RUNNER_TEMP/candidate/Cargo.lock"
+
+      - name: Validate locked metadata and commit only Cargo.lock
+        env:
+          BRANCH_SHA: ${{ needs.validate-candidate.outputs.branch_sha }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BRANCH_SHA"
+          git show "$SOURCE_SHA:apps/plugin-host-rs/Cargo.toml" > "$RUNNER_TEMP/source-manifest"
+          cmp -s "$RUNNER_TEMP/source-manifest" apps/plugin-host-rs/Cargo.toml
+          test ! -e apps/plugin-host-rs/Cargo.lock
+          install -D -m 0644 "$RUNNER_TEMP/candidate/Cargo.lock" apps/plugin-host-rs/Cargo.lock
+          rustup toolchain install 1.100.1 --profile minimal
+          cargo +1.100.1 metadata --manifest-path apps/plugin-host-rs/Cargo.toml --format-version 1 --locked > "$RUNNER_TEMP/cargo-metadata.json"
+          git diff --check
+          git add apps/plugin-host-rs/Cargo.lock
+          test "$(git diff --cached --name-only)" = "apps/plugin-host-rs/Cargo.lock"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -s -m "chore(plugins): promote reviewed Rust host Cargo.lock"
+          git push origin HEAD:"${{ inputs.target_branch }}"
