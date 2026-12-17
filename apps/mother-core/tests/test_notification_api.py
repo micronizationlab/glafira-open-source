@@ -109,6 +109,8 @@ class AuthenticatedNotificationApiTests(unittest.TestCase):
         self.assertEqual(item["obligation_id"], obligation_id)
         self.assertEqual(item["safe_message"], "A security event needs review")
         self.assertEqual(item["opaque_reference"], "opaque-event-ref")
+        self.assertNotIn("device_id", item)
+        self.assertNotIn("token", str(item).lower())
 
         wrong_device_ack = self.client.post(
             f"/devices/notifications/{obligation_id}/ack", headers=headers_b
