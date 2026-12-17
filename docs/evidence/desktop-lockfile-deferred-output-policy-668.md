@@ -1,7 +1,7 @@
 # Desktop lockfile deferred-output policy — implementation preflight
 
-**Issue:** #668  
-**Task:** desktop-lockfile-deferred-output-policy-668  
+**Issue:** #668
+**Task:** desktop-lockfile-deferred-output-policy-668
 **Reviewed main:** 88d361ff5ef5ed80e31fc4d80e974d524ebcf65d
 
 ## Problem
