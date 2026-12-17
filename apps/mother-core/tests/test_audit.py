@@ -504,8 +504,11 @@ class AuditJournalTests(unittest.TestCase):
                 connection, hold_id="hold-purge-1", selector={"event_id": "evt-held"},
                 actor_type="OWNER", actor_ref="owner-1",
             )
+            exact_expiry = connection.execute(
+                "SELECT retention_until FROM audit_events WHERE event_id='evt-expired'"
+            ).fetchone()["retention_until"]
             purged = AuditJournal.purge_expired(
-                connection, purge_id="purge-run-1", now="2026-12-17T00:00:00Z"
+                connection, purge_id="purge-run-1", now=exact_expiry
             )
             self.assertEqual(purged, 1)
             held = connection.execute(
@@ -539,7 +542,7 @@ class AuditJournalTests(unittest.TestCase):
                 released_at="2026-12-17T00:00:00Z",
             ))
             purged = AuditJournal.purge_expired(
-                connection, purge_id="purge-run-2", now="2026-12-17T00:00:00Z"
+                connection, purge_id="purge-run-2", now=exact_expiry
             )
             self.assertEqual(purged, 1)
             self.assertIsNone(connection.execute(
