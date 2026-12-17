@@ -1,7 +1,7 @@
 # GLF-BLK candidate: Clock and deadline semantics
 
-**Status:** Candidate / evidence intake only. Not accepted as an architecture decision or implementation authorization.  
-**Workstream:** GLAFIRA 041 cross-cutting Core contracts  
+**Status:** Candidate / evidence intake only. Not accepted as an architecture decision or implementation authorization.
+**Workstream:** GLAFIRA 041 cross-cutting Core contracts
 **Authority boundary:** Mother Core remains the sole authority. Core Lite is a dev/test harness only.
 
 ## Why this candidate surfaced now
