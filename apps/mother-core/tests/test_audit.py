@@ -41,6 +41,25 @@ class AuditJournalTests(unittest.TestCase):
             ).fetchone()
             self.assertIsNone(row)
 
+    def test_audit_timestamp_requires_offset_and_normalizes_to_utc(self):
+        with self.db.connection() as connection:
+            with self.assertRaises(ValueError):
+                AuditJournal.append(connection, event_id="evt-naive", event_class="SECURITY",
+                                    event_type="session.created", metadata={}, occurred_at="2026-01-01T12:00:00")
+            AuditJournal.append(connection, event_id="evt-offset", event_class="SECURITY",
+                                event_type="session.created", metadata={},
+                                occurred_at="2026-01-01T13:00:00+01:00")
+            row = connection.execute(
+                "SELECT occurred_at FROM audit_events WHERE event_id='evt-offset'"
+            ).fetchone()
+            self.assertEqual(row["occurred_at"], "2026-01-01T12:00:00.000Z")
+
+    def test_audit_policy_revision_rejects_boolean(self):
+        with self.db.connection() as connection:
+            with self.assertRaises(ValueError):
+                AuditJournal.append(connection, event_id="evt-bool-revision", event_class="SECURITY",
+                                    event_type="session.created", metadata={}, policy_revision=True)
+
     def test_authority_retention_is_seven_calendar_years(self):
         with self.db.connection() as connection:
             AuditJournal.append(connection, event_id="evt-authority", event_class="AUTHORITY",
