@@ -47,4 +47,4 @@
 ## Desktop login handoff evidence
 
 - #998 — source inventory of Owner Desktop login handoff failure paths; merged as documentation only. It does not authorize additional Audit event types.
-- #995 — checked Owner password failures and cooldown denials as SECURITY Audit events; active Core Lite implementation and test PR.
+- #1000 — checked Owner password failures and cooldown denials as SECURITY Audit events; active Core Lite implementation and test PR (successor to stale-base #995).
