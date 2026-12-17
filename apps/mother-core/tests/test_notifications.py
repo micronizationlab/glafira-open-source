@@ -53,6 +53,13 @@ class NotificationOutboxTests(unittest.TestCase):
                 safe_message="A security event needs review", opaque_reference="ref-1"), 0)
         self.assertEqual(len(self.outbox.poll(device_id="device-a")), 1)
         self.assertEqual(self.outbox.poll(device_id="device-c"), [])
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT safe_message,opaque_reference FROM notification_outbox "
+                "WHERE source_event_id='evt-1' AND device_id='device-a'"
+            ).fetchone()
+            self.assertEqual(row["safe_message"], "A security event needs review")
+            self.assertEqual(row["opaque_reference"], "ref-1")
 
     def test_delivery_and_acknowledgement_are_separate_and_device_scoped(self):
         now = datetime.now(timezone.utc)
