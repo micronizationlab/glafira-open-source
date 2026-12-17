@@ -34,6 +34,9 @@ from .identity import (
     IdentityPairingLimitError,
     IdentityRecoveryExpiredError,
     IdentityRecoveryReceiptUnavailableError,
+    IdentityOwnerRecoveryTooEarlyError,
+    IdentityOwnerRecoveryProofRequiredError,
+    IdentityOwnerRecoveryProofInvalidError,
     IdentitySessionInvalidError,
     IdentitySessionLimitError,
     IdentityDeviceSessionInvalidError,
@@ -564,11 +567,18 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_BRIDGE_BODY_REQUEST_SLOTS
         elif path == "/auth/logout":
             request_slots = _AUTH_LOGOUT_REQUEST_SLOTS
+        elif path == "/auth/recovery-key/rotate":
+            request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
         elif path in {
             "/auth/sessions/recover/status",
         }:
             request_slots = _AUTH_RECOVERY_STATUS_REQUEST_SLOTS
-        elif path == "/auth/sessions/recover":
+        elif path in {
+            "/auth/sessions/recover",
+            "/auth/recovery/start",
+            "/auth/recovery/challenge",
+            "/auth/recovery/complete",
+        }:
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
         elif path == "/devices/claim":
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
@@ -577,7 +587,7 @@ class RequestBodyLimitMiddleware:
         elif path.startswith("/bridge/v1/"):
             request_slots = _AUTH_BRIDGE_BODY_REQUEST_SLOTS
         elif (
-            path in {"/devices/pairing", "/devices/pairing/cancel"}
+            path in {"/devices/pairing", "/devices/pairing/cancel", "/auth/recovery-key/rotate"}
             or path.startswith("/bridge/tls/")
             or (path.startswith("/devices/") and path.endswith(("/approve", "/revoke", "/revoke-proof")))
         ):
@@ -811,6 +821,29 @@ class SessionRecoveryBody(BaseModel):
 class SessionRecoveryStatusBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     recovery_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class OwnerRecoveryStartBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    recovery_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    recovery_key: str = Field(min_length=40, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class OwnerRecoveryChallengeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    recovery_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    recovery_key: str = Field(min_length=40, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    device_id: str = Field(min_length=16, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class OwnerRecoveryCompleteBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    recovery_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    recovery_key: str = Field(min_length=40, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    new_password: str = Field(min_length=12, max_length=1024)
+    device_id: str | None = Field(default=None, min_length=16, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
+    challenge_id: str | None = Field(default=None, min_length=24, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    signature: str | None = Field(default=None, min_length=80, max_length=128)
 
 
 class OwnerLoginBody(BaseModel):
@@ -1195,8 +1228,10 @@ def create_identity_router(
     async def setup_owner(
         body: PasswordBody,
         request: Request,
+        response: Response,
         setup_token: str | None = Header(default=None, alias="X-GLAFIRA-Setup-Token"),
     ):
+        response.headers["Cache-Control"] = "no-store"
         if not setup_token_state.available():
             raise HTTPException(status_code=503, detail="Trusted setup channel is not configured")
         try:
@@ -1206,7 +1241,9 @@ def create_identity_router(
         if not setup_token_state.matches(provided_token):
             raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
         try:
-            await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).setup_owner, body.password)
+            recovery_key = await _run_auth(
+                _AUTH_GENERAL_EXECUTOR, _store(request).setup_owner, body.password
+            )
         except IdentityBusyError as error:
             raise HTTPException(
                 status_code=503,
@@ -1221,7 +1258,42 @@ def create_identity_router(
         except ValueError as error:
             raise HTTPException(status_code=400, detail="Owner password is invalid") from error
         setup_token_state.consume()
-        return {"initialized": True}
+        return {"initialized": True, "recovery_key": recovery_key}
+
+    @router.post("/auth/recovery-key/rotate")
+    async def rotate_owner_recovery_key(
+        body: PasswordBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Replace the owner-held recovery key after fresh owner authentication."""
+        response.headers["Cache-Control"] = "no-store"
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_REVOKE_EXECUTOR
+        )
+        try:
+            recovery_key = await _run_auth(
+                _AUTH_RECOVERY_EXECUTOR,
+                _store(request).rotate_owner_recovery_key,
+                owner_token,
+                body.password,
+            )
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Recovery-key rotation is temporarily unavailable",
+                headers={"Retry-After": "1"},
+            ) from error
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail="Recovery-key rotation input is invalid") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if recovery_key is None:
+            raise HTTPException(status_code=403, detail="Owner password verification failed")
+        return {"recovery_key": recovery_key}
 
     @router.post("/auth/login")
     async def login_owner(
@@ -1488,6 +1560,127 @@ def create_identity_router(
                 detail="Recovery receipt expired; start a new recovery operation",
             )
         return receipt
+    @router.post("/auth/recovery/start", status_code=202)
+    async def start_owner_recovery(
+        body: OwnerRecoveryStartBody,
+        request: Request,
+        response: Response,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        if idempotency_key != body.recovery_id:
+            raise HTTPException(status_code=400, detail="Idempotency-Key must match recovery_id")
+        try:
+            result = await _run_auth(
+                _AUTH_RECOVERY_EXECUTOR,
+                _store(request).start_owner_recovery,
+                body.recovery_key,
+                body.recovery_id,
+            )
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Owner recovery is temporarily unavailable",
+                headers={"Retry-After": "1"},
+            ) from error
+        except IdentityRecoveryReceiptUnavailableError as error:
+            raise HTTPException(status_code=503, detail="Owner recovery state is unavailable") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if result is None:
+            raise HTTPException(status_code=401, detail="Recovery credentials are invalid")
+        return result
+
+    @router.post("/auth/recovery/challenge", status_code=201)
+    async def create_owner_recovery_challenge(
+        body: OwnerRecoveryChallengeBody,
+        request: Request,
+        response: Response,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        if idempotency_key != body.recovery_id:
+            raise HTTPException(status_code=400, detail="Idempotency-Key must match recovery_id")
+        try:
+            result = await _run_auth(
+                _AUTH_RECOVERY_EXECUTOR,
+                _store(request).create_owner_recovery_challenge,
+                body.recovery_key,
+                body.recovery_id,
+                body.device_id,
+            )
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Owner recovery is temporarily unavailable",
+                headers={"Retry-After": "1"},
+            ) from error
+        except IdentityOwnerRecoveryTooEarlyError as error:
+            raise HTTPException(
+                status_code=425,
+                detail="The 24-hour recovery delay has not elapsed",
+                headers={"Retry-After": str(error.remaining_seconds)},
+            ) from error
+        except IdentityOwnerRecoveryProofInvalidError as error:
+            raise HTTPException(status_code=403, detail="Trusted-device proof is unavailable") from error
+        except IdentityRecoveryReceiptUnavailableError as error:
+            raise HTTPException(status_code=503, detail="Owner recovery state is unavailable") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if result is None:
+            raise HTTPException(status_code=401, detail="Recovery credentials are invalid")
+        return result
+
+    @router.post("/auth/recovery/complete")
+    async def complete_owner_recovery(
+        body: OwnerRecoveryCompleteBody,
+        request: Request,
+        response: Response,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        if idempotency_key != body.recovery_id:
+            raise HTTPException(status_code=400, detail="Idempotency-Key must match recovery_id")
+        try:
+            result = await _run_auth(
+                _AUTH_RECOVERY_EXECUTOR,
+                _store(request).complete_owner_recovery,
+                body.recovery_key,
+                body.recovery_id,
+                body.new_password,
+                body.device_id,
+                body.challenge_id,
+                body.signature,
+            )
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Owner recovery is temporarily unavailable",
+                headers={"Retry-After": "1"},
+            ) from error
+        except IdentityOwnerRecoveryTooEarlyError as error:
+            raise HTTPException(
+                status_code=425,
+                detail="The 24-hour recovery delay has not elapsed",
+                headers={"Retry-After": str(error.remaining_seconds)},
+            ) from error
+        except IdentityOwnerRecoveryProofRequiredError as error:
+            raise HTTPException(status_code=409, detail="A trusted-device proof is required") from error
+        except IdentityOwnerRecoveryProofInvalidError as error:
+            raise HTTPException(status_code=403, detail="Trusted-device proof is invalid or expired") from error
+        except IdentityRecoveryReceiptUnavailableError as error:
+            raise HTTPException(status_code=503, detail="Owner recovery state is unavailable") from error
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail="New owner password is invalid") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if result is None:
+            raise HTTPException(status_code=401, detail="Recovery credentials are invalid")
+        _forget_validated_owner_token_fingerprints(
+            result.pop("_revoked_token_fingerprints", ())
+        )
+        return result
+
     @router.post("/auth/logout", status_code=204)
     async def logout_owner(
         request: Request,
