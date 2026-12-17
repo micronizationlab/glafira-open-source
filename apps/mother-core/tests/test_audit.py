@@ -211,5 +211,104 @@ class AuditJournalTests(unittest.TestCase):
             self.assertEqual([row["event_type"] for row in rows], ["session.created"])
 
 
+    def test_legal_hold_selector_validates_bounded_fields_and_normalizes_range(self):
+        valid = AuditJournal._validate_hold_selector({
+            "event_class": "SECURITY",
+            "from": "2026-01-01T03:00:00+03:00",
+            "to": "2026-01-02T00:00:00Z",
+            "opaque_ref": {"device_ref": "device-1"},
+        })
+        self.assertEqual(valid["from"], "2026-01-01T00:00:00.000Z")
+        self.assertEqual(valid["opaque_ref"], {"device_ref": "device-1"})
+        invalid = [
+            {},
+            {"event_class": "UNKNOWN"},
+            {"event_class": ["SECURITY"]},
+            {"from": "2026-01-01T00:00:00Z"},
+            {"from": "2026-01-01T00:00:00", "to": "2026-01-02T00:00:00Z"},
+            {"from": "2026-01-02T00:00:00Z", "to": "2026-01-01T00:00:00Z"},
+            {"opaque_ref": {"device_ref": "d1", "actor_ref": "a1"}},
+            {"opaque_ref": {"password": "secret"}},
+            {"event_id": ""},
+            {"unsupported": "value"},
+        ]
+        for selector in invalid:
+            with self.subTest(selector=selector):
+                with self.assertRaises(ValueError):
+                    AuditJournal._validate_hold_selector(selector)
+
+    def test_legal_hold_release_is_owner_only_and_idempotent(self):
+        with self.db.connection() as connection:
+            AuditJournal.place_legal_hold(
+                connection, hold_id="hold-release-1",
+                selector={"event_class": "SECURITY"},
+                actor_type="OWNER", actor_ref="owner-1",
+            )
+        with self.db.connection() as connection:
+            with self.assertRaises(PermissionError):
+                AuditJournal.release_legal_hold(
+                    connection, hold_id="hold-release-1",
+                    actor_type="AUDITOR", actor_ref="auditor-1",
+                )
+        with self.db.connection() as connection:
+            self.assertTrue(AuditJournal.release_legal_hold(
+                connection, hold_id="hold-release-1",
+                actor_type="OWNER", actor_ref="owner-1",
+                released_at="2026-12-17T10:00:00+00:00",
+            ))
+        with self.db.connection() as connection:
+            self.assertFalse(AuditJournal.release_legal_hold(
+                connection, hold_id="hold-release-1",
+                actor_type="OWNER", actor_ref="owner-2",
+                released_at="2026-12-18T10:00:00Z",
+            ))
+            hold = connection.execute(
+                "SELECT released_at,released_by FROM audit_legal_holds WHERE hold_id='hold-release-1'"
+            ).fetchone()
+            self.assertEqual(hold["released_at"], "2026-12-17T10:00:00.000Z")
+            self.assertEqual(hold["released_by"], "owner-1")
+            events = connection.execute(
+                "SELECT event_type FROM audit_events WHERE event_id='hold-release:hold-release-1'"
+            ).fetchall()
+            self.assertEqual([row["event_type"] for row in events], ["audit.legal_hold.released"])
+
+    def test_legal_hold_release_rejects_non_string_timestamp(self):
+        with self.db.connection() as connection:
+            AuditJournal.place_legal_hold(
+                connection, hold_id="hold-bad-time",
+                selector={"event_class": "SECURITY"},
+                actor_type="OWNER", actor_ref="owner-1",
+            )
+            with self.assertRaisesRegex(ValueError, "released_at must be"):
+                AuditJournal.release_legal_hold(
+                    connection, hold_id="hold-bad-time",
+                    actor_type="OWNER", actor_ref="owner-1", released_at=123,
+                )
+
+    def test_legal_hold_release_rolls_back_with_caller_transaction(self):
+        with self.db.connection() as connection:
+            AuditJournal.place_legal_hold(
+                connection, hold_id="hold-release-rollback",
+                selector={"event_id": "evt-1"},
+                actor_type="OWNER", actor_ref="owner-1",
+            )
+        with self.assertRaises(RuntimeError):
+            with self.db.connection() as connection:
+                self.assertTrue(AuditJournal.release_legal_hold(
+                    connection, hold_id="hold-release-rollback",
+                    actor_type="OWNER", actor_ref="owner-1",
+                    released_at="2026-12-17T10:00:00Z",
+                ))
+                raise RuntimeError("rollback release")
+        with self.db.connection() as connection:
+            hold = connection.execute(
+                "SELECT released_at FROM audit_legal_holds WHERE hold_id='hold-release-rollback'"
+            ).fetchone()
+            event = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='hold-release:hold-release-rollback'"
+            ).fetchone()
+            self.assertIsNone(hold["released_at"])
+            self.assertIsNone(event)
+
 if __name__ == "__main__":
     unittest.main()
