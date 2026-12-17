@@ -67,9 +67,10 @@ class OwnerSessionAuditTests(unittest.TestCase):
                 "SELECT event_class,metadata_json FROM audit_events WHERE event_type='owner.session.issued'"
             ).fetchone()
         self.assertEqual(login["event_class"], "SECURITY")
-        self.assertEqual(
-            json.loads(login["metadata_json"])["action"], "owner.login"
-        )
+        login_metadata = json.loads(login["metadata_json"])
+        self.assertEqual(login_metadata["action"], "owner.login")
+        self.assertTrue(login_metadata["session_ref"])
+        self.assertNotIn(token, login["metadata_json"])
 
         with patch.object(
             AuditJournal, "append",
