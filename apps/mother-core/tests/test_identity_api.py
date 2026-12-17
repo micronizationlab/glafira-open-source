@@ -167,6 +167,14 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={"X-GLAFIRA-Setup-Token": secret},
             )
             self.assertEqual(initialized.status_code, 201)
+            recovery_key = initialized.json()["recovery_key"]
+            self.assertRegex(recovery_key, r"^[A-Za-z0-9_-]{40,128}$")
+            with client.app.state.database.connection() as connection:
+                stored_recovery_verifier = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key='owner_recovery_key_verifier'"
+                ).fetchone()["value"]
+            self.assertNotEqual(stored_recovery_verifier, recovery_key)
+            self.assertNotIn(recovery_key, stored_recovery_verifier)
             # Prove successful setup consumes the token without relying on
             # the setup-status endpoint as a second token-consumption path.
             repeated = client.post(
@@ -5097,6 +5105,344 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={"Authorization": "Bearer invalid-device-or-owner-token"},
             )
             self.assertEqual(invalid_session.status_code, 401)
+
+    def test_owner_recovery_key_rotation_invalidates_the_previous_key(self) -> None:
+        secret = "r" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(setup.status_code, 201, setup.text)
+            original_key = setup.json()["recovery_key"]
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200, login.text)
+            headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+            rotated = client.post(
+                "/auth/recovery-key/rotate",
+                json={"password": password},
+                headers=headers,
+            )
+            self.assertEqual(rotated.status_code, 200, rotated.text)
+            replacement_key = rotated.json()["recovery_key"]
+            self.assertNotEqual(original_key, replacement_key)
+            self.assertEqual(
+                client.post(
+                    "/auth/recovery/start",
+                    json={"recovery_id": "1" * 32, "recovery_key": original_key},
+                    headers={"Idempotency-Key": "1" * 32},
+                ).status_code,
+                401,
+            )
+            accepted = client.post(
+                "/auth/recovery/start",
+                json={"recovery_id": "2" * 32, "recovery_key": replacement_key},
+                headers={"Idempotency-Key": "2" * 32},
+            )
+            self.assertEqual(accepted.status_code, 202, accepted.text)
+            self.assertEqual(accepted.json()["remaining_seconds"], 86400)
+
+    def test_owner_recovery_requires_full_monotonic_delay_and_revokes_old_sessions(self) -> None:
+        secret = "s" * 48
+        password = "a sufficiently long owner password"
+        new_password = "a different sufficiently long password"
+        recovery_id = "3" * 32
+        now = [100_000_000_000]
+        with self.client(secret) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(setup.status_code, 201, setup.text)
+            recovery_key = setup.json()["recovery_key"]
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200, login.text)
+            old_token = login.json()["access_token"]
+            with patch.object(identity_module.time, "monotonic_ns", side_effect=lambda: now[0]):
+                started = client.post(
+                    "/auth/recovery/start",
+                    json={"recovery_id": recovery_id, "recovery_key": recovery_key},
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(started.status_code, 202, started.text)
+                self.assertEqual(started.json()["remaining_seconds"], 86400)
+                early = client.post(
+                    "/auth/recovery/complete",
+                    json={
+                        "recovery_id": recovery_id,
+                        "recovery_key": recovery_key,
+                        "new_password": new_password,
+                    },
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(early.status_code, 425, early.text)
+                self.assertEqual(early.headers.get("retry-after"), "86400")
+                now[0] += 24 * 60 * 60 * 1_000_000_000
+                completed = client.post(
+                    "/auth/recovery/complete",
+                    json={
+                        "recovery_id": recovery_id,
+                        "recovery_key": recovery_key,
+                        "new_password": new_password,
+                    },
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(completed.status_code, 200, completed.text)
+                self.assertEqual(completed.json()["status"], "committed")
+                self.assertGreaterEqual(completed.json()["revoked_sessions"], 1)
+                replay = client.post(
+                    "/auth/recovery/complete",
+                    json={
+                        "recovery_id": recovery_id,
+                        "recovery_key": recovery_key,
+                        "new_password": new_password,
+                    },
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(replay.status_code, 200, replay.text)
+                self.assertEqual(replay.json()["completed_at"], completed.json()["completed_at"])
+                old_session = client.get(
+                    "/auth/session",
+                    headers={"Authorization": f"Bearer {old_token}"},
+                )
+                self.assertEqual(old_session.status_code, 401)
+                self.assertEqual(client.post("/auth/login", json={"password": password}).status_code, 401)
+                new_login = client.post("/auth/login", json={"password": new_password})
+                self.assertEqual(new_login.status_code, 200, new_login.text)
+                # The recovery key does not expire after a successful recovery.
+                next_id = "4" * 32
+                next_start = client.post(
+                    "/auth/recovery/start",
+                    json={"recovery_id": next_id, "recovery_key": recovery_key},
+                    headers={"Idempotency-Key": next_id},
+                )
+                self.assertEqual(next_start.status_code, 202, next_start.text)
+
+    def test_owner_recovery_process_restart_resets_the_full_delay(self) -> None:
+        secret = "t" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "5" * 32
+        now = [500_000_000_000]
+        with self.client(secret) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(setup.status_code, 201, setup.text)
+            recovery_key = setup.json()["recovery_key"]
+            with patch.object(identity_module.time, "monotonic_ns", side_effect=lambda: now[0]):
+                started = client.post(
+                    "/auth/recovery/start",
+                    json={"recovery_id": recovery_id, "recovery_key": recovery_key},
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(started.status_code, 202, started.text)
+                now[0] += 12 * 60 * 60 * 1_000_000_000
+                with patch.object(identity_module, "_RECOVERY_CLOCK_EPOCH", "simulated-new-process"):
+                    reset = client.post(
+                        "/auth/recovery/complete",
+                        json={
+                            "recovery_id": recovery_id,
+                            "recovery_key": recovery_key,
+                            "new_password": "a different sufficiently long password",
+                        },
+                        headers={"Idempotency-Key": recovery_id},
+                    )
+                    self.assertEqual(reset.status_code, 425, reset.text)
+                    self.assertEqual(reset.headers.get("retry-after"), "86400")
+                    resumed = client.post(
+                        "/auth/recovery/start",
+                        json={"recovery_id": recovery_id, "recovery_key": recovery_key},
+                        headers={"Idempotency-Key": recovery_id},
+                    )
+                    self.assertEqual(resumed.status_code, 202, resumed.text)
+                    self.assertEqual(resumed.json()["remaining_seconds"], 86400)
+                    now[0] += 24 * 60 * 60 * 1_000_000_000
+                    completed = client.post(
+                        "/auth/recovery/complete",
+                        json={
+                            "recovery_id": recovery_id,
+                            "recovery_key": recovery_key,
+                            "new_password": "a different sufficiently long password",
+                        },
+                        headers={"Idempotency-Key": recovery_id},
+                    )
+                    self.assertEqual(completed.status_code, 200, completed.text)
+
+    def test_owner_recovery_requires_live_trusted_device_proof_when_device_exists(self) -> None:
+        secret = "u" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "6" * 32
+        device_id = "device_recovery_0001"
+        now = [900_000_000_000]
+        private_key = Ed25519PrivateKey.generate()
+        public_bytes = private_key.public_key().public_bytes(
+            serialization.Encoding.Raw,
+            serialization.PublicFormat.Raw,
+        )
+        public_key = base64.b64encode(public_bytes).decode("ascii")
+        fingerprint = hashlib.sha256(public_bytes).hexdigest()
+        with self.client(secret) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(setup.status_code, 201, setup.text)
+            recovery_key = setup.json()["recovery_key"]
+            with client.app.state.database.connection() as connection:
+                occurred_at = identity_module._stamp()
+                connection.execute(
+                    """INSERT INTO trusted_devices(
+                           device_id, device_name, public_key, key_fingerprint, status,
+                           created_at, approved_at, revoked_at, last_seen_at
+                       ) VALUES (?, ?, ?, ?, 'trusted', ?, ?, NULL, NULL)""",
+                    (device_id, "Recovery test device", public_key, fingerprint, occurred_at, occurred_at),
+                )
+            with patch.object(identity_module.time, "monotonic_ns", side_effect=lambda: now[0]):
+                started = client.post(
+                    "/auth/recovery/start",
+                    json={"recovery_id": recovery_id, "recovery_key": recovery_key},
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(started.status_code, 202, started.text)
+                self.assertTrue(started.json()["trusted_device_proof_required"])
+                too_early = client.post(
+                    "/auth/recovery/challenge",
+                    json={
+                        "recovery_id": recovery_id,
+                        "recovery_key": recovery_key,
+                        "device_id": device_id,
+                    },
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(too_early.status_code, 425, too_early.text)
+                now[0] += 24 * 60 * 60 * 1_000_000_000
+                challenge = client.post(
+                    "/auth/recovery/challenge",
+                    json={
+                        "recovery_id": recovery_id,
+                        "recovery_key": recovery_key,
+                        "device_id": device_id,
+                    },
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(challenge.status_code, 201, challenge.text)
+                proof = base64.b64encode(
+                    private_key.sign(challenge.json()["signing_message"].encode("utf-8"))
+                ).decode("ascii")
+                wrong_signature = base64.b64encode(
+                    Ed25519PrivateKey.generate().sign(
+                        challenge.json()["signing_message"].encode("utf-8")
+                    )
+                ).decode("ascii")
+                missing_proof = client.post(
+                    "/auth/recovery/complete",
+                    json={
+                        "recovery_id": recovery_id,
+                        "recovery_key": recovery_key,
+                        "new_password": "a different sufficiently long password",
+                    },
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(missing_proof.status_code, 409, missing_proof.text)
+                invalid = client.post(
+                    "/auth/recovery/complete",
+                    json={
+                        "recovery_id": recovery_id,
+                        "recovery_key": recovery_key,
+                        "new_password": "a different sufficiently long password",
+                        "device_id": device_id,
+                        "challenge_id": challenge.json()["challenge_id"],
+                        "signature": wrong_signature,
+                    },
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(invalid.status_code, 403, invalid.text)
+                now[0] += 61 * 1_000_000_000
+                expired = client.post(
+                    "/auth/recovery/complete",
+                    json={
+                        "recovery_id": recovery_id,
+                        "recovery_key": recovery_key,
+                        "new_password": "a different sufficiently long password",
+                        "device_id": device_id,
+                        "challenge_id": challenge.json()["challenge_id"],
+                        "signature": proof,
+                    },
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(expired.status_code, 403, expired.text)
+                renewed_challenge = client.post(
+                    "/auth/recovery/challenge",
+                    json={
+                        "recovery_id": recovery_id,
+                        "recovery_key": recovery_key,
+                        "device_id": device_id,
+                    },
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(renewed_challenge.status_code, 201, renewed_challenge.text)
+                renewed_proof = base64.b64encode(
+                    private_key.sign(renewed_challenge.json()["signing_message"].encode("utf-8"))
+                ).decode("ascii")
+                completed = client.post(
+                    "/auth/recovery/complete",
+                    json={
+                        "recovery_id": recovery_id,
+                        "recovery_key": recovery_key,
+                        "new_password": "a different sufficiently long password",
+                        "device_id": device_id,
+                        "challenge_id": renewed_challenge.json()["challenge_id"],
+                        "signature": renewed_proof,
+                    },
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(completed.status_code, 200, completed.text)
+
+    def test_owner_recovery_rejects_missing_key_and_email_support_assertions(self) -> None:
+        secret = "w" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(setup.status_code, 201, setup.text)
+            recovery_key = setup.json()["recovery_key"]
+            missing_key = client.post(
+                "/auth/recovery/start",
+                json={"recovery_id": "7" * 32, "recovery_key": "x" * 43},
+                headers={"Idempotency-Key": "7" * 32},
+            )
+            self.assertEqual(missing_key.status_code, 401)
+            unsupported_evidence = client.post(
+                "/auth/recovery/start",
+                json={
+                    "recovery_id": "8" * 32,
+                    "recovery_key": recovery_key,
+                    "email_verified": True,
+                    "support_ticket": "approved",
+                },
+                headers={"Idempotency-Key": "8" * 32},
+            )
+            self.assertEqual(unsupported_evidence.status_code, 422)
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "DELETE FROM core_metadata WHERE key='owner_recovery_key_verifier'"
+                )
+            absent_key = client.post(
+                "/auth/recovery/start",
+                json={"recovery_id": "9" * 32, "recovery_key": recovery_key},
+                headers={"Idempotency-Key": "9" * 32},
+            )
+            self.assertEqual(absent_key.status_code, 401)
+
 
 if __name__ == "__main__":
     unittest.main()
