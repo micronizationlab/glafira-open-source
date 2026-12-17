@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-source-transition-coverage-map-001",
+  "title": "GLAFIRA 041 — map implemented Audit and Notifications source-transition coverage",
+  "module": "glf-041-source-transition-coverage-map-001",
+  "goal": "Create one source-grounded coverage matrix mapping accepted Audit and Notification policies to merged Core Lite transition integrations, failure evidence and remaining boundaries.",
+  "inputs": [
+    "Merged Owner Audit and Notifications decisions",
+    "Merged IdentityStore transition integration PRs #959/#964/#965/#966",
+    "Merged notification and Audit helpers #932/#937/#961/#967/#979",
+    "Current active PRs #970/#978/#982/#983"
+  ],
+  "outputs": [
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "Map each implemented source transition family to its merged PR and evidence.",
+    "Distinguish Audit event integration from notification obligation snapshots.",
+    "Mark Bridge TLS as not integrated because filesystem/SQLite commit boundary remains unresolved.",
+    "Keep unaccepted notification event families out of the required source map.",
+    "State Core Lite-only evidence limits and remaining hard gates."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-source-transition-coverage-map-001.json",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-source-transition-coverage-map-001.json",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Merged source-transition integration PRs #959/#964/#965/#966",
+    "Merged Audit/Notifications helper PRs #932/#937/#961/#967/#979"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-source-transition-audit-notifications-inventory-2026-12-17.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-source-transition-coverage-map-001-v1",
+  "approval_reason": "Owner directed autonomous completion of 041. A single source-grounded coverage map makes implemented integration and remaining gaps auditable without adding runtime or policy.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed merged source-transition PRs #959/#964/#965/#966 and helper/test PRs #932/#937/#961/#967/#979.",
+      "Cross-checked current residual status and Bridge TLS cross-resource boundary evidence."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing 041 evidence and source-transition inventory",
+    "integration_boundary": "Documentation only.",
+    "rationale": "The integration coverage is spread across independent PRs; a single matrix reduces the risk of claiming an unimplemented source transition.",
+    "reviewed_at": "2026-12-17T11:33:22Z"
+  }
+}
