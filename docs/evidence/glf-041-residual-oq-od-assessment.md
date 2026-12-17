@@ -762,7 +762,7 @@ This section supersedes the stale active-PR status in section 25. Earlier entrie
 2. **Android TLS:** actual authenticated current and backup SPKI pins, canonical production hostname, provenance and permitted source-validation path are still missing. Current Android source remains leaf-certificate fingerprint pinning, not the accepted OkHttp CertificatePinner/SPKI design.
 3. **Device public-key rotation:** no rotation runtime/schema exists. Lost/compromised-old-key exception, transition operation allowlist, critical permission catalogue and atomic commit boundary remain unresolved.
 4. **Generic step-up:** route evidence is mapped, but action-to-tier, proof factors, freshness, TTL, replay/consumption and critical-permission classification require explicit Owner acceptance. No generic runtime is authorized.
-5. **Bridge TLS Audit saga:** candidate protocol and source evidence exist, but filesystem/Audit runtime integration, crash recovery and failure-injection proof remain open.
+5. **Bridge TLS Audit saga:** Core Lite runtime candidate and failure-injection suite are in PR #1053 (not merged; CI/review pending). The implementation is local SQLite + filesystem only; production transaction, authority and crash guarantees remain open.
 6. **Audit/Notifications:** Core Lite writer, outbox, legal-hold release/purge and current failure tests are merged. Production durability, backup/restore and any unproven source-transition coupling are not claimed.
 
 **041 remains INCOMPLETE.** Do not start 047 or 042. Do not touch PR #899, production authority, PostgreSQL, authority epochs, fencing, protected paths or Android/Windows build lanes.
