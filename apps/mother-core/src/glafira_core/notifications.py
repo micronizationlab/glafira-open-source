@@ -120,19 +120,36 @@ class NotificationOutbox:
                 (device_id, stamp),
             )
             rows = connection.execute(
-                """SELECT obligation_id,safe_message,opaque_reference FROM notification_outbox
-                   WHERE device_id=? AND delivery_status='pending' AND next_attempt_at<=? AND expires_at>?
+                """SELECT obligation_id,safe_message,opaque_reference,attempt_count FROM notification_outbox
+                   WHERE device_id=? AND delivery_status IN ('pending','delivered')
+                     AND acknowledgement_status='pending' AND next_attempt_at<=? AND expires_at>?
                    ORDER BY created_at, obligation_id LIMIT ?""",
                 (device_id, stamp, stamp, limit),
             ).fetchall()
             result = []
             for row in rows:
-                connection.execute(
-                    """UPDATE notification_outbox SET delivery_status='delivered', delivered_at=?
-                       WHERE obligation_id=? AND delivery_status='pending'""",
-                    (stamp, row["obligation_id"]),
+                # Poll delivery is at-least-once until the Device acknowledges.
+                # Persist the next retry deadline before returning the item so a
+                # dropped response cannot strand an unacknowledged obligation.
+                ceiling = min(
+                    MAX_BACKOFF_SECONDS,
+                    BASE_BACKOFF_SECONDS * (2 ** min(int(row["attempt_count"]), 16)),
                 )
-                result.append(dict(row))
+                delay = self.random.uniform(0, ceiling)
+                next_at = _stamp(current + timedelta(seconds=delay))
+                connection.execute(
+                    """UPDATE notification_outbox
+                       SET delivery_status='delivered', delivered_at=?,
+                           attempt_count=attempt_count+1, next_attempt_at=?
+                       WHERE obligation_id=? AND acknowledgement_status='pending'
+                         AND delivery_status IN ('pending','delivered')""",
+                    (stamp, next_at, row["obligation_id"]),
+                )
+                result.append({
+                    "obligation_id": row["obligation_id"],
+                    "safe_message": row["safe_message"],
+                    "opaque_reference": row["opaque_reference"],
+                })
             return result
 
     def acknowledge(self, *, device_id: str, obligation_id: str, now: datetime | None = None) -> bool:
