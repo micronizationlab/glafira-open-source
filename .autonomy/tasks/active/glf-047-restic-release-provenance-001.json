@@ -82,7 +82,7 @@
     "DCO Check"
   ],
   "data_classification": "public",
-  "external_egress": "allowed",
+  "external_egress": "explicitly_approved",
   "idempotency_key": "glf-047-restic-release-provenance-001-v1",
   "reuse_assessment": {
     "status": "evaluated",
