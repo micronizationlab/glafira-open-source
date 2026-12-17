@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-notification-revocation-reconciliation-001",
+  "title": "GLAFIRA 041 — reconcile notification revocation terminal states",
+  "module": "glf-041-notification-revocation-reconciliation-001",
+  "goal": "Document the current Core Lite notification revocation state machine and isolate unresolved terminal reconciliation timing without inventing a new status or scheduler.",
+  "inputs": [
+    "Owner notification policy and PRs #923/#956",
+    "Merged NotificationOutbox PR #932",
+    "Current notification revocation tests and authenticated poll/ACK PR #962"
+  ],
+  "outputs": [
+    "docs/evidence/glf-041-notification-revocation-reconciliation-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "Record the separate delivery and acknowledgement status vocabularies.",
+    "Confirm no obligation redirection to replacement Devices.",
+    "Distinguish observed behavior from the remaining Owner decision about terminal reconciliation timing.",
+    "No runtime, schema, status or scheduler changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-notification-revocation-reconciliation-001.json",
+    "docs/evidence/glf-041-notification-revocation-reconciliation-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "apps/**",
+    "docs/architecture/**",
+    "docs/security/**",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "branch protection",
+    "required-ci"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-notification-revocation-reconciliation-001.json",
+    "docs/evidence/glf-041-notification-revocation-reconciliation-2026-12-17.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner notification policy",
+    "PR #932",
+    "PR #956"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-notification-revocation-reconciliation-001-v1",
+  "approval_reason": "Owner authorized autonomous 041 work; this evidence-only task clarifies revocation semantics without inventing a policy state or reconciliation worker.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed the merged NotificationOutbox revocation behavior, its tests and the Owner-corrected notification gap register."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing NotificationOutbox state machine and tests",
+    "integration_boundary": "Documentation only.",
+    "rationale": "The existing separate status fields should not be changed without an explicit terminal-state/reconciliation decision.",
+    "reviewed_at": "2026-12-17T11:19:19Z"
+  }
+}
