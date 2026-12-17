@@ -78,7 +78,10 @@
     "status": "evaluated",
     "reviewed_before_implementation": true,
     "repository_review": [
-      "Reviewed current source inventory and relevant existing helper boundaries."
+      "Reconciled the historical Owner auth transition inventory against merged #964 recovery Audit/notification integration, #966 Owner bootstrap/login/logout Audit, #998 Desktop handoff failure-path inventory and #1005 failed-password/cooldown Audit.",
+      "Inspected current IdentityStore source for owner.initialized, owner.recovery.started/completed, owner.authentication.failed, owner.session.issued/revoked and owner.desktop_login.committed event writes.",
+      "Verified failed-password and cooldown-denial Audit appends share the caller-owned SQLite transaction with failed_attempts/locked_until updates.",
+      "Identified remaining unaudited validated state transitions separately from untrusted malformed requests; did not invent event classes or recipients."
     ],
     "platform_api_review": [
       "No platform API introduced; documentation-only evidence."
@@ -91,6 +94,6 @@
     "selected_component": "Existing source and Owner decision packets",
     "integration_boundary": "Documentation only; no runtime or policy change.",
     "rationale": "An explicit evidence register prevents implementation from guessing unresolved Owner policy or cross-store atomicity.",
-    "reviewed_at": "2026-12-17T10:32:00Z"
+    "reviewed_at": "2026-12-17T13:33:00Z"
   }
 }
