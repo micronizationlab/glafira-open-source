@@ -3657,6 +3657,21 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.assertEqual(approved_audit["occurred_at"], approved_at)
         self.assertEqual(approved_audit["event_class"], "AUTHORITY")
 
+        store.set_device_operations_write(device_id, True, owner_token)
+        store.set_device_shared_read(device_id, True, owner_token)
+        with database.connection() as connection:
+            grant_audit = connection.execute(
+                "SELECT event_type,event_class,metadata_json FROM audit_events "
+                "WHERE event_type IN ('device.operations_write.granted','device.shared_read.granted') "
+                "ORDER BY event_id"
+            ).fetchall()
+        self.assertEqual(
+            [row["event_type"] for row in grant_audit],
+            ["device.operations_write.granted", "device.shared_read.granted"],
+        )
+        self.assertTrue(all(row["event_class"] == "AUTHORITY" for row in grant_audit))
+        self.assertTrue(all(json.loads(row["metadata_json"])["device_ref"] == device_id for row in grant_audit))
+
         proof = store.issue_owner_action_proof(
             device_id, owner_token, "a sufficiently long owner password"
         )
