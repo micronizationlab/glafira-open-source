@@ -1,0 +1,152 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-pr1-policy-sessions-001",
+  "title": "GLAFIRA 041 PR 1 — Core-owned policy and session lifecycle",
+  "module": "mother-core-identity-policy-sessions",
+  "goal": "Audit and implement the first bounded GLAFIRA 041 slice by aligning existing Mother Core owner/device/session authorization and session lifecycle behavior with the accepted Owner → Device → Session → Permission → Operation contract. Reuse the existing identity domain, API boundary, accepted cryptographic dependencies and current SQLite-backed transaction path where applicable. Do not decide production persistence or authority topology, introduce new dependencies, implement enrollment/PoP or recovery-key flows assigned to later PRs, or promote unresolved candidate timing values to accepted policy.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #862 owner acceptance of provisional alternate review and residual risks (2026-12-17)",
+    "docs/architecture/contracts/identity-transition-contract-suite-v0.1.md at pinned commit bf36c1ff1a5a481897d59924e1a5f935d65fec9e",
+    "docs/architecture/adr/0010-stage1-authority-model.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "docs/architecture/adr/0016-stage1-owner-authentication-cryptography.md",
+    "docs/architecture/adr/drafts/GLF-BLK-041-identity-authority-enrollment-recovery.md",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_device_session_ids.py",
+    "docs/dependencies/reuse-first-policy.json"
+  ],
+  "outputs": [
+    "Focused Core-owned policy/session implementation changes in existing identity.py and identity_api.py only where required by reproduced contract gaps",
+    "Regression coverage for owner/device/session/permission enforcement, expiry, revocation, scope denial, transaction-boundary revalidation and relevant concurrency races",
+    "PR evidence identifying exact transition IDs addressed, tests executed, unresolved questions retained and files changed"
+  ],
+  "acceptance_criteria": [
+    "Every in-scope owner/device/session operation is authorized by current Mother Core state; client-supplied identity, role, scope or cached state cannot independently grant authority.",
+    "Default deny is preserved for absent, expired, revoked, untrusted or insufficiently scoped principals.",
+    "Owner session and device session lifecycle transitions are consistent with the existing accepted contract; expired or revoked sessions cannot be renewed or used to authorize an operation.",
+    "Authorization for state-changing operations is revalidated at the transaction/commit boundary wherever the existing operation is transactionally committed; reproducible races are covered by tests.",
+    "Permission grants remain explicit, bounded, subject/resource/action scoped and revocable; pairing or session issuance does not silently grant broader shared-operation permissions.",
+    "Logout, owner-session revocation, device revocation and permission changes cannot be bypassed through stale preflight/cache state or concurrent requests.",
+    "Existing Argon2id and Ed25519 boundaries and already accepted dependencies are reused; no new runtime or test dependency, lockfile, custom cryptography or external identity provider is introduced.",
+    "Existing SQLite-backed implementation is reused only as the current implementation/test path; this task makes no production persistence, database selection, authority deployment, migration/cutover or backup custody decision.",
+    "Candidate recovery delay (24 hours), candidate absolute session expiry (7 days), and unresolved OQ/OD items remain explicitly unresolved unless a separate owner decision is recorded; this PR does not silently adopt them.",
+    "Enrollment/proof-of-possession changes beyond preserving existing session prerequisites, recovery-key implementation, recovery delay lifecycle, Android/Windows client changes and Stage 2/RRS/Voice work remain out of scope.",
+    "Focused identity API and device-session tests pass, then the complete Mother Core Python unit/regression test command passes on the final PR head SHA.",
+    "PR contains exactly this one task JSON and changes only allowed paths; required-ci, DCO and applicable policy checks pass before merge."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-pr1-policy-sessions-001.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_device_session_ids.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/BLOCK_REGISTRY.md",
+    "docs/architecture/adr/**",
+    "docs/architecture/adr/drafts/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/dependencies/**",
+    "scripts/**",
+    "secrets/**",
+    ".env*",
+    "**/requirements*.txt",
+    "**/requirements*.lock",
+    "**/pyproject.toml",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/gradle.lockfile",
+    "**/libs.versions.toml"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "approval_reason": "The repository owner explicitly authorized GLAFIRA 041 implementation after accepting the provisional alternate review and residual risks in Issue #862 on 2026-12-17. This task remains high-risk and requires owner approval under the task schema; that explicit authorization covers this bounded PR 1 scope. It does not approve unresolved policy values, production persistence/authority, or any excluded workstream.",
+  "spec_refs": [
+    "Issue #862 owner acceptance comment",
+    "GLAFIRA 041 Identity Transition Contract Suite v0.1 pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e",
+    "ADR-0010",
+    "ADR-0013",
+    "ADR-0016",
+    "Proposed GLF-BLK-041 identity authority/enrollment/recovery draft",
+    "AGENTS.md reuse-first and Stage 1 implementation boundaries"
+  ],
+  "required_checks": [
+    "python -m pytest apps/mother-core/tests/test_identity_api.py apps/mother-core/tests/test_device_sessions.py apps/mother-core/tests/test_device_session_ids.py",
+    "python scripts/run_unit_tests.py --exclude-core-lite",
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate: policy-checks",
+    "PR Gate: required-ci",
+    "DCO Check"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-pr1-policy-sessions-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected the current main implementations of identity.py, identity_api.py and database.py and inventoried their existing owner credential, auth session, trusted device, device session, challenge, permission grant and identity event tables.",
+      "Inspected existing identity API and device session test suites, including tests for owner-session expiry/revocation, transaction-boundary revalidation, concurrent logout/revocation, scope grants and denial, device session renewal and stale-token cache invalidation.",
+      "Reviewed the pinned 47-transition GLAFIRA 041 contract suite and the proposed GLF-BLK-041 draft; unresolved OQ/OD values and candidate timing values remain unresolved.",
+      "Reviewed the current reuse-first policy and task schema 1.3.0 before implementation; this task record is the preflight-only first commit."
+    ],
+    "platform_api_review": [
+      "Reuse existing FastAPI routing/middleware and Mother Core identity service boundaries; no external IdP or new authorization framework is needed for this bounded slice.",
+      "Reuse Python datetime/time, secrets, hmac and hashlib facilities already used by the identity implementation; do not introduce new protocol or cryptographic primitives.",
+      "Reuse existing SQLite transaction path and BEGIN IMMEDIATE/connection helpers as currently implemented for the local Core path; this is not a production persistence or authority selection."
+    ],
+    "approved_dependency_review": [
+      "Reuse existing argon2-cffi 25.1.0 Argon2id password hashing under ADR-0016.",
+      "Reuse existing cryptography 46.0.5 Ed25519 verification under ADR-0016.",
+      "Reuse existing FastAPI 0.165.1, Pydantic 2.14.4 and Python 3.12 project dependencies.",
+      "No new dependency, lockfile, cryptographic provider or identity service is selected."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Mother Core identity/session domain and current transaction path",
+        "upstream": "internal: apps/mother-core/src/glafira_core/identity.py; apps/mother-core/src/glafira_core/identity_api.py; apps/mother-core/src/glafira_core/database.py",
+        "version": "main@7ce772168dac6ea73abefd984cfeb5542ef5e300",
+        "evidence": "The repository already implements owner authentication, owner sessions, trusted devices, device sessions, scoped permission grants, revocation, identity events and transaction-boundary checks, with focused regression tests. The PR is limited to verified contract gaps in this implementation rather than a parallel identity framework.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned source; no new third-party component or license is introduced. Existing accepted dependency provenance is recorded in ADR-0016 and the dependency ledger.",
+        "maintenance_security": "Maintained within the repository and already exercised by focused identity tests and PR Gate; review remains required for every security-sensitive change.",
+        "platform_compatibility": "Current Mother Core Python 3.12/FastAPI runtime; no Android or Windows client code is changed by this PR.",
+        "resource_impact": "No new runtime service, background worker, network call or dependency; bounded use of existing database and executor paths.",
+        "architecture_data_boundary_fit": "Core-owned policy decisions remain inside Mother Core. No external identity authority, telemetry export, prompt egress or client-side authority is introduced.",
+        "integration_effort": "Extend the existing identity service and API paths, adding focused regression tests for any reproduced contract gaps.",
+        "migration_exit": "Prefer no schema migration. Any discovery that requires persistence schema or authority-topology change is a stop-and-report boundary for a separate owner decision; existing SQLite data remains on the current path."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "Existing Mother Core identity/session domain, FastAPI boundary, accepted authentication dependencies and current SQLite transaction path",
+    "integration_boundary": "Only identity.py, identity_api.py and the three existing identity/device-session test files listed in allowed_paths; no database schema, runtime dependency, client, workflow, ADR or registry change.",
+    "rationale": "The repository already contains a substantial owner/device/session/permission implementation and extensive regression coverage. The missing work is to reconcile and close specific policy/session transition gaps against the pinned GLAFIRA 041 contract. Reusing this code avoids a second authority or competing session manager, while keeping unresolved persistence, clock, recovery and authority questions outside this PR.",
+    "reviewed_at": "2026-12-17T05:02:00Z",
+    "reviewed_before_implementation": true
+  },
+  "required_output_paths": [
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_device_session_ids.py"
+  ]
+}
