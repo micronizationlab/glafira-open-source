@@ -1,6 +1,6 @@
 # GLAFIRA isolated Python MCP plugin host
 
-**Status:** v1 implementation candidate, separately deployable. It is not a Mother Core runtime dependency and is not connected to Mother Core, Desktop, Android, Bridge, identity storage or user data.
+**Status:** v1 standalone runtime, exercised end-to-end by the isolated Python plugin testbed. It is separately deployable and is not a Mother Core runtime dependency. It is not connected to Mother Core, Desktop, Android, Bridge, identity storage or user data.
 
 ## What it does
 
@@ -42,7 +42,7 @@ It writes exactly one JSON object to stdout:
 
 Diagnostics must go to stderr. Workers must not write additional stdout lines.
 
-## Security boundary and limitations
+## End-to-end testbed\n\nThe repository includes `experiments/python_plugin_testbed/smoke.py`, which generates an ephemeral signed sample plugin, launches this host as a separate process over MCP stdio, discovers the tool through the SDK client and invokes it. The test is included in `apps/plugin-host/tests` and runs in Soft CI. See `docs/evidence/python-plugin-host-testbed-integration-2026-12-17.md`.\n\n## Security boundary and limitations
 
 This is a real host process with a separate child process per invocation, not an in-process extension loader. The child does not inherit the parent's environment or working directory, and it is started with Python isolated mode. The worker request/response and execution time are bounded.
 
