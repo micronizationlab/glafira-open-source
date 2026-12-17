@@ -3657,6 +3657,19 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.assertEqual(approved_audit["occurred_at"], approved_at)
         self.assertEqual(approved_audit["event_class"], "AUTHORITY")
 
+        with patch.object(
+            identity_module.AuditJournal, "append",
+            side_effect=sqlite3.IntegrityError("injected grant audit failure"),
+        ):
+            with self.assertRaises(sqlite3.IntegrityError):
+                store.set_device_operations_write(device_id, True, owner_token)
+        with database.connection() as connection:
+            no_grant = connection.execute(
+                "SELECT 1 FROM device_operation_grants WHERE device_id=? AND revoked_at IS NULL",
+                (device_id,),
+            ).fetchone()
+        self.assertIsNone(no_grant)
+
         store.set_device_operations_write(device_id, True, owner_token)
         store.set_device_shared_read(device_id, True, owner_token)
         with database.connection() as connection:
