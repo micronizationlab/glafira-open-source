@@ -1,0 +1,104 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-owner-auth-failure-audit-001",
+  "title": "GLAFIRA 041 — audit checked Owner authentication failures in the Core Lite transaction",
+  "module": "glf-041-owner-auth-failure-audit-001",
+  "goal": "Record password-verification failures and cooldown denials as bounded SECURITY Audit events in the same Core Lite SQLite transaction as the failed-attempt/cooldown state update. Preserve no-success/no-secret-leak behavior.",
+  "inputs": [
+    "Owner Audit policy in PR #923",
+    "Merged Owner login Audit integration PR #966",
+    "Current IdentityStore._authenticate and authentication regression tests"
+  ],
+  "outputs": [
+    "Core Lite Owner failed-auth Audit event and tests proving same-transaction rollback on Audit append failure."
+  ],
+  "acceptance_criteria": [
+    "After a password verification failure is accepted for counting, append one SECURITY owner.authentication.failed event in the same SQLite transaction as failed_attempts/locked_until update.",
+    "When a password check is denied because cooldown is active, append a bounded SECURITY denial event in the same transaction without extending cooldown.",
+    "Use only approved metadata fields; do not record password, token, username, raw request, client ID, IP address or exception text.",
+    "Use an opaque unique event ID and canonical transaction timestamp.",
+    "If Audit append fails, rollback the associated failed-attempt/cooldown write and return no authentication success.",
+    "Preserve successful Owner login behavior and existing rate limiting/cooldown semantics.",
+    "Test failure event, cooldown denial event, and Audit append failure rollback."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-owner-auth-failure-audit-001.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/tests/test_identity_api.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**/android/**",
+    "apps/**/windows/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-owner-auth-failure-audit-001.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/tests/test_identity_api.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Owner Audit policy PR #923",
+    "Merged Owner login Audit integration PR #966"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-owner-auth-failure-audit-001-v1",
+  "approval_reason": "Owner authorized autonomous completion of 041. Failed Owner password checks mutate authentication security state and should be recorded under the accepted SECURITY audit policy; this task does not change production authority or persistence.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Confirmed successful Owner login already appends owner.session.issued in the caller-owned IdentityStore transaction.",
+      "Confirmed checked password failures update failed_attempts/locked_until but currently only emit a process logger warning and no AuditJournal event.",
+      "Reuse the existing AuditJournal and existing SQLite transaction; no new storage or API."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "adapt_existing",
+    "selected_component": "Existing AuditJournal.append and IdentityStore._authenticate transaction",
+    "integration_boundary": "Core Lite only; same local transaction. No production durability/authority claim.",
+    "rationale": "The accepted Audit policy includes SECURITY events and fail-closed behavior for protected security state; this closes a source coverage gap using the existing helper.",
+    "reviewed_at": "2026-12-17T12:15:30Z"
+  }
+}
