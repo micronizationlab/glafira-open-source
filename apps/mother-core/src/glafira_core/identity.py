@@ -585,6 +585,15 @@ class IdentityStore:
                        ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
                     (_OWNER_RECOVERY_KEY_META, recovery_key_hash),
                 )
+                from .audit import AuditJournal
+
+                AuditJournal.append(
+                    connection, event_id="owner:bootstrap:1", event_class="AUTHORITY",
+                    event_type="owner.initialized",
+                    metadata={"actor_type": "OWNER", "action": "owner.setup",
+                              "outcome": "initialized"},
+                    occurred_at=now,
+                )
             return recovery_key
         finally:
             _AUTH_VERIFY_SLOTS.release()
@@ -1406,13 +1415,14 @@ class IdentityStore:
                             if client_id is not None
                             else now + _SESSION_LIFETIME
                         )
+                        owner_session_id = secrets.token_urlsafe(18)
                         connection.execute(
                             """INSERT INTO auth_sessions(
                                    session_id, token_hash, created_at, expires_at,
                                    absolute_expires_at, client_id
                                ) VALUES (?, ?, ?, ?, ?, ?)""",
                             (
-                                secrets.token_urlsafe(18),
+                                owner_session_id,
                                 token_hash,
                                 now_stamp,
                                 _stamp(expires_at),
@@ -1420,6 +1430,16 @@ class IdentityStore:
                                 client_id,
                             ),
                         )
+                        if client_id is None:
+                            from .audit import AuditJournal
+
+                            AuditJournal.append(
+                                connection, event_id=f"owner:session-issued:{owner_session_id}",
+                                event_class="SECURITY", event_type="owner.session.issued",
+                                metadata={"actor_type": "OWNER", "session_ref": owner_session_id,
+                                          "action": "owner.login", "outcome": "authenticated"},
+                                occurred_at=now_stamp,
+                            )
                         if client_id is not None and request_id is not None and login_generation is not None:
                             pending_key = f"desktop_login_pending:{request_id}"
                             pending_value = json.dumps(
@@ -1608,6 +1628,15 @@ class IdentityStore:
                 """INSERT INTO core_metadata(key, value) VALUES (?, ?)
                    ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
                 (f"desktop_login_committed:{request_id}", committed_value),
+            )
+            from .audit import AuditJournal
+
+            AuditJournal.append(
+                connection, event_id=f"owner:desktop-login:{session['session_id']}",
+                event_class="SECURITY", event_type="owner.desktop_login.committed",
+                metadata={"actor_type": "OWNER", "session_ref": str(session["session_id"]),
+                          "action": "owner.desktop_login", "outcome": "authenticated"},
+                occurred_at=now_stamp,
             )
             return True
 
@@ -2235,13 +2264,32 @@ class IdentityStore:
             # cannot expire while this revocation waits behind another writer.
             connection.execute("BEGIN IMMEDIATE")
             now = _stamp()
+            row = connection.execute(
+                """SELECT session_id FROM auth_sessions
+                   WHERE token_hash=? AND revoked_at IS NULL
+                     AND expires_at > ? AND absolute_expires_at > ?""",
+                (_token_hash(token), now, now),
+            ).fetchone()
+            if row is None:
+                return False
             cursor = connection.execute(
                 """UPDATE auth_sessions SET revoked_at=?
                    WHERE token_hash=? AND revoked_at IS NULL
                      AND expires_at > ? AND absolute_expires_at > ?""",
                 (now, _token_hash(token), now, now),
             )
-            return cursor.rowcount == 1
+            if cursor.rowcount != 1:
+                return False
+            from .audit import AuditJournal
+
+            AuditJournal.append(
+                connection, event_id=f"owner:session-revoked:{row['session_id']}",
+                event_class="SECURITY", event_type="owner.session.revoked",
+                metadata={"actor_type": "OWNER", "session_ref": str(row["session_id"]),
+                          "action": "owner.logout", "outcome": "revoked"},
+                occurred_at=now,
+            )
+            return True
 
     def owner_session_is_valid_in_connection(
         self, connection: sqlite3.Connection, owner_session_token: str
