@@ -3689,6 +3689,23 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             device_id, owner_token, "a sufficiently long owner password"
         )
         self.assertIsNotNone(proof)
+        with patch.object(
+            identity_module.AuditJournal, "append",
+            side_effect=sqlite3.IntegrityError("injected revoke audit failure"),
+        ):
+            with self.assertRaises(sqlite3.IntegrityError):
+                store.revoke_device(device_id, owner_token, proof)
+        with database.connection() as connection:
+            still_trusted = connection.execute(
+                "SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)
+            ).fetchone()
+            proof_state = connection.execute(
+                "SELECT consumed_at FROM owner_action_proofs WHERE proof_hash=?",
+                (identity_module._token_hash(proof),),
+            ).fetchone()
+        self.assertEqual(still_trusted["status"], "trusted")
+        self.assertIsNone(proof_state["consumed_at"])
+
         store.revoke_device(device_id, owner_token, proof)
         with database.connection() as connection:
             revoked_at = connection.execute(
