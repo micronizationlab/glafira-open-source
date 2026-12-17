@@ -39,7 +39,7 @@ class OwnerSessionAuditTests(unittest.TestCase):
         self.assertTrue(recovery_key)
         with self.database.connection() as connection:
             row = connection.execute(
-                "SELECT event_class,event_type FROM audit_events WHERE event_id='owner:bootstrap:1'"
+                "SELECT event_class,event_type,metadata_json FROM audit_events WHERE event_id='owner:bootstrap:1'"
             ).fetchone()
         self.assertEqual(row["event_class"], "AUTHORITY")
         self.assertEqual(row["event_type"], "owner.initialized")
