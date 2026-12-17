@@ -748,7 +748,17 @@ class BridgeTlsSaga:
                         prior = snapshot.get("prior_manifest")
                         desired = snapshot.get("target_manifest")
                         if current == desired:
-                            phase = "completed"
+                            if action == "activate":
+                                try:
+                                    self.store.inspect_staged_generation(
+                                        target, desired["bind_host"]
+                                    )
+                                    phase = "completed"
+                                except (OSError, ValueError, TypeError):
+                                    phase = "reconciliation_required"
+                                    reason = "activate_generation_unverifiable"
+                            else:
+                                phase = "completed"
                         elif current == prior:
                             phase = "failed"
                         else:
