@@ -41,7 +41,7 @@ Manifest signature lifecycle; publisher trust/revocation; capability schema; own
 
 ## Owner decision — MCP/plugin runtime (2026-12-15)
 
-MCP Python SDK (GLF-CAN-022) is selected. Core-owned trust is mandatory: signed manifest, publisher trust/revocation, capability policy, owner consent, deny-by-default and out-of-process sandbox. SDK does not authorize tools and cannot grant itself permissions. FastMCP is not selected. Exact version, licenses/notices, sandbox enforcement and target-platform compatibility remain evidence gates. No dependency or implementation change is authorized.
+MCP Python SDK (GLF-CAN-022) is selected. Core-owned trust is mandatory: signed manifest, publisher trust/revocation, capability policy, owner consent, deny-by-default and out-of-process sandbox. SDK does not authorize tools and cannot grant itself permissions. FastMCP is not selected. Exact version, licenses/notices, sandbox enforcement and target-platform compatibility remain evidence gates. No production dependency or production implementation change is authorized by this decision; the isolated fixture update is separately authorized on 2026-12-17.
 
 ## Component and license evidence
 
