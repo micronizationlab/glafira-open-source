@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tauri-community-plugin-source-cache-\${{ github.event.pull_request.number || github.ref }}
+  group: tauri-community-plugin-source-cache-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -43,7 +43,7 @@ jobs:
           python-version: "3.12.16"
       - name: Acquire deduplicated public repository snapshots
         env:
-          GITHUB_TOKEN: \${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           python scripts/fetch_tauri_community_plugin_sources.py \
             --catalog experiments/tauri-community-plugin-catalog/catalog.json \
@@ -58,13 +58,13 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-Tauri-Community-Plugin-Source-Cache
-          path: \${{ github.workspace }}/tauri-community-plugin-cache/
+          path: ${{ github.workspace }}/tauri-community-plugin-cache/
           if-no-files-found: error
           retention-days: 90
       - name: Publish small inventory separately for audit
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-Tauri-Community-Plugin-Inventory
-          path: \${{ github.workspace }}/tauri-community-plugin-cache/inventory.json
+          path: ${{ github.workspace }}/tauri-community-plugin-cache/inventory.json
           if-no-files-found: error
           retention-days: 90
