@@ -1,6 +1,6 @@
 # GLAFIRA 041 — Audit and Notifications failure-injection matrix
 
-**Status:** Test-design evidence only. Not implementation or production durability evidence.  
+**Status:** Test-design evidence only. Not implementation or production durability evidence.
 **Scope:** Core Lite dev/test harness only.
 
 ## 1. Invariants under test
