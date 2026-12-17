@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "python-plugin-testbed-1079",
+  "title": "Run the standalone Python MCP plugin host in an isolated end-to-end testbed",
+  "module": "portfolio-plugin-acquisition",
+  "goal": "Integrate the existing standalone Python MCP plugin host into a reproducible isolated testbed by launching the host as a separate process and invoking a signed sample plugin over MCP stdio. Do not connect the host or SDK to Mother Core authority.",
+  "inputs": [
+    "Issue #1079",
+    "apps/plugin-host current v1 implementation",
+    "MCP Python SDK v2.3.0 merged isolated dependency selection",
+    "Existing Soft CI test command for apps/plugin-host/tests"
+  ],
+  "outputs": [
+    "Reproducible testbed runner with ephemeral publisher key and signed sample plugin.",
+    "End-to-end MCP stdio client test that launches the host and invokes a sample tool.",
+    "Updated host/testbed boundary documentation and evidence."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/python-plugin-testbed-1079.json",
+    "apps/plugin-host/README.md",
+    "apps/plugin-host/tests/test_stdio_smoke.py",
+    "experiments/python-plugin-testbed/README.md",
+    "experiments/python-plugin-testbed/__init__.py",
+    "experiments/python-plugin-testbed/smoke.py",
+    "docs/evidence/python-plugin-host-testbed-integration-2026-12-17.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "acceptance_criteria": [
+    "The testbed launches the standalone Python plugin host in a separate process over MCP stdio and uses the MCP SDK client to initialize, list tools and call a tool.",
+    "A sample plugin manifest is signed at test time using an ephemeral Ed25519 key; no private key or real publisher trust anchor is committed.",
+    "The end-to-end test exercises manifest signature, entrypoint digest, trusted publisher, explicit capability grant, closed tool schema and bounded worker invocation.",
+    "The worker runs as a separate one-shot subprocess with isolated Python mode, bounded input/output and timeout.",
+    "The test runs as part of the existing apps/plugin-host/tests suite in Soft CI without changing Mother Core or production runtime manifests.",
+    "MCP SDK v2.3.0 is a runtime dependency only of the standalone apps/plugin-host package; Mother Core does not depend on it.",
+    "No connection to Mother Core, Core Lite API, Bridge, Desktop, Android identity/session/permissions, shared SQLite or user data is introduced.",
+    "The README explicitly states that Python subprocess isolation is not an OS security sandbox; only trusted publishers are allowed and unknown/untrusted publishers remain denied until platform sandbox controls are implemented."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/python-plugin-testbed-1079.json",
+    "apps/plugin-host/README.md",
+    "apps/plugin-host/tests/test_stdio_smoke.py",
+    "experiments/python-plugin-testbed/**",
+    "docs/evidence/python-plugin-host-testbed-integration-2026-12-17.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/android/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1079"
+  ],
+  "spec_refs": [
+    "Issue #1079",
+    "apps/plugin-host README"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "Python plugin-host unit and end-to-end stdio smoke tests"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "python-plugin-testbed-1079-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "apps/plugin-host already implements the MCP SDK v2.3.0 server, signed manifest registry, explicit grants and bounded subprocess worker.",
+      "Existing tests cover unit-level manifest, registry, server and worker behavior; no end-to-end test launches the host process and invokes a tool through the MCP client.",
+      "The Python plugin host is separately packaged and is not a Mother Core dependency."
+    ],
+    "platform_api_review": [
+      "Use MCP SDK stdio transport only. Do not open a TCP listener or add network permissions.",
+      "Use ephemeral Ed25519 keys in the test so no private publisher key is committed."
+    ],
+    "approved_dependency_review": [
+      "Reuse existing mcp==2.3.0 and cryptography==46.0.5 dependencies in apps/plugin-host; no new package is introduced."
+    ],
+    "external_candidates": [
+      {
+        "name": "MCP Python SDK",
+        "upstream": "https://github.com/modelcontextprotocol/python-sdk",
+        "version": "2.3.0 @ 2118f14f8a19bc158d8a1cf90af58d85d187f849",
+        "evidence": "Official MCP SDK v2.3.0 selected for the standalone Python plugin host; existing runtime dependency is reused.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "License provenance is not approved by source acquisition; capture SPDX metadata and root license/notice files, then manually verify.",
+        "maintenance_security": "Maintenance cadence, security advisories and publisher trust have not yet been audited.",
+        "platform_compatibility": "Platform compatibility is not yet audited; acquisition does not imply support for any GLAFIRA target.",
+        "resource_impact": "Source archive only; no runtime, memory, CPU, network or storage impact.",
+        "architecture_data_boundary_fit": "No runtime link or access to Mother Core, identity, sessions, permissions, Bridge or user data.",
+        "integration_effort": "Not estimated; this task only acquires source and metadata.",
+        "migration_exit": "Reject or delete the candidate if later license, security, platform, maintenance or architecture review fails."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "MCP Python SDK v2.3.0 reused by the standalone apps/plugin-host runtime",
+    "integration_boundary": "Separate testbed process, MCP stdio only; no Mother Core, Core Lite API, Bridge or client authority connection.",
+    "rationale": "The existing host is already implemented. The missing piece is an end-to-end testbed proving it starts and serves a signed plugin through the SDK client.",
+    "reviewed_at": "2026-12-17T17:00:00Z",
+    "reviewed_before_implementation": true
+  }
+}

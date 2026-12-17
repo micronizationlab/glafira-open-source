@@ -135,3 +135,12 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 **Immediate reuse:** keep the existing Tauri updater, FastAPI/Pydantic, Argon2/cryptography, Compose/ZXing, Android JobScheduler, GLAFIRA operation outbox and llama.cpp adapter. Do not add a package only to make the dependency list look fuller.
 
 **Supply-chain prerequisite:** Desktop npm/Cargo lockfiles remain absent from main; see #632 and #668. New Desktop plugins must wait for trusted lockfile promotion and exact MSRV/license/permission verification. Android dependency additions must update the committed Gradle lockfile and verification metadata. Core Lite additions must update both runtime/packaging locks and the license/SBOM evidence.
+
+
+## 11.2 Portfolio acquisition — Python MCP plugin host testbed (2026-12-17)
+
+- Existing standalone host: `apps/plugin-host`, using MCP Python SDK `2.3.0` and `cryptography 46.0.5`. It already implements signed Ed25519 manifests, publisher trust, explicit capability grants, closed tool schemas and bounded one-shot worker subprocesses.
+- Issue #1079 adds the missing end-to-end isolated testbed: launch the host as a separate process over MCP stdio, discover a signed sample tool and invoke it through the SDK client using an ephemeral test key.
+- MCP SDK is a runtime dependency of the standalone plugin-host package only. It is not added to Mother Core or any production authority runtime.
+- **Security limitation remains explicit:** the Python worker subprocess is not an OS sandbox and runs with the host user's OS permissions. Unknown/untrusted publishers remain denied; AppContainer/restricted-token or equivalent platform isolation is a separate hardening gate before accepting hostile third-party code.
+- No TCP transport, Core API, Bridge, Desktop, Android identity, shared database or user-data access is introduced by the testbed.
