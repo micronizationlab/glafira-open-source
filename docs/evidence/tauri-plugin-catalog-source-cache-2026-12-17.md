@@ -37,3 +37,16 @@ Missing license metadata is listed as unknown. It is not inferred from repositor
 - It does not approve any permission, capability, plugin publisher or runtime authority.
 - It does not connect any plugin to Mother Core, Core Lite, Android identity, task execution or user data.
 - It is not a claim that all community Tauri plugins have been acquired. This task covers the complete official workspace set; community candidates are a separate portfolio intake stream.
+
+
+## Verified acquisition artifact
+
+- Artifact: `GLAFIRA-Tauri-Official-Plugin-Source-Cache`
+- Artifact ID: `17146911666`
+- SHA-256: `sha256:a09b48864f1c3d7044091636e8246b5d404080295e18f1a2ebfc3c3e671b2b61`
+- ZIP size: 142,958,508 bytes.
+- Downloaded: 30 official Rust plugin crates, 27 published NPM wrappers, 720 transitive Cargo packages and 1 transitive NPM package.
+- Direct Cargo plugin license metadata: `Apache-2.0 OR MIT`.
+- Direct NPM wrapper license metadata: `MIT OR Apache-2.0`.
+- License metadata audit: complete for the downloaded package graph; 0 package entries with missing license metadata.
+- The inventory and generated Cargo.lock/package-lock.json are included in the artifact. No catalog package was compiled or added to a GLAFIRA runtime.
