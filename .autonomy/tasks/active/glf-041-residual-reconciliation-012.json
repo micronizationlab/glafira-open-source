@@ -1,0 +1,19 @@
+{
+  "schema_version":"1.3.0",
+  "task_id":"glf-041-residual-reconciliation-012",
+  "title":"Reconcile controlling GLAFIRA 041 residual status with merged Step-up and Device rotation decision packets",
+  "module":"glafira-041-evidence",
+  "goal":"Update the controlling residual OQ/OD assessment to link the merged Step-up action-register draft and Device rotation exception options, while keeping Owner acceptance and implementation gates open.",
+  "inputs":["Issue #1114","docs/evidence/glf-041-residual-oq-od-assessment.md","docs/evidence/glf-041-step-up-action-register-draft-012.md","docs/architecture/decisions/glf-041-device-rotation-exception-options-013.md","PR #1097","PR #1102"],
+  "outputs":["Dated controlling status delta 012","Residual OQ/OD assessment updated with current links and exact open gates"],
+  "required_output_paths":[".autonomy/tasks/active/glf-041-residual-reconciliation-012.json","docs/evidence/glf-041-residual-reconciliation-012.md","docs/evidence/glf-041-residual-oq-od-assessment.md"],
+  "acceptance_criteria":["Link the merged Step-up action register draft and mark Owner acceptance as pending; do not treat proposed tiers/factors/TTLs as approved.","Link the merged Device rotation exception packet and mark options A/B/C/D as unselected; preserve planned old/new-key rotation policy.","Retain accepted Audit/Notification policy and session/policy-revision Core Lite evidence from delta 011.","Keep Android TLS pin/hostname validation open.","Keep Audit/Notifications implementation blocked by production persistence/commit boundary.","Keep production authority, database, epoch, fencing and multi-instance semantics unselected; do not choose PostgreSQL.","DeepSeek review remains NOT_PERFORMED; 041 remains INCOMPLETE; 047 and 042 remain paused.","Documentation only."],
+  "allowed_paths":[".autonomy/tasks/active/glf-041-residual-reconciliation-012.json","docs/evidence/glf-041-residual-reconciliation-012.md","docs/evidence/glf-041-residual-oq-od-assessment.md"],
+  "forbidden_paths":["apps/**",".github/workflows/**","contracts/**","schemas/**","secrets/**",".env*","*.db","*.sqlite","*.sqlite3","047/**","042/**"],
+  "risk_level":"low","requires_human_approval":false,"owner":"@micronizationlab","priority":"P1",
+  "dependencies":["Issue #1114","Merged PR #1097","Merged PR #1102"],
+  "spec_refs":["Issue #1114","docs/evidence/glf-041-residual-oq-od-assessment.md"],
+  "required_checks":["python scripts/validate_active_tasks.py","PR Gate policy-checks","DCO Check"],
+  "data_classification":"internal","external_egress":"denied","idempotency_key":"glf-041-residual-reconciliation-012-v1",
+  "reuse_assessment":{"status":"evaluated","reviewed_before_implementation":true,"repository_review":["Delta 011 is the current controlling status after Owner policy acceptance.","The Step-up action register draft and Device rotation exception options were merged afterward; the residual assessment should link them without treating proposals as decisions."],"platform_api_review":["No platform API changes."],"approved_dependency_review":["No dependency changes."],"external_candidates":[],"decision":"no_new_code","selected_component":"none","integration_boundary":"Documentation-only status reconciliation.","rationale":"Keep the controlling 041 assessment synchronized with the newly merged decision packets while preserving all unresolved gates.","reviewed_at":"2026-12-17T23:30:00Z"}
+}
