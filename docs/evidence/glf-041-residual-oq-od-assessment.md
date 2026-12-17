@@ -661,3 +661,16 @@ Current active 041 implementation/evidence work:
 - **#991** — checked Owner authentication failures as SECURITY Audit events in the same Core Lite transaction; source and regression tests are under CI.
 
 All prior merged work remains as recorded in section 20. Device key rotation, authenticated SPKI pin material, Bridge TLS runtime reconciliation, generic step-up acceptance and production authority/fencing/persistence remain open. 041 remains INCOMPLETE; 047 and 042 remain paused.
+
+
+## 22. Controlling evidence delta — 2026-12-17 (after PR #994)
+
+**PR #994 — Bridge TLS filesystem/Audit reconciliation candidate contract — merged.** It defines operation identity, intent/completion/failure phases, compensation, crash windows and fail-closed reconciliation as a Core Lite candidate. It does not implement runtime integration, choose a production filesystem journal, or claim atomicity across filesystem and SQLite.
+
+Current active 041 work:
+- **#993** — Android OkHttp source/dependency readiness inventory; documentation-only. Current/backup SPKI pins, canonical hostname and permitted Android source-validation path remain missing.
+- **#995** — checked Owner authentication failures recorded as SECURITY Audit events in the same Core Lite transaction; required CI is running.
+
+The earlier #988/#991 attempts are closed/superseded and are not completion evidence. All previously merged implementation PRs remain in force.
+
+**041 remains INCOMPLETE.** Remaining hard gates are: actual Bridge TLS runtime integration and failure injection; authenticated SPKI material and approved Android source validation; accepted per-action generic step-up proof contract; Device key-rotation transition allowlist and authority/persistence/commit boundary; and production authority/fencing/persistence selection (which remains expressly unselected). #899 remains Draft. Do not start 047 or 042.
