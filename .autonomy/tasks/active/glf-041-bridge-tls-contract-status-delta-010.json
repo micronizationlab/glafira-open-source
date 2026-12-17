@@ -1,0 +1,115 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-bridge-tls-contract-status-delta-010",
+  "title": "GLAFIRA 041 — record Bridge TLS reconciliation contract evidence",
+  "module": "glf-041-bridge-tls-contract-status-delta-010",
+  "goal": "Update the controlling residual register and source coverage map after the Bridge TLS filesystem/Audit reconciliation candidate contract merged.",
+  "inputs": [
+    "Current residual OQ/OD assessment",
+    "Current source-transition coverage map",
+    "Merged PR #994 Bridge TLS reconciliation contract",
+    "Active PRs #993 and #995"
+  ],
+  "outputs": [
+    "Dated status delta and source coverage update."
+  ],
+  "acceptance_criteria": [
+    "Record #994 as merged candidate contract only; no runtime integration or production atomicity claim.",
+    "Replace closed/superseded #988/#991 references with active #993/#995.",
+    "Preserve TLS SPKI, step-up, key rotation and production authority/persistence gates.",
+    "Keep 041 incomplete and 047/042 paused."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-bridge-tls-contract-status-delta-010.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-bridge-tls-contract-status-delta-010.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Merged PR #994",
+    "Active PRs #993 and #995"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-bridge-tls-saga-contract-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-bridge-tls-contract-status-delta-010-v1",
+  "approval_reason": "Owner directed autonomous parallel completion of 041 and new independent work after merges. This evidence update records the Bridge TLS contract without treating it as implementation.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Verified #994 merged and inspected current active #993/#995 before updating controlling status."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing residual register and source coverage map",
+        "upstream": "internal: docs/evidence/glf-041-residual-oq-od-assessment.md; docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md",
+        "version": "main@3f719d9e73ec36fe14d82986bce17af866a615c4",
+        "evidence": "Existing controlling evidence records current PR states and transition coverage.",
+        "fit": "full",
+        "disposition": "selected",
+        "license_provenance": "Existing project documentation.",
+        "maintenance_security": "Documentation-only.",
+        "platform_compatibility": "Repository documentation.",
+        "resource_impact": "No runtime impact.",
+        "architecture_data_boundary_fit": "No production authority or persistence change.",
+        "integration_effort": "Append dated evidence delta and refresh stale PR references.",
+        "migration_exit": "No runtime migration."
+      }
+    ],
+    "decision": "no_new_code",
+    "selected_component": "Existing residual register and source coverage map",
+    "integration_boundary": "Documentation only.",
+    "rationale": "Keep the controlling evidence aligned with the latest merged work.",
+    "reviewed_at": "2026-12-17T12:24:00Z"
+  }
+}
