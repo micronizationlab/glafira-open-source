@@ -135,3 +135,11 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 **Immediate reuse:** keep the existing Tauri updater, FastAPI/Pydantic, Argon2/cryptography, Compose/ZXing, Android JobScheduler, GLAFIRA operation outbox and llama.cpp adapter. Do not add a package only to make the dependency list look fuller.
 
 **Supply-chain prerequisite:** Desktop npm/Cargo lockfiles remain absent from main; see #632 and #668. New Desktop plugins must wait for trusted lockfile promotion and exact MSRV/license/permission verification. Android dependency additions must update the committed Gradle lockfile and verification metadata. Core Lite additions must update both runtime/packaging locks and the license/SBOM evidence.
+
+
+## 11.3 Portfolio acquisition — reusable block source snapshot (2026-12-17)
+
+- Issue #1081 acquires the reusable source candidates from the cross-stage integration map: agent frameworks, MCP servers, memory/vector stores, policy/secrets tools, backup/sync, voice, telemetry, UI, workflow and messaging.
+- Exact GitHub commit SHAs, repository SPDX metadata, source archive SHA-256, license/notice files and build manifests are recorded in the resulting inventory.
+- Candidate sources with non-standard, source-available, GPL/AGPL or weak-copyleft licenses are retained for audit and explicitly flagged; source acquisition is not adoption approval.
+- The artifact is isolated under the portfolio source-catalog workflow. No production manifest or runtime code is changed, and no models, weights, secrets, user data or generated binaries are acquired.
