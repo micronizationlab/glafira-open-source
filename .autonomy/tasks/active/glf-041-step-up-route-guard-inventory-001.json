@@ -60,7 +60,7 @@
     "Candidate action/proof inventory PRs #926/#935/#939/#972"
   ],
   "spec_refs": [
-    "docs/evidence/glf-041-step-up-owner-acceptance-packet-2026-12-17.md"
+    "docs/evidence/glf-041-step-up-proof-owner-acceptance-packet-2026-12-17.md"
   ],
   "required_checks": [
     "python scripts/validate_active_tasks.py",
