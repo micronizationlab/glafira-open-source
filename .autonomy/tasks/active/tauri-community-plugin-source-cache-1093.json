@@ -1,0 +1,18 @@
+{
+  "schema_version":"1.3.0",
+  "task_id":"tauri-community-plugin-source-cache-1093",
+  "title":"Acquire all official-listed Tauri community plugin source repositories",
+  "module":"portfolio-plugin-acquisition",
+  "goal":"Download all 51 Community Plugin entries from the official Tauri v2 Features & Recipes page into an isolated CI source cache, deduplicating monorepos and recording exact commit, archive hash, license evidence and package subpaths.",
+  "inputs":["Issue #1093","https://v2.tauri.app/plugin/","Public Git remotes linked from the official Tauri community page"],
+  "outputs":["51-entry community plugin manifest","Isolated source archives for every unique repository","Machine-readable provenance and license-file inventory","CI artifact"],
+  "required_output_paths":[".autonomy/tasks/active/tauri-community-plugin-source-cache-1093.json","experiments/tauri-community-plugin-catalog/manifest.json","scripts/acquire_tauri_community_plugin_sources.py",".github/workflows/tauri-community-plugin-source-cache.yml","docs/evidence/tauri-community-plugin-source-cache-2026-12-17.md"],
+  "acceptance_criteria":["Exactly 51 official-listed plugin entries are represented.","Monorepos are downloaded once and every declared package subpath is verified.","Every unique repository records exact fetched commit SHA, branch, archive SHA-256, byte size, license/notice files and build-manifest paths.","Missing license evidence is UNKNOWN; no license is inferred.","No install scripts, builds, containers, binaries or plugin code execute.","No application runtime manifest, capability, permission, identity or authority changes.","CI publishes an artifact containing all archives, manifest and inventory."],
+  "allowed_paths":[".autonomy/tasks/active/tauri-community-plugin-source-cache-1093.json","experiments/tauri-community-plugin-catalog/manifest.json","scripts/acquire_tauri_community_plugin_sources.py",".github/workflows/tauri-community-plugin-source-cache.yml","docs/evidence/tauri-community-plugin-source-cache-2026-12-17.md"],
+  "forbidden_paths":["apps/**","contracts/**","schemas/**","secrets/**",".env*","*.db","*.sqlite","*.sqlite3"],
+  "risk_level":"low","requires_human_approval":false,"owner":"@micronizationlab","priority":"P1",
+  "dependencies":["Issue #1093"],"spec_refs":["Issue #1093","Official Tauri v2 community plugin catalog"],
+  "required_checks":["DCO Check","PR Gate","Tauri community plugin source-cache acquisition"],
+  "data_classification":"internal","external_egress":"explicitly_approved","idempotency_key":"tauri-community-plugin-source-cache-1093-v1",
+  "reuse_assessment":{"status":"evaluated","reviewed_before_implementation":true,"repository_review":["The official Tauri community plugin list is separate from the 30 official workspace plugins acquired in #1077.","The source cache is isolated from all GLAFIRA runtime manifests."],"platform_api_review":["Uses public Git remotes over HTTPS and a read-only GitHub Actions runner."],"approved_dependency_review":["Python standard library and preinstalled Git only; no package installation or runtime dependency."],"external_candidates":[],"decision":"no_new_code","selected_component":"Git CLI and Python standard library","integration_boundary":"CI-only acquisition artifact; no runtime integration.","rationale":"Acquire every listed community source without executing untrusted code or granting runtime capabilities.","reviewed_at":"2026-12-17T23:10:00Z"}
+}
