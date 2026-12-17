@@ -147,3 +147,8 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - The catalog is not a runtime dependency. It does not add plugins to the Mother Desktop Builder, alter capabilities, or connect any plugin to Mother Core authority.
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
+
+
+### Tauri community plugin source acquisition
+
+Issue #1093 acquires all 51 Community Plugins entries in the Tauri v2 Features & Recipes list, deduplicated to 48 repository roots with monorepo package paths preserved. Source-only; no community plugin is installed or runtime-linked.
