@@ -1,0 +1,115 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-step-up-action-register-001",
+  "title": "GLAFIRA 041 — inventory privileged identity actions for the risk-scoped step-up matrix",
+  "module": "mother-core-step-up-policy",
+  "goal": "Create a documentation-only action register mapping the existing Mother Core identity and Bridge security routes to proposed risk tiers under the Owner-selected risk-matrix model. Distinguish existing proof protocols from generic step-up, identify unmapped actions and proof gaps, and define implementation gates. Do not change runtime proof behavior or approve a universal step-up framework.",
+  "inputs": [
+    "Owner decision packet: docs/evidence/glf-041-step-up-risk-matrix-owner-decision-2026-12-17.md",
+    "apps/mother-core/src/glafira_core/identity_api.py — existing identity and Bridge security routes",
+    "apps/mother-core/src/glafira_core/identity.py — existing device.revoke proof, recovery, grants and session lifecycle",
+    "docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-session-expiry-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md §14"
+  ],
+  "outputs": [
+    "An inventory of existing identity and Bridge security actions with proposed R0-R3 risk tiers and rationale.",
+    "A per-action record of existing proof, proposed proof requirement, session/object binding, replay semantics and unresolved policy.",
+    "An explicit deny-by-default rule for privileged mutations absent from the accepted action register."
+  ],
+  "acceptance_criteria": [
+    "The register covers Owner setup/login/session/recovery, recovery-key rotation, device pairing/claim/approval, permission grants, device revoke, Device session issue/renewal/logout and Bridge TLS lifecycle routes.",
+    "Read-only actions are separated from mutations and from actions governed by their own recovery/device proof protocol.",
+    "Existing device.revoke proof remains identified as action-bound, Owner-session-bound and 60-second one-use proof; it is not generalized.",
+    "Owner recovery remains governed by its separate recovery-key, 24-hour delay and conditional trusted-device PoP contract, not by generic step-up.",
+    "Proposed tier assignments are explicitly marked as a candidate register, not as additional Owner-approved policy.",
+    "Each R2/R3 action records missing proof factors, freshness, TTL, target binding and replay/consumption semantics.",
+    "Critical permission candidates are tied to the existing permission catalogue; no new permission scope or criticality is silently selected.",
+    "The seven-day session absolute ceiling, policy-version enforcement, audit and notification decisions are referenced as cross-cutting constraints.",
+    "No runtime code, tests, schema, migrations, dependencies, Android/Windows source or builds, CI, branch protection, required-ci, authority/fencing or production database changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-action-register-001.json",
+    "docs/evidence/glf-041-step-up-action-register-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "packages/**",
+    "scripts/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-action-register-001.json",
+    "docs/evidence/glf-041-step-up-action-register-2026-12-17.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "PR #923 merged Owner decision packet for risk-tiered step-up model.",
+    "PR #921 merged policy-version enforcement for Core Lite.",
+    "Existing identity API routes and proof implementations on main."
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-step-up-risk-matrix-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md §14",
+    "docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python scripts/validate_task_outputs.py",
+    "git diff --check",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-step-up-action-register-001-v1",
+  "approval_reason": "The Owner selected the risk-matrix step-up model and instructed continuation of 041. This task only inventories routes and proposes per-action tiers/proof gates; it does not implement or approve generic step-up behavior.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected identity_api.py route declarations for Owner setup/login/recovery, pairing, device approval/grants/revocation, Device sessions and Bridge TLS lifecycle.",
+      "Inspected IdentityStore proof issuance/consumption and confirmed the only current generic-looking Owner action proof is specifically device.revoke with a 60-second TTL.",
+      "Inspected recovery contracts and preserved Owner recovery as a separate recovery-key/24-hour/device-PoP ceremony.",
+      "Inspected the accepted risk-matrix packet and preserved the distinction between Owner-selected matrix model and unapproved exact action-tier/proof mappings."
+    ],
+    "platform_api_review": [
+      "Documentation-only action inventory; no platform API or runtime framework is introduced."
+    ],
+    "approved_dependency_review": [
+      "No new dependency or platform package is required."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing Mother Core API routes, IdentityStore methods and Owner-approved risk-matrix packet.",
+    "integration_boundary": "One new docs/evidence action register and one active task JSON.",
+    "rationale": "The repository already exposes the relevant action surface and the current proof implementation. A route-to-risk register is needed before generic step-up can be implemented safely and independently.",
+    "reviewed_at": "2026-12-17T09:15:00Z"
+  }
+}
