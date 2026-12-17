@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-audit-access-failure-001",
+  "title": "GLAFIRA 041 — prove Audit reader/export fail closed when access journaling fails",
+  "module": "glf-041-audit-access-failure-001",
+  "goal": "Add isolated Core Lite regression tests proving Audit read/export operations do not return data when their required access/export audit event cannot be appended, and that partial access logging rolls back.",
+  "inputs": [
+    "Merged Audit reader/export PR #967",
+    "Merged Audit append failure tests PR #937",
+    "Current AuditJournal and Database connection context behavior"
+  ],
+  "outputs": [
+    "Test-only Core Lite coverage for failed read access event and failed export event."
+  ],
+  "acceptance_criteria": [
+    "A failed audit.records.read append raises and returns no records.",
+    "If audit.records.read append succeeds but audit.records.exported append fails, the whole caller connection context rolls back the partial read-access event.",
+    "No audit event or exported payload is reported as successful after the injected failure.",
+    "Use a separate test file; no changes to runtime or existing active test files."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-audit-access-failure-001.json",
+    "apps/mother-core/tests/test_audit_access_failure.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**/android/**",
+    "apps/**/windows/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-audit-access-failure-001.json",
+    "apps/mother-core/tests/test_audit_access_failure.py"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Merged Audit reader/export PR #967",
+    "Merged Audit append failure tests PR #937"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-audit-access-failure-001-v1",
+  "approval_reason": "Owner authorized autonomous completion of 041. This test-only task verifies the accepted fail-closed Audit access policy without changing runtime.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected AuditJournal.read_events, export_redacted, _access_event and Database.connection transaction context.",
+      "Confirmed the required access/export event writes already exist; this task adds isolated failure tests only."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing AuditJournal and Database transaction context",
+    "integration_boundary": "Test-only Core Lite evidence.",
+    "rationale": "The export path writes a read event before an export event; failure tests must prove no partial access record survives when the enclosing connection rolls back.",
+    "reviewed_at": "2026-12-17T11:23:13Z"
+  }
+}
