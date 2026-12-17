@@ -1,0 +1,104 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-audit-failure-injection-001",
+  "title": "GLAFIRA 041 — inject Core Lite audit append failures",
+  "module": "core-lite-audit-failure-evidence",
+  "goal": "Add deterministic Core Lite tests proving audit append failures propagate without a persisted audit record or a false success result, and that rejected sensitive metadata never enters stored rows or exception text. SQLite remains a dev/test candidate only.",
+  "inputs": [
+    "Merged Audit writer PR #931",
+    "Owner Audit decision packet in merged PR #923",
+    "Audit/Notifications failure matrix in merged PR #936",
+    "ADR-0011 Core Lite dev/test-only boundary"
+  ],
+  "outputs": [
+    "Independent audit writer failure-injection and redaction regression tests."
+  ],
+  "acceptance_criteria": [
+    "Inject an SQLite audit INSERT failure and assert append propagates the storage failure.",
+    "Re-open the database and assert no audit row exists after the failed append transaction.",
+    "Assert rejected sensitive/free-form metadata is absent from persisted rows and exception text.",
+    "Keep audit failure injection independent from notification outbox failure injection.",
+    "Do not claim production durability, source-transition atomicity, authority, fencing or multi-instance guarantees."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-audit-failure-injection-001.json",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/android/**",
+    "apps/desktop/**",
+    "apps/mother-desktop/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-audit-failure-injection-001.json",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Audit writer PR #931 merged",
+    "Owner-approved Audit policy in PR #923",
+    "Core Lite only; no production persistence/authority/fencing choice"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-audit-outbox-failure-matrix-2026-12-17.md",
+    "ADR-0011"
+  ],
+  "required_checks": [
+    "python -m unittest apps.mother-core.tests.test_audit",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-audit-failure-injection-001-v1",
+  "approval_reason": "Owner instructed autonomous completion of GLAFIRA 041 and explicitly approved parallel independent work; this task implements only the Core Lite test evidence authorized by the accepted audit policy.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected merged AuditJournal implementation and its caller-owned SQLite transaction boundary.",
+      "Inspected the merged Audit/Notifications failure matrix and selected the audit-specific append failure and redaction cases only.",
+      "Confirmed tests can use existing unittest, sqlite3 and Database abstractions without touching runtime or protected boundaries."
+    ],
+    "platform_api_review": [
+      "No platform API introduced; use existing Python sqlite3 failure injection."
+    ],
+    "approved_dependency_review": [
+      "No new dependency; Python standard library only."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing AuditJournal and Core Lite Database abstractions",
+    "integration_boundary": "Tests only; no runtime code or production transaction contract changes.",
+    "rationale": "The existing writer propagates SQLite exceptions; a deterministic failing INSERT trigger and reopened-database assertions provide direct evidence without inventing a fake store or making production claims.",
+    "reviewed_at": "2026-12-17T10:30:00Z"
+  }
+}

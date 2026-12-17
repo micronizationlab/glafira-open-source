@@ -84,5 +84,132 @@ class AuditJournalTests(unittest.TestCase):
                                               actor_type="AUDITOR", actor_ref="auditor-1")
 
 
+    def test_audit_storage_failure_propagates_without_persisted_event(self):
+        with self.db.connection() as connection:
+            connection.execute("""
+                CREATE TRIGGER fail_audit_insert
+                BEFORE INSERT ON audit_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated audit storage failure');
+                END
+            """)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated audit storage failure") as raised:
+            with self.db.connection() as connection:
+                AuditJournal.append(
+                    connection, event_id="evt-storage-failure", event_class="SECURITY",
+                    event_type="session.created", metadata={"action": "session.create"},
+                )
+        self.assertNotIn("session.create", str(raised.exception))
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db.connection() as connection:
+                AuditJournal.append(
+                    connection, event_id="evt-storage-failure-retry", event_class="SECURITY",
+                    event_type="session.created", metadata={"action": "session.create"},
+                )
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id IN "
+                "('evt-storage-failure','evt-storage-failure-retry')"
+            ).fetchone()
+            self.assertIsNone(row)
+            total = connection.execute("SELECT COUNT(*) AS count FROM audit_events").fetchone()
+            self.assertEqual(total["count"], 0)
+
+    def test_rejected_sensitive_metadata_is_not_persisted_or_echoed(self):
+        with self.db.connection() as connection:
+            with self.assertRaises(ValueError) as raised:
+                AuditJournal.append(
+                    connection, event_id="evt-sensitive-rejected", event_class="SECURITY",
+                    event_type="session.created", metadata={"password": "never-store-this"},
+                )
+            self.assertNotIn("never-store-this", str(raised.exception))
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-sensitive-rejected'"
+            ).fetchone()
+            self.assertIsNone(row)
+
+
+    def test_audit_writer_can_append_after_injected_storage_failure_is_removed(self):
+        with self.db.connection() as connection:
+            connection.execute("""
+                CREATE TRIGGER fail_audit_insert_recovery
+                BEFORE INSERT ON audit_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated audit storage failure');
+                END
+            """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db.connection() as connection:
+                AuditJournal.append(
+                    connection, event_id="evt-failure-then-recover",
+                    event_class="SECURITY", event_type="session.created",
+                    metadata={"action": "session.create"},
+                )
+        with self.db.connection() as connection:
+            connection.execute("DROP TRIGGER fail_audit_insert_recovery")
+            AuditJournal.append(
+                connection, event_id="evt-after-storage-recovery",
+                event_class="SECURITY", event_type="session.created",
+                metadata={"action": "session.create"},
+            )
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT event_id FROM audit_events WHERE event_id='evt-after-storage-recovery'"
+            ).fetchone()
+            self.assertEqual(row["event_id"], "evt-after-storage-recovery")
+
+
+    def test_audit_append_failure_rolls_back_callers_core_lite_transaction(self):
+        with self.db.connection() as connection:
+            connection.execute("CREATE TABLE audit_source_marker(marker_id TEXT PRIMARY KEY)")
+            connection.execute("""
+                CREATE TRIGGER rollback_audit_insert
+                BEFORE INSERT ON audit_events
+                BEGIN
+                    SELECT RAISE(ROLLBACK, 'simulated audit transaction rollback');
+                END
+            """)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated audit transaction rollback"):
+            with self.db.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    "INSERT INTO audit_source_marker(marker_id) VALUES('source-change')"
+                )
+                AuditJournal.append(
+                    connection, event_id="evt-caller-rollback",
+                    event_class="SECURITY", event_type="session.created",
+                    metadata={"action": "session.create"},
+                )
+        with self.db.connection() as connection:
+            marker = connection.execute(
+                "SELECT 1 FROM audit_source_marker WHERE marker_id='source-change'"
+            ).fetchone()
+            event = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-caller-rollback'"
+            ).fetchone()
+            self.assertIsNone(marker)
+            self.assertIsNone(event)
+
+
+    def test_duplicate_audit_event_id_fails_without_overwriting_original(self):
+        with self.db.connection() as connection:
+            AuditJournal.append(
+                connection, event_id="evt-duplicate-id", event_class="SECURITY",
+                event_type="session.created", metadata={"action": "session.create"},
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            with self.db.connection() as connection:
+                AuditJournal.append(
+                    connection, event_id="evt-duplicate-id", event_class="SECURITY",
+                    event_type="session.revoked", metadata={"action": "session.revoke"},
+                )
+        with self.db.connection() as connection:
+            rows = connection.execute(
+                "SELECT event_type FROM audit_events WHERE event_id='evt-duplicate-id'"
+            ).fetchall()
+            self.assertEqual([row["event_type"] for row in rows], ["session.created"])
+
+
 if __name__ == "__main__":
     unittest.main()
