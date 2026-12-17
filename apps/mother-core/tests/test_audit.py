@@ -3,6 +3,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from glafira_core.database import Database
 from glafira_core.audit import AuditJournal
