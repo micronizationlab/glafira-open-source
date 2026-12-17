@@ -75,7 +75,10 @@
     "status": "evaluated",
     "reviewed_before_implementation": true,
     "repository_review": [
-      "Reviewed the current 041 residual register and relevant merged evidence before authoring this documentation-only packet."
+      "Compared the Owner-approved planned-rotation contract with current main after PR #1015 merged.",
+      "Verified trusted_devices stores one public_key/key_fingerprint per stable device_id and has no pending rotation state.",
+      "Verified device_auth_challenges supports issue/renew only; renew_device_session verifies the current stored key and carries forward absolute_expires_at without replacing public_key or key_fingerprint.",
+      "Verified existing revoke_device is a terminal Device revocation transaction, not a key-rotation commit."
     ],
     "platform_api_review": [
       "No platform API introduced."
@@ -88,6 +91,6 @@
     "selected_component": "Existing 041 evidence and source inventory",
     "integration_boundary": "Documentation only; no runtime, policy or architecture change.",
     "rationale": "A focused packet isolates one unresolved 041 decision and prevents accidental implementation or false closure.",
-    "reviewed_at": "2026-12-17T11:17:56Z"
+    "reviewed_at": "2026-12-17T13:30:00Z"
   }
 }
