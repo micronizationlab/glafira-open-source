@@ -96,6 +96,7 @@ class AuditJournalTests(unittest.TestCase):
         invalid = [
             {},
             {"event_class": "UNKNOWN"},
+            {"event_class": ["SECURITY"]},
             {"from": "2026-01-01T00:00:00Z"},
             {"from": "2026-01-01T00:00:00", "to": "2026-01-02T00:00:00Z"},
             {"from": "2026-01-02T00:00:00Z", "to": "2026-01-01T00:00:00Z"},
