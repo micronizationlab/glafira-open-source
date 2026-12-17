@@ -67,6 +67,12 @@ class ClassifyCIScopeTests(unittest.TestCase):
             set(),
         )
 
+    def test_isolated_plugin_host_runs_its_own_tests_and_provenance_checks(self):
+        self.assert_scope(
+            ["apps/plugin-host/src/glafira_plugin_host/server.py", "apps/plugin-host/tests/test_server.py"],
+            {"run_architecture", "run_license", "run_plugin_host_tests"},
+        )
+
     def test_android_source_move_into_governance_keeps_android_checks(self):
         self.assert_scope(
             [
