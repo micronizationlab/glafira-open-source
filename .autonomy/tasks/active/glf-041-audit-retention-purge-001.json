@@ -121,6 +121,6 @@
     "selected_component": "AuditJournal.purge_expired + existing audit_legal_holds",
     "integration_boundary": "Core Lite test harness only; caller-owned SQLite transaction/savepoint. No production purge or durability claim.",
     "rationale": "The merged contract explicitly requires bounded local purge behavior with active legal-hold matching and rollback; current implementation is a no-op.",
-    "reviewed_at": "2026-12-17T11:08:00Z"
+    "reviewed_at": "2026-12-17T11:07:40Z"
   }
 }
