@@ -353,9 +353,6 @@ class OperationJournalTests(unittest.TestCase):
     def test_unknown_operation(self) -> None:
         with self.assertRaises(OperationNotFound):
             self.journal.get("missing")
-    def test_unknown_operation(self) -> None:
-        with self.assertRaises(OperationNotFound):
-            self.journal.get("missing")
 
     def test_payload_rejects_nan_and_oversize(self) -> None:
         with self.assertRaises(ValueError):
