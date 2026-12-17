@@ -151,3 +151,10 @@ Therefore, no new Tauri plugin should be added to Desktop until the existing tru
 - [Tamperlog](https://pypi.org/project/tamperlog/) describes RFC 6962-style Merkle checkpoints. This may inform future external checkpoint proofs, but a checkpoint authority/anchoring policy is not selected. Do not add it to the current Audit write path.
 
 These are research leads only. No candidate is represented as production-ready merely because it advertises tamper-evidence.
+
+
+## 3.11 Android Chat E2EE — Google Tink 1.24.0
+
+**Candidate only; not integrated.** Tink Java 1.24.0 (Apache-2.0) exposes the exact HPKE Base suite required by ADR-0026: X25519/HKDF-SHA256/AES-128-GCM, including NO_PREFIX output, and provides AES-256-GCM, Tink protobuf keyset serialization and explicit AndroidKeystore AEAD APIs. The current Android minSdk 26 is compatible with Tink's Android API 24+ requirement.
+
+The Owner-selected Python HPKE provider in GLF-BLK-032 is pyhpke; Tink would be the Android-side provider, not a replacement for that decision. Before integration, the project still needs a cross-language RFC 9180 vector, a canonical byte encoding for message AAD and HPKE info, and the exact Gradle dependency/verification/license/SBOM update. Do not use AndroidKeysetManager's opportunistic cleartext fallback. Detailed packet: [Android Chat E2EE Tink decision packet](../dependencies/ANDROID_CHAT_E2EE_TINK_DECISION_PACKET_2026-12-17.md).
