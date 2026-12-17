@@ -5182,6 +5182,20 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 serialization.NoEncryption(),
             ).decode("ascii")
 
+            try:
+                client.app.state.bridge_tls_saga.stage(
+                    "c" * 32,
+                    certificate_pem.encode("ascii"),
+                    private_key_pem.encode("ascii"),
+                    "192.0.2.10",
+                )
+            except Exception as error:
+                cause = error.__cause__
+                self.fail(
+                    f"direct BridgeTlsSaga.stage failed: {type(error).__name__}; "
+                    f"cause={type(cause).__name__ if cause else 'none'}: {cause}"
+                )
+
             staged = client.post(
                 "/bridge/tls/stage",
                 headers={**headers, "Idempotency-Key": "a" * 32},
