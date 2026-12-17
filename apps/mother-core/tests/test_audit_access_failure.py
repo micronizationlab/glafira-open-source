@@ -82,5 +82,28 @@ class AuditAccessFailureTests(unittest.TestCase):
         self.assertEqual(access, 0)
 
 
+    def test_successful_export_commits_both_read_and_export_access_events(self) -> None:
+        with self.database.connection() as connection:
+            exported = AuditJournal.export_redacted(
+                connection,
+                actor_type="OWNER",
+                actor_ref="owner-1",
+                start="2026-12-17T00:00:00Z",
+                end="2026-12-18T00:00:00Z",
+                event_classes=("SECURITY",),
+            )
+            self.assertTrue(exported)
+            event_types = connection.execute(
+                "SELECT event_type FROM audit_events "
+                "WHERE event_type IN ('audit.records.read','audit.records.exported') "
+                "ORDER BY event_type"
+            ).fetchall()
+        self.assertEqual(
+            [row["event_type"] for row in event_types],
+            ["audit.records.exported", "audit.records.read"],
+        )
+
+
+
 if __name__ == "__main__":
     unittest.main()
