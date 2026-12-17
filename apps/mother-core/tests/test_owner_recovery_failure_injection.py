@@ -237,7 +237,7 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
                     (token_hash,),
                 ).fetchone()
                 receipt = json.loads(connection.execute(
-                    "SELECT value FROM core_metadata WHERE key='owner_recovery_receipt'"
+                    "SELECT value FROM core_metadata WHERE key='owner_recovery_last_receipt'"
                 ).fetchone()["value"])
             self.assertIsNotNone(session["revoked_at"])
             self.assertEqual(receipt["recovery_id_hash"], hashlib.sha256(recovery_id.encode("ascii")).hexdigest())
