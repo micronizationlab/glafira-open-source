@@ -4,7 +4,6 @@ import asyncio
 import ipaddress
 import base64
 import os
-import socket
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
