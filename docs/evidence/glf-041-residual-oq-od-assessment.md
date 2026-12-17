@@ -455,3 +455,44 @@ This section is the current controlling status for the evidence listed below. Ea
 **041 remains INCOMPLETE.** The current work closes several Core Lite implementation and evidence slices but does not close the unresolved authority/fencing decision, device public-key rotation, TLS pin provisioning/source validation, generic step-up proof contract, remaining Audit lifecycle/failure evidence or Notifications failure-injection evidence.
 
 PR #899 remains Draft and frozen. 047 and 042 remain paused; 047 must not start before 041 is complete. SQLite remains a Core Lite candidate only. PostgreSQL, production persistence, authority epoch, fencing, multi-instance semantics and production transaction guarantees remain unselected. All protected paths and build prohibitions remain untouched.
+
+
+## 16. Controlling evidence delta — 2026-12-17 (after PR #942)
+
+This section supersedes only the stale PR references and work-state details in section 15. Earlier sections remain historical.
+
+### 16.1 Newly merged evidence
+
+- **PR #942 — Device key-rotation Core Lite evidence memo:** merged. It maps the current `trusted_devices`, Device session/challenge and grant records, plus the existing local `revoke_device` transaction. It confirms that public-key rotation state, dual-key proof, 24-hour transition state and a rotation commit path are not present in the current source. This is evidence, not implementation.
+- **PR #942 does not unblock rotation.** The transition operation allowlist, critical permission classification and authority/persistence/commit-boundary contract remain unresolved. No production database, authority epoch, fencing or multi-instance mechanism is selected.
+
+### 16.2 Active implementation PRs — current
+
+| PR | Scope | Current disposition |
+|---|---|---|
+| #932 | Core Lite notification outbox and polling | Open; current head adds UTC normalization, naive timestamp rejection, fixed 7-day expiry evidence, full-jitter lower/upper bound and six-hour cap tests. Required CI is running. |
+| #937 | Audit append failure-injection tests | Open; current head covers injected INSERT failure, no persisted row, no sensitive metadata echo and recovery after removing the injected failure. Required CI is running. |
+| #944 | Audit reader grants and redacted export | Open; adapts the merged AuditJournal. Adds Owner-managed Security Auditor grants/revocation, Owner + active Auditor read access, Owner-only bounded redacted export and access/export audit events. Required CI is running. It remains a Core Lite internal service primitive; no HTTP authentication integration or production persistence claim. |
+
+The previous #940/#943 attempts are closed and superseded. They are not completion evidence; #944 is the active replacement.
+
+### 16.3 Remaining Core Lite Audit/Notifications work
+
+- Audit legal-hold release remains Owner-only and not yet implemented as a lifecycle operation.
+- Audit selector completeness (record class, time range and opaque object reference), controlled Core Lite purge behavior and exact expiry/hold interaction still require implementation and tests.
+- Audit failure injection is represented by #937, but not complete until merged with all required checks green.
+- Audit reader/export is represented by #944, but not complete until merged with all required checks green.
+- Notifications outbox is represented by #932, but failure-injection tests remain a separate follow-up after the outbox source is merged and reconciled against #936.
+- Neither Audit nor Notifications is integrated into all protected identity/source transitions yet. No production transaction coupling, durable guarantee or no-success-receipt guarantee is claimed beyond the exact Core Lite tests that eventually pass.
+
+### 16.4 Remaining hard gates
+
+1. **OQ-041-001 authority/fencing/production persistence:** unresolved and unselected. Do not choose PostgreSQL or any replacement.
+2. **OQ-041-009 generic step-up:** action register and route inventory remain candidate/evidence only. Per-action tiers, factors, freshness, TTL/replay and critical permission classification require explicit acceptance; do not infer them.
+3. **OQ-041-010 Device key rotation:** policy decided, implementation blocked by the transition allowlist and authority/persistence/commit-boundary contract. Lost/compromised old-key path remains fail-closed.
+4. **OQ-041-012 TLS pinning:** Owner direction and plan exist, but authenticated current+backup SPKI values and an allowed Android source-validation path are absent. Do not invent pins or run Android/Windows builds.
+5. **OQ-041-013 backup/restore:** PR #899 remains Draft; no merge without explicit Owner approval.
+
+### 16.5 Completion boundary
+
+**041 remains INCOMPLETE.** The active Core Lite PRs are necessary but not sufficient. After they merge, continue independent failure-injection, Audit hold/purge lifecycle and source-transition integration tasks. Keep device key rotation, TLS and generic step-up blocked until their exact prerequisites are resolved. Do not start 047 or 042. Keep all protected paths, Android Ed25519 anomaly and build prohibitions untouched.
