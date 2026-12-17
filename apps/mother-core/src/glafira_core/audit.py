@@ -10,7 +10,11 @@ from typing import Any, Mapping
 
 RETENTION_DAYS = {"SECURITY": 365, "OPERATION": 365, "DELIVERY": 90}
 AUTHORITY_RETENTION_YEARS = 7
-_ALLOWED_FIELDS = {"actor_type", "actor_ref", "device_ref", "session_ref", "action", "outcome", "reason_code", "correlation_ref", "policy_revision"}
+_ALLOWED_FIELDS = {
+    "actor_type", "actor_ref", "device_ref", "session_ref", "action",
+    "outcome", "reason_code", "correlation_ref", "policy_revision",
+    "operation_id", "prior_generation", "target_generation", "request_fingerprint",
+}
 _FORBIDDEN_PARTS = ("password", "secret", "token", "private", "recovery", "proof", "challenge", "prompt", "message", "payload", "exception")
 
 
