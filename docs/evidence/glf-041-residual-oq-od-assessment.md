@@ -650,3 +650,14 @@ The former #987 status attempt was closed because its active-PR list became stal
 6. **Backup/restore:** #899 remains Draft; no approval or completion claim.
 
 **041 remains INCOMPLETE.** Do not start 047 or 042. Do not choose PostgreSQL, production authority, authority epochs, fencing or multi-instance semantics. Protected paths, Android Ed25519 anomaly and Android/Windows build prohibitions remain untouched.
+
+
+## 21. Controlling evidence delta — 2026-12-17 (after PR #989)
+
+**PR #989 — per-action generic step-up acceptance worksheet — merged.** It is a source-grounded worksheet only. It explicitly leaves every action's tier, factor, freshness, TTL, binding/replay semantics and critical-permission classification undecided. It does not authorize or implement generic step-up.
+
+Current active 041 implementation/evidence work:
+- **#988** — Bridge TLS filesystem/Audit reconciliation candidate protocol; documentation-only. Its first PR Gate failed because the initial commit had trailing whitespace; a corrected head is under revalidation. Do not merge until required-ci passes on the exact current SHA.
+- **#991** — checked Owner authentication failures as SECURITY Audit events in the same Core Lite transaction; source and regression tests are under CI.
+
+All prior merged work remains as recorded in section 20. Device key rotation, authenticated SPKI pin material, Bridge TLS runtime reconciliation, generic step-up acceptance and production authority/fencing/persistence remain open. 041 remains INCOMPLETE; 047 and 042 remain paused.

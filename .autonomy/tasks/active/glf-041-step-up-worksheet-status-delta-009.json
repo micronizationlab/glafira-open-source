@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-step-up-worksheet-status-delta-009",
+  "title": "GLAFIRA 041 — record accepted step-up worksheet evidence and current gates",
+  "module": "glf-041-step-up-worksheet-status-delta-009",
+  "goal": "Update the controlling 041 residual register and coverage map after the route-level Owner proof inventory and per-action acceptance worksheet merged.",
+  "inputs": [
+    "Current residual OQ/OD assessment",
+    "Current Audit/Notifications source-transition coverage map",
+    "Merged PR #989 step-up acceptance worksheet",
+    "Active PRs #988 and #991"
+  ],
+  "outputs": [
+    "Dated status delta and coverage map update."
+  ],
+  "acceptance_criteria": [
+    "Record #989 as merged evidence only; it does not accept tiers or proof factors.",
+    "Keep #988 and #991 as active PRs with current check status.",
+    "Preserve unresolved per-action proof fields, Device key rotation, SPKI pin material, Bridge TLS runtime and production authority/persistence gates.",
+    "Keep 041 incomplete and 047/042 paused."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-worksheet-status-delta-009.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-worksheet-status-delta-009.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Merged PR #989",
+    "Active PRs #988 and #991"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-step-up-owner-acceptance-worksheet-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-step-up-worksheet-status-delta-009-v1",
+  "approval_reason": "Owner directed autonomous parallel completion of 041 and successor work after merges. This documentation-only update preserves the unresolved Owner acceptance fields without inventing them.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Verified #989 merged and inspected current #988/#991 status before updating the controlling evidence."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing residual register and source coverage map",
+    "integration_boundary": "Documentation only.",
+    "rationale": "Prevent the merged worksheet from being mistaken for an accepted proof policy and keep current work visible.",
+    "reviewed_at": "2026-12-17T12:18:00Z"
+  }
+}
