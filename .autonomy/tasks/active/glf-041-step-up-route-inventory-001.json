@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-step-up-route-inventory-001",
+  "title": "GLAFIRA 041 — reconcile step-up register with live API route inventory",
+  "module": "identity-step-up-route-evidence",
+  "goal": "Verify the candidate step-up action register against the current Mother Core identity API route inventory and document omitted routes as unclassified evidence gaps. Do not assign or change R0–R3 tiers, proof factors, freshness, TTLs, critical permissions or runtime behavior.",
+  "inputs": [
+    "Merged step-up action register and proof-gap register PRs #926 and #935",
+    "Current apps/mother-core/src/glafira_core/identity_api.py route decorators and handler semantics",
+    "Owner step-up model decision recorded in PR #923"
+  ],
+  "outputs": [
+    "Evidence-only route inventory delta identifying actions not yet classified by the candidate register."
+  ],
+  "acceptance_criteria": [
+    "Record the exact source file and inspected commit SHA for the route inventory.",
+    "List relevant authentication, device-session, pairing, Bridge and setup routes omitted from the current candidate register.",
+    "Mark every newly listed action as UNCLASSIFIED; do not infer a risk tier or proof requirement.",
+    "Preserve the existing dedicated device.revoke proof and Owner recovery ceremony as separate protocols.",
+    "Do not change runtime, API, schema, tests, dependencies, Android/Windows source/build or protected boundaries."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-route-inventory-001.json",
+    "docs/evidence/glf-041-step-up-action-register-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-route-inventory-001.json",
+    "docs/evidence/glf-041-step-up-action-register-2026-12-17.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner-selected generic step-up risk model in PR #923",
+    "Candidate action register in PR #926",
+    "Current identity_api.py route inventory on main"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-step-up-action-register-2026-12-17.md",
+    "docs/evidence/glf-041-step-up-proof-gap-register-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-step-up-route-inventory-001-v1",
+  "approval_reason": "Owner directed autonomous parallel closure of 041 but explicitly reserved action tiers, proof factors, freshness, TTLs and critical-permission classification. This evidence-only task reduces route-inventory uncertainty without making those decisions.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the existing candidate action register and proof-gap register before editing.",
+      "Enumerated all FastAPI router decorators in identity_api.py at main commit e13c9101772c0f4178c74bd984133dc8c03a56b5.",
+      "Compared the route inventory with the existing candidate register and identified session proof/renewal and setup routes that were not explicitly listed."
+    ],
+    "platform_api_review": [
+      "No platform API introduced; documentation-only evidence update."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing Mother Core identity_api.py route inventory",
+    "integration_boundary": "Documentation only; no runtime or API behavior change.",
+    "rationale": "The existing action register can be made more complete by recording verified route inventory gaps while keeping all risk and proof decisions explicitly unresolved.",
+    "reviewed_at": "2026-12-17T10:03:00Z"
+  }
+}
