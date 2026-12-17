@@ -147,3 +147,10 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - The catalog is not a runtime dependency. It does not add plugins to the Mother Desktop Builder, alter capabilities, or connect any plugin to Mother Core authority.
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
+
+## 11.3 Rust/Wasm plugin ecosystem source catalog (2026-12-17)
+
+- Seven source candidates acquired: Wasmtime, wasm-tools, wit-bindgen, Extism, Wasmer, wasmCloud and Tokio.
+- Acquisition run: `50183777308`; source archive artifact `17175988468`; inventory artifact `17176692561`.
+- Source-only evidence: exact commit/archive digests, SPDX/license/notice and build-manifest inventory. Unknown or non-standard license evidence remains UNKNOWN for manual review.
+- No candidate was compiled, executed, installed or selected for GLAFIRA runtime. The catalog does not authorize Mother Core authority, filesystem/network/process access, or a production sandbox architecture.
