@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-production-authority-persistence-decision-1129",
+  "title": "Prepare neutral Owner decision packet for production authority and persistence",
+  "module": "glafira-041-evidence",
+  "goal": "Record the fixed Stage 1 authority boundary and the unresolved production persistence/topology choices without selecting a database or architecture.",
+  "inputs": [
+    "Issue #1129",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/architecture/ANDROID_BACKEND_BOUNDARY.md",
+    "docs/evidence/glf-041-core-lite-isolation-assessment.md"
+  ],
+  "outputs": [
+    "Production authority and persistence Owner decision packet"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-production-authority-persistence-decision-1129.json",
+    "docs/evidence/glf-041-production-authority-persistence-decision-1129.md"
+  ],
+  "acceptance_criteria": [
+    "Preserve server-authoritative Mother Core and authenticated Android/Server Desktop client boundary.",
+    "State Core Lite remains dev/test and non-authoritative.",
+    "Compare production persistence and authority/topology options neutrally without selecting SQLite, PostgreSQL or another engine.",
+    "Identify exact unresolved lease/epoch/fencing, stale-writer, backup/restore, migration and rollback evidence.",
+    "No code, schema, adapter, migration, deployment or runtime change.",
+    "Keep GLAFIRA 041 INCOMPLETE and 047/042 paused."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-production-authority-persistence-decision-1129.json",
+    "docs/evidence/glf-041-production-authority-persistence-decision-1129.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1129",
+    "Existing Stage 1 architecture boundary"
+  ],
+  "spec_refs": [
+    "Issue #1129",
+    "docs/architecture/ANDROID_BACKEND_BOUNDARY.md",
+    "GLAFIRA 041 residual assessment"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-production-authority-persistence-decision-1129-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Reconciles existing architecture and residual evidence; no new persistence adapter or topology implementation."
+    ],
+    "platform_api_review": [
+      "No platform API changes."
+    ],
+    "approved_dependency_review": [
+      "No dependencies added."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Documentation-only neutral Owner decision packet.",
+    "rationale": "Make production authority and persistence choices explicit without selecting or implementing any database or HA topology.",
+    "reviewed_at": "2026-12-18T00:00:00Z",
+    "reviewed_before_implementation": true
+  }
+}
