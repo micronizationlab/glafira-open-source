@@ -484,5 +484,190 @@ class AuditJournalTests(unittest.TestCase):
             records = json.loads(exported)
             self.assertEqual([row["event_id"] for row in records], ["evt-inside-window"])
 
+    def _append_expired_event(self, connection, event_id, *, metadata=None, occurred_at="2024-01-01T00:00:00Z"):
+        AuditJournal.append(
+            connection, event_id=event_id, event_class="SECURITY",
+            event_type="security.test_event",
+            metadata=metadata or {"actor_type": "OWNER", "action": "test.event"},
+            occurred_at=occurred_at,
+        )
+
+    def test_purge_expired_respects_active_hold_and_exact_retention_deadline(self):
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._append_expired_event(connection, "evt-held")
+            self._append_expired_event(connection, "evt-expired")
+            self._append_expired_event(
+                connection, "evt-recent", occurred_at="2026-12-16T00:00:00Z"
+            )
+            AuditJournal.place_legal_hold(
+                connection, hold_id="hold-purge-1", selector={"event_id": "evt-held"},
+                actor_type="OWNER", actor_ref="owner-1",
+            )
+            exact_expiry = connection.execute(
+                "SELECT retention_until FROM audit_events WHERE event_id='evt-expired'"
+            ).fetchone()["retention_until"]
+            purged = AuditJournal.purge_expired(
+                connection, purge_id="purge-run-1", now=exact_expiry
+            )
+            self.assertEqual(purged, 1)
+            held = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-held'"
+            ).fetchone()
+            expired = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-expired'"
+            ).fetchone()
+            recent = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-recent'"
+            ).fetchone()
+            trigger = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='audit_events_no_delete'"
+            ).fetchone()
+            purge_event = connection.execute(
+                "SELECT metadata_json FROM audit_events WHERE event_id='audit-retention-purge:purge-run-1'"
+            ).fetchone()
+            self.assertIsNotNone(held)
+            self.assertIsNone(expired)
+            self.assertIsNotNone(recent)
+            self.assertIsNotNone(trigger)
+            self.assertEqual(
+                json.loads(purge_event["metadata_json"])["reason_code"], "expired_records:1"
+            )
+
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self.assertTrue(AuditJournal.release_legal_hold(
+                connection, hold_id="hold-purge-1",
+                actor_type="OWNER", actor_ref="owner-1",
+                released_at="2026-12-17T00:00:00Z",
+            ))
+            purged = AuditJournal.purge_expired(
+                connection, purge_id="purge-run-2", now=exact_expiry
+            )
+            self.assertEqual(purged, 1)
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-held'"
+            ).fetchone())
+
+    def test_purge_matches_active_hold_opaque_reference_and_time_range(self):
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._append_expired_event(
+                connection, "evt-opaque-held",
+                metadata={"actor_type": "OWNER", "actor_ref": "actor-1", "action": "test.event"},
+            )
+            AuditJournal.place_legal_hold(
+                connection, hold_id="hold-opaque-1",
+                selector={
+                    "from": "2024-01-01T00:00:00Z",
+                    "to": "2024-01-02T00:00:00Z",
+                    "opaque_ref": {"actor_ref": "actor-1"},
+                },
+                actor_type="OWNER", actor_ref="owner-1",
+            )
+            purged = AuditJournal.purge_expired(
+                connection, purge_id="purge-opaque-1", now="2026-12-17T00:00:00Z"
+            )
+            self.assertEqual(purged, 0)
+            self.assertIsNotNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-opaque-held'"
+            ).fetchone())
+
+    def test_purge_rejects_naive_or_invalid_clock_values(self):
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            with self.assertRaisesRegex(ValueError, "timezone-aware"):
+                AuditJournal.purge_expired(
+                    connection, purge_id="purge-naive-time", now="2026-12-17T00:00:00"
+                )
+            with self.assertRaisesRegex(ValueError, "purge_id"):
+                AuditJournal.purge_expired(
+                    connection, purge_id="", now="2026-12-17T00:00:00Z"
+                )
+            with self.assertRaisesRegex(ValueError, "ISO-8601"):
+                AuditJournal.purge_expired(
+                    connection, purge_id="purge-empty-time", now=""
+                )
+
+    def test_purge_requires_caller_transaction_and_purge_id_is_idempotent(self):
+        with self.db.connection() as connection:
+            self._append_expired_event(connection, "evt-idempotent-purge")
+            with self.assertRaisesRegex(RuntimeError, "caller-owned transaction"):
+                AuditJournal.purge_expired(
+                    connection, purge_id="purge-idempotent-1", now="2026-12-17T00:00:00Z"
+                )
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self.assertEqual(AuditJournal.purge_expired(
+                connection, purge_id="purge-idempotent-1", now="2026-12-17T00:00:00Z"
+            ), 1)
+        with self.db.connection() as connection:
+            self._append_expired_event(connection, "evt-added-after-purge")
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self.assertEqual(AuditJournal.purge_expired(
+                connection, purge_id="purge-idempotent-1", now="2026-12-17T00:00:00Z"
+            ), 0)
+            self.assertIsNotNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-added-after-purge'"
+            ).fetchone())
+
+    def test_purge_delete_failure_rolls_back_rows_and_restores_append_only_trigger(self):
+        with self.db.connection() as connection:
+            self._append_expired_event(connection, "evt-delete-failure")
+            connection.execute("""
+                CREATE TRIGGER fail_audit_purge_delete
+                BEFORE DELETE ON audit_events
+                BEGIN SELECT RAISE(ABORT, 'injected purge delete failure'); END
+            """)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "injected purge delete failure"):
+            with self.db.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                AuditJournal.purge_expired(
+                    connection, purge_id="purge-delete-failure", now="2026-12-17T00:00:00Z"
+                )
+        with self.db.connection() as connection:
+            self.assertIsNotNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-delete-failure'"
+            ).fetchone())
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='audit-retention-purge:purge-delete-failure'"
+            ).fetchone())
+            self.assertIsNotNone(connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='audit_events_no_delete'"
+            ).fetchone())
+            connection.execute("DROP TRIGGER fail_audit_purge_delete")
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self.assertEqual(AuditJournal.purge_expired(
+                connection, purge_id="purge-delete-retry", now="2026-12-17T00:00:00Z"
+            ), 1)
+
+    def test_purge_audit_append_failure_rolls_back_deletion_and_trigger_state(self):
+        with self.db.connection() as connection:
+            self._append_expired_event(connection, "evt-audit-failure")
+        with patch.object(
+            AuditJournal, "append",
+            side_effect=sqlite3.IntegrityError("injected purge audit append failure"),
+        ):
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "injected purge audit append failure"):
+                with self.db.connection() as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    AuditJournal.purge_expired(
+                        connection, purge_id="purge-audit-failure", now="2026-12-17T00:00:00Z"
+                    )
+        with self.db.connection() as connection:
+            self.assertIsNotNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-audit-failure'"
+            ).fetchone())
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='audit-retention-purge:purge-audit-failure'"
+            ).fetchone())
+            self.assertIsNotNone(connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='audit_events_no_delete'"
+            ).fetchone())
+
+
+
 if __name__ == "__main__":
     unittest.main()
