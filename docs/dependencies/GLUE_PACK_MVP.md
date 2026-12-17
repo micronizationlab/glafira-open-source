@@ -149,3 +149,12 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 ### Rust plugin host lockfile promotion automation
 
 The trusted Rust host lockfile workflow now supports a push marker on the exact host PR branch. Source run `50109028751`, artifact `17142865794`, digest `sha256:c0abac8c6dc52f68edbacef65f1b795e863c37c2d3e65eb57ed70bf684bbc073`, source SHA `7a5abb085e098407b4fe10faa0cd2bbf5e07c284`. The marker commit is `[promote-rust-plugin-lockfiles]`; the writer revalidates the live PR and commits only `apps/plugin-host-rs/Cargo.lock`.
+
+
+## 13. Desktop native plugin integration — GLAFIRA_041 / 2026-12-17
+
+- Tauri Store 2.5.1 persists only the non-sensitive `active_page` navigation preference through two typed Rust commands. The WebView receives no `store:default` permission and no generic key/value bridge.
+- Tauri Window State 2.5.1 persists POSITION, SIZE and MAXIMIZED only; VISIBLE is excluded to preserve close-to-tray behavior.
+- Tauri Updater is upgraded to 2.14.1; the existing signed-update flow remains unchanged.
+- Tauri core/build/CLI are exact-pinned to 2.13.1 / 2.8.1 / 2.13.1. Rust compiler remains 1.100.1 and package MSRV is 1.94.
+- Store is never used for Owner credentials, sessions, recovery material, device secrets, policy or authority state. No shell, HTTP, filesystem, SQL, WebSocket, Stronghold or notification plugin is added in this task.
