@@ -1,0 +1,100 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-residual-reconciliation-013",
+  "title": "GLAFIRA 041 — record Owner selection of Device rotation Option A and accepted Step-up scope",
+  "module": "glafira-041-evidence",
+  "goal": "Update the controlling residual status after the Owner selected strict fail-closed Device rotation exception Option A and reconcile previously accepted Step-up actions/factors with the still-pending per-action matrix.",
+  "inputs": [
+    "Issue #1114",
+    "PR #1115 / residual reconciliation delta 012",
+    "Device rotation exception packet #1102",
+    "Step-up action register #1097",
+    "Existing Owner decisions from 2026-12-15 and 2026-12-17"
+  ],
+  "outputs": [
+    "Dated controlling residual status delta 013 recording Device rotation Option A and accepted Step-up scope.",
+    "Updated residual OQ/OD assessment, Owner decision reconciliation and source-transition coverage map.",
+    "Historical delta 012 retained and marked superseded only for the newly selected Device rotation exception and Step-up scope clarification."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-residual-reconciliation-013.json",
+    "docs/evidence/glf-041-residual-reconciliation-013.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-owner-decision-reconciliation-011.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "Record Owner selection of Device rotation exception Option A: strict fail-closed; lost/inaccessible/compromised old key requires revoke old Device using existing revoke proof and enroll a new Device ID; no old-key bypass, continuity recovery, offline credential, session transfer or grant transfer.",
+    "Preserve the separate accepted planned rotation path: stable Device ID, old+new key proof, 24-hour transition, old key active until commit, revoke all Device sessions at commit, preserve eligible permissions and require Owner reapproval for critical permissions.",
+    "Record critical-vs-noncritical permission classification as unresolved; do not infer from permission names or silently revoke all grants.",
+    "Clarify Step-up accepted scope: recovery-key change, revoke-all, data export and permission changes require Step-up; accepted factors are password, biometrics or recovery key; recovery additionally requires proof-of-possession and existing-device confirmation when available.",
+    "Keep risk model C selected while preserving per-action tier/factor/freshness/TTL/binding/replay/failure mapping as pending Owner acceptance.",
+    "Keep audit retention/access/legal-hold/export, notification recipient snapshot/polling/retry/expiry/ack, Android TLS current/backup SPKI direction and seven-day session-family ceiling recorded as accepted Owner policy.",
+    "Record exact Core Lite boundaries for #921, #925, #919/#922 and #1058; production authority/persistence remains unselected.",
+    "Keep 041 INCOMPLETE, DeepSeek NOT_PERFORMED, and 047/042 paused."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-residual-reconciliation-013.json",
+    "docs/evidence/glf-041-residual-reconciliation-013.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-owner-decision-reconciliation-011.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/workflows/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1114",
+    "PR #1097",
+    "PR #1102",
+    "PR #1115"
+  ],
+  "spec_refs": [
+    "Issue #1114",
+    "docs/architecture/decisions/glf-041-device-rotation-exception-options-013.md",
+    "docs/evidence/glf-041-residual-reconciliation-012.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Contract Compatibility",
+    "Soft CI",
+    "task-output validation"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-residual-reconciliation-013-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The Owner selected Option A after the merged decision packet #1102; delta 012 predates that decision and must be superseded only for this selection.",
+      "The user previously accepted Step-up scope and factors in the ADR 041 discussion; the per-action matrix remains incomplete as documented in #1097.",
+      "Append a dated controlling delta; do not rewrite historical decision packets or imply runtime implementation."
+    ],
+    "platform_api_review": [
+      "Documentation only; no runtime, schema, API, CI or platform changes."
+    ],
+    "approved_dependency_review": [
+      "No external dependencies."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Evidence reconciliation only.",
+    "rationale": "Current control documents lag an explicit Owner decision and omit the earlier accepted Step-up action/factor scope. A new delta keeps the evidence accurate without changing security behavior.",
+    "reviewed_at": "2026-12-17T23:38:00Z",
+    "reviewed_before_implementation": true
+  }
+}
