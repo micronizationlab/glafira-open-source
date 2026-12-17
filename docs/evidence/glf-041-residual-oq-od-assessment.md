@@ -530,3 +530,47 @@ This section supersedes stale active-PR references in sections 15–16. Earlier 
 - PR #899 remains Draft; 047 and 042 remain paused.
 
 **041 remains INCOMPLETE.** The source inventory clarifies integration work but does not implement it. Do not start 047 before 041 is complete. SQLite remains a Core Lite candidate only; no PostgreSQL, authority epoch, fencing, multi-instance or production transaction mechanism is selected. All protected paths and build prohibitions remain untouched.
+
+
+## 18. Controlling evidence delta — 2026-12-17 (after Audit and Identity integration merges)
+
+This section supersedes stale active-PR references in sections 15–17. Earlier sections remain historical.
+
+### 18.1 Newly merged implementation
+
+| PR | Scope | Evidence now in main |
+|---|---|---|
+| #958 | Core Lite legal-hold selector validation and Owner-only release | Bounded selectors, UTC range normalization, idempotent release and AUTHORITY release event; purge remained disabled in that PR |
+| #959 | Device claim/approval/grant/revoke Audit integration | SECURITY claim and AUTHORITY Owner trust/grant/revoke events in existing Core Lite transactions; failure rollback tests |
+| #964 | Owner recovery Audit + Notifications integration | First start and successful completion events/recipient snapshots in the same Core Lite transaction; resume/completion replay idempotency and failure injection |
+| #965 | Device session Audit integration | SECURITY issue/renew/self-revoke events in existing Core Lite transactions; issue failure leaves challenge/session unchanged |
+| #967 | Audit reader/export policy | Owner-managed Security Auditor grants, Owner + active Auditor read, Owner-only bounded redacted export and access events |
+
+Also merged in this cycle: #932 NotificationOutbox, #937 Audit append failure tests, #946 source-transition inventory, #948 residual-status delta, #952 Owner authentication inventory, #953 Bridge TLS cross-store boundary, #954 notification gap register, #956 correction to the accepted notification recipient rules, #960 clock/deadline inventory and #963 recovery integration contract.
+
+### 18.2 Active implementation PRs
+
+| PR | Scope | Current disposition |
+|---|---|---|
+| #961 | Notification outbox snapshot failure injection | Open; latest tests include recipient insert rollback, no-recipient snapshot immutability and exact Device revocation scoping. Required checks running. |
+| #962 | Authenticated Device notification poll/ACK API | Open; latest source binds poll/ACK to the authenticated Device session on one transaction and ignores caller-supplied Device IDs. Required checks running. |
+| #966 | Owner bootstrap/login/Desktop commit/logout Audit integration | Open; setup/login/logout fail closed on Audit append failure; Desktop login is audited only at handoff commit. Required checks running. |
+| #968 | Core Lite Audit retention purge | Open; implements bounded purge with active legal-hold matching, savepoint rollback and audit-of-audit event. Required checks running. |
+
+### 18.3 Remaining implementation after active PRs
+
+1. Complete Core Lite Audit purge and notification failure/API tests only after all required checks pass.
+2. Review whether Owner session Audit integration needs any additional source transitions after #966 merges.
+3. Keep Bridge TLS Audit integration blocked until an explicit cross-store failure/reconciliation contract is accepted; the filesystem manifest and SQLite Audit append are not one atomic transaction.
+4. Reconcile final Audit/Notifications readiness against source-transition integration and failure evidence; do not mark the subsystems ready merely because helpers exist.
+
+### 18.4 Unchanged hard gates
+
+- OQ-041-001 authority/fencing/production persistence remains unresolved and unselected.
+- OQ-041-009 generic step-up remains candidate/evidence only; no generic runtime until per-action tiers and proof requirements are accepted.
+- OQ-041-010 Device key rotation remains blocked by transition allowlist and authority/persistence/commit-boundary requirements; lost/compromised old-key path remains fail-closed.
+- OQ-041-012 TLS pinning remains blocked by authenticated current+backup SPKI values and an allowed Android source-validation path. Do not invent pins or run Android/Windows builds.
+- PR #899 remains Draft; no merge without explicit Owner approval.
+- Production backup/restore, authority epoch, fencing, multi-instance semantics and PostgreSQL remain unselected.
+
+**041 remains INCOMPLETE.** The implementable Core Lite audit and notification slices have materially advanced, but active PRs and the explicit Owner hard gates remain open. Do not start 047 or 042. SQLite remains a Core Lite dev/test candidate only; no production durability or transaction guarantee is claimed.
