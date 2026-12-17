@@ -1,8 +1,8 @@
 # GLAFIRA — cross-ecosystem block, library and linkage coverage map v0.1
 
-**Snapshot:** 2026-12-18  
-**Issue:** #1122  
-**Purpose:** reconcile existing source catalogs and show what has actually been acquired, audited, integrated or approved.  
+**Snapshot:** 2026-12-18
+**Issue:** #1122
+**Purpose:** reconcile existing source catalogs and show what has actually been acquired, audited, integrated or approved.
 **Completeness:** PARTIAL — this is a coverage map and gap register, not a claim that every available library or plugin has been found.
 
 ## 1. Inventory summary (do not add overlapping catalog counts)
