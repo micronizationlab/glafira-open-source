@@ -83,9 +83,17 @@ class OwnerSessionAuditTests(unittest.TestCase):
         self.assertTrue(self.store.revoke_session(token))
         self.assertFalse(self.store.session_is_valid(token))
         with self.database.connection() as connection:
+            logout = connection.execute(
+                "SELECT event_class,metadata_json FROM audit_events WHERE event_type='owner.session.revoked'"
+            ).fetchone()
             self.assertEqual(connection.execute(
                 "SELECT COUNT(*) FROM audit_events WHERE event_type='owner.session.revoked'"
             ).fetchone()[0], 1)
+        self.assertEqual(logout["event_class"], "SECURITY")
+        logout_metadata = json.loads(logout["metadata_json"])
+        self.assertEqual(logout_metadata["action"], "owner.logout")
+        self.assertEqual(logout_metadata["session_ref"], login_metadata["session_ref"])
+        self.assertNotIn(token, logout["metadata_json"])
 
     def test_desktop_login_is_audited_only_when_handoff_commits(self) -> None:
         self.store.setup_owner(_PASSWORD)
