@@ -122,6 +122,11 @@ class AuthenticatedNotificationApiTests(unittest.TestCase):
         )
         self.assertEqual(duplicate_ack.status_code, 200)
         self.assertTrue(duplicate_ack.json()["acknowledged"])
+        bridge_poll = self.client.get(
+            "/bridge/v1/notifications", headers=headers_a
+        )
+        self.assertEqual(bridge_poll.status_code, 200)
+        self.assertEqual(bridge_poll.json()["notifications"], [])
 
     def test_invalid_or_revoked_session_cannot_poll_or_ack(self) -> None:
         obligation_id = self._seed_notification()
