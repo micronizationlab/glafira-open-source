@@ -1,6 +1,6 @@
 # GLAFIRA 041 — Android OkHttp source and dependency readiness
 
-**Date:** 2026-12-17  
+**Date:** 2026-12-17
 **Scope:** Static repository inspection only. No Android source, dependency, lockfile, workflow or build changes.
 
 ## 1. Owner-selected target
