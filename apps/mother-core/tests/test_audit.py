@@ -617,6 +617,7 @@ class AuditJournalTests(unittest.TestCase):
     def test_purge_requires_caller_transaction_and_purge_id_is_idempotent(self):
         with self.db.connection() as connection:
             self._append_expired_event(connection, "evt-idempotent-purge")
+            connection.commit()
             with self.assertRaisesRegex(RuntimeError, "caller-owned transaction"):
                 AuditJournal.purge_expired(
                     connection, purge_id="purge-idempotent-1", now="2026-12-17T00:00:00Z"
