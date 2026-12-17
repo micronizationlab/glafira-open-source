@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-device-rotation-owner-decision-013",
+  "title": "Record Owner acceptance of strict fail-closed Device lost-key option A",
+  "module": "glafira-041-evidence",
+  "goal": "Record the explicit Owner selection of option A and reconcile OQ-041-010 without authorizing new recovery runtime or production authority mechanisms.",
+  "inputs": [
+    "PR #1102",
+    "Issue #1101",
+    "Issue #1118",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "outputs": [
+    "Owner decision delta 013"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-device-rotation-owner-decision-013.json",
+    "docs/evidence/glf-041-device-rotation-owner-decision-013.md"
+  ],
+  "acceptance_criteria": [
+    "Record option A as accepted: abort old-key rotation, revoke existing Device, re-enroll with new Device ID.",
+    "State that grants do not transfer automatically and no offline recovery credential or same-ID continuity recovery is authorized.",
+    "Preserve planned rotation semantics when old-key and new-key proofs are both available.",
+    "Preserve existing device.revoke proof semantics.",
+    "Keep production authority/persistence unselected; do not select PostgreSQL.",
+    "Keep 041 INCOMPLETE, DeepSeek NOT_PERFORMED, and 047/042 paused.",
+    "Documentation and task record only."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-device-rotation-owner-decision-013.json",
+    "docs/evidence/glf-041-device-rotation-owner-decision-013.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Merged PR #1102",
+    "Closed Issue #1101"
+  ],
+  "spec_refs": [
+    "PR #1102",
+    "Issue #1101",
+    "Issue #1118"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-device-rotation-owner-decision-013-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "PR #1102 already records the options; this task records the subsequently supplied Owner decision only."
+    ],
+    "platform_api_review": [
+      "No platform API changes."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Documentation-only Owner decision record.",
+    "rationale": "Synchronize OQ-041-010 with the explicit Owner selection of strict fail-closed option A.",
+    "reviewed_at": "2026-12-18T00:00:00Z"
+  }
+}
