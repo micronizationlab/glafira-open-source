@@ -1,0 +1,115 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-desktop-login-handoff-audit-gap-001",
+  "title": "GLAFIRA 041 — inventory Owner Desktop login handoff failure audit gaps",
+  "module": "glf-041-desktop-login-handoff-audit-gap-001",
+  "goal": "Map current Desktop login commit/cancel failure paths to AuditJournal coverage and distinguish non-mutating invalid requests from failure paths that revoke or delete session handoff state. Do not implement new event types or change policy.",
+  "inputs": [
+    "Owner Audit policy in PR #923",
+    "Merged Owner login Audit integration PR #966",
+    "Current IdentityStore.commit_login/cancel_login and Desktop login route tests"
+  ],
+  "outputs": [
+    "Source-grounded evidence memo for Desktop login handoff failure and cancellation coverage."
+  ],
+  "acceptance_criteria": [
+    "Enumerate commit_login false-return paths and identify which mutate auth_sessions/core_metadata.",
+    "Confirm successful commit path has owner.desktop_login.committed Audit event.",
+    "Identify state-mutating failure paths that currently lack AuditJournal event in the inspected method.",
+    "Distinguish malformed/untrusted requests that should not create attacker-controlled audit volume from validated pending-handoff failures.",
+    "List candidate fixed reason codes and event metadata only as proposals, not accepted event catalogue.",
+    "No runtime, schema, API, dependency, test, build or protected-path changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-desktop-login-handoff-audit-gap-001.json",
+    "docs/evidence/glf-041-desktop-login-handoff-audit-gap-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-desktop-login-handoff-audit-gap-001.json",
+    "docs/evidence/glf-041-desktop-login-handoff-audit-gap-2026-12-17.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner Audit policy PR #923",
+    "Merged Owner login Audit integration PR #966"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-desktop-login-handoff-audit-gap-001-v1",
+  "approval_reason": "Owner directed autonomous completion of 041. This source inventory distinguishes failed handoff state transitions from untrusted malformed requests without expanding the Audit event catalogue by inference.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected IdentityStore.commit_login and cancel_login, including pending/committed metadata, expiry, generation mismatch, session revocation and successful Audit append.",
+      "Confirmed no new event types are selected in this documentation-only task."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing IdentityStore.commit_login and AuditJournal.append",
+        "upstream": "internal: apps/mother-core/src/glafira_core/identity.py; apps/mother-core/src/glafira_core/audit.py",
+        "version": "main@18250b0046d41ae545d0aed4657063d397b0c68e",
+        "evidence": "Successful Desktop handoff appends owner.desktop_login.committed, while some expiry/supersession branches revoke sessions and delete pending handoff metadata without a corresponding Audit append.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code.",
+        "maintenance_security": "Existing Python 3.12 Core Lite code; no dependency.",
+        "platform_compatibility": "Mother Core Python 3.12.",
+        "resource_impact": "Documentation only.",
+        "architecture_data_boundary_fit": "Evidence only; no production authority/persistence change.",
+        "integration_effort": "A later implementation can append fixed-reason events in the same transaction for validated state-mutating branches.",
+        "migration_exit": "No runtime change in this task."
+      }
+    ],
+    "decision": "no_new_code",
+    "selected_component": "Existing IdentityStore.commit_login and AuditJournal",
+    "integration_boundary": "Documentation only.",
+    "rationale": "The inventory prevents both missing audit evidence for security state mutation and indiscriminate logging of malformed attacker-controlled requests.",
+    "reviewed_at": "2026-12-17T12:30:00Z"
+  }
+}
