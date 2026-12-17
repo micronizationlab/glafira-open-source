@@ -1378,6 +1378,19 @@ class IdentityStore:
                         current["locked_until"] and current["locked_until"] > now_stamp
                     )
                     if current_cooldown_active and not valid:
+                        AuditJournal.append(
+                            connection,
+                            event_id=f"owner:authentication-failed:{secrets.token_hex(16)}",
+                            event_class="SECURITY",
+                            event_type="owner.authentication.failed",
+                            metadata={
+                                "actor_type": "OWNER_CREDENTIAL",
+                                "action": "owner.login",
+                                "outcome": "rejected",
+                                "reason_code": "cooldown_active",
+                            },
+                            occurred_at=now_stamp,
+                        )
                         _LOGGER.warning(
                             "owner_authentication_locked",
                             extra={
@@ -1519,6 +1532,19 @@ class IdentityStore:
                             """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
                                updated_at=? WHERE singleton_id=1""",
                             (failures, lock_until, now_stamp),
+                        )
+                        AuditJournal.append(
+                            connection,
+                            event_id=f"owner:authentication-failed:{secrets.token_hex(16)}",
+                            event_class="SECURITY",
+                            event_type="owner.authentication.failed",
+                            metadata={
+                                "actor_type": "OWNER_CREDENTIAL",
+                                "action": "owner.login",
+                                "outcome": "rejected",
+                                "reason_code": "invalid_password",
+                            },
+                            occurred_at=now_stamp,
                         )
                         failure_count = failures
             finally:
