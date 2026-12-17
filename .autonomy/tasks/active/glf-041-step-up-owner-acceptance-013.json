@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-step-up-owner-acceptance-013",
+  "title": "Prepare bounded Owner acceptance proposal for per-action Step-up factors and freshness",
+  "module": "glafira-041-evidence",
+  "goal": "Present a concrete per-action factor and freshness proposal for the merged Step-up register without authorizing runtime implementation.",
+  "inputs": [
+    "PR #1097",
+    "Issue #1096",
+    "Issue #1126",
+    "docs/evidence/glf-041-step-up-action-register-draft-012.md"
+  ],
+  "outputs": [
+    "Owner Step-up acceptance proposal 013"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-owner-acceptance-013.json",
+    "docs/evidence/glf-041-step-up-owner-acceptance-013.md"
+  ],
+  "acceptance_criteria": [
+    "Preserve risk model C and the existing device.revoke proof exactly.",
+    "Preserve the accepted recovery ceremony for recovery start/complete.",
+    "Provide per-action candidate tiers, factors, target/session binding, one-time consumption and freshness values.",
+    "Mark all proposed factors and TTLs as unaccepted pending explicit Owner decision.",
+    "No generic step-up token/service, API, schema, runtime or permission changes.",
+    "Keep 041 INCOMPLETE, DeepSeek NOT_PERFORMED and 047/042 paused."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-owner-acceptance-013.json",
+    "docs/evidence/glf-041-step-up-owner-acceptance-013.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Merged PR #1097",
+    "Issue #1126"
+  ],
+  "spec_refs": [
+    "PR #1097",
+    "Issue #1096",
+    "Issue #1126"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-step-up-owner-acceptance-013-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reuses the merged action inventory; no new routes or proof implementation."
+    ],
+    "platform_api_review": [
+      "No platform API changes."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Documentation-only Owner decision proposal.",
+    "rationale": "Turn the existing per-action register into a bounded factor/freshness decision request.",
+    "reviewed_at": "2026-12-18T00:00:00Z"
+  }
+}
