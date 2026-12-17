@@ -91,3 +91,12 @@
 - #995 and #1000 are closed unmerged attempts; #1005 is the merged implementation.
 
 The distinction between arbitrary malformed requests and validated security-state cleanup remains mandatory. No event class, notification recipient or production transaction guarantee is inferred.
+
+
+## Owner recovery concurrency correction — PR #903 merged
+
+- **#903** implements first-accepted-ID-wins for one pending Owner recovery attempt in Core Lite.
+- Same-ID retry is idempotent; a different ID receives HTTP 409 and cannot replace the pending ID or challenge.
+- After process-epoch change, the same ID re-anchors the full 24-hour monotonic delay; a competing ID still conflicts.
+- Deterministic competing-start tests prove one winner and one conflict under the current local SQLite transaction boundary.
+- This closes the local Core Lite implementation gap only. It does not prove production multi-instance serialization, authority epochs or fencing.
