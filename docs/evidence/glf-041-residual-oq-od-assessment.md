@@ -870,3 +870,12 @@ This section is the current controlling reconciliation for the evidence wave tra
 - `test_bridge_transport.py` verifies that legacy non-loopback/TLS settings are disabled, a port-only setting cannot enable a listener, and the entrypoint binds only `127.0.0.1`. The Bridge ASGI route tests use an in-process test client and do not prove a network listener exists.
 - This closure is limited to the **Core Lite executable network boundary**. It does not prove production Mother Core deployment isolation, Android end-to-end rollout, production TLS trust, server authority, persistence, fencing or multi-instance semantics.
 - The previous §30 wording that the discrepancy remained open is superseded by this §31 correction. Delta 009 is a historical snapshot and is superseded by this delta.
+
+
+## 32. Controlling Owner decision reconciliation — delta 011 (2026-12-17)
+
+See `docs/evidence/glf-041-owner-decision-reconciliation-011.md` for the current accepted policy/implementation matrix. The following policy decisions are now accepted and must not be described as awaiting Owner selection: Audit retention/legal-hold/readers/export; Notification recipient snapshot/polling/retry/expiry/acknowledgement; planned Device key rotation (old-key and new-key proof, 24-hour transition, session revocation at commit, critical-grant reapproval); risk model C for step-up; OkHttp CertificatePinner with current/backup SPKI pins; and the seven-day session-family absolute ceiling.
+
+These acceptances do **not** close implementation. Audit and Notifications still require durable runtime boundaries and failure evidence; Device rotation still requires lost/compromised-old-key exception handling, critical-permission mapping and commit-boundary resolution; step-up still requires per-action acceptance; Android TLS still requires authenticated pin material, canonical hostname and an approved no-build source-validation path. PR #921 and #925 close Core Lite policy-revision/session-expiry slices only. PR #919/#922 close OQ-041-015 only for Core Lite loopback isolation. PR #1058 remains Core Lite filesystem/SQLite evidence only.
+
+Production authority, persistence, database, epoch, fencing and multi-instance semantics remain unselected. Do not choose PostgreSQL. 041 remains INCOMPLETE; DeepSeek control review remains NOT_PERFORMED; 047 and 042 remain paused.
