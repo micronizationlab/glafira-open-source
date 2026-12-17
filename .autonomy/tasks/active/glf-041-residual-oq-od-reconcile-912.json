@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-residual-oq-od-reconcile-912",
+  "title": "Reconcile GLAFIRA 041 residual OQ/OD matrix against merged evidence",
+  "module": "glafira-041-evidence",
+  "goal": "Update the controlling residual OQ/OD evidence matrix with exact distinctions between merged implementation, evidence-only packets, current open PR candidates and Owner decisions still required. Keep 041 incomplete and preserve all architecture boundaries.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #912",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md",
+    "PRs #903–#911 and #1058"
+  ],
+  "outputs": [
+    "One controlling residual matrix update with merged evidence and implementation separated.",
+    "Explicit Owner decisions still required for audit retention/access/export/legal hold and notification delivery semantics.",
+    "Bridge TLS saga candidate #1058 marked open and not merged until required checks pass.",
+    "No claims of 041 completion, production durability or architectural selection."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-residual-oq-od-reconcile-912.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "acceptance_criteria": [
+    "Merged #903/#907 behavior and #904/#905/#906 specification-only status are distinguished.",
+    "Merged #910/#911 evidence is recorded without overstating implementation.",
+    "PR #1058 Bridge TLS saga is recorded as an unmerged Core Lite candidate while CI is pending/failing.",
+    "Owner decisions for audit retention/access/export/legal hold and notification recipient/channel/retry/expiry/acknowledgement remain explicit.",
+    "Production authority, persistence, PostgreSQL, fencing, Android SPKI pins, device key rotation and generic step-up remain open where inputs are missing.",
+    "041 remains INCOMPLETE; 047 and 042 remain paused; PR #899 remains untouched."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-residual-oq-od-reconcile-912.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "workflows/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #912"
+  ],
+  "spec_refs": [
+    "Issue #912",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "required-ci",
+    "task-output validation"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-residual-oq-od-reconcile-912-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The residual assessment is a large append-only evidence history and its latest controlling sections still describe pre-#1058 Bridge TLS state.",
+      "Issue #912 explicitly limits this task to one documentation-only PR and requires 041 to remain incomplete.",
+      "The current source transition map and PR statuses distinguish evidence packets from runtime implementation; the residual matrix must preserve those distinctions."
+    ],
+    "platform_api_review": [
+      "No application APIs or runtime dependencies are changed; this is a documentation reconciliation task."
+    ],
+    "approved_dependency_review": [
+      "No dependency is added."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing residual OQ/OD assessment document",
+    "integration_boundary": "Documentation only; no source, contracts, schemas, workflows, production authority or platform build changes.",
+    "rationale": "The existing evidence matrix is the canonical location for residual OQ/OD state. Reuse it and append a clearly dated controlling delta rather than creating another parallel register.",
+    "reviewed_at": "2026-12-17T16:30:00Z",
+    "reviewed_before_implementation": true
+  }
+}
