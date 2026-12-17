@@ -100,3 +100,16 @@ The distinction between arbitrary malformed requests and validated security-stat
 - After process-epoch change, the same ID re-anchors the full 24-hour monotonic delay; a competing ID still conflicts.
 - Deterministic competing-start tests prove one winner and one conflict under the current local SQLite transaction boundary.
 - This closes the local Core Lite implementation gap only. It does not prove production multi-instance serialization, authority epochs or fencing.
+
+
+## Current implementation status correction — policy revision and notifications
+
+| Contract | Merged evidence | Current Core Lite result | Remaining boundary |
+|---|---|---|---|
+| Policy revision | #921 | Local revision state, authorization-state triggers, admission snapshot, apply-time commit revalidation, stale-operation quarantine and HTTP 409 POLICY_VERSION_MISMATCH | Production/cross-instance revision propagation, authority and fencing remain unselected |
+| Recovery notification source | #964 and #1027 | Only Owner recovery started/completed accepted; event-time trusted-Device snapshot in same caller-owned SQLite transaction as source Audit | Android client poll/display/ACK consumer absent |
+| Notification outbox | #932 and #961 | Immutable recipient snapshot, safe message allowlist, retry/expiry, snapshot failure rollback | Core Lite only; production durability not established |
+| Notification polling and ACK | #979 | Authenticated Device-bound poll/ACK; delivery state distinct from application acknowledgement | Android caller/display path absent |
+| Device revocation | #982 and #1025 | Existing obligations for exact revoked Device become revoked; no ACK fabrication or redirection | Production/multi-instance guarantee absent |
+
+Current Android source tree has no notification-named source file and code search for notification polling/ACK under apps/android returns no matches. Therefore the server-side notification subsystem is not equivalent to end-to-end Android notification delivery.
