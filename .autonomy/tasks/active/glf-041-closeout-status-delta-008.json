@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-closeout-status-delta-008",
+  "title": "GLAFIRA 041 — reconcile controlling status and source coverage after implementation wave",
+  "module": "glf-041-closeout-status-delta-008",
+  "goal": "Reconcile the controlling residual OQ/OD assessment and Audit/Notifications source coverage map after PRs #970, #982, #983 and #986 merged. Record the two new independent evidence PRs and close the stale #987 status attempt.",
+  "inputs": [
+    "Current residual OQ/OD assessment",
+    "Current source-transition coverage map",
+    "Merged PRs #970/#982/#983/#986 and #978",
+    "Active PRs #988/#989"
+  ],
+  "outputs": [
+    "Updated dated controlling status delta and source coverage index."
+  ],
+  "acceptance_criteria": [
+    "Record #970, #982, #983 and #986 as merged.",
+    "Record #978 as merged and keep previous attempts closed/superseded.",
+    "List #988 and #989 as open evidence PRs.",
+    "Keep Bridge TLS, key rotation, TLS pin values, generic step-up and production authority/persistence as explicit gates.",
+    "Keep 041 incomplete and 047/042 paused."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-closeout-status-delta-008.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-closeout-status-delta-008.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Merged PRs #970/#978/#982/#983/#986",
+    "Active PRs #988/#989"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-closeout-status-delta-008-v1",
+  "approval_reason": "Owner directed autonomous parallel completion of 041 and creation of successor work after merges. This task keeps the controlling evidence accurate without changing policy or architecture.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Verified merged status of #970/#978/#982/#983/#986 and inspected the current active PR list before updating the controlling evidence.",
+      "Closed stale #987 rather than retaining an outdated active-PR table."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing residual status and source coverage documents",
+    "integration_boundary": "Documentation only.",
+    "rationale": "A dated delta prevents completed PRs and superseded tasks being mistaken for open work.",
+    "reviewed_at": "2026-12-17T12:14:30Z"
+  }
+}
