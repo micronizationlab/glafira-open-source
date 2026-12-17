@@ -140,6 +140,12 @@ class ClassifyCIScopeTests(unittest.TestCase):
             {"run_python_tests"},
         )
 
+    def test_offline_spki_pin_deriver_runs_python_tests_only(self):
+        self.assert_scope(
+            ["scripts/derive_spki_pin.py"],
+            {"run_python_tests"},
+        )
+
     def test_dependency_fingerprint_checker_targets_android_and_desktop(self):
         self.assert_scope(
             ["scripts/verify_dependency_fingerprints.py"],
