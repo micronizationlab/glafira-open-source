@@ -60,7 +60,7 @@ class AuditJournal:
     def append(connection: sqlite3.Connection, *, event_id: str, event_class: str,
                event_type: str, metadata: Mapping[str, Any], policy_revision: int = 1,
                occurred_at: str | None = None) -> None:
-        if event_class not in RETENTION_DAYS:
+        if event_class not in {*RETENTION_DAYS, "AUTHORITY"}:
             raise ValueError("unknown audit event class")
         if not event_id or len(event_id) > 128 or not event_type or len(event_type) > 96:
             raise ValueError("invalid audit event identity or type")
