@@ -147,3 +147,8 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - The catalog is not a runtime dependency. It does not add plugins to the Mother Desktop Builder, alter capabilities, or connect any plugin to Mother Core authority.
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
+
+
+### Portfolio-wide source acquisition (54 repositories)
+
+Issue #1081 acquires 54 public source repositories across GLAFIRA blocks, including Android/Kotlin candidates. Source cache artifact ID `17174935675`, SHA-256 `sha256:d77aa63bc8e9d5962f2e4ba676a89727003006985e7291541af71f9ac33ab768`, size 1,794,510,818 bytes; 54/54 repositories downloaded with no acquisition failures. No package is installed or runtime-linked.
