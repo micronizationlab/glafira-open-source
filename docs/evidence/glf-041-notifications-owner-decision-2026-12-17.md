@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Notifications owner decision packet
 
-**Decision date:** 2026-12-17  
-**Owner decision:** ACCEPTED — recipient snapshot A; channel A; retry B; expiry B (7 days); acknowledgement C.  
+**Decision date:** 2026-12-17
+**Owner decision:** ACCEPTED — recipient snapshot A; channel A; retry B; expiry B (7 days); acknowledgement C.
 **Scope:** Notification policy and implementation plan only. No outbox, worker, transport or persistence implementation is authorized here.
 
 ## 1. Accepted owner decisions
