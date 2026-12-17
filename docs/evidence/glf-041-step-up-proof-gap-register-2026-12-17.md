@@ -68,3 +68,33 @@ Before any generic step-up runtime, each accepted action needs an explicit value
 - TLS pinning implementation remains a separate Android source task; no Android/Windows build or protected anomaly is touched.
 - PR #899 remains Draft; 047 and 042 remain paused.
 - No protected boundary, CI/workflow or branch protection change is made.
+
+## 7. Current-source reconciliation — 2026-12-17
+
+**Current inspected main:** `c843e03f292f15d522c9bebfc1c360e9c897f608`. This section supplements, and does not erase, the earlier evidence above.
+
+| Current route/action | Source-grounded principal, target and existing gate | Facts still UNKNOWN / not Owner-accepted |
+|---|---|---|
+| `POST /devices/{device_id}/approve` | Owner session via `_require_owner_async`; exact Device ID; store only promotes pending/non-revoked Device; transaction records identity and Audit events | Fresh action proof, tier, TTL, replay, explicit policy-revision binding |
+| `POST /devices/{device_id}/operations-write` | Owner session; exact Device ID and enabled flag; trusted Device required; changed grant records event/Audit and invalidates active Device sessions | Whether enable is R2/R3, whether disable is distinct/lower risk, criticality, proof factor/freshness/TTL |
+| `POST /devices/{device_id}/projects-read` | Same Owner/Device binding; changed grant records event/Audit and invalidates active Device sessions | Whether grant and revocation differ in tier; criticality; proof factor/freshness/TTL |
+| `POST /devices/{device_id}/revoke-proof` + `/revoke` | Existing fresh Owner password; one-use proof bound to Owner session hash, `device.revoke` and exact Device ID; 60-second expiry; consumed under write transaction | No generic proof policy gap is inferred; retain this narrow protocol |
+| `POST /auth/recovery-key/rotate` | Owner session and password-authenticated dedicated flow | Whether an additional action-bound proof is required; generic proof fields; exact audit/notification transaction boundary |
+| `POST /bridge/tls/stage` | Owner session; validates specific bind host and stages certificate/private-key material for a generation | Action-bound proof, tier, freshness/TTL, audit evidence from lower storage layer |
+| `POST /bridge/tls/activate` | Owner session; exact generation/host/port; listener readiness and configured certificate fingerprint checked | Action-bound proof, policy revision, TTL/replay and audit boundary |
+| `POST /bridge/tls/disable` | Owner session; requires listener stopped and TLS paths unset before committing disablement | Action-bound proof, tier, audit obligation |
+| `POST /bridge/tls/retire` | Owner session; exact generation passed to retirement store method | Action-bound proof, tier, audit obligation |
+| `POST /bridge/v1/operations` | Device bearer session and live `device:operations:write` scope; Device/session IDs passed to OperationJournal; policy-version mismatch rejected | Not an Owner step-up route; do not merge Device operation authorization with Owner proof |
+
+### 7.1 Confirmed source details
+
+- Approval uses `IdentityStore.approve_device` under a write transaction and appends an identity event plus AuditJournal record.
+- Grant methods are target-bound to Device ID. A changed grant writes its event and AuditJournal record; active Device sessions are invalidated on grant-state change.
+- The existing revoke proof stores the Owner-session hash, action and resource ID; expiry is 60 seconds and consumption is one-use under the revocation write transaction. Revocation affects Device status, sessions and both grant families, and reconciles notification obligations.
+- Device operation submission is a separate Device-principal path. It validates the Device session and live write scope before applying an operation.
+
+### 7.2 Acceptance gate
+
+For each privileged Owner action, the Owner must accept its stable action ID, principal, target, tier, required live permission, proof factor, freshness, session/action/target/policy binding, TTL, replay/concurrency semantics, seven-day session-expiry interaction, audit/redaction, notification obligation and no-effect denial behavior. Missing facts remain **UNKNOWN**. The accepted risk matrix does not approve candidate assignments.
+
+No generic step-up runtime may be implemented until the complete action-to-tier and action-to-proof mapping is accepted. Existing `device.revoke` and Owner recovery protocols remain separate. No runtime, API, schema, dependency, build, CI, authority, fencing or production persistence changes are part of this evidence update.
