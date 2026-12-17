@@ -25,7 +25,7 @@ def test_item_lookup_rejects_malformed_identifiers() -> None:
 
 
 def test_transport_options_use_mcpserver_v2_run(monkeypatch) -> None:
-    from glafira_langbot_mcp_spike import server as spike_server
+    from glafira_langbot_spike import server as spike_server
 
     captured = {"registered": []}
 
