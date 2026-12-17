@@ -19,9 +19,9 @@
     ".autonomy/tasks/active/python-plugin-testbed-1079.json",
     "apps/plugin-host/README.md",
     "apps/plugin-host/tests/test_stdio_smoke.py",
-    "experiments/python-plugin-testbed/README.md",
-    "experiments/python-plugin-testbed/__init__.py",
-    "experiments/python-plugin-testbed/smoke.py",
+    "experiments/python_plugin_testbed/README.md",
+    "experiments/python_plugin_testbed/__init__.py",
+    "experiments/python_plugin_testbed/smoke.py",
     "docs/evidence/python-plugin-host-testbed-integration-2026-12-17.md",
     "docs/dependencies/GLUE_PACK_MVP.md"
   ],
