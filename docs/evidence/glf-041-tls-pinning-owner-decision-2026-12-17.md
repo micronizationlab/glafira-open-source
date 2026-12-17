@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Android Bridge TLS pinning owner decision packet
 
-**Decision date:** 2026-12-17  
-**Owner decision:** ACCEPTED — OkHttp CertificatePinner; SPKI SHA-256 pins; current plus backup pin; normal certificate-chain validation and hostname verification retained.  
+**Decision date:** 2026-12-17
+**Owner decision:** ACCEPTED — OkHttp CertificatePinner; SPKI SHA-256 pins; current plus backup pin; normal certificate-chain validation and hostname verification retained.
 **Scope:** Owner-selected TLS direction and implementation proof plan. No Android code, dependency or build change is authorized here.
 
 ## 1. Accepted TLS policy
