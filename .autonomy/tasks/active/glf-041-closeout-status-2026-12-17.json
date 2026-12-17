@@ -88,6 +88,6 @@
     "selected_component": "Existing 041 evidence and source inventory",
     "integration_boundary": "Documentation only; no runtime, policy or architecture change.",
     "rationale": "A focused packet isolates one unresolved 041 decision and prevents accidental implementation or false closure.",
-    "reviewed_at": "2026-12-17T11:15:57Z"
+    "reviewed_at": "2026-12-17T11:16:38Z"
   }
 }

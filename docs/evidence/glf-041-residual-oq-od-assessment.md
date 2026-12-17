@@ -7,7 +7,7 @@ This section supersedes active-work references in sections 15–17.
 - #958 — Owner-only legal-hold release, bounded selectors and rollback tests.
 - #959 — Audit events for Device claim, approval, grant changes and revocation.
 - #964 — Owner recovery Audit and trusted-Device notification snapshots.
-- #965 — Device session issue, renewal and revocation Audit events.
+- #965 — Audit events for Device session issue, renewal and revocation.
 - #967 — Audit Security Auditor grants, bounded reads and Owner-only redacted export.
 - #932, #937 and #949 — Notification outbox, Audit append failure tests and hold lifecycle contract.
 
