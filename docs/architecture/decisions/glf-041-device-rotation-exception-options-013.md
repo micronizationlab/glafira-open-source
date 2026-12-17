@@ -1,8 +1,8 @@
 # GLAFIRA 041 — Device rotation lost/compromised old-key exception options
 
-**Snapshot:** 2026-12-17  
-**Issue:** #1101  
-**Decision state:** OWNER_DECISION_REQUIRED. No exception option is selected.  
+**Snapshot:** 2026-12-17
+**Issue:** #1101
+**Decision state:** OWNER_DECISION_REQUIRED. No exception option is selected.
 **Implementation state:** NOT_AUTHORIZED.
 
 ## Accepted planned-rotation policy remains unchanged
