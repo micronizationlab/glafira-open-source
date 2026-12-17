@@ -126,6 +126,11 @@ class DeviceNotificationRevocationTests(unittest.TestCase):
         self.assertEqual(revoked["acknowledgement_status"], "pending")
         self.assertEqual(untouched["delivery_status"], "delivered")
         self.assertEqual(untouched["acknowledgement_status"], "pending")
+        with self.app.state.database.connection() as connection:
+            obligation_count = connection.execute(
+                "SELECT COUNT(*) FROM notification_outbox WHERE source_event_id='evt-device-revoke'"
+            ).fetchone()[0]
+        self.assertEqual(obligation_count, 2)
 
     def test_notification_revocation_failure_rolls_back_device_and_audit(self) -> None:
         obligations = self._snapshot_and_deliver()
