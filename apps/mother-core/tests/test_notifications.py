@@ -214,5 +214,27 @@ class NotificationOutboxTests(unittest.TestCase):
             self.assertEqual(row["expires_at"], "2026-01-08T00:00:00.000Z")
 
 
+    def test_notification_retry_backoff_caps_at_six_hours(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(
+                connection, source_event_id="evt-backoff-cap",
+                safe_message="A security event needs review",
+                opaque_reference="opaque", created_at=created,
+            )
+            connection.execute(
+                "UPDATE notification_outbox SET attempt_count=100 "
+                "WHERE source_event_id='evt-backoff-cap' AND device_id='device-a'"
+            )
+        item = self.outbox.poll(device_id="device-a", now=created)
+        self.assertEqual(len(item), 1)
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT next_attempt_at FROM notification_outbox "
+                "WHERE source_event_id='evt-backoff-cap' AND device_id='device-a'"
+            ).fetchone()
+            self.assertEqual(row["next_attempt_at"], "2026-01-01T06:00:00.000Z")
+
+
 if __name__ == "__main__":
     unittest.main()
