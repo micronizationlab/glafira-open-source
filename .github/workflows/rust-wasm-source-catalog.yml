@@ -38,7 +38,7 @@ jobs:
         run: |
           python scripts/fetch_rust_wasm_source_catalog.py \
             --catalog experiments/rust-wasm-source-catalog/catalog.json \
-            --output "$GITHUB_WORKSPACE/.cache/rust-wasm-source-catalog" \
+            --output "$GITHUB_WORKSPACE/rust-wasm-source-catalog-output" \
             --workers 4
 
       - name: Run source-acquisition unit tests
@@ -46,13 +46,13 @@ jobs:
           python -m unittest discover -s scripts/tests -p 'test_fetch_rust_wasm_source_catalog.py' -v
 
       - name: Verify acquisition output directory
-        run: test -s .cache/rust-wasm-source-catalog/inventory.json
+        run: test -s rust-wasm-source-catalog-output/inventory.json
 
       - name: Publish full source cache
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-Rust-Wasm-Source-Cache
-          path: ${{ github.workspace }}/.cache/rust-wasm-source-catalog/
+          path: ${{ github.workspace }}/rust-wasm-source-catalog-output/
           if-no-files-found: error
           retention-days: 90
 
@@ -60,6 +60,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-Rust-Wasm-Source-Inventory
-          path: ${{ github.workspace }}/.cache/rust-wasm-source-catalog/inventory.json
+          path: ${{ github.workspace }}/rust-wasm-source-catalog-output/inventory.json
           if-no-files-found: error
           retention-days: 90
