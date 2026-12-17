@@ -265,3 +265,64 @@ The PR #904 and #905 recommendations are proposals only. No owner approval of th
 - 047 and 042 remain paused.
 - SQLite remains only a Core Lite candidate. PostgreSQL, production persistence, authority epoch, fencing, multi-instance and transaction mechanisms are not selected.
 - No forbidden scope, branch protection, required-ci configuration, P0/P1/P2, CANDIDATE, GAP_CODE, RRS, Voice, Android/Windows build or Android Ed25519 anomaly is changed by this assessment.
+
+
+## 12. Current evidence delta — after merged PRs #910, #911 and #915
+
+This section supersedes earlier statements that the corresponding evidence assessments were pending. These PRs are documentation-only evidence; they do not themselves implement the missing runtime mechanisms.
+
+| PR | Merged evidence | Current OQ effect |
+|---|---|---|
+| #910 | Core Lite isolation assessment: local control plane is loopback-only; optional non-loopback TLS Bridge listener exists; candidate packager excludes DB/secrets/logs from the update archive | OQ-041-015 remains OPEN: ADR-0011's no-product-Bridge/no-production-Android-traffic rule is not reconciled with the optional listener |
+| #911 | Android Bridge TLS pinning is called from pairing and session requests; leaf certificate SHA-256 pin parser/trust-manager tests exist | OQ-041-012 remains PARTIALLY_IMPLEMENTED: implementation uses HttpsURLConnection/custom X509TrustManager, unlike the OkHttp CertificatePinner component stated in GLF-BLK-020; chain, hostname handshake, backup pin and rotation evidence remain open |
+| #915 | Device session bearer-token renewal is implemented with fresh proof under the existing public key; no in-place trusted-device public-key replacement endpoint/update was found | OQ-041-010 remains OPEN: session-token rotation is not device public-key rotation; owner contract and implementation remain required |
+
+### 12.1 Remaining owner decisions — not inferred
+
+**Audit OQ-041-005**
+- Numeric retention for SECURITY, AUTHORITY, OPERATION and DELIVERY.
+- Reader roles and access scope.
+- Export policy.
+- Legal-hold authority, release, deletion and purge behavior.
+
+**Notification OQ-041-006**
+- Recipient snapshot rule.
+- Approved delivery channel(s).
+- Retry schedule, maximum attempts and terminal-failure rule.
+- Expiry/retention for unacknowledged obligations.
+- Exact authenticated acknowledgement semantics.
+- Handling of offline, revoked and re-enrolled recipients.
+
+**Policy-version OQ-041-004**
+- Revision representation and scope (global, per-Owner, per-resource or revision vector).
+- Which transitions increment which revision.
+- Eager invalidation versus commit-time compare or a combination.
+- Operation admission binding and commit-time enforcement semantics under the eventual owner-approved transaction model.
+
+**TLS OQ-041-012**
+- Reconcile the current HttpsURLConnection/custom trust manager with the draft's OkHttp CertificatePinner direction.
+- Explicit certificate-vs-SPKI pin representation.
+- Intermediate-chain validation, backup pin/overlap, expiry and recovery.
+
+**Core Lite OQ-041-015**
+- Explicitly resolve whether the optional non-loopback Bridge listener is allowed in a dev/test-only profile or must be disabled.
+- Prove no production client can authenticate to or silently fall back to Core Lite.
+
+### 12.2 Failure-injection disposition
+
+PR #907 closes four recovery-specific fault/replay cases in the Core Lite harness. Audit-store-unavailable and notification-obligation/outbox failure injection remain **BLOCKED BY NONEXISTENT IMPLEMENTATION BOUNDARIES**. They must be added after the audit writer/store and notification outbox are implemented under owner-approved policies and the separate persistence/authority decision. Do not invent fake in-memory stores and present them as durable evidence.
+
+### 12.3 041 completion status
+
+041 remains **INCOMPLETE**. The following are still not closed:
+- audit owner policy and durable writer/store;
+- notification recipient/delivery policy and durable outbox/acknowledgement;
+- policy revision mechanism and runtime commit-time enforcement;
+- audit-store and notification-outbox failure injection;
+- device public-key rotation;
+- TLS pinning component/representation/rotation alignment;
+- Core Lite optional Bridge-listener isolation discrepancy;
+- session absolute-expiry and generic step-up action-scope reconciliation;
+- authority/persistence decision remains separate and unselected.
+
+No work on 047 or 042 is authorized until 041 is complete. PR #899 remains Draft and frozen. SQLite remains a Core Lite candidate only; PostgreSQL, production persistence, authority epoch, fencing, multi-instance and production transaction guarantees remain unselected.
