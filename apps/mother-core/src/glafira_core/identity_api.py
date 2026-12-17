@@ -2487,6 +2487,8 @@ def create_identity_router(
             raise HTTPException(status_code=409, detail="Bridge TLS idempotency key conflicts with another request") from error
         except BridgeTlsReconciliationRequiredError as error:
             raise HTTPException(status_code=503, detail="Bridge TLS operation requires reconciliation") from error
+        except BridgeTlsOperationFailedError as error:
+            raise HTTPException(status_code=409, detail="The prior Bridge TLS operation did not complete") from error
         if replay is not None:
             return {
                 "operation_id": replay.operation_id,
@@ -2568,6 +2570,8 @@ def create_identity_router(
             raise HTTPException(status_code=409, detail="Bridge TLS idempotency key conflicts with another request") from error
         except BridgeTlsReconciliationRequiredError as error:
             raise HTTPException(status_code=503, detail="Bridge TLS operation requires reconciliation") from error
+        except BridgeTlsOperationFailedError as error:
+            raise HTTPException(status_code=409, detail="The prior Bridge TLS operation did not complete") from error
         if replay is not None:
             return {
                 "operation_id": replay.operation_id,
@@ -2620,7 +2624,7 @@ def create_identity_router(
         )
         response.headers["Cache-Control"] = "no-store"
         try:
-            await _run_auth(
+            retired = await _run_auth(
                 _AUTH_DEVICE_OWNER_EXECUTOR,
                 request.app.state.bridge_tls_saga.retire,
                 idempotency_key,
