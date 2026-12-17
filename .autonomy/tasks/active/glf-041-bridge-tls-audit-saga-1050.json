@@ -1,0 +1,148 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-bridge-tls-audit-saga-1050",
+  "title": "Implement the Core Lite Bridge TLS filesystem/Audit saga",
+  "module": "bridge-tls-lifecycle",
+  "goal": "Implement the documented Core Lite candidate protocol for Bridge TLS stage, activate, disable and retire. Persist deterministic operation identity and Audit phases, use compare-before-write compensation, quarantine retirement before final deletion, and reconcile pending operations at startup. This is strictly Core Lite/local SQLite behavior and does not make a production persistence or authority decision.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #1050",
+    "docs/evidence/glf-041-bridge-tls-saga-contract-2026-12-17.md",
+    "apps/mother-core/src/glafira_core/bridge_certificates.py",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_bridge_certificates.py"
+  ],
+  "outputs": [
+    "Bridge TLS API requires a bounded Idempotency-Key operation ID for stage/activate/disable/retire.",
+    "Audit intent is committed before certificate-store mutation; completion is committed only after verified post-state.",
+    "Same operation ID and same request fingerprint is idempotent; changed action/target/fingerprint is rejected.",
+    "Activate/disable compensation restores only the exact prior manifest if the current manifest still equals this operation's post-state.",
+    "Retire uses atomic quarantine and only purges after completion evidence commits.",
+    "Startup reconciliation classifies exact pre-state/post-state/unknown state; unknown state is fail-closed and withholds success.",
+    "Failure-injection tests cover audit failures, filesystem failures, compensation, crash windows, concurrency and retries.",
+    "No PostgreSQL, production authority, fencing, distributed locks, TLS pin values, Android/Desktop or production build gate changes."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-bridge-tls-audit-saga-1050.json",
+    "apps/mother-core/src/glafira_core/bridge_tls_saga.py",
+    "apps/mother-core/src/glafira_core/bridge_certificates.py",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_bridge_tls_saga.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_bridge_certificates.py",
+    "docs/evidence/glf-041-bridge-tls-saga-contract-2026-12-17.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "acceptance_criteria": [
+    "All four lifecycle operations require Idempotency-Key with exactly 32 lowercase hexadecimal characters; no raw key material or PEM is included in Audit metadata.",
+    "AuditJournal allows only the explicit bounded Bridge TLS operation fields: operation_id, prior_generation, target_generation and request_fingerprint in addition to existing action/outcome/reason_code/policy_revision fields.",
+    "Intent event ID is deterministic per operation_id and phase; intent commits before any certificate-store mutation.",
+    "Completion event commits only after the filesystem post-state is read back and verified; only COMPLETED returns HTTP success.",
+    "Same operation_id plus same action and request fingerprint returns the prior terminal result without repeating filesystem mutation; any changed action/target/fingerprint is a 409 conflict.",
+    "Stage records target generation before mutation; interrupted staging is cleaned or classified without success.",
+    "Activate and disable persist a bounded protected prior-manifest snapshot; compensation compares the current manifest with the exact operation post-state before restoring and never overwrites a newer operation.",
+    "Retire atomically renames the exact inactive generation into an operation-scoped quarantine; quarantine is purged only after completion event commit; active generation cannot be retired.",
+    "Startup reconciliation processes pending intents before readiness; exact pre/post states are resolved deterministically; unknown or contradictory state sets a reconciliation-required condition, keeps Bridge listener unready and withholds success.",
+    "Failure-injection tests cover intent append failure, stage/manifest/quarantine failure, completion append failure, compensation failure, concurrent manifest change, restart at crash windows, idempotent replay and lost HTTP response.",
+    "All state remains in Core Lite's local SQLite AuditJournal and its protected BridgeCertificateStore directory. No new production persistence, PostgreSQL, authority epoch, fencing, distributed lock or production crash-consistency claim is introduced.",
+    "TLS SPKI pin values and the production Bridge build prohibition remain unchanged; 047 and 042 remain paused."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-bridge-tls-audit-saga-1050.json",
+    "apps/mother-core/src/glafira_core/bridge_tls_saga.py",
+    "apps/mother-core/src/glafira_core/bridge_certificates.py",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_bridge_tls_saga.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_bridge_certificates.py",
+    "docs/evidence/glf-041-bridge-tls-saga-contract-2026-12-17.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/packaging-requirements.lock",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1050",
+    "GLAFIRA 041 Bridge TLS saga contract"
+  ],
+  "spec_refs": [
+    "Issue #1050",
+    "docs/evidence/glf-041-bridge-tls-saga-contract-2026-12-17.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "required-ci",
+    "Fast CI Core Lite unit tests",
+    "Bridge TLS saga failure-injection tests"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-bridge-tls-audit-saga-1050-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "BridgeCertificateStore already provides staged generations, atomic active-manifest replacement, restore, disable and inactive-generation retirement; it does not couple filesystem mutations to AuditJournal.",
+      "AuditJournal provides append-only SQLite events and event_id idempotency; the Bridge TLS saga adds only bounded operation metadata and a cross-resource recovery protocol.",
+      "Owner Bridge TLS routes already enforce Owner authentication and bounded executor admission; those controls remain unchanged."
+    ],
+    "platform_api_review": [
+      "The saga is limited to the existing Core Lite filesystem store and local SQLite AuditJournal; no new platform API or third-party package is required.",
+      "Protected operation snapshots and retirement quarantine reuse BridgeCertificateStore path protections, restrictive permissions and atomic filesystem operations.",
+      "The idempotency key is an operation identifier, not a credential; PEM, private keys, paths and exception text are excluded from Audit metadata."
+    ],
+    "approved_dependency_review": [
+      "No third-party dependency is added. The implementation reuses existing BridgeCertificateStore, Database and AuditJournal."
+    ],
+    "external_candidates": [
+      {
+        "name": "Temporal Python SDK",
+        "upstream": "https://github.com/temporalio/sdk-python",
+        "version": "1.38.0",
+        "evidence": "Official upstream changelog identifies 1.38.0 dated 2026-12-08; official repository and package metadata identify the SDK as the Python client/framework for Temporal durable distributed orchestration.",
+        "fit": "partial",
+        "disposition": "rejected",
+        "license_provenance": "MIT license is declared in the official upstream pyproject.toml and repository license.",
+        "maintenance_security": "Actively maintained upstream; release 1.38.0 published 2026-12-08. This task does not depend on it.",
+        "platform_compatibility": "Python 3.11+ supported; integration requires a reachable Temporal service/cluster and worker deployment, not only local SQLite and filesystem.",
+        "resource_impact": "Would introduce a Temporal service, worker lifecycle, network dependency and additional operational resources for a local Core Lite filesystem operation.",
+        "architecture_data_boundary_fit": "Poor fit for the explicitly local Core Lite SQLite/filesystem boundary; would introduce distributed orchestration state and move beyond the approved 041 candidate scope.",
+        "integration_effort": "High: provision and operate Temporal Server or Cloud, configure workers and task queues, define workflow history retention, deployment and recovery operations.",
+        "migration_exit": "Requires draining workers and migrating/removing workflow state/history; materially more complex than reverting the local saga."
+      }
+    ],
+    "decision": "custom",
+    "selected_component": "Core Lite BridgeTlsSaga composed over existing BridgeCertificateStore and SQLite AuditJournal",
+    "integration_boundary": "Owner-authenticated local Core Lite Bridge TLS lifecycle only. No production persistence, authority, PostgreSQL, distributed fencing, Android/Desktop build lane or production runtime guarantee.",
+    "rationale": "A Temporal-based saga was reviewed and rejected: although the SDK is actively maintained and MIT-licensed, it requires a separate Temporal service and worker deployment, introducing distributed orchestration state beyond the approved Core Lite SQLite/filesystem boundary. A small repository-specific BridgeTlsSaga over the existing AuditJournal and BridgeCertificateStore is the narrower fit; it does not claim distributed atomicity.",
+    "reviewed_at": "2026-12-17T15:20:00Z",
+    "reviewed_before_implementation": true
+  }
+}
