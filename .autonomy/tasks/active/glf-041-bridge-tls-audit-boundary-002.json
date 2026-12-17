@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-bridge-tls-audit-boundary-002",
+  "title": "GLAFIRA 041 — verify Bridge TLS audit integration boundary against current source",
+  "module": "glf-041-bridge-tls-audit-boundary-002",
+  "goal": "Document the cross-resource commit boundary between filesystem-backed Bridge TLS certificate lifecycle and SQLite AuditJournal so a false fail-closed integration is not introduced.",
+  "inputs": [
+    "Merged Bridge TLS audit boundary PR #953",
+    "Current BridgeCertificateStore and Owner-only TLS API routes",
+    "Merged AuditJournal implementation and current transaction tests"
+  ],
+  "outputs": [
+    "docs/evidence/glf-041-bridge-tls-audit-boundary-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "Describe filesystem mutations and their state transitions from current source.",
+    "Explain why SQLite rollback does not roll back certificate-store mutations.",
+    "List intent/completion/failure and crash-reconciliation requirements.",
+    "No runtime, filesystem journal, policy or architecture choice."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-bridge-tls-audit-boundary-002.json",
+    "docs/evidence/glf-041-bridge-tls-audit-boundary-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "apps/**",
+    "docs/architecture/**",
+    "docs/security/**",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "branch protection",
+    "required-ci"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-bridge-tls-audit-boundary-002.json",
+    "docs/evidence/glf-041-bridge-tls-audit-boundary-2026-12-17.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner Audit policy",
+    "PR #953",
+    "Merged AuditJournal"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-bridge-tls-audit-boundary-002-v1",
+  "approval_reason": "Owner authorized autonomous 041 work; this independent source-boundary review prevents a false atomicity claim between file operations and SQLite audit writes.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed BridgeCertificateStore stage/activate/disable/retire and Owner API routes against AuditJournal caller-owned SQLite transaction semantics."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing BridgeCertificateStore and AuditJournal",
+    "integration_boundary": "Documentation only; no cross-resource runtime coupling.",
+    "rationale": "A filesystem mutation and SQLite Audit append do not share a transaction; safe integration requires an explicit reconciliation contract.",
+    "reviewed_at": "2026-12-17T11:19:43Z"
+  }
+}
