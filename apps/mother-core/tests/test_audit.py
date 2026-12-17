@@ -29,6 +29,14 @@ class AuditJournalTests(unittest.TestCase):
             with self.assertRaises(sqlite3.IntegrityError):
                 connection.execute("DELETE FROM audit_events WHERE event_id='evt-1'")
 
+    def test_authority_retention_is_seven_calendar_years(self):
+        with self.db.connection() as connection:
+            AuditJournal.append(connection, event_id="evt-authority", event_class="AUTHORITY",
+                                event_type="device.key.rotated", metadata={"action": "device.key.rotate"},
+                                occurred_at="2024-02-29T12:00:00Z")
+            row = connection.execute("SELECT retention_until FROM audit_events WHERE event_id='evt-authority'").fetchone()
+            self.assertEqual(row["retention_until"], "2031-02-28T12:00:00.000Z")
+
     def test_audit_rejects_unallowlisted_or_sensitive_metadata(self):
         with self.db.connection() as connection:
             with self.assertRaises(ValueError):
