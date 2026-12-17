@@ -1,0 +1,126 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-pr2-enrollment-pop-001",
+  "title": "GLAFIRA 041 PR 2 — enrollment and proof-of-possession assurance",
+  "module": "mother-core-identity-enrollment-pop",
+  "goal": "Audit and harden the existing Mother Core device enrollment and Ed25519 proof-of-possession path against the accepted Owner → Device → Session contract. Reuse the current pairing challenge, signed claim, owner approval, device key, and session challenge flows. First add focused regression coverage for invalid proof, expired/replayed enrollment challenges, key-bound idempotent retry, and concurrent claim attempts. Change runtime code only when a focused test reproduces a concrete defect in the existing flow. Do not select or change persistence/authority, cryptographic providers, protocol formats, expiry policy beyond existing accepted behavior, or any client implementation.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #862 owner acceptance of provisional alternate review and documented residual risks (2026-12-17); DeepSeek remains NOT_PERFORMED",
+    "GLAFIRA 041 Identity Transition Contract Suite v0.1 pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e",
+    "docs/architecture/adr/drafts/GLF-BLK-041-identity-authority-enrollment-recovery.md on draft/adr-glf-blk-041-identity-authority-enrollment-recovery",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "docs/architecture/adr/0016-stage1-owner-authentication-cryptography.md",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "docs/dependencies/reuse-first-policy.json"
+  ],
+  "outputs": [
+    "Add focused tests for device enrollment proof-of-possession: invalid/wrong-key signatures are denied and do not create a trusted or pending identity.",
+    "Prove the pairing challenge cannot be claimed after expiry or consumed by a different key; exact-key retries after a committed claim are idempotent and do not create another device.",
+    "Prove concurrent claims for one pairing challenge have at most one committed device identity and no duplicate key or orphan claim state.",
+    "If and only if a focused regression test demonstrates a concrete implementation defect, make the smallest compatible correction in identity.py without changing the existing challenge/signature protocol or selecting new mechanisms."
+  ],
+  "acceptance_criteria": [
+    "The pairing challenge is created only through an active owner session, is bounded and expires according to the existing five-minute implementation; no new duration is selected.",
+    "A claim requires a valid Ed25519 proof over the exact stored pairing challenge and the public key being registered.",
+    "A claim with invalid encoding, invalid signature, wrong key, unknown/expired challenge, or replay by a different key fails closed and creates no additional device.",
+    "A successful claim consumes its pairing challenge exactly once and creates a pending device only; it does not self-approve or grant operation permissions.",
+    "An exact-key retry after a committed claim is idempotent and returns only the same claimed device identity; it cannot reveal or alter another claim.",
+    "Concurrent attempts for the same challenge produce at most one committed pending device and no duplicate/orphan identity records.",
+    "Owner approval remains a separate explicit action and is required before a device can request a session challenge.",
+    "Device session issuance remains proof-bound to the trusted device key, exact challenge, device identity and purpose; no client-supplied scope expansion is introduced.",
+    "No new dependencies, crypto provider, key format, API protocol, schema migration, database choice, persistence/authority decision, expiry policy, or external identity provider is introduced.",
+    "Only the task JSON, identity.py if a reproduced defect requires correction, and test_device_sessions.py are changed; one PR contains this one task.",
+    "Focused device-session tests pass, then the complete Mother Core unit/regression test command passes on the final PR head SHA; DCO, policy checks and required-ci pass before merge."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-pr2-enrollment-pop-001.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/tests/test_device_sessions.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/BLOCK_REGISTRY.md",
+    "docs/architecture/adr/**",
+    "docs/architecture/adr/drafts/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/dependencies/**",
+    "scripts/**",
+    "secrets/**",
+    ".env*",
+    "**/requirements*.txt",
+    "**/requirements*.lock",
+    "**/pyproject.toml",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/gradle.lockfile",
+    "**/libs.versions.toml"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "approval_reason": "The repository owner explicitly established the four-PR GLAFIRA 041 sequence and directed that PR 2 follow PR 1 only. PR 1 has now merged. This task is strictly limited to enrollment/PoP assurance and regression coverage, with runtime edits permitted only for a reproduced defect. It does not approve unresolved policy values, production persistence/authority, or excluded workstreams.",
+  "spec_refs": [
+    "Issue #862 owner acceptance of provisional alternate review and residual risks",
+    "GLAFIRA 041 Identity Transition Contract Suite v0.1 pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e",
+    "ADR-0013 device pairing/session model",
+    "ADR-0016 Stage 1 owner authentication cryptography",
+    "Proposed GLF-BLK-041 identity authority/enrollment/recovery draft"
+  ],
+  "required_checks": [
+    "PYTHONPATH=apps/mother-core/src python -m unittest discover -s apps/mother-core/tests -p 'test_device_sessions.py'",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate: policy-checks",
+    "PR Gate: required-ci",
+    "DCO Check"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-pr2-enrollment-pop-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected the existing IdentityStore.start_pairing and claim_pairing implementation: owner-session-gated pairing challenge issuance, bounded active challenge count, expiry, Ed25519 proof verification against the stored challenge, transactional one-time consumption, duplicate key fingerprint rejection, pending-device creation and key-bound idempotent retry are already present.",
+      "Inspected approve_device: owner session is revalidated in a write transaction and explicit approval is separate from claim; only trusted devices can request device-session challenges.",
+      "Inspected start_device_session_challenge and issue_device_session: challenge is bound to device ID and purpose, issuance rechecks trusted-device state, verifies Ed25519 proof, consumes challenge and issues only server-derived scopes.",
+      "Reviewed existing test_device_sessions coverage: happy-path claim and owner-approval gating exist, but focused negative/replay/expiry/concurrency regression coverage for the enrollment claim path is materially thinner than the session PoP coverage.",
+      "The contract's 47 transition suite is a documentation draft, not an accepted ADR; unresolved OQ/OD items and candidate 24-hour recovery and 7-day absolute session expiry values remain unresolved."
+    ],
+    "platform_api_review": [
+      "Reuse Python cryptography Ed25519 API already used by IdentityStore; no new cryptographic implementation or provider.",
+      "Reuse the current FastAPI claim route and existing bounded request lane without changing identity_api.py or API wire shape.",
+      "Reuse the existing SQLite-backed transaction path only as the current implementation/test path; do not make a production persistence or authority selection."
+    ],
+    "approved_dependency_review": [
+      "Reuse the existing cryptography package and Ed25519 implementation already accepted by ADR-0016.",
+      "Reuse Python unittest, tempfile, threading/concurrent.futures and existing test helpers.",
+      "No new runtime or test dependency, lockfile, provider or external identity service."
+    ],
+    "external_candidates": [],
+    "decision": "integrate",
+    "selected_component": "Existing Mother Core IdentityStore pairing/claim/approval and device-session proof-of-possession implementation; extend its existing regression suite.",
+    "integration_boundary": "Only .autonomy/tasks/active/glf-041-pr2-enrollment-pop-001.json, apps/mother-core/src/glafira_core/identity.py if a reproduced defect requires correction, and apps/mother-core/tests/test_device_sessions.py.",
+    "rationale": "The repository already implements the requested enrollment and PoP path. Replacing it or introducing a parallel enrollment framework would violate reuse-first. The verified shortfall is regression evidence for claim rejection, replay, expiry, idempotency and concurrent one-time consumption. Tests first will establish whether any runtime change is actually necessary.",
+    "reviewed_at": "2026-12-17T05:20:00Z",
+    "reviewed_before_implementation": true
+  },
+  "required_output_paths": [
+    "apps/mother-core/tests/test_device_sessions.py"
+  ]
+}
