@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Generic step-up risk matrix owner decision packet
 
-**Decision date:** 2026-12-17  
-**Owner decision:** ACCEPTED — risk-tiered matrix (option C).  
+**Decision date:** 2026-12-17
+**Owner decision:** ACCEPTED — risk-tiered matrix (option C).
 **Scope:** Proposed action classification and proof gates. The Owner selected a risk-matrix model; exact action-to-tier mapping and proof requirements below are implementation-planning proposals, not silently approved universal proof settings.
 
 ## 1. Proposed risk tiers
