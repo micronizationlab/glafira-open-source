@@ -135,3 +135,13 @@ At this snapshot, no row is declared fully closed across all fields. The ledger 
 | Python MCP SDK | 2.3.0; isolated host v1 merged in PR #1056 | Separate Python worker; not Mother Core authority | PR #1049 SDK migration and PR #1056 host; OS sandbox is open in #1060 |
 | Rust Wasmtime host | 51.0.1 candidate; PR #1059 | Standalone Wasm host; no Tauri or Mother Core linkage; WASI/imports denied in v1 | Signature/hash/grant/resource-limit tests; Cargo lock, license closure and OS sandbox remain pre-merge gates |
 | Tauri native plugins | Tauri v2 compile-time API | Trusted built-in features only; not a dynamic downloaded Rust runtime | Native plugins are separately permissioned and linked at build time |
+
+
+## Tauri Desktop plugin evidence — 2026-12-17
+
+| Plugin | Pin | Actual use | Permission / data boundary |
+|---|---|---|---|
+| tauri-plugin-store | 2.5.1 | Non-sensitive active navigation page preference via typed Rust commands | No store:default; no WebView store access; no auth/session/authority data |
+| tauri-plugin-window-state | 2.5.1 | Window position, size and maximized state | VISIBLE excluded to preserve close-to-tray |
+| tauri-plugin-updater | 2.14.1 | Existing signed Desktop update flow | Existing signature verification retained |
+| Tauri core / build / CLI | 2.13.1 / 2.8.1 / 2.13.1 | Desktop runtime and packaging | Exact pins; exact-head lockfile artifact required |
