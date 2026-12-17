@@ -145,6 +145,19 @@ class AuditJournalTests(unittest.TestCase):
             ).fetchall()
             self.assertEqual([row["event_type"] for row in events], ["audit.legal_hold.released"])
 
+    def test_legal_hold_release_rejects_non_string_timestamp(self):
+        with self.db.connection() as connection:
+            AuditJournal.place_legal_hold(
+                connection, hold_id="hold-bad-time",
+                selector={"event_class": "SECURITY"},
+                actor_type="OWNER", actor_ref="owner-1",
+            )
+            with self.assertRaisesRegex(ValueError, "released_at must be"):
+                AuditJournal.release_legal_hold(
+                    connection, hold_id="hold-bad-time",
+                    actor_type="OWNER", actor_ref="owner-1", released_at=123,
+                )
+
     def test_legal_hold_release_rolls_back_with_caller_transaction(self):
         with self.db.connection() as connection:
             AuditJournal.place_legal_hold(
