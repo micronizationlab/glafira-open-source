@@ -1,6 +1,7 @@
 """Durable Core Lite notification outbox; Mother Core polling only."""
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 import sqlite3
@@ -34,6 +35,10 @@ class NotificationOutbox:
 
     @staticmethod
     def ensure_schema(connection: sqlite3.Connection) -> None:
+        connection.execute("""CREATE TABLE IF NOT EXISTS notification_event_snapshots (
+            source_event_id TEXT PRIMARY KEY,
+            created_at TEXT NOT NULL
+        )""")
         connection.execute("""CREATE TABLE IF NOT EXISTS notification_outbox (
             obligation_id TEXT PRIMARY KEY,
             source_event_id TEXT NOT NULL,
@@ -58,30 +63,39 @@ class NotificationOutbox:
 
     @staticmethod
     def snapshot(connection: sqlite3.Connection, *, source_event_id: str,
-                 recipients: Iterable[str], safe_message: str, opaque_reference: str,
+                 safe_message: str, opaque_reference: str,
                  created_at: datetime | None = None) -> int:
-        """Insert one obligation per exact active Device from the event-time snapshot."""
+        """Snapshot all trusted Devices exactly once, in the source event transaction."""
         if not source_event_id or len(source_event_id) > 128:
             raise ValueError("invalid source event id")
         if safe_message not in SAFE_MESSAGES:
             raise ValueError("notification message must use an approved generic message template")
         if not isinstance(opaque_reference, str) or not opaque_reference or len(opaque_reference) > 128:
             raise ValueError("invalid opaque reference")
-        devices = tuple(dict.fromkeys(recipients))
-        if any(not isinstance(device, str) or not device or len(device) > 128 for device in devices):
-            raise ValueError("invalid snapshotted Device identity")
         stamp = created_at or _now()
         created = _stamp(stamp)
         expires = _stamp(stamp + timedelta(days=EXPIRY_DAYS))
         NotificationOutbox.ensure_schema(connection)
+        marker = connection.execute(
+            "INSERT OR IGNORE INTO notification_event_snapshots(source_event_id,created_at) VALUES(?,?)",
+            (source_event_id, created),
+        )
+        if marker.rowcount != 1:
+            return 0
+        devices = connection.execute(
+            "SELECT device_id FROM trusted_devices WHERE status='trusted' ORDER BY device_id"
+        ).fetchall()
         inserted = 0
-        for device in devices:
+        for row in devices:
+            device = row["device_id"]
+            identity = hashlib.sha256((source_event_id + chr(0) + device).encode("utf-8")).hexdigest()
+            obligation_id = "notif_" + identity
             cursor = connection.execute(
-                """INSERT OR IGNORE INTO notification_outbox(
+                """INSERT INTO notification_outbox(
                     obligation_id,source_event_id,device_id,created_at,expires_at,next_attempt_at,
                     delivery_status,acknowledgement_status,safe_message,opaque_reference
                 ) VALUES(?,?,?,?,?,?,'pending','pending',?,?)""",
-                (f"{source_event_id}:{device}", source_event_id, device, created, expires, created, safe_message, opaque_reference),
+                (obligation_id, source_event_id, device, created, expires, created, safe_message, opaque_reference),
             )
             inserted += cursor.rowcount
         return inserted
