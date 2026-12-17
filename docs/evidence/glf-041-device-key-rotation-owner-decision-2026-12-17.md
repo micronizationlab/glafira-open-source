@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Device public-key rotation owner decision packet
 
-**Decision date:** 2026-12-17  
-**Owner decision:** ACCEPTED — preserve Device ID; require old-key and new-key proof; 24-hour transition; revoke sessions at commit; preserve permissions except critical permissions require reapproval.  
+**Decision date:** 2026-12-17
+**Owner decision:** ACCEPTED — preserve Device ID; require old-key and new-key proof; 24-hour transition; revoke sessions at commit; preserve permissions except critical permissions require reapproval.
 **Scope:** Device public-key rotation contract and proof plan. No API, schema or runtime implementation is authorized here.
 
 ## 1. Accepted policy
