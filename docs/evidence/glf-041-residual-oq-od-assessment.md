@@ -1,9 +1,9 @@
 # GLAFIRA 041 — residual OQ / OD evidence assessment
 
-**Snapshot:** 2026-12-17  
-**Status:** 041 INCOMPLETE — residual contract and implementation gates remain.  
-**DeepSeek control review:** NOT_PERFORMED.  
-**Alternate review:** owner accepted the documented provisional alternate review and residual risks in Issue #862; this is not DeepSeek review or architectural approval.  
+**Snapshot:** 2026-12-17
+**Status:** 041 INCOMPLETE — residual contract and implementation gates remain.
+**DeepSeek control review:** NOT_PERFORMED.
+**Alternate review:** owner accepted the documented provisional alternate review and residual risks in Issue #862; this is not DeepSeek review or architectural approval.
 **Implementation:** PRs #890–#893 merged. Their merge does not close the remaining OQ/OD set.
 
 ## 1. Authority and scope boundaries
