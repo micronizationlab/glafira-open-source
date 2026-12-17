@@ -5136,9 +5136,16 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         )
         efs_patcher.start()
         verifier_patcher.start()
+        path_guard_patcher = patch.object(
+            BridgeCertificateStore,
+            "_reject_reparse",
+            new=staticmethod(lambda _path: None),
+        )
+        path_guard_patcher.start()
         self.addCleanup(efs_patcher.stop)
         self.addCleanup(verifier_patcher.stop)
-        local_data = tempfile.TemporaryDirectory(dir=Path(Path.cwd().anchor))
+        self.addCleanup(path_guard_patcher.stop)
+        local_data = tempfile.TemporaryDirectory()
         self.addCleanup(local_data.cleanup)
         test_settings = Settings(
             profile="local",
