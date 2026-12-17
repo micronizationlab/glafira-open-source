@@ -1,0 +1,49 @@
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+
+from glafira_core.database import Database
+from glafira_core.audit import AuditJournal
+
+
+class AuditJournalTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.db = Database(Path(self.temp.name) / "core.sqlite3")
+        self.db.initialize()
+        self.journal = AuditJournal(self.db)
+        self.journal.initialize()
+
+    def test_audit_append_is_durable_and_append_only(self):
+        with self.db.connection() as connection:
+            AuditJournal.append(connection, event_id="evt-1", event_class="SECURITY",
+                                event_type="session.created",
+                                metadata={"actor_type": "OWNER", "action": "session.create"})
+        with self.db.connection() as connection:
+            row = connection.execute("SELECT event_class, metadata_json FROM audit_events WHERE event_id='evt-1'").fetchone()
+            self.assertEqual(row["event_class"], "SECURITY")
+            with self.assertRaises(sqlite3.IntegrityError):
+                connection.execute("UPDATE audit_events SET event_type='changed' WHERE event_id='evt-1'")
+            with self.assertRaises(sqlite3.IntegrityError):
+                connection.execute("DELETE FROM audit_events WHERE event_id='evt-1'")
+
+    def test_audit_rejects_unallowlisted_or_sensitive_metadata(self):
+        with self.db.connection() as connection:
+            with self.assertRaises(ValueError):
+                AuditJournal.append(connection, event_id="evt-2", event_class="SECURITY",
+                                    event_type="bad", metadata={"password": "secret"})
+            with self.assertRaises(ValueError):
+                AuditJournal.append(connection, event_id="evt-3", event_class="SECURITY",
+                                    event_type="bad", metadata={"free_text": "unsafe"})
+
+    def test_legal_hold_is_owner_only(self):
+        with self.db.connection() as connection:
+            with self.assertRaises(PermissionError):
+                AuditJournal.place_legal_hold(connection, hold_id="h1", selector={"event_class": "SECURITY"},
+                                              actor_type="AUDITOR", actor_ref="auditor-1")
+
+
+if __name__ == "__main__":
+    unittest.main()
