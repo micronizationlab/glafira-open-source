@@ -1,8 +1,8 @@
 # GLAFIRA 041 — per-action step-up register (Owner review draft 012)
 
-**Snapshot:** 2026-12-17  
-**Issue:** #1096  
-**Decision state:** risk model C is accepted; every tier/proof assignment in this document is a proposal and remains OWNER_DECISION_REQUIRED.  
+**Snapshot:** 2026-12-17
+**Issue:** #1096
+**Decision state:** risk model C is accepted; every tier/proof assignment in this document is a proposal and remains OWNER_DECISION_REQUIRED.
 **Implementation state:** NOT_AUTHORIZED. This document does not change runtime behavior.
 
 ## 1. Rules applied
