@@ -1,7 +1,7 @@
 # GLAFIRA 041 — closeout status delta 009
 
-**Snapshot:** 2026-12-17  
-**Scope:** factual reconciliation after PR #1058 merge.  
+**Snapshot:** 2026-12-17
+**Scope:** factual reconciliation after PR #1058 merge.
 **Disposition:** 041 remains INCOMPLETE; DeepSeek control review NOT_PERFORMED.
 
 ## Merged implementation evidence
