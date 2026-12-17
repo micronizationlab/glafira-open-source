@@ -314,6 +314,31 @@ class NotificationOutboxTests(unittest.TestCase):
         ))
 
 
+    def test_revocation_does_not_reopen_or_rewrite_acknowledged_obligation(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(
+                connection, source_event_id="evt-ack-before-revoke",
+                safe_message="A security event needs review",
+                opaque_reference="opaque-ack-before-revoke", created_at=created,
+            )
+        item = self.outbox.poll(device_id="device-a", now=created)[0]
+        self.assertTrue(self.outbox.acknowledge(
+            device_id="device-a", obligation_id=item["obligation_id"],
+            now=created + timedelta(seconds=1),
+        ))
+        with self.db.connection() as connection:
+            NotificationOutbox.mark_revoked(
+                connection, device_id="device-a", now=created + timedelta(seconds=2)
+            )
+            row = connection.execute(
+                "SELECT delivery_status,acknowledgement_status FROM notification_outbox "
+                "WHERE obligation_id=? AND device_id='device-a'",
+                (item["obligation_id"],),
+            ).fetchone()
+        self.assertEqual(row["delivery_status"], "delivered")
+        self.assertEqual(row["acknowledgement_status"], "acknowledged")
+
     def test_revocation_is_scoped_to_exact_snapshotted_device(self):
         created = datetime(2026, 1, 1, tzinfo=timezone.utc)
         with self.db.connection() as connection:
