@@ -1,6 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import tempfile
+import sqlite3
 import unittest
 
 from glafira_core.database import Database
@@ -311,6 +312,61 @@ class NotificationOutboxTests(unittest.TestCase):
         self.assertFalse(self.outbox.acknowledge(
             device_id="device-a", obligation_id=item["obligation_id"], now=created,
         ))
+
+
+    def test_snapshot_insert_failure_rolls_back_source_and_event_markers(self):
+        with self.db.connection() as connection:
+            connection.execute("CREATE TABLE source_transition_marker(event_id TEXT PRIMARY KEY)")
+            connection.execute("""
+                CREATE TRIGGER fail_notification_recipient_insert
+                BEFORE INSERT ON notification_outbox
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated notification recipient insert failure');
+                END
+            """)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated notification recipient insert failure"):
+            with self.db.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    "INSERT INTO source_transition_marker(event_id) VALUES('evt-fail-snapshot')"
+                )
+                NotificationOutbox.snapshot(
+                    connection, source_event_id="evt-fail-snapshot",
+                    safe_message="A security event needs review",
+                    opaque_reference="opaque-failure",
+                    created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+                )
+        with self.db.connection() as connection:
+            source = connection.execute(
+                "SELECT 1 FROM source_transition_marker WHERE event_id='evt-fail-snapshot'"
+            ).fetchone()
+            snapshot = connection.execute(
+                "SELECT 1 FROM notification_event_snapshots WHERE source_event_id='evt-fail-snapshot'"
+            ).fetchone()
+            obligations = connection.execute(
+                "SELECT COUNT(*) AS count FROM notification_outbox WHERE source_event_id='evt-fail-snapshot'"
+            ).fetchone()
+            self.assertIsNone(source)
+            self.assertIsNone(snapshot)
+            self.assertEqual(obligations["count"], 0)
+            connection.execute("DROP TRIGGER fail_notification_recipient_insert")
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "INSERT INTO source_transition_marker(event_id) VALUES('evt-fail-snapshot')"
+            )
+            inserted = NotificationOutbox.snapshot(
+                connection, source_event_id="evt-fail-snapshot",
+                safe_message="A security event needs review",
+                opaque_reference="opaque-failure",
+                created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            )
+            self.assertEqual(inserted, 2)
+        with self.db.connection() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM notification_outbox WHERE source_event_id='evt-fail-snapshot'"
+            ).fetchone()[0], 2)
+
 
 
 if __name__ == "__main__":
