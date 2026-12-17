@@ -145,18 +145,6 @@ jobs:
         if: needs.detect-changes.outputs.run_architecture == 'true'
         run: python scripts/validate_architecture_contracts.py
 
-      - name: Validate dependency and asset provenance
-        if: needs.detect-changes.outputs.run_license == 'true'
-        run: python scripts/check_licenses.py --strict
-
-      - name: Validate design token structure
-        if: needs.detect-changes.outputs.run_design == 'true'
-        run: python scripts/validate_design_tokens.py docs/design/tokens.json
-
-      - name: Check declared WCAG contrast pairs
-        if: needs.detect-changes.outputs.run_design == 'true'
-        run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
-
       - name: Set up Rust for isolated Rust plugin host tests
         if: needs.detect-changes.outputs.run_rust_plugin_host_tests == 'true'
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
@@ -169,18 +157,30 @@ jobs:
         if: needs.detect-changes.outputs.run_rust_plugin_host_tests == 'true'
         run: cargo generate-lockfile --manifest-path apps/plugin-host-rs/Cargo.toml
 
-      - name: Test isolated Rust plugin host
-        if: needs.detect-changes.outputs.run_rust_plugin_host_tests == 'true'
-        run: cargo test --manifest-path apps/plugin-host-rs/Cargo.toml --locked
-
-      - name: Upload exact generated Rust plugin host lockfile for promotion review
-        if: needs.detect-changes.outputs.run_rust_plugin_host_tests == 'true' && success()
+      - name: Upload generated Rust plugin host lockfile for review
+        if: needs.detect-changes.outputs.run_rust_plugin_host_tests == 'true' && always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: rust-plugin-host-cargo-lock-${{ github.sha }}
           path: apps/plugin-host-rs/Cargo.lock
           if-no-files-found: error
           retention-days: 1
+
+      - name: Validate dependency and asset provenance
+        if: needs.detect-changes.outputs.run_license == 'true'
+        run: python scripts/check_licenses.py --strict
+
+      - name: Validate design token structure
+        if: needs.detect-changes.outputs.run_design == 'true'
+        run: python scripts/validate_design_tokens.py docs/design/tokens.json
+
+      - name: Check declared WCAG contrast pairs
+        if: needs.detect-changes.outputs.run_design == 'true'
+        run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
+
+      - name: Test isolated Rust plugin host
+        if: needs.detect-changes.outputs.run_rust_plugin_host_tests == 'true'
+        run: cargo test --manifest-path apps/plugin-host-rs/Cargo.toml --locked
 
       - name: Install Mother Core runtime and test dependencies
         if: needs.detect-changes.outputs.run_python_tests == 'true'
