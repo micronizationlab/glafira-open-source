@@ -104,6 +104,8 @@ class AuditJournalTests(unittest.TestCase):
                 "SELECT 1 FROM audit_events WHERE event_id='evt-storage-failure'"
             ).fetchone()
             self.assertIsNone(row)
+            total = connection.execute("SELECT COUNT(*) AS count FROM audit_events").fetchone()
+            self.assertEqual(total["count"], 0)
 
     def test_rejected_sensitive_metadata_is_not_persisted_or_echoed(self):
         with self.db.connection() as connection:
