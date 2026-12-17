@@ -5138,9 +5138,18 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         verifier_patcher.start()
         self.addCleanup(efs_patcher.stop)
         self.addCleanup(verifier_patcher.stop)
+        local_data = tempfile.TemporaryDirectory(dir=Path.cwd())
+        self.addCleanup(local_data.cleanup)
+        test_settings = Settings(
+            profile="local",
+            host="127.0.0.1",
+            port=0,
+            data_dir=Path(local_data.name),
+            allowed_origins=("http://tauri.localhost",),
+        )
         secret = "w" * 48
         password = "a sufficiently long owner password"
-        with self.client(secret) as client:
+        with self.client(secret, settings=test_settings) as client:
             self.assertEqual(
                 client.post(
                     "/auth/setup",
@@ -5177,20 +5186,6 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 serialization.PrivateFormat.PKCS8,
                 serialization.NoEncryption(),
             ).decode("ascii")
-
-            try:
-                client.app.state.bridge_tls_saga.stage(
-                    "c" * 32,
-                    certificate_pem.encode("ascii"),
-                    private_key_pem.encode("ascii"),
-                    "192.0.2.10",
-                )
-            except Exception as error:
-                cause = error.__cause__
-                self.fail(
-                    f"direct BridgeTlsSaga.stage failed: {type(error).__name__}; "
-                    f"cause={type(cause).__name__ if cause else 'none'}: {cause}"
-                )
 
             staged = client.post(
                 "/bridge/tls/stage",
