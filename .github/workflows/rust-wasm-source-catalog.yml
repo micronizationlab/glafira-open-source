@@ -5,6 +5,7 @@ on:
     paths:
       - "experiments/rust-wasm-source-catalog/**"
       - "scripts/fetch_rust_wasm_source_catalog.py"
+      - "scripts/tests/test_fetch_rust_wasm_source_catalog.py"
       - ".github/workflows/rust-wasm-source-catalog.yml"
   workflow_dispatch:
 
@@ -35,7 +36,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python scripts/fetch_portfolio_source_catalog.py \
+          python scripts/fetch_rust_wasm_source_catalog.py \
             --catalog experiments/rust-wasm-source-catalog/catalog.json \
             --output "$RUNNER_TEMP/rust-wasm-source-catalog" \
             --workers 4
