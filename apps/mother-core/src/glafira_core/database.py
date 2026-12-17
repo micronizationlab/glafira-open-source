@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 21
+POLICY_RULESET_REVISION = 1
+SCHEMA_VERSION = 22
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -761,6 +762,98 @@ class Database:
         connection.execute("PRAGMA user_version = 21")
 
     @staticmethod
+    def _migrate_v21_to_v22(connection: sqlite3.Connection) -> None:
+        """Bind pending operation records to a local Core Lite policy revision."""
+        columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(operation_log)")
+        }
+        if "policy_revision" not in columns:
+            connection.execute(
+                "ALTER TABLE operation_log ADD COLUMN policy_revision INTEGER NOT NULL DEFAULT 0 CHECK (policy_revision >= 0)"
+            )
+        # Pending operations admitted before revision binding cannot be
+        # grandfathered into the new policy epoch. Force a fresh admission.
+        connection.execute(
+            """UPDATE operation_log
+               SET status='quarantined', failure_code='policy_version_mismatch'
+               WHERE status='pending'"""
+        )
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS policy_revision_state (
+                singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+                revision INTEGER NOT NULL CHECK (revision >= 1),
+                ruleset_revision INTEGER NOT NULL CHECK (ruleset_revision >= 1)
+            )"""
+        )
+        connection.execute(
+            "INSERT OR IGNORE INTO policy_revision_state(singleton_id, revision, ruleset_revision) VALUES (1, 1, ?)",
+            (POLICY_RULESET_REVISION,),
+        )
+        trigger_sql = (
+            """CREATE TRIGGER IF NOT EXISTS policy_revision_owner_credentials_insert
+               AFTER INSERT ON owner_credentials
+               BEGIN UPDATE policy_revision_state SET revision=revision+1 WHERE singleton_id=1; END""",
+            """CREATE TRIGGER IF NOT EXISTS policy_revision_owner_credentials_update
+               AFTER UPDATE OF password_hash, locked_until ON owner_credentials
+               WHEN OLD.password_hash IS NOT NEW.password_hash OR OLD.locked_until IS NOT NEW.locked_until
+               BEGIN UPDATE policy_revision_state SET revision=revision+1 WHERE singleton_id=1; END""",
+            """CREATE TRIGGER IF NOT EXISTS policy_revision_trusted_devices_insert
+               AFTER INSERT ON trusted_devices
+               BEGIN UPDATE policy_revision_state SET revision=revision+1 WHERE singleton_id=1; END""",
+            """CREATE TRIGGER IF NOT EXISTS policy_revision_trusted_devices_update
+               AFTER UPDATE OF status, public_key, key_fingerprint, revoked_at ON trusted_devices
+               WHEN OLD.status IS NOT NEW.status OR OLD.public_key IS NOT NEW.public_key
+                 OR OLD.key_fingerprint IS NOT NEW.key_fingerprint OR OLD.revoked_at IS NOT NEW.revoked_at
+               BEGIN UPDATE policy_revision_state SET revision=revision+1 WHERE singleton_id=1; END""",
+            """CREATE TRIGGER IF NOT EXISTS policy_revision_operation_grant_insert
+               AFTER INSERT ON device_operation_grants
+               BEGIN UPDATE policy_revision_state SET revision=revision+1 WHERE singleton_id=1; END""",
+            """CREATE TRIGGER IF NOT EXISTS policy_revision_operation_grant_update
+               AFTER UPDATE OF granted_at, revoked_at ON device_operation_grants
+               WHEN OLD.granted_at IS NOT NEW.granted_at OR OLD.revoked_at IS NOT NEW.revoked_at
+               BEGIN UPDATE policy_revision_state SET revision=revision+1 WHERE singleton_id=1; END""",
+            """CREATE TRIGGER IF NOT EXISTS policy_revision_shared_read_grant_insert
+               AFTER INSERT ON device_shared_read_grants
+               BEGIN UPDATE policy_revision_state SET revision=revision+1 WHERE singleton_id=1; END""",
+            """CREATE TRIGGER IF NOT EXISTS policy_revision_shared_read_grant_update
+               AFTER UPDATE OF granted_at, revoked_at ON device_shared_read_grants
+               WHEN OLD.granted_at IS NOT NEW.granted_at OR OLD.revoked_at IS NOT NEW.revoked_at
+               BEGIN UPDATE policy_revision_state SET revision=revision+1 WHERE singleton_id=1; END""",
+        )
+        for statement in trigger_sql:
+            connection.execute(statement)
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "22"),
+        )
+        connection.execute("PRAGMA user_version = 22")
+
+    @staticmethod
+    def _ensure_policy_revision_state(connection: sqlite3.Connection) -> None:
+        """Advance the local policy epoch when the code-owned ruleset version changes."""
+        row = connection.execute(
+            "SELECT revision, ruleset_revision FROM policy_revision_state WHERE singleton_id=1"
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("Core Lite policy revision state is unavailable")
+        try:
+            revision = int(row["revision"])
+            stored_ruleset = int(row["ruleset_revision"])
+        except (TypeError, ValueError, OverflowError) as error:
+            raise RuntimeError("Core Lite policy revision state is invalid") from error
+        if revision < 1 or stored_ruleset < 1:
+            raise RuntimeError("Core Lite policy revision state is invalid")
+        if stored_ruleset > POLICY_RULESET_REVISION:
+            raise RuntimeError("Core Lite policy ruleset is older than stored database state")
+        if stored_ruleset < POLICY_RULESET_REVISION:
+            connection.execute(
+                """UPDATE policy_revision_state
+                   SET revision=revision+?, ruleset_revision=?
+                   WHERE singleton_id=1""",
+                (POLICY_RULESET_REVISION - stored_ruleset, POLICY_RULESET_REVISION),
+            )
+
+    @staticmethod
     def _ensure_task_chronology_index(connection: sqlite3.Connection) -> None:
         """Create the task-list performance index without changing data schema version."""
         task_columns = {
@@ -889,6 +982,11 @@ class Database:
                     if current_version == 20:
                         self._migrate_v20_to_v21(connection)
                         current_version = 21
+                    if current_version == 21:
+                        self._migrate_v21_to_v22(connection)
+                        current_version = 22
+
+                    self._ensure_policy_revision_state(connection)
 
                     # This index is safe to ensure on every startup and does not
                     # invalidate existing v20 backup/restore compatibility.
@@ -918,6 +1016,15 @@ class Database:
                     ("schema_version",),
                 ).fetchone()
                 if row is None or row["value"] != str(SCHEMA_VERSION):
+                    return False
+                policy_state = connection.execute(
+                    "SELECT revision, ruleset_revision FROM policy_revision_state WHERE singleton_id=1"
+                ).fetchone()
+                if (
+                    policy_state is None
+                    or int(policy_state["revision"]) < 1
+                    or int(policy_state["ruleset_revision"]) != POLICY_RULESET_REVISION
+                ):
                     return False
                 memory_integrity = connection.execute(
                     """SELECT 1

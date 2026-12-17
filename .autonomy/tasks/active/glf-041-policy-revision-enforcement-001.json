@@ -1,0 +1,152 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-policy-revision-enforcement-001",
+  "title": "Bind Core Lite operations to current policy revision at commit",
+  "module": "mother-core-policy-version",
+  "goal": "Implement the PR #906 policy-revision invalidation contract in the Core Lite dev/test harness only. A single-owner harness revision is advanced by authorization-relevant device/grant changes and explicit policy-ruleset revision upgrades. Protected operations capture the revision at admission and revalidate it inside the same local SQLite write transaction before any domain handler. A stale operation is quarantined with POLICY_VERSION_MISMATCH and cannot create a success receipt or domain effect.",
+  "inputs": [
+    "Issue #920",
+    "PR #906 docs/evidence/glf-041-policy-version-invalidation-contract.md",
+    "ADR-0011 Core Lite dev/test-only boundary",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "apps/mother-core/tests/test_operations.py",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_tasks.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/tests/test_operation_api.py"
+  ],
+  "outputs": [
+    "Schema v22 migration with Core Lite policy revision metadata and authorization-state revision triggers",
+    "Operation journal admission binding and commit-time policy revision comparison",
+    "Explicit POLICY_VERSION_MISMATCH API failure mapping",
+    "Deterministic tests for stale-at-commit denial, no handler/no success receipt, grant/device revision changes and ruleset revision upgrade",
+    "Schema compatibility regression coverage in apps/mother-core/tests/test_identity_api.py",
+    "Schema compatibility regression coverage in apps/mother-core/tests/test_tasks.py"
+  ],
+  "acceptance_criteria": [
+    "Core Lite initializes one positive monotonic policy revision and one stored code-owned policy-ruleset revision.",
+    "Authorization-relevant trusted-device and grant changes increment the Core Lite policy revision; last_seen_at and unrelated activity do not.",
+    "A code-owned policy-ruleset revision increase increments the policy revision once per version step; a database claiming a newer ruleset than the running code fails closed.",
+    "New operation records store the current policy revision at admission; exact idempotent replays preserve the original stored revision.",
+    "OperationJournal.apply compares the stored revision with the current revision inside its existing BEGIN IMMEDIATE transaction before invoking any domain handler.",
+    "A mismatch quarantines with failure_code policy_version_mismatch, does not invoke the handler, and stores no result_json or committed_at success receipt.",
+    "The operation API returns an explicit HTTP 409 POLICY_VERSION_MISMATCH for stale operations.",
+    "Failure to read or validate the current revision fails closed and never invokes the domain handler.",
+    "Existing live session and grant checks remain in place; policy revision does not replace them.",
+    "Tests and schema compatibility checks pass; no production persistence, authority, fencing, multi-instance or PostgreSQL selection is claimed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-policy-revision-enforcement-001.json",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_tasks.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/tests/test_operation_api.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/desktop/**",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/__main__.py",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/backup_api.py",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    ".github/workflows/**",
+    "branch protection",
+    "required-ci",
+    "P0/P1/P2",
+    "CANDIDATE",
+    "GAP_CODE",
+    "RRS/**",
+    "Voice/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-policy-revision-enforcement-001.json",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_tasks.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/tests/test_operation_api.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "dependencies": [
+    "PR #906 normative policy revision invalidation contract",
+    "Core Lite schema v21"
+  ],
+  "spec_refs": [
+    "Issue #920",
+    "PR #906 docs/evidence/glf-041-policy-version-invalidation-contract.md",
+    "ADR-0011 Core Lite dev/test-only boundary"
+  ],
+  "required_checks": [
+    "python -m unittest apps.mother-core.tests.test_operations",
+    "Mother Core targeted unit tests",
+    "PR Gate",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-policy-revision-enforcement-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the PR #906 contract: Mother Core owns the current revision, stale authorization must be rejected, and commit-time revalidation is mandatory; representation and persistence remain unselected for production.",
+      "Inspected operations.py: record() and apply() already use BEGIN IMMEDIATE, live-grant checks and one transaction for domain effect plus receipt, but operation_log stores no policy revision.",
+      "Inspected database.py: Core Lite uses schema v21, core_metadata already exists, and the migration chain is serialized under BEGIN IMMEDIATE.",
+      "Inspected operation_api.py: quarantined operations map to HTTP 409; a specific POLICY_VERSION_MISMATCH mapping can be added without changing transport or dependencies."
+    ],
+    "platform_api_review": [
+      "Reuse the existing sqlite3 transaction and core_metadata facility in the Core Lite harness; no external service or platform API is needed.",
+      "Use the existing FastAPI operation route for the explicit mismatch response."
+    ],
+    "approved_dependency_review": [
+      "No new dependencies. Use existing Python standard library sqlite3 and the current Mother Core test stack."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Core Lite SQLite metadata and operation journal",
+        "upstream": "internal: apps/mother-core/src/glafira_core/database.py and operations.py",
+        "version": "main@9223f4b6f2925d454c13958c2ba8e65504359025",
+        "evidence": "Core Lite already serializes local writes with BEGIN IMMEDIATE, persists core_metadata and atomically commits operation effects with receipts. Adding a local candidate revision field and comparison reuses these established primitives.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code and Python standard library; no third-party dependency or license change.",
+        "maintenance_security": "A single-owner global revision is conservative within the harness; triggers avoid last_seen churn; missing/malformed/newer revision state fails closed.",
+        "platform_compatibility": "Uses the existing sqlite3 database and FastAPI stack on the current Core Lite supported runtime.",
+        "resource_impact": "One metadata read per new operation and one comparison per apply; small bounded trigger increments on authorization-state changes.",
+        "architecture_data_boundary_fit": "Harness-only candidate. It does not create shared authority, production persistence, an authority epoch, fencing or multi-instance coordination.",
+        "integration_effort": "One schema migration, operation record binding/check, explicit API error mapping and deterministic unit tests.",
+        "migration_exit": "Revert the candidate migration and operation changes together; no external state migration or dependency changes. Schema v22 remains backward-migratable only by application rollback rules, not by claiming production restore compatibility."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing Core Lite SQLite core_metadata, schema migration and OperationJournal transaction",
+    "integration_boundary": "database.py schema v22; operations.py admission/commit; operation_api.py HTTP 409 mapping; test_operations.py.",
+    "rationale": "The existing Core Lite harness already serializes local writes and atomically couples domain effects with receipts. A monotonic per-harness revision provides a conservative invalidation candidate without selecting production persistence or authority. The implementation is explicitly limited to this dev/test harness; cross-instance and restore monotonicity remain outside its claim.",
+    "reviewed_at": "2026-12-17T07:56:00Z"
+  }
+}

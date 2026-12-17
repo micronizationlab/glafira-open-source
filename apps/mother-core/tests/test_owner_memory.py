@@ -29,12 +29,12 @@ class OwnerMemoryRepositoryTests(unittest.TestCase):
             connection.execute("PRAGMA user_version=19")
         self.database.initialize()
         self.assertTrue(self.database.check_ready())
-        self.assertEqual(SCHEMA_VERSION, 21)
+        self.assertEqual(SCHEMA_VERSION, 22)
         with self.database.connection() as connection:
             self.assertIsNotNone(connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='owner_memory_entries'"
             ).fetchone())
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 21)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 22)
 
     def test_create_update_version_history_and_rollback_are_transactional(self) -> None:
         created = self.repository.create(

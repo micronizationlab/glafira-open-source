@@ -159,6 +159,10 @@ def create_operation_router() -> APIRouter:
             )
             if applied.failure_code == "permission_revoked":
                 raise HTTPException(status_code=403, detail="Device operation write access was revoked")
+            if applied.failure_code == "policy_version_mismatch":
+                raise HTTPException(status_code=409, detail="POLICY_VERSION_MISMATCH")
+            if applied.failure_code == "policy_revision_unavailable":
+                raise HTTPException(status_code=503, detail="POLICY_REVISION_UNAVAILABLE")
             if applied.status == "quarantined":
                 raise HTTPException(status_code=409, detail="Operation was quarantined by Core")
         except OperationConflict as error:
@@ -169,6 +173,16 @@ def create_operation_router() -> APIRouter:
                     pass
             raise HTTPException(status_code=409, detail="Operation conflicts with current Core state") from error
         except OperationNotReplayable as error:
+            latest = None
+            if operation is not None:
+                try:
+                    latest = await _run_bounded(journal.get, operation.operation_id)
+                except OperationNotFound:
+                    pass
+            if latest is not None and latest.failure_code == "policy_version_mismatch":
+                raise HTTPException(status_code=409, detail="POLICY_VERSION_MISMATCH") from error
+            if latest is not None and latest.failure_code == "policy_revision_unavailable":
+                raise HTTPException(status_code=503, detail="POLICY_REVISION_UNAVAILABLE") from error
             raise HTTPException(status_code=409, detail="Operation is no longer replayable") from error
         except PermissionError as error:
             raise HTTPException(status_code=403, detail="Device operation write access is not granted") from error

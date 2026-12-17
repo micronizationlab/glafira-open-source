@@ -51,6 +51,7 @@ class OperationRecord:
     aggregate_id: str
     operation_type: str
     schema_version: int
+    policy_revision: int
     payload: dict[str, Any]
     payload_sha256: str
     base_version: int
@@ -133,6 +134,7 @@ def _record(row: sqlite3.Row) -> OperationRecord:
         aggregate_id=row["aggregate_id"],
         operation_type=row["operation_type"],
         schema_version=int(row["schema_version"]),
+        policy_revision=int(row["policy_revision"]),
         payload=json.loads(row["payload_json"]),
         payload_sha256=row["payload_sha256"],
         base_version=int(row["base_version"]),
@@ -174,6 +176,21 @@ class OperationJournal:
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             return self._cleanup_expired(connection, _now())
+
+    @staticmethod
+    def _current_policy_revision(connection: sqlite3.Connection) -> int:
+        row = connection.execute(
+            "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("Core policy revision is unavailable")
+        try:
+            revision = int(row["revision"])
+        except (TypeError, ValueError, OverflowError) as error:
+            raise RuntimeError("Core policy revision is invalid") from error
+        if revision < 1:
+            raise RuntimeError("Core policy revision is invalid")
+        return revision
 
     @staticmethod
     def _has_live_device_write_grant(
@@ -299,18 +316,19 @@ class OperationJournal:
             ).fetchone():
                 raise OperationConflict("operation_id is already assigned")
 
+            policy_revision = self._current_policy_revision(connection)
             connection.execute(
                 """INSERT INTO operation_log(
                     operation_id, idempotency_key, request_fingerprint, owner_id, device_id,
-                    session_id, domain, aggregate_id, operation_type, schema_version,
+                    session_id, domain, aggregate_id, operation_type, schema_version, policy_revision,
                     payload_json, payload_sha256, base_version, device_sequence, causal_parent_id,
                     status, created_at, expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
                 (
                     fields["operation_id"], fields["idempotency_key"], fingerprint,
                     fields["owner_id"], fields["device_id"], fields["session_id"],
                     fields["domain"], fields["aggregate_id"], fields["operation_type"],
-                    schema_version, payload_json, payload_hash, base_version, device_sequence,
+                    schema_version, policy_revision, payload_json, payload_hash, base_version, device_sequence,
                     causal_parent_id, created_at, expires_at,
                 ),
             )
@@ -377,6 +395,30 @@ class OperationJournal:
                     "SELECT * FROM operation_log WHERE operation_id=?", (operation_id,)
                 ).fetchone()
                 return _record(revoked)
+            try:
+                current_policy_revision = self._current_policy_revision(connection)
+            except RuntimeError:
+                connection.execute(
+                    "UPDATE operation_log SET status='quarantined', failure_code='policy_revision_unavailable' "
+                    "WHERE operation_id=? AND status='pending'",
+                    (operation_id,),
+                )
+                unavailable = connection.execute(
+                    "SELECT * FROM operation_log WHERE operation_id=?",
+                    (operation_id,),
+                ).fetchone()
+                return _record(unavailable)
+            if current_policy_revision != operation.policy_revision:
+                connection.execute(
+                    "UPDATE operation_log SET status='quarantined', failure_code='policy_version_mismatch' "
+                    "WHERE operation_id=? AND status='pending'",
+                    (operation_id,),
+                )
+                stale = connection.execute(
+                    "SELECT * FROM operation_log WHERE operation_id=?",
+                    (operation_id,),
+                ).fetchone()
+                return _record(stale)
             if now >= datetime.fromisoformat(operation.expires_at.replace("Z", "+00:00")):
                 connection.execute(
                     "UPDATE operation_log SET status='expired', failure_code='idempotency_expired' WHERE operation_id=?",
