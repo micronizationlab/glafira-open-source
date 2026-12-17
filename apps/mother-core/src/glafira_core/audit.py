@@ -379,7 +379,7 @@ class AuditJournal:
             raise RuntimeError("Audit retention purge requires a caller-owned transaction")
         if not isinstance(purge_id, str) or not purge_id or len(purge_id) > 96:
             raise ValueError("purge_id must be a bounded opaque string")
-        supplied_now = now or _now()
+        supplied_now = _now() if now is None else now
         if not isinstance(supplied_now, str):
             raise ValueError("purge time must be an ISO-8601 timestamp with an explicit offset")
         try:
