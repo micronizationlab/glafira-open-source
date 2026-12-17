@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -64,7 +65,7 @@ class OwnerSessionAuditTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(login["event_class"], "SECURITY")
         self.assertEqual(
-            __import__("json").loads(login["metadata_json"])["action"], "owner.login"
+            json.loads(login["metadata_json"])["action"], "owner.login"
         )
 
         with patch.object(
