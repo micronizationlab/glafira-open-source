@@ -135,3 +135,12 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 **Immediate reuse:** keep the existing Tauri updater, FastAPI/Pydantic, Argon2/cryptography, Compose/ZXing, Android JobScheduler, GLAFIRA operation outbox and llama.cpp adapter. Do not add a package only to make the dependency list look fuller.
 
 **Supply-chain prerequisite:** Desktop npm/Cargo lockfiles remain absent from main; see #632 and #668. New Desktop plugins must wait for trusted lockfile promotion and exact MSRV/license/permission verification. Android dependency additions must update the committed Gradle lockfile and verification metadata. Core Lite additions must update both runtime/packaging locks and the license/SBOM evidence.
+
+
+## 13. Desktop native plugin integration — GLAFIRA_041 / 2026-12-17
+
+- Tauri Store 2.5.1 persists only the non-sensitive `active_page` navigation preference through two typed Rust commands. The WebView receives no `store:default` permission and no generic key/value bridge.
+- Tauri Window State 2.5.1 persists POSITION, SIZE and MAXIMIZED only; VISIBLE is excluded to preserve close-to-tray behavior.
+- Tauri Updater is upgraded to 2.14.1; the existing signed-update flow remains unchanged.
+- Tauri core/build/CLI are exact-pinned to 2.13.1 / 2.8.1 / 2.13.1. Rust compiler remains 1.100.1 and package MSRV is 1.94.
+- Store is never used for Owner credentials, sessions, recovery material, device secrets, policy or authority state. No shell, HTTP, filesystem, SQL, WebSocket, Stronghold or notification plugin is added in this task.
