@@ -1,0 +1,98 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-audit-retention-deadlines-001",
+  "title": "GLAFIRA 041 — verify Audit retention deadlines for every event class",
+  "module": "glf-041-audit-retention-deadlines-001",
+  "goal": "Add isolated Core Lite tests for the accepted Audit retention periods and UTC-normalized deadline calculation across all event classes.",
+  "inputs": [
+    "Owner Audit retention policy PR #923",
+    "Merged AuditJournal PR #931",
+    "Current Audit append timestamp normalization behavior"
+  ],
+  "outputs": [
+    "Test-only retention deadline coverage for SECURITY, OPERATION, DELIVERY and AUTHORITY classes."
+  ],
+  "acceptance_criteria": [
+    "SECURITY and OPERATION retain for 365 days.",
+    "DELIVERY retains for 90 days.",
+    "AUTHORITY retains for seven calendar years including leap-day normalization.",
+    "Offset timestamps normalize to UTC before retention deadline calculation.",
+    "No runtime or policy changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-audit-retention-deadlines-001.json",
+    "apps/mother-core/tests/test_audit_retention_deadlines.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**/android/**",
+    "apps/**/windows/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-audit-retention-deadlines-001.json",
+    "apps/mother-core/tests/test_audit_retention_deadlines.py"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Owner Audit retention policy PR #923",
+    "Merged AuditJournal PR #931"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-audit-retention-deadlines-001-v1",
+  "approval_reason": "Owner authorized autonomous completion of 041. This test-only task validates the accepted retention periods without changing retention policy or runtime.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed AuditJournal.append retention calculations and existing isolated Audit tests.",
+      "Confirmed current test_audit.py covers AUTHORITY leap-day handling but does not assert every event-class deadline in a dedicated test module."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing AuditJournal.append and Core Lite unittest harness",
+    "integration_boundary": "Test-only Core Lite evidence.",
+    "rationale": "Retention policy values are Owner-fixed; tests should protect all four values and UTC normalization against regression.",
+    "reviewed_at": "2026-12-17T11:26:13Z"
+  }
+}
