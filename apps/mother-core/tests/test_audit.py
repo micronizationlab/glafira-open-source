@@ -831,3 +831,42 @@ class AuditJournalTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_bridge_tls_operation_audit_metadata_is_bounded_and_allowlisted(self):
+        metadata = {
+            "operation_id": "a" * 32,
+            "action": "bridge.tls.activate",
+            "prior_generation": "b" * 32,
+            "target_generation": "c" * 32,
+            "request_fingerprint": "d" * 64,
+            "outcome": "intent",
+            "reason_code": None,
+            "policy_revision": 1,
+        }
+        with self.db.connection() as connection:
+            AuditJournal.append(
+                connection,
+                event_id=f"bridge-tls:{metadata['operation_id']}:intent",
+                event_class="OPERATION",
+                event_type="bridge.tls.operation.intent",
+                metadata=metadata,
+                policy_revision=1,
+            )
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT metadata_json FROM audit_events WHERE event_id=?",
+                (f"bridge-tls:{metadata['operation_id']}:intent",),
+            ).fetchone()
+            self.assertEqual(json.loads(row["metadata_json"]), metadata)
+
+        for forbidden in ("bind_host", "bind_port", "private_key_pem", "certificate_pem", "raw_exception"):
+            with self.subTest(forbidden=forbidden):
+                with self.db.connection() as connection:
+                    with self.assertRaises(ValueError):
+                        AuditJournal.append(
+                            connection,
+                            event_id=f"bridge-tls:forbidden:{forbidden}",
+                            event_class="OPERATION",
+                            event_type="bridge.tls.operation.intent",
+                            metadata={**metadata, forbidden: "must-not-be-stored"},
+                        )
