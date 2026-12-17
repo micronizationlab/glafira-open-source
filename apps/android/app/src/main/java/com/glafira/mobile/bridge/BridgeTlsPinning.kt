@@ -1,84 +1,48 @@
 package com.glafira.mobile.bridge
 
-import java.security.MessageDigest
-import java.security.SecureRandom
-import java.util.Locale
-import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLSocketFactory
-import javax.net.ssl.X509TrustManager
-import java.security.cert.CertificateException
-import java.security.cert.X509Certificate
+import okhttp3.CertificatePinner
+import okhttp3.OkHttpClient
+import java.util.Base64
 
 /**
- * Creates a TLS socket factory pinned to the SHA-256 fingerprint of the
- * Bridge server leaf certificate supplied during owner-confirmed pairing.
+ * OkHttp SPKI pinning for the Android Bridge transport.
  *
- * The default HTTPS hostname verifier is deliberately left untouched by
- * [configure]. The certificate must therefore also be valid for the host
- * used in the Bridge URL.
+ * OkHttp retains the platform TLS trust manager and hostname verifier. The
+ * CertificatePinner is an additional check after normal chain validation;
+ * it never replaces system CA validation or hostname verification.
+ *
+ * Pins are provisioned by the authenticated pairing/configuration flow.
+ * Both the active and backup pins are mandatory so rotation can be staged.
  */
 object BridgeTlsPinning {
-    /**
-     * Normalize a SHA-256 certificate fingerprint to exactly 32 bytes.
-     * Hexadecimal input may contain colon separators.
-     */
-    fun parseSha256Fingerprint(fingerprint: String): ByteArray {
-        val normalized = fingerprint
-            .removePrefix("sha256:")
-            .replace(":", "")
-            .lowercase(Locale.ROOT)
-        require(normalized.length == 64 && normalized.all { it in '0'..'9' || it in 'a'..'f' }) {
-            "A SHA-256 certificate fingerprint must contain exactly 64 hexadecimal characters"
-        }
-        return ByteArray(32) { index ->
-            normalized.substring(index * 2, index * 2 + 2).toInt(16).toByte()
-        }
+    fun certificatePinner(hostname: String, currentPin: String, backupPin: String): CertificatePinner {
+        require(isDnsHostname(hostname)) { "Bridge pin hostname must be a DNS hostname" }
+        validateSpkiPin(currentPin)
+        validateSpkiPin(backupPin)
+        require(currentPin != backupPin) { "Current and backup SPKI pins must be distinct" }
+        return CertificatePinner.Builder()
+            .add(hostname, currentPin, backupPin)
+            .build()
     }
 
-    /**
-     * Build a client socket factory that trusts only the pinned leaf certificate.
-     * Certificate validity dates are still checked; hostname verification remains
-     * the responsibility of HttpsURLConnection's unchanged default verifier.
-     */
-    internal fun pinnedTrustManager(fingerprint: String): X509TrustManager {
-        val expected = parseSha256Fingerprint(fingerprint)
-        return object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
-                throw CertificateException("Client certificates are not accepted by the Bridge client")
+    fun clientBuilder(hostname: String, currentPin: String, backupPin: String): OkHttpClient.Builder =
+        OkHttpClient.Builder().certificatePinner(certificatePinner(hostname, currentPin, backupPin))
+
+    private fun validateSpkiPin(pin: String) {
+        require(pin.startsWith("sha256/")) { "SPKI pin must use sha256/ base64 format" }
+        val decoded = try {
+            Base64.getDecoder().decode(pin.removePrefix("sha256/"))
+        } catch (error: IllegalArgumentException) {
+            throw IllegalArgumentException("SPKI pin is not valid Base64", error)
+        }
+        require(decoded.size == 32) { "SPKI SHA-256 pin must decode to exactly 32 bytes" }
+    }
+
+    private fun isDnsHostname(hostname: String): Boolean =
+        hostname.length in 1..253 &&
+            hostname.split('.').all { label ->
+                label.isNotEmpty() && label.length <= 63 &&
+                    label.first().isLetterOrDigit() && label.last().isLetterOrDigit() &&
+                    label.all { it.isLetterOrDigit() || it == '-' }
             }
-
-            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
-                if (chain.isEmpty()) {
-                    throw CertificateException("Bridge server did not present a certificate")
-                }
-                val leaf = chain[0]
-                try {
-                    leaf.checkValidity()
-                } catch (error: Exception) {
-                    throw CertificateException("Bridge server certificate is not currently valid", error)
-                }
-                val actual = try {
-                    MessageDigest.getInstance("SHA-256").digest(leaf.encoded)
-                } catch (error: Exception) {
-                    throw CertificateException("Unable to fingerprint Bridge server certificate", error)
-                }
-                if (!MessageDigest.isEqual(expected, actual)) {
-                    throw CertificateException("Bridge server certificate fingerprint does not match pairing")
-                }
-            }
-
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        }
-    }
-
-    fun socketFactory(fingerprint: String): SSLSocketFactory =
-        SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf(pinnedTrustManager(fingerprint)), SecureRandom())
-        }.socketFactory
-
-    /** Apply pinning without weakening or replacing HTTPS hostname verification. */
-    fun configure(connection: HttpsURLConnection, fingerprint: String) {
-        connection.sslSocketFactory = socketFactory(fingerprint)
-    }
 }
