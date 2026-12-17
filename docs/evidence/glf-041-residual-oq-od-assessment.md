@@ -615,3 +615,38 @@ Earlier #962 and #977/#981 attempts are closed/superseded and are not completion
 7. PR #899 remains Draft; no backup/restore approval or completion claim.
 
 **041 remains INCOMPLETE.** Finish #970/#978/#982/#983 with required checks green and unchanged heads. Do not start 047 or 042. SQLite remains Core Lite-only; do not select PostgreSQL, authority epoch, fencing, multi-instance or production transaction semantics. Protected paths, Android Ed25519 anomaly and Android/Windows build prohibitions remain untouched.
+
+## 20. Controlling evidence delta — 2026-12-17 (after implementation wave #970–#986)
+
+This section supersedes the stale active-PR table in section 19. Earlier sections remain historical.
+
+### 20.1 Newly merged implementation and evidence
+
+- **#970** — Core Lite Audit retention purge with active legal-hold matching and failure rollback.
+- **#982** — Device revocation reconciles only the revoked Device's existing notification obligations; no redirection or new notification source.
+- **#983** — Owner Audit export pseudonymizes event IDs that embed approved sensitive references.
+- **#986** — source-grounded route-level Owner proof guard inventory.
+- **#978** — Audit reader/export access-journal failure evidence.
+- Previously merged #932/#937/#958/#959/#961/#964/#965/#966/#967/#979 remain part of the implementation baseline.
+
+These are Core Lite/source evidence only. They do not establish production durability, authority, fencing, cross-resource atomicity or production retention guarantees.
+
+### 20.2 Current open 041 PRs
+
+| PR | Scope | Current disposition |
+|---|---|---|
+| #988 | Bridge TLS filesystem/Audit reconciliation candidate protocol | Open; documentation-only, required checks pending |
+| #989 | Per-action generic step-up acceptance worksheet | Open; documentation-only, required checks pending |
+
+The former #987 status attempt was closed because its active-PR list became stale after the merge wave. It is not completion evidence.
+
+### 20.3 Remaining implementation/acceptance gates
+
+1. **Bridge TLS Audit integration:** #988 describes a Core Lite candidate saga; runtime integration remains blocked until its cross-resource recovery contract is reviewed and implemented with failure injection. Filesystem and SQLite do not share an atomic transaction.
+2. **Generic step-up:** #989 lists route-level current guards and unaccepted fields. No generic runtime until per-action tiers, factors, freshness, TTL, replay/binding and critical-permission classifications are explicitly accepted.
+3. **Device key rotation:** Owner policy is fixed; operation allowlist and authority/persistence/commit boundary remain unresolved. Lost/compromised old-key path stays fail-closed.
+4. **Android TLS pinning:** OkHttp/SPKI direction is fixed, but authenticated current and backup SPKI values, canonical production hostname/provenance and a permitted Android source-validation path remain absent. Existing source still uses a custom leaf-certificate TrustManager and does not satisfy the selected direction.
+5. **Production authority/fencing/persistence:** unresolved and unselected. SQLite remains Core Lite only.
+6. **Backup/restore:** #899 remains Draft; no approval or completion claim.
+
+**041 remains INCOMPLETE.** Do not start 047 or 042. Do not choose PostgreSQL, production authority, authority epochs, fencing or multi-instance semantics. Protected paths, Android Ed25519 anomaly and Android/Windows build prohibitions remain untouched.
