@@ -107,9 +107,16 @@ class NotificationOutbox:
         stamp = _stamp(current)
         with self.database.connection() as connection:
             self.ensure_schema(connection)
+            trusted = connection.execute(
+                "SELECT 1 FROM trusted_devices WHERE device_id=? AND status='trusted'",
+                (device_id,),
+            ).fetchone()
+            if trusted is None:
+                return []
             connection.execute(
                 """UPDATE notification_outbox SET delivery_status='expired'
-                   WHERE device_id=? AND delivery_status='pending' AND expires_at<=?""",
+                   WHERE device_id=? AND delivery_status IN ('pending','delivered')
+                     AND acknowledgement_status='pending' AND expires_at<=?""",
                 (device_id, stamp),
             )
             rows = connection.execute(
@@ -135,8 +142,9 @@ class NotificationOutbox:
             cursor = connection.execute(
                 """UPDATE notification_outbox SET acknowledgement_status='acknowledged', acknowledged_at=?
                    WHERE obligation_id=? AND device_id=? AND delivery_status='delivered'
-                     AND acknowledgement_status='pending' AND expires_at>?""",
-                (stamp, obligation_id, device_id, stamp),
+                     AND acknowledgement_status='pending' AND expires_at>?
+                     AND EXISTS (SELECT 1 FROM trusted_devices WHERE device_id=? AND status='trusted')""",
+                (stamp, obligation_id, device_id, stamp, device_id),
             )
             return cursor.rowcount == 1
 
@@ -168,6 +176,7 @@ class NotificationOutbox:
         NotificationOutbox.ensure_schema(connection)
         cursor = connection.execute(
             """UPDATE notification_outbox SET delivery_status='revoked'
-               WHERE device_id=? AND delivery_status='pending'""", (device_id,)
+               WHERE device_id=? AND delivery_status IN ('pending','delivered')
+                 AND acknowledgement_status='pending'""", (device_id,)
         )
         return cursor.rowcount
