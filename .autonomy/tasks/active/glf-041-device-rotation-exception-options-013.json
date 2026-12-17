@@ -1,0 +1,19 @@
+{
+  "schema_version":"1.3.0",
+  "task_id":"glf-041-device-rotation-exception-options-013",
+  "title":"Prepare Owner decision options for lost or compromised Device old-key rotation exception",
+  "module":"glafira-041-device-rotation",
+  "goal":"Present bounded policy alternatives for the unresolved old-key loss/compromise exception while preserving the accepted planned-rotation policy. Documentation only; no option is selected.",
+  "inputs":["Issue #1101","docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md","Existing Device revoke and Owner recovery contracts"],
+  "outputs":["Owner decision packet with explicit options, trade-offs, proof requirements and one acceptance request"],
+  "required_output_paths":[".autonomy/tasks/active/glf-041-device-rotation-exception-options-013.json","docs/architecture/decisions/glf-041-device-rotation-exception-options-013.md"],
+  "acceptance_criteria":["Preserve accepted planned rotation: stable Device ID, old/new key proof, 24-hour transition, old key active until commit, session revocation at commit, critical grant reapproval.","Present strict fail-closed, Owner-authorized continuity recovery and offline recovery alternatives without selecting one.","Do not infer recovery-key-only authorization.","Describe effects on Device ID, sessions, grants, audit/notifications, replay and recovery.","Keep production persistence/authority boundary unresolved.","No code, schema, API, permission or runtime changes."],
+  "allowed_paths":[".autonomy/tasks/active/glf-041-device-rotation-exception-options-013.json","docs/architecture/decisions/glf-041-device-rotation-exception-options-013.md"],
+  "forbidden_paths":["apps/**",".github/workflows/**","contracts/**","schemas/**","secrets/**",".env*","*.db","*.sqlite","*.sqlite3","047/**","042/**"],
+  "risk_level":"low","requires_human_approval":false,"owner":"@micronizationlab","priority":"P1",
+  "dependencies":["Issue #1101","Accepted planned Device key rotation policy"],
+  "spec_refs":["Issue #1101","docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md"],
+  "required_checks":["python scripts/validate_active_tasks.py","PR Gate policy-checks","DCO Check"],
+  "data_classification":"internal","external_egress":"denied","idempotency_key":"glf-041-device-rotation-exception-options-013-v1",
+  "reuse_assessment":{"status":"evaluated","reviewed_before_implementation":true,"repository_review":["The accepted Device key-rotation packet explicitly leaves lost/inaccessible/compromised old-key handling unresolved.","Existing Device revocation and Owner recovery contracts exist but do not define identity replacement or grant transfer after old-key loss."],"platform_api_review":["No platform API changes."],"approved_dependency_review":["No dependency changes."],"external_candidates":[],"decision":"no_new_code","selected_component":"none","integration_boundary":"Documentation-only Owner decision packet.","rationale":"The exception policy must be selected by the Owner before any implementation can safely preserve or replace Device identity.","reviewed_at":"2026-12-17T23:20:00Z"}
+}
