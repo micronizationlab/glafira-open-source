@@ -14,7 +14,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from glafira_core.database import Database
 from glafira_core.audit import AuditJournal
-from glafira_core.notifications import NotificationOutbox
 from glafira_core.identity import IdentityOwnerRecoveryTooEarlyError, IdentityStore
 import glafira_core.identity as identity_module
 
