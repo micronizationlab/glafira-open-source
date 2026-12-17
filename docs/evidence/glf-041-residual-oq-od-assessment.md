@@ -847,7 +847,7 @@ This section is the current controlling reconciliation for the evidence wave tra
 | Audit retention/access/export/legal hold/deletion | Decision packet #904 merged; numeric values and access rules not selected | Owner selects retention by class, read roles, export policy, legal-hold and deletion rules |
 | Recovery notifications | Contract #905 merged; no provider/runtime selected | Owner selects recipient snapshot semantics, channels, retry/backoff, expiry and acknowledgement/unavailable-device rules |
 | Policy revision | Contract #906 merged | Select representation, persistence, propagation and commit-time enforcement boundary |
-| Core Lite isolation | #910 evidence remains; non-loopback TLS Bridge discrepancy not proven closed by #1058 | Correct and test the accepted local-only runtime boundary |
+| Core Lite isolation | #919/#922 merged | OQ-041-015 CLOSED only for the Core Lite executable loopback-only network boundary; no production deployment/Android rollout claim |
 | Android TLS | #911 evidence remains | Authenticated current+backup SPKI pins, canonical hostname, chain/hostname validation, provenance and permitted source-validation path |
 | Device key rotation | Evidence only | Owner decision for lost/compromised old key, transition allowlist, critical grants and commit boundary |
 | Generic step-up | #989 is an acceptance worksheet only | Owner accepts every protected action's tier, proof, freshness, TTL, binding, replay and failure semantics |
@@ -860,3 +860,13 @@ This section is the current controlling reconciliation for the evidence wave tra
 - Production authority, persistence, database, fencing, epochs and multi-instance semantics remain unselected. Do not choose PostgreSQL.
 - PR #899 remains Draft and untouched. 047 and 042 remain paused.
 - No production Bridge traffic approval or authenticated Android SPKI material is inferred from this merge.
+
+
+## 31. Core Lite isolation status correction — after PR #919/#922 (2026-12-17)
+
+- **OQ-041-015 is CLOSED for the Core Lite executable loopback-only network boundary** by PR #919, merged commit `f2fd6546bd846c2e00bba0e80f7f3780662074b8`, and companion PR #922.
+- `config.py` accepts only the local profile and enforces `GLAFIRA_CORE_HOST=127.0.0.1`. Legacy `GLAFIRA_BRIDGE_HOST`, `GLAFIRA_BRIDGE_PORT`, `GLAFIRA_BRIDGE_TLS_CERT_FILE` and `GLAFIRA_BRIDGE_TLS_KEY_FILE` settings are ignored; the Core Lite profile exposes no Bridge listener and records that it is disabled.
+- `__main__.py` binds one validated loopback control listener. It does not create a second non-loopback Bridge socket or TLS server.
+- `test_bridge_transport.py` verifies that legacy non-loopback/TLS settings are disabled, a port-only setting cannot enable a listener, and the entrypoint binds only `127.0.0.1`. The Bridge ASGI route tests use an in-process test client and do not prove a network listener exists.
+- This closure is limited to the **Core Lite executable network boundary**. It does not prove production Mother Core deployment isolation, Android end-to-end rollout, production TLS trust, server authority, persistence, fencing or multi-instance semantics.
+- The previous §30 wording that the discrepancy remained open is superseded by this §31 correction. Delta 009 is a historical snapshot and is superseded by this delta.

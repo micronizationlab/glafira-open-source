@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-core-lite-isolation-status-010",
+  "title": "GLAFIRA 041 — reconcile Core Lite isolation closure evidence after PR #919/#922",
+  "module": "glafira-041-evidence",
+  "goal": "Correct the latest closeout snapshot so OQ-041-015 reflects the already-merged Core Lite loopback-only runtime boundary. Keep the closure narrowly scoped and preserve all production and Owner gates.",
+  "inputs": [
+    "Issue #1075",
+    "PR #919 merged commit f2fd6546bd846c2e00bba0e80f7f3780662074b8",
+    "PR #922 merged evidence",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md",
+    "docs/evidence/glf-041-closeout-status-delta-009.md"
+  ],
+  "outputs": [
+    "Dated status delta 010.",
+    "Corrected latest residual OQ/OD section and coverage map.",
+    "No code or architecture decisions."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-core-lite-isolation-status-010.json",
+    "docs/evidence/glf-041-core-lite-isolation-status-delta-010.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "OQ-041-015 is CLOSED only for the Core Lite executable loopback-only network boundary by PR #919/#922.",
+    "Record config.py local profile and 127.0.0.1 host enforcement, disabled legacy Bridge host/port/TLS settings, single loopback socket in __main__.py, and regression tests.",
+    "Do not claim production Mother Core deployment isolation, Android end-to-end rollout, production TLS trust or authority closure.",
+    "Correct the latest contradictory statement in §30; older sections remain clearly historical and superseded.",
+    "All Audit, Notifications, policy revision, Android SPKI, Device key rotation, step-up and production authority/persistence/fencing decisions remain open where unresolved.",
+    "DeepSeek control review remains NOT_PERFORMED; 041 remains INCOMPLETE; 047 and 042 remain paused."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-core-lite-isolation-status-010.json",
+    "docs/evidence/glf-041-core-lite-isolation-status-delta-010.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "workflows/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1075"
+  ],
+  "spec_refs": [
+    "Issue #1075",
+    "PR #919",
+    "PR #922"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "task-output validation"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-core-lite-isolation-status-010-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The controlling residual assessment already contains section 13 recording OQ-041-015 closure by PR #919/#922.",
+      "The later §30 and delta 009 statements incorrectly re-open the discrepancy; this is a documentation contradiction.",
+      "PR #919 merged exact runtime changes in config.py, __main__.py and test_bridge_transport.py."
+    ],
+    "platform_api_review": [
+      "No platform API changes."
+    ],
+    "approved_dependency_review": [
+      "No external packages or runtime dependencies are introduced; documentation-only status reconciliation."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Evidence-only. No code, production isolation or authority decisions.",
+    "rationale": "The latest controlling snapshot must not contradict already-merged executable isolation evidence.",
+    "reviewed_at": "2026-12-17T17:22:00Z",
+    "reviewed_before_implementation": true
+  }
+}
