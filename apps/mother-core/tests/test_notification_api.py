@@ -97,7 +97,11 @@ class AuthenticatedNotificationApiTests(unittest.TestCase):
         headers_a = {"Authorization": f"Bearer {self.device_a['token']}"}
         headers_b = {"Authorization": f"Bearer {self.device_b['token']}"}
 
-        poll = self.client.get("/devices/notifications", headers=headers_a)
+        poll = self.client.get(
+            "/devices/notifications",
+            params={"device_id": self.device_b["device_id"]},
+            headers=headers_a,
+        )
         self.assertEqual(poll.status_code, 200)
         self.assertEqual(poll.headers.get("Cache-Control"), "no-store")
         self.assertEqual(len(poll.json()["notifications"]), 1)
