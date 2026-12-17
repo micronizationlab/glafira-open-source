@@ -987,7 +987,6 @@ class BridgeCertificateStore:
             try:
                 manifest.lstat()
             except FileNotFoundError:
-                self.discard_operation_snapshot(operation_id)
                 return None
             self._reject_reparse(manifest)
             if not manifest.is_file():
@@ -997,5 +996,4 @@ class BridgeCertificateStore:
             self._atomic_manifest(None)
         else:
             self.restore(prior["generation"], prior["bind_host"], prior["bind_port"])
-        self.discard_operation_snapshot(operation_id)
         return self.active_configuration()
