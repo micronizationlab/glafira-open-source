@@ -29,6 +29,27 @@ ROOT_FILE_TOKEN = re.compile(
 )
 
 
+
+DEFERRED_OUTPUT_TASK_ID = "desktop-lockfile-baseline-513"
+DEFERRED_OUTPUT_IDEMPOTENCY_KEY = "desktop-lockfile-baseline-513-v1"
+DEFERRED_OUTPUT_PATHS = frozenset(
+    {
+        "apps/mother-desktop/package-lock.json",
+        "apps/mother-desktop/src-tauri/Cargo.lock",
+    }
+)
+DEFERRED_OUTPUT_ARTIFACT = {
+    "source_run_id": "49458677017",
+    "source_sha": "0678c17a35dd1b8cd4861c89b30048c6322c0fee",
+    "source_branch": "fix/desktop-workflow-input-context-2026-12-15",
+    "artifact_id": "16841801290",
+    "artifact_name": "GLAFIRA-Desktop-Dependency-Lock-Baseline",
+    "artifact_digest": "sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c",
+    "target_branch": "maintenance/desktop-lockfiles-513",
+    "promotion_workflow": ".github/workflows/desktop-lockfile-baseline.yml",
+}
+
+
 def _git(root: PurePosixPath | str, *args: str) -> str:
     result = subprocess.run(
         ["git", *args],
@@ -156,6 +177,79 @@ def _matches_any(path: str, patterns: object) -> bool:
     return any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns)
 
 
+
+def _deferred_output_paths(
+    root: str,
+    base: str,
+    head: str,
+    task: dict,
+    output_paths: list[str],
+    allowed: object,
+    forbidden: object,
+    changed: set[str],
+) -> set[str]:
+    """Resolve the one base-policy-authorized deferred-output exception.
+
+    The allowlist is read from the PR base, never from the PR head. This
+    prevents a PR from adding its own exception and using it immediately.
+    """
+    base_policy = _read_json_at(root, base, POLICY_PATH)
+    entries = base_policy.get("deferred_output_allowlist", [])
+    if not isinstance(entries, list):
+        raise OutputValidationError("base policy deferred_output_allowlist must be an array")
+
+    task_id = task.get("task_id")
+    matches = [
+        entry
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("task_id") == task_id
+    ]
+    if not matches:
+        return set()
+    if len(matches) != 1:
+        raise OutputValidationError("base policy has duplicate deferred-output entries for this task")
+
+    entry = matches[0]
+    if task_id != DEFERRED_OUTPUT_TASK_ID:
+        raise OutputValidationError("deferred-output task ID is not approved")
+    if task.get("idempotency_key") != DEFERRED_OUTPUT_IDEMPOTENCY_KEY:
+        raise OutputValidationError("deferred-output task idempotency_key does not match the approved task")
+    if entry.get("idempotency_key") != DEFERRED_OUTPUT_IDEMPOTENCY_KEY:
+        raise OutputValidationError("base policy deferred-output idempotency_key is not approved")
+
+    paths = entry.get("paths")
+    if not isinstance(paths, list) or any(not isinstance(path, str) for path in paths):
+        raise OutputValidationError("base policy deferred-output paths must be a string array")
+    if len(paths) != len(set(paths)) or frozenset(paths) != DEFERRED_OUTPUT_PATHS:
+        raise OutputValidationError("base policy deferred-output paths do not match the exact approved lockfile set")
+    if not DEFERRED_OUTPUT_PATHS.issubset(set(output_paths)):
+        raise OutputValidationError("all approved deferred outputs must remain in required_output_paths")
+
+    artifact = entry.get("artifact")
+    if not isinstance(artifact, dict):
+        raise OutputValidationError("base policy deferred-output artifact metadata is required")
+    for key, expected in DEFERRED_OUTPUT_ARTIFACT.items():
+        if artifact.get(key) != expected:
+            raise OutputValidationError(
+                f"base policy deferred-output artifact field {key} does not match the approved artifact"
+            )
+
+    deferred: set[str] = set()
+    for path in paths:
+        if not _safe_repo_path(path):
+            raise OutputValidationError(f"unsafe deferred-output path: {path!r}")
+        if not _matches_any(path, allowed):
+            raise OutputValidationError(f"deferred output is outside task allowed_paths: {path}")
+        if _matches_any(path, forbidden):
+            raise OutputValidationError(f"deferred output matches task forbidden_paths: {path}")
+        if path in changed:
+            raise OutputValidationError(f"deferred output must not be manually present in the PR diff: {path}")
+        if _exists_in_revision(root, base, path) or _exists_in_revision(root, head, path):
+            raise OutputValidationError(f"deferred output must be absent from both base and PR head: {path}")
+        deferred.add(path)
+    return deferred
+
+
 def validate_task_outputs(root: str, base: str, head: str, pr_created_at: str) -> list[str]:
     policy = _read_json_at(root, head, POLICY_PATH)
     # Validate the server timestamp, but never let PR age or commit dates bypass
@@ -199,8 +293,13 @@ def validate_task_outputs(root: str, base: str, head: str, pr_created_at: str) -
 
     allowed = task.get("allowed_paths", [])
     forbidden = task.get("forbidden_paths", [])
+    deferred = _deferred_output_paths(
+        root, base, head, task, output_paths, allowed, forbidden, changed
+    )
     errors: list[str] = []
     for path in output_paths:
+        if path in deferred:
+            continue
         if not _safe_repo_path(path):
             errors.append(f"unsafe repository-relative output path: {path!r}")
             continue
@@ -222,6 +321,12 @@ def validate_task_outputs(root: str, base: str, head: str, pr_created_at: str) -
 
     if errors:
         raise OutputValidationError("\n".join(errors))
+    verified = len(output_paths) - len(deferred)
+    if deferred:
+        return [
+            f"Verified {verified} declared task output file(s) in the PR head tree; "
+            f"deferred exactly {len(deferred)} output(s) under the base-policy allowlist."
+        ]
     return [f"Verified {len(output_paths)} declared task output file(s) in the PR head tree."]
 
 
