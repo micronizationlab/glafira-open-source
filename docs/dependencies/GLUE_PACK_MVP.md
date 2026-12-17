@@ -147,3 +147,20 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - The catalog is not a runtime dependency. It does not add plugins to the Mother Desktop Builder, alter capabilities, or connect any plugin to Mother Core authority.
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
+
+
+## 13. Desktop native plugin integration — GLAFIRA_041 / 2026-12-17
+
+- Tauri Store 2.5.1 persists only the non-sensitive active_page navigation preference through two typed Rust commands. The WebView receives no store:default permission and no generic key/value bridge.
+- Tauri Window State 2.5.1 persists POSITION, SIZE and MAXIMIZED only; VISIBLE is excluded to preserve close-to-tray behavior.
+- Tauri Updater is upgraded to 2.14.1; the existing signed-update flow remains unchanged.
+- Tauri core/build/CLI are exact-pinned to 2.13.1 / 2.8.1 / 2.13.1. Rust compiler remains 1.100.1 and package MSRV is 1.94.
+- Store is never used for Owner credentials, sessions, recovery material, device secrets, policy or authority state. No shell, HTTP, filesystem, SQL, WebSocket, Stronghold or notification plugin is added in this task.
+
+
+### Lockfile line-ending normalization (verified)
+
+- Source artifact 17140884919 remains byte-identical and is verified by SHA-256 `sha256:259b71887491c69e0b33cbb502f42d2978c194bf4831caaf3d74d19d8f3fd124` before extraction.
+- Its package-lock.json is CRLF (source-file SHA-256 `19b2876a35442a47e9371061fb6eed7b2557f802462fa10ada030854d5ac878b`). After artifact verification, CRLF is normalized to LF only; parsed JSON is semantically identical. The committed LF file SHA-256 is `3dfc917189d15a680416bc10e5be14f9457949916c69ff2618436421b4adf991`.
+- Cargo.lock is already LF and remains byte-identical to the source artifact.
+- The promotion workflow now performs the same deterministic npm line-ending normalization after verifying the artifact digest and before writing the lockfiles.
