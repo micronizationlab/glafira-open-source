@@ -1,8 +1,8 @@
 # GLAFIRA 041 — Owner decision reconciliation delta 011
 
-**Snapshot:** 2026-12-17  
-**Issue:** #1090  
-**Scope:** Reconcile accepted Owner policy packets with current merged Core Lite evidence.  
+**Snapshot:** 2026-12-17
+**Issue:** #1090
+**Scope:** Reconcile accepted Owner policy packets with current merged Core Lite evidence.
 **Disposition:** 041 remains **INCOMPLETE**. DeepSeek control review remains **NOT_PERFORMED**.
 
 ## 1. Accepted Owner policy — decisions are no longer pending
