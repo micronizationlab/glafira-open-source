@@ -80,3 +80,38 @@ PR #930 already records the broader authority/persistence gate. This memo does n
 - PR #899 remains Draft; 047 and 042 remain paused.
 
 **Conclusion:** current source provides useful local building blocks (stable Device identity, current-key proof, session revocation and grant revocation), but no public-key rotation lifecycle. The missing operation allowlist and authority/persistence/commit contract are real blockers; this memo does not pretend otherwise.
+
+## 6. Current-source reconciliation — 2026-12-17
+
+**Current inspected main:** `c843e03f292f15d522c9bebfc1c360e9c897f608`. This section supplements the earlier schema/transaction evidence.
+
+- The current `trusted_devices` record still contains one active `public_key` and unique `key_fingerprint`, with stable `device_id`; no pending-key or rotation-state fields are present.
+- The current `device_sessions` record includes both its shorter `expires_at` and immutable `absolute_expires_at`, plus token hash, scopes, revocation and replacement-session reference. The seven-day family deadline is carried forward on token renewal.
+- `device_auth_challenges.purpose` remains constrained to `issue` and `renew`. A renewal challenge is bound to the existing Device session; it is not a rotation challenge.
+- In `IdentityStore.renew_device_session`, the signature is verified against the currently stored Device public key. The path creates a replacement session, carries forward `absolute_expires_at`, consumes the renewal challenge, revokes/replaces the prior session, records a session event and appends AuditJournal evidence. The only update to `trusted_devices` in this path is `last_seen_at`; neither `public_key` nor `key_fingerprint` is replaced.
+- `IdentityStore.approve_device` promotes a pending Device to trusted and records identity/Audit evidence; it does not stage or replace a key.
+- `IdentityStore.revoke_device` is a terminal revocation path: it consumes the existing action-bound Owner proof, marks the Device revoked, revokes active sessions and active operation-write/shared-read grants, records events, appends AuditJournal evidence and reconciles notification obligations.
+
+### 6.1 Current state against accepted policy
+
+| Owner-approved planned-rotation element | Current-source finding |
+|---|---|
+| Stable Device ID | Existing primary key and Device references provide the identity anchor |
+| Old-key + new-key proof | No rotation-specific dual-proof record or handler |
+| 24-hour transition | No rotation start/expiry fields or rotation lifecycle |
+| Old key remains active; pending key cannot perform ordinary operations | No pending-key state exists |
+| Same-ID key/fingerprint replacement | No rotation commit operation |
+| Revoke all Device sessions at key commit | Existing revocation can revoke sessions, but no key-replacement transaction invokes it |
+| Preserve noncritical grants; critical grants require Owner reapproval | Separate grant tables exist; no accepted criticality catalogue or rotation reapproval state |
+| Unique rotation operation and replay receipt | No rotation operation ID or receipt in current schema/source |
+
+### 6.2 Remaining Owner/architecture gates
+
+1. Explicit old-key-lost and old-key-compromised exception policy. No recovery-key-only or new-key-only bypass is authorized.
+2. Exact allowlist of operations available to the old key during the 24-hour window.
+3. Versioned critical-permission catalogue, including classification of `device:operations:write` and `device:projects:read`.
+4. One commit boundary covering key/fingerprint replacement, all Device session revocation, grant disposition, Audit append and notification obligation.
+5. Concurrency, replay, restart, lost-response and Owner-revocation race behavior.
+6. Production time authority, rollback resistance and skew handling for the 24-hour transition remain unselected.
+
+The source confirms useful Core Lite primitives but no planned key-rotation lifecycle. No authority epoch, fencing, PostgreSQL, production persistence or production atomicity guarantee is selected. No key-rotation implementation is authorized by this evidence memo.
