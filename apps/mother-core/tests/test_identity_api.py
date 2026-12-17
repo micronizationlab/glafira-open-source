@@ -3614,6 +3614,32 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             ).decode("ascii"),
         )
         device_id = claim["device_id"]
+        with database.connection() as connection:
+            claim_audit = connection.execute(
+                "SELECT event_class,event_type,metadata_json FROM audit_events "
+                "WHERE event_type='device.claimed'"
+            ).fetchone()
+        self.assertIsNotNone(claim_audit)
+        self.assertEqual(claim_audit["event_class"], "SECURITY")
+        self.assertEqual(json.loads(claim_audit["metadata_json"])["device_ref"], device_id)
+
+        with patch.object(
+            identity_module.AuditJournal, "append",
+            side_effect=sqlite3.IntegrityError("injected audit append failure"),
+        ):
+            with self.assertRaises(sqlite3.IntegrityError):
+                store.approve_device(device_id, owner_token)
+        with database.connection() as connection:
+            state = connection.execute(
+                "SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)
+            ).fetchone()
+            no_approval = connection.execute(
+                "SELECT 1 FROM identity_events WHERE device_id=? AND event_type='device_approved'",
+                (device_id,),
+            ).fetchone()
+        self.assertEqual(state["status"], "pending")
+        self.assertIsNone(no_approval)
+
         store.approve_device(device_id, owner_token)
         with database.connection() as connection:
             approved_at = connection.execute(
@@ -3624,7 +3650,12 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 "SELECT occurred_at FROM identity_events WHERE device_id=? AND event_type='device_approved'",
                 (device_id,),
             ).fetchone()[0]
+            approved_audit = connection.execute(
+                "SELECT occurred_at,event_class FROM audit_events WHERE event_type='device.approved'"
+            ).fetchone()
         self.assertEqual(approved_at, approved_event_at)
+        self.assertEqual(approved_audit["occurred_at"], approved_at)
+        self.assertEqual(approved_audit["event_class"], "AUTHORITY")
 
         proof = store.issue_owner_action_proof(
             device_id, owner_token, "a sufficiently long owner password"
@@ -3640,7 +3671,12 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 "SELECT occurred_at FROM identity_events WHERE device_id=? AND event_type='device_revoked'",
                 (device_id,),
             ).fetchone()[0]
+            revoked_audit = connection.execute(
+                "SELECT occurred_at,event_class FROM audit_events WHERE event_type='device.revoked'"
+            ).fetchone()
         self.assertEqual(revoked_at, revoked_event_at)
+        self.assertEqual(revoked_audit["occurred_at"], revoked_at)
+        self.assertEqual(revoked_audit["event_class"], "AUTHORITY")
 
     def test_identity_events_cannot_be_replaced(self) -> None:
         database = Database(Path(self.directory.name) / "identity-events.sqlite3")
