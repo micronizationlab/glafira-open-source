@@ -1,6 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import tempfile
+import sqlite3
 import unittest
 
 from glafira_core.database import Database
@@ -311,6 +312,146 @@ class NotificationOutboxTests(unittest.TestCase):
         self.assertFalse(self.outbox.acknowledge(
             device_id="device-a", obligation_id=item["obligation_id"], now=created,
         ))
+
+
+    def test_revocation_does_not_reopen_or_rewrite_acknowledged_obligation(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(
+                connection, source_event_id="evt-ack-before-revoke",
+                safe_message="A security event needs review",
+                opaque_reference="opaque-ack-before-revoke", created_at=created,
+            )
+        item = self.outbox.poll(device_id="device-a", now=created)[0]
+        self.assertTrue(self.outbox.acknowledge(
+            device_id="device-a", obligation_id=item["obligation_id"],
+            now=created + timedelta(seconds=1),
+        ))
+        with self.db.connection() as connection:
+            NotificationOutbox.mark_revoked(
+                connection, device_id="device-a", now=created + timedelta(seconds=2)
+            )
+            row = connection.execute(
+                "SELECT delivery_status,acknowledgement_status FROM notification_outbox "
+                "WHERE obligation_id=? AND device_id='device-a'",
+                (item["obligation_id"],),
+            ).fetchone()
+        self.assertEqual(row["delivery_status"], "delivered")
+        self.assertEqual(row["acknowledgement_status"], "acknowledged")
+
+    def test_revocation_is_scoped_to_exact_snapshotted_device(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(
+                connection, source_event_id="evt-revoke-scope",
+                safe_message="A security event needs review",
+                opaque_reference="opaque-revoke-scope", created_at=created,
+            )
+        a_item = self.outbox.poll(device_id="device-a", now=created)[0]
+        b_item = self.outbox.poll(device_id="device-b", now=created)[0]
+        with self.db.connection() as connection:
+            NotificationOutbox.mark_revoked(
+                connection, device_id="device-a", now=created + timedelta(seconds=1)
+            )
+        self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(seconds=2)), [])
+        self.assertFalse(self.outbox.acknowledge(
+            device_id="device-a", obligation_id=a_item["obligation_id"],
+            now=created + timedelta(seconds=2),
+        ))
+        self.assertTrue(self.outbox.acknowledge(
+            device_id="device-b", obligation_id=b_item["obligation_id"],
+            now=created + timedelta(seconds=2),
+        ))
+
+    def test_snapshot_insert_failure_rolls_back_source_and_event_markers(self):
+        with self.db.connection() as connection:
+            NotificationOutbox.ensure_schema(connection)
+            connection.execute("CREATE TABLE source_transition_marker(event_id TEXT PRIMARY KEY)")
+            connection.execute("""
+                CREATE TRIGGER fail_notification_recipient_insert
+                BEFORE INSERT ON notification_outbox
+                BEGIN
+                    SELECT RAISE(ROLLBACK, 'simulated notification recipient insert failure');
+                END
+            """)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated notification recipient insert failure"):
+            with self.db.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                connection.execute(
+                    "INSERT INTO source_transition_marker(event_id) VALUES('evt-fail-snapshot')"
+                )
+                NotificationOutbox.snapshot(
+                    connection, source_event_id="evt-fail-snapshot",
+                    safe_message="A security event needs review",
+                    opaque_reference="opaque-failure",
+                    created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+                )
+        with self.db.connection() as connection:
+            source = connection.execute(
+                "SELECT 1 FROM source_transition_marker WHERE event_id='evt-fail-snapshot'"
+            ).fetchone()
+            snapshot = connection.execute(
+                "SELECT 1 FROM notification_event_snapshots WHERE source_event_id='evt-fail-snapshot'"
+            ).fetchone()
+            obligations = connection.execute(
+                "SELECT COUNT(*) AS count FROM notification_outbox WHERE source_event_id='evt-fail-snapshot'"
+            ).fetchone()
+            self.assertIsNone(source)
+            self.assertIsNone(snapshot)
+            self.assertEqual(obligations["count"], 0)
+            connection.execute("DROP TRIGGER fail_notification_recipient_insert")
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "INSERT INTO source_transition_marker(event_id) VALUES('evt-fail-snapshot')"
+            )
+            inserted = NotificationOutbox.snapshot(
+                connection, source_event_id="evt-fail-snapshot",
+                safe_message="A security event needs review",
+                opaque_reference="opaque-failure",
+                created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            )
+            self.assertEqual(inserted, 2)
+        with self.db.connection() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM notification_outbox WHERE source_event_id='evt-fail-snapshot'"
+            ).fetchone()[0], 2)
+
+
+
+    def test_event_time_snapshot_does_not_backfill_later_trusted_devices(self):
+        with self.db.connection() as connection:
+            connection.execute("DELETE FROM trusted_devices")
+            inserted = NotificationOutbox.snapshot(
+                connection, source_event_id="evt-no-recipients-at-commit",
+                safe_message="A security event needs review",
+                opaque_reference="opaque-no-recipients",
+                created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            )
+            self.assertEqual(inserted, 0)
+            connection.execute(
+                """INSERT INTO trusted_devices(
+                       device_id,device_name,public_key,key_fingerprint,status,
+                       created_at,approved_at,revoked_at,last_seen_at
+                   ) VALUES('device-added-later','Later Device','public-key','f', 'trusted',
+                            '2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',NULL,NULL)"""
+            )
+            replay = NotificationOutbox.snapshot(
+                connection, source_event_id="evt-no-recipients-at-commit",
+                safe_message="A security event needs review",
+                opaque_reference="opaque-no-recipients",
+                created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            )
+            self.assertEqual(replay, 0)
+            count = connection.execute(
+                "SELECT COUNT(*) FROM notification_outbox WHERE source_event_id='evt-no-recipients-at-commit'"
+            ).fetchone()[0]
+            marker_count = connection.execute(
+                "SELECT COUNT(*) FROM notification_event_snapshots WHERE source_event_id='evt-no-recipients-at-commit'"
+            ).fetchone()[0]
+            self.assertEqual(count, 0)
+            self.assertEqual(marker_count, 1)
+
 
 
 if __name__ == "__main__":
