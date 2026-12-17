@@ -122,7 +122,7 @@ async def run_smoke() -> dict[str, Any]:
                     "test-echo.echo",
                     {"message": "GLAFIRA isolated plugin host is running"},
                 )
-                if result.isError:
+                if result.is_error:
                     raise AssertionError("MCP tool invocation returned an error")
                 payload = result.model_dump(mode="json", by_alias=True, exclude_none=True)
                 if "GLAFIRA isolated plugin host is running" not in json.dumps(payload):
