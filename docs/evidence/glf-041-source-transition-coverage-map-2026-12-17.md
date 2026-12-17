@@ -61,7 +61,7 @@
 | Device public-key rotation | #1015 merged source evidence | No rotation runtime; old-key exception, allowlist, critical grants and commit boundary remain open |
 | Android TLS/SPKI | #1016 material readiness; #1017 Android dependency inventory; #1007 offline PEM/SPKI parser hardening | Authenticated current/backup SPKI pins and canonical hostname missing; no Android integration |
 | Clock/deadline semantics | #1011 implementation inventory; #1018 candidate contract evidence | UTC wall-clock evidence only; production time authority/rollback/skew policy unselected |
-| Bridge TLS filesystem/Audit | #994 candidate protocol; #1019 current-source reconciliation; #1053 Core Lite runtime candidate | PR #1053 adds Audit saga, idempotency, compensation, quarantine and startup reconciliation; not merged, CI/review pending |
+| Bridge TLS filesystem/Audit | #994 candidate protocol; #1019 current-source reconciliation; #1058 merged Core Lite saga | PR #1058 adds Audit intent/completion, idempotency, compare-before-write compensation, retirement quarantine, startup reconciliation and failure-injection tests; Core Lite only, no production guarantees |
 | Audit/Notifications failure injection | #1020 matrix reconciled with Audit/Outbox tests | Core Lite test coverage mapped; production guarantees not inferred |
 
 ### Supersession notes
@@ -91,3 +91,26 @@
 - #995 and #1000 are closed unmerged attempts; #1005 is the merged implementation.
 
 The distinction between arbitrary malformed requests and validated security-state cleanup remains mandatory. No event class, notification recipient or production transaction guarantee is inferred.
+
+
+## Current evidence delta — after PR #1058 merge (2026-12-17)
+
+| Transition / contract family | Latest evidence | State and boundary |
+|---|---|---|
+| Bridge TLS filesystem/Audit saga | #1058 merged at `7e568db7c2001128f5cc03c2294b59dec41bd6dd` | Core Lite filesystem/SQLite implementation with idempotency, audit intent/completion, compensation, quarantine, startup reconciliation and failure-injection tests; no production/distributed guarantee |
+| Desktop dependency lock baseline | #1038 merged | Exact Desktop package-lock.json and Cargo.lock are in main |
+| Desktop Rust toolchain | #1046 merged | Rust 1.100.1 baseline; no plugin permission change |
+| Desktop Store/Window State | #1069 open | Tauri Store/Window State and updater pins implemented; Fast CI/Soft CI passed at recorded head, exact-head lockfile promotion still pending |
+| Rust/Wasm plugin runtime | #1067 open | Standalone Wasmtime host candidate; no Mother Core or Tauri linkage; no production plugin catalog yet |
+
+### Current supersession and remaining gates
+
+- The earlier row describing #1053 as an unmerged candidate is historical; #1058 is the merged successor.
+- PR #1058 does not close the Core Lite non-loopback TLS configuration discrepancy from #910 unless separately corrected and verified.
+- Authenticated Android current/backup SPKI pins and canonical hostname remain absent.
+- Device key-rotation exception/allowlist/critical grants/commit boundary remain Owner decisions.
+- Generic step-up per-action tier/factor/freshness/TTL/binding/replay/failure acceptance remains Owner-unaccepted.
+- Audit retention/access/export/legal-hold/deletion values and recovery notification delivery semantics remain Owner decisions.
+- Production authority, persistence, fencing, epochs and database remain unselected. DeepSeek review remains NOT_PERFORMED.
+
+041 remains INCOMPLETE. 047 and 042 remain paused.

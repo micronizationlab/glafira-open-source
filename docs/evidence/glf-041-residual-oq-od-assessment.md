@@ -779,7 +779,7 @@ This section supersedes the stale active-PR status in section 25. Earlier entrie
 No new event catalogue or runtime change is accepted. Core Lite only. PR #899 remains Draft; 047/042 remain paused.
 
 
-## 29. Controlling residual OQ/OD delta — after PRs #903–#911 and current PR #1058
+## 29. Historical controlling residual OQ/OD snapshot — before PR #1058 merge (superseded by §30)
 
 This section is the current controlling reconciliation for the evidence wave tracked by Issue #912. Earlier sections remain historical; this section distinguishes merged behavior, documentation decisions and unmerged implementation candidates.
 
@@ -799,7 +799,7 @@ This section is the current controlling reconciliation for the evidence wave tra
 ### 29.3 Bridge TLS saga — current candidate, not merged
 
 - **PR #1058** adds a Core Lite-only BridgeTlsSaga candidate over the existing filesystem BridgeCertificateStore and SQLite AuditJournal. It includes intent/completion events, 32-hex idempotency keys, compare-before-write compensation, retirement quarantine and startup reconciliation, with failure-injection tests.
-- PR #1058 is still open. Its latest PR Gate is running; earlier run exposed two failures, and the current candidate contains corrections. Do not count this as merged or accepted runtime behavior until the exact current SHA passes all required checks and is merged.
+- At this historical snapshot, PR #1058 was open and CI was pending. This statement is superseded by §30, which records the later merge.
 - Even if merged, this remains Core Lite filesystem/SQLite evidence. It does not prove cross-resource atomicity, production crash consistency, distributed locking, fencing or production authority. Missing authenticated Android SPKI inputs remain a separate gate.
 
 ### 29.4 Remaining Owner decisions and hard gates
@@ -822,3 +822,41 @@ This section is the current controlling reconciliation for the evidence wave tra
 - Production authority, persistence, database, fencing, epoch and multi-instance semantics remain unselected. Do not choose PostgreSQL.
 - PR #899 remains Draft and untouched. 047 and 042 remain paused.
 - No Android/Windows build or production Bridge traffic approval is inferred from this reconciliation.
+
+
+## 30. Controlling residual OQ/OD delta — after PR #1058 merge (2026-12-17)
+
+### 30.1 Newly merged Bridge TLS runtime evidence
+
+- **PR #1058 is merged** at commit `7e568db7c2001128f5cc03c2294b59dec41bd6dd`. The merged implementation adds a Core Lite-only `BridgeTlsSaga` over the existing filesystem `BridgeCertificateStore` and SQLite `AuditJournal`.
+- The merged saga records audit intent before filesystem mutation and completion only after post-state readback; uses 32-hex operation idempotency keys and request fingerprints; uses compare-before-write manifest compensation; quarantines retired generations before purge; and reconciles recoverable operation snapshots at startup.
+- Failure-injection tests cover audit-intent failure, activation/disable/retirement failures, compensation, idempotent retries and startup reconciliation. A staged-certificate fingerprint mismatch is now mapped to HTTP 409 Conflict, matching the API contract.
+- **Scope limit:** this is Core Lite filesystem/SQLite behavior only. It does not prove cross-resource atomicity, distributed crash consistency, multi-instance locking, production TLS pinning, production authority or server-side persistence. It does not select PostgreSQL, fencing or authority epochs.
+
+### 30.2 Adjacent Desktop/plugin progress — not a closure claim
+
+- **PR #1038 merged:** the verified Desktop `package-lock.json` and `Cargo.lock` baseline is now present in main.
+- **PR #1046 merged:** Desktop Rust compiler baseline is Rust 1.100.1. This is toolchain evidence only.
+- **PR #1069 open:** official Tauri Store 2.5.1 and Window State 2.5.1 are integrated through typed Rust commands; only active navigation preference is persisted, no Store ACL is granted to the WebView, and Window State excludes VISIBLE. Tauri Updater is pinned to 2.14.1. Fast CI and Soft CI passed on the recorded PR head, but exact-head regenerated lockfiles have not yet been promoted/committed in this snapshot. Do not mark this task merged or complete.
+- **PR #1067 open:** separate Rust/Wasm plugin-host candidate; it is not a Mother Core integration and is not a 041 authority decision.
+
+### 30.3 Current 041 gates — unchanged unless explicitly closed
+
+| Area | Current state | Required before closure |
+|---|---|---|
+| Audit retention/access/export/legal hold/deletion | Decision packet #904 merged; numeric values and access rules not selected | Owner selects retention by class, read roles, export policy, legal-hold and deletion rules |
+| Recovery notifications | Contract #905 merged; no provider/runtime selected | Owner selects recipient snapshot semantics, channels, retry/backoff, expiry and acknowledgement/unavailable-device rules |
+| Policy revision | Contract #906 merged | Select representation, persistence, propagation and commit-time enforcement boundary |
+| Core Lite isolation | #910 evidence remains; non-loopback TLS Bridge discrepancy not proven closed by #1058 | Correct and test the accepted local-only runtime boundary |
+| Android TLS | #911 evidence remains | Authenticated current+backup SPKI pins, canonical hostname, chain/hostname validation, provenance and permitted source-validation path |
+| Device key rotation | Evidence only | Owner decision for lost/compromised old key, transition allowlist, critical grants and commit boundary |
+| Generic step-up | #989 is an acceptance worksheet only | Owner accepts every protected action's tier, proof, freshness, TTL, binding, replay and failure semantics |
+| Bridge TLS saga | #1058 merged | Core Lite candidate is implemented; production authority, TLS trust and distributed guarantees remain separate open decisions |
+
+### 30.4 Explicit current disposition
+
+- **041 remains INCOMPLETE.** DeepSeek control review remains **NOT_PERFORMED**.
+- PR #1058 closes the Core Lite Bridge TLS saga implementation candidate only; it does not close production authority or persistence.
+- Production authority, persistence, database, fencing, epochs and multi-instance semantics remain unselected. Do not choose PostgreSQL.
+- PR #899 remains Draft and untouched. 047 and 042 remain paused.
+- No production Bridge traffic approval or authenticated Android SPKI material is inferred from this merge.
