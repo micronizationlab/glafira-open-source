@@ -4,6 +4,7 @@ import asyncio
 import ipaddress
 import base64
 import os
+import socket
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,7 @@ from cryptography.x509.oid import NameOID
 
 from glafira_core.app import create_app
 from glafira_core.config import Settings, load_settings
+from glafira_core.__main__ import _bind_local_listener
 from glafira_core.identity import IdentityStore
 from glafira_core.identity_api import RequestBodyLimitMiddleware
 
@@ -107,6 +109,51 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
         self.assertEqual(settings.bridge_port, 0)
         self.assertIn("disabled in the local Core Lite profile", settings.bridge_tls_error)
 
+
+    def test_entrypoint_binds_only_the_loopback_control_listener(self) -> None:
+        class FakeSocket:
+            def __init__(self) -> None:
+                self.bind_calls = []
+                self.listen_calls = 0
+                self.closed = False
+
+            def bind(self, address) -> None:
+                self.bind_calls.append(address)
+
+            def listen(self, *_args) -> None:
+                self.listen_calls += 1
+
+            def setblocking(self, _value) -> None:
+                pass
+
+            def getsockname(self):
+                return ("127.0.0.1", 43210)
+
+            def close(self) -> None:
+                self.closed = True
+
+            def setsockopt(self, *_args) -> None:
+                pass
+
+        fake_socket = FakeSocket()
+        settings = Settings(
+            profile="local",
+            host="127.0.0.1",
+            port=0,
+            data_dir=Path("."),
+            allowed_origins=("http://tauri.localhost",),
+            bridge_host="192.0.2.10",
+            bridge_port=8765,
+        )
+        with patch("glafira_core.__main__.socket.socket", return_value=fake_socket) as factory:
+            listener, host, port = _bind_local_listener(settings)
+
+        self.assertIs(listener, fake_socket)
+        self.assertEqual(factory.call_count, 1)
+        self.assertEqual(fake_socket.bind_calls, [("127.0.0.1", 0)])
+        self.assertEqual(fake_socket.listen_calls, 1)
+        self.assertEqual((host, port), ("127.0.0.1", 43210))
+        listener.close()
 
 class BridgeRemoteBoundaryTests(unittest.TestCase):
     def setUp(self) -> None:
