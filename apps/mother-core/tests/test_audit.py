@@ -84,5 +84,41 @@ class AuditJournalTests(unittest.TestCase):
                                               actor_type="AUDITOR", actor_ref="auditor-1")
 
 
+    def test_audit_storage_failure_propagates_without_persisted_event(self):
+        with self.db.connection() as connection:
+            connection.execute("""
+                CREATE TRIGGER fail_audit_insert
+                BEFORE INSERT ON audit_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated audit storage failure');
+                END
+            """)
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "simulated audit storage failure"):
+            with self.db.connection() as connection:
+                AuditJournal.append(
+                    connection, event_id="evt-storage-failure", event_class="SECURITY",
+                    event_type="session.created", metadata={"action": "session.create"},
+                )
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-storage-failure'"
+            ).fetchone()
+            self.assertIsNone(row)
+
+    def test_rejected_sensitive_metadata_is_not_persisted_or_echoed(self):
+        with self.db.connection() as connection:
+            with self.assertRaises(ValueError) as raised:
+                AuditJournal.append(
+                    connection, event_id="evt-sensitive-rejected", event_class="SECURITY",
+                    event_type="session.created", metadata={"password": "never-store-this"},
+                )
+            self.assertNotIn("never-store-this", str(raised.exception))
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-sensitive-rejected'"
+            ).fetchone()
+            self.assertIsNone(row)
+
+
 if __name__ == "__main__":
     unittest.main()
