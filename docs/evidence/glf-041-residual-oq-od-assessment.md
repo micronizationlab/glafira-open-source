@@ -728,3 +728,41 @@ The current main source snapshot shows load_settings() ignoring legacy Bridge ho
 - 047 and 042 remain paused. SQLite remains Core Lite-only; no PostgreSQL, production authority, epoch, fencing or multi-instance semantics are selected.
 
 **041 remains INCOMPLETE.** This update reconciles evidence; it does not declare Audit, Notifications, TLS, identity or Core Lite isolation complete. Do not start 047 or 042.
+
+
+## 26. Controlling evidence delta — after PRs #1002 and #1007–#1020
+
+This section supersedes the stale active-PR status in section 25. Earlier entries remain historical.
+
+### 26.1 Merged evidence and implementation
+
+- **#1002 — residual OQ/OD evidence reconciliation:** merged. The residual matrix was reconciled through #1001 without declaring 041 complete.
+- **#1007 — strict PEM input for offline SPKI derivation:** merged. Rejects PEM bundles and trailing non-whitespace input. This is a Python offline utility; it does not provide authenticated production pins or Android integration.
+- **#1009 — absolute Device session-family expiry at protected writes:** merged after a test-fixture correction. Core Lite tests and required-ci passed. Protected-write authorization now checks the seven-day absolute deadline in addition to the shorter session expiry.
+- **#1011 — clock/deadline implementation inventory:** merged. Records UTC wall-clock behavior and explicitly leaves rollback-resistant production time authority open.
+- **#1013 — Audit legal-hold lifecycle evidence:** merged. Reconciles Owner-only release and bounded retention purge after #958/#970; Core Lite evidence only.
+- **#1014 — route-grounded step-up proof-gap register:** merged. Maps current Owner/Device routes and records unknown proof/freshness/TTL/replay fields. It does not approve action tiers or generic step-up.
+- **#1015 — Device key-rotation Core Lite source evidence:** merged. Confirms current-key token renewal is not public-key rotation and no rotation lifecycle exists in current schema/runtime.
+- **#1016 — authenticated SPKI pin material readiness:** merged. Current and backup SPKI values and canonical production hostname are absent; no values were fabricated.
+- **#1017 — Android OkHttp dependency/source inventory:** merged. Current pairing/session code uses HttpsURLConnection and a leaf-certificate DER fingerprint; the inspected app declaration, version catalog and lockfile have no OkHttp/Okio entry. No dependency or Android source/build changed.
+- **#1018 — clock/deadline contract candidate evidence:** merged as a candidate appendix only. No clock authority, skew bound, rollback policy, database or fencing choice was made.
+- **#1019 — Bridge TLS saga source reconciliation:** merged as evidence. Current filesystem store mutations and SQLite Audit are separate; the saga operation-ID/intent/completion/compensation runtime is not implemented.
+- **#1020 — Audit/Notifications failure matrix reconciliation:** merged. Maps failure cases to existing Core Lite tests, identifies remaining source-transition coupling gaps and preserves the production non-claims.
+
+### 26.2 Superseded attempts and current PR inventory
+
+- **#988** was closed without merge and superseded by **#994**, which merged as the Bridge TLS filesystem/Audit candidate protocol.
+- **#989** merged as a per-action Owner acceptance worksheet only; it did not select tier/factor/freshness/TTL/replay values.
+- #1000/#995 and other stale-base attempts remain historical; #1005 is the merged Owner authentication failure Audit implementation.
+- No active 041 implementation/evidence PR remains from this wave. PR #899 remains open Draft and is not authorized to merge.
+
+### 26.3 Remaining hard gates
+
+1. **Production authority/persistence/fencing:** unresolved and unselected. SQLite is Core Lite dev/test only; PostgreSQL is not selected.
+2. **Android TLS:** actual authenticated current and backup SPKI pins, canonical production hostname, provenance and permitted source-validation path are still missing. Current Android source remains leaf-certificate fingerprint pinning, not the accepted OkHttp CertificatePinner/SPKI design.
+3. **Device public-key rotation:** no rotation runtime/schema exists. Lost/compromised-old-key exception, transition operation allowlist, critical permission catalogue and atomic commit boundary remain unresolved.
+4. **Generic step-up:** route evidence is mapped, but action-to-tier, proof factors, freshness, TTL, replay/consumption and critical-permission classification require explicit Owner acceptance. No generic runtime is authorized.
+5. **Bridge TLS Audit saga:** candidate protocol and source evidence exist, but filesystem/Audit runtime integration, crash recovery and failure-injection proof remain open.
+6. **Audit/Notifications:** Core Lite writer, outbox, legal-hold release/purge and current failure tests are merged. Production durability, backup/restore and any unproven source-transition coupling are not claimed.
+
+**041 remains INCOMPLETE.** Do not start 047 or 042. Do not touch PR #899, production authority, PostgreSQL, authority epochs, fencing, protected paths or Android/Windows build lanes.
