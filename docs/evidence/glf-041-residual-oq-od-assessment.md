@@ -615,3 +615,26 @@ Earlier #962 and #977/#981 attempts are closed/superseded and are not completion
 7. PR #899 remains Draft; no backup/restore approval or completion claim.
 
 **041 remains INCOMPLETE.** Finish #970/#978/#982/#983 with required checks green and unchanged heads. Do not start 047 or 042. SQLite remains Core Lite-only; do not select PostgreSQL, authority epoch, fencing, multi-instance or production transaction semantics. Protected paths, Android Ed25519 anomaly and Android/Windows build prohibitions remain untouched.
+
+## 20. Controlling evidence delta — 2026-12-17 (after PR #978)
+
+**PR #978 — Audit reader/export failure injection — merged.** The Core Lite suite now verifies that failed `audit.records.read` append returns no records and that a failed `audit.records.exported` append rolls back the preceding read-access event. Successful export also verifies that both access events commit.
+
+### Active implementation PRs
+
+| PR | Scope | Status |
+|---|---|---|
+| #970 | Audit legal-hold retention purge | Open; current head adds corrupt-selector fail-closed and exact retention-expiry boundary tests. Core Lite CI running. |
+| #982 | Reconcile existing notification obligations when a Device is revoked | Open; same caller-owned transaction, exact Device scope, separate ACK status and rollback tests. Core Lite CI running. |
+| #983 | Pseudonymize exported event IDs that embed sensitive metadata references | Open; export-only transformation with regression test. Core Lite CI running. |
+| #986 | Current source guard inventory for candidate generic step-up routes | Open; documentation-only, no proof policy chosen. |
+
+### Unchanged 041 hard gates
+
+- Generic step-up per-action tier/factor/freshness/TTL/replay and critical-permission map remains unaccepted.
+- Device key rotation transition allowlist and authority/persistence/commit boundary remain unresolved; lost-old-key remains fail-closed.
+- TLS pinning requires authenticated current+backup SPKI values, canonical hostname and permitted Android source-validation path.
+- Bridge TLS Audit integration remains blocked by filesystem/SQLite cross-resource commit and crash-reconciliation semantics.
+- Production authority/fencing/persistence remains unselected; PR #899 remains Draft.
+
+**041 remains INCOMPLETE.** Finish #970/#982/#983/#986 with required checks green at unchanged heads. Do not start 047 or 042. SQLite remains Core Lite-only; all protected paths and Android/Windows build prohibitions remain untouched.
