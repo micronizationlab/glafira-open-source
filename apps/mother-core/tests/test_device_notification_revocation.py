@@ -146,6 +146,10 @@ class DeviceNotificationRevocationTests(unittest.TestCase):
                 "SELECT delivery_status FROM notification_outbox WHERE obligation_id=? AND device_id=?",
                 (obligations[self.device_a], self.device_a),
             ).fetchone()
+            other_obligation = connection.execute(
+                "SELECT delivery_status FROM notification_outbox WHERE obligation_id=? AND device_id=?",
+                (obligations[self.device_b], self.device_b),
+            ).fetchone()
             audit = connection.execute(
                 "SELECT 1 FROM audit_events WHERE event_type='device.revoked' "
                 "AND json_extract(metadata_json,'$.device_ref')=?",
@@ -153,6 +157,7 @@ class DeviceNotificationRevocationTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(device["status"], "trusted")
         self.assertEqual(obligation["delivery_status"], "delivered")
+        self.assertEqual(other_obligation["delivery_status"], "delivered")
         self.assertIsNone(audit)
 
 
