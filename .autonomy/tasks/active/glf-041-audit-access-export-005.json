@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-audit-access-export-005",
+  "title": "GLAFIRA 041 — enforce Core Lite audit reader and export policy",
+  "module": "core-lite-audit-access-export",
+  "goal": "Implement the Owner-approved Core Lite audit access policy: Owner and Owner-granted Security Auditor may read; only Owner may grant/revoke auditors and export bounded redacted records. This is an internal Core Lite service primitive, not a production authentication or persistence claim.",
+  "inputs": [
+    "Merged Audit writer PR #931",
+    "Owner Audit policy packet in merged PR #923",
+    "Core Lite boundary ADR-0011",
+    "Audit schema and unittest suite on main"
+  ],
+  "outputs": [
+    "Owner-managed Security Auditor grants and revocations.",
+    "Role-gated bounded audit reads with access events.",
+    "Owner-only bounded redacted JSON export with export audit events."
+  ],
+  "acceptance_criteria": [
+    "Only Owner may grant or revoke a Security Auditor identity.",
+    "Owner may read all audit classes; an actively granted Security Auditor may read but cannot mutate grants, holds, policy or export.",
+    "Unrecognized, revoked and ungranted roles fail closed before returning audit rows.",
+    "Reads and exports are recorded as bounded audit events without including raw query payloads.",
+    "Export is Owner-only, bounded by time range and event classes, and serializes only an explicit allowlist; opaque actor/device/session/correlation references are redacted.",
+    "All writes use the caller-supplied Core Lite SQLite connection; no production authority, persistence or transaction guarantee is claimed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-audit-access-export-005.json",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/android/**",
+    "apps/desktop/**",
+    "apps/mother-desktop/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-audit-access-export-005.json",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Audit writer PR #931 merged",
+    "Owner-approved reader and export policy in PR #923",
+    "Core Lite only; SQLite remains a candidate and no production authentication/persistence/authority choice is made"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "ADR-0011"
+  ],
+  "required_checks": [
+    "python -m unittest apps.mother-core.tests.test_audit",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-audit-access-export-005-v1",
+  "approval_reason": "Owner instructed autonomous parallel completion of 041 and previously selected Owner plus read-only Security Auditor access and Owner-only redacted export. This task implements those fixed policy values in the Core Lite harness only.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the merged AuditJournal schema, append-only triggers and Owner-only legal-hold primitive.",
+      "Inspected the accepted Owner audit decision packet for reader, grant, revocation, export and redaction rules.",
+      "Confirmed the existing sqlite3 connection and unittest patterns support bounded read/export without adding a dependency."
+    ],
+    "platform_api_review": [
+      "No external platform API introduced; internal Core Lite service methods only."
+    ],
+    "approved_dependency_review": [
+      "No new dependency; Python standard library json, uuid and sqlite3 only."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing internal AuditJournal and Core Lite Database abstraction",
+        "upstream": "internal: apps/mother-core/src/glafira_core/audit.py and apps/mother-core/src/glafira_core/database.py",
+        "version": "main@298978b5b669786600d7647cbb53764d61ea915f",
+        "evidence": "The merged AuditJournal already supplies append-only records, metadata allowlisting, retention deadlines and Owner-only legal-hold placement, but has no reader grants or export API.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party source copied.",
+        "maintenance_security": "Python standard library sqlite3/json/uuid; bounded role and field allowlists; no new dependency.",
+        "platform_compatibility": "Existing Mother Core Python 3.12 Core Lite runtime.",
+        "resource_impact": "Bounded indexed audit reads capped at 1000 rows and bounded JSON export; no background worker or external service.",
+        "architecture_data_boundary_fit": "Core Lite dev/test only; caller must supply verified principal claims; no production persistence or authority claim.",
+        "integration_effort": "Extend the existing AuditJournal with grant/revocation, bounded read and redacted export methods.",
+        "migration_exit": "Replace or migrate only after a separately approved production persistence/authentication contract."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing AuditJournal and Core Lite Database abstraction, extended with access and export methods",
+    "integration_boundary": "Internal Core Lite service methods; caller must supply the verified principal role/ref from the authenticated Mother Core boundary. No HTTP/API authentication integration or production authority claim.",
+    "rationale": "Adapt the existing AuditJournal and Core Lite Database abstractions, which already provide the append-only audit foundation but do not implement Owner-managed Security Auditor grants, bounded read access or redacted export. No new third-party dependency is needed; production authentication and persistence remain outside this task.",
+    "reviewed_at": "2026-12-17T10:00:00Z"
+  }
+}
