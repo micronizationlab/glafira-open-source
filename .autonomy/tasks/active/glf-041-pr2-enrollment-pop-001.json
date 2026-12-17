@@ -113,10 +113,10 @@
       "No new runtime or test dependency, lockfile, provider or external identity service."
     ],
     "external_candidates": [],
-    "decision": "integrate",
-    "selected_component": "Existing Mother Core IdentityStore pairing/claim/approval and device-session proof-of-possession implementation; extend its existing regression suite.",
+    "decision": "no_new_code",
+    "selected_component": "Existing Mother Core IdentityStore pairing/claim/approval and device-session proof-of-possession implementation; regression-test-only extension.",
     "integration_boundary": "Only .autonomy/tasks/active/glf-041-pr2-enrollment-pop-001.json, apps/mother-core/src/glafira_core/identity.py if a reproduced defect requires correction, and apps/mother-core/tests/test_device_sessions.py.",
-    "rationale": "The repository already implements the requested enrollment and PoP path. Replacing it or introducing a parallel enrollment framework would violate reuse-first. The verified shortfall is regression evidence for claim rejection, replay, expiry, idempotency and concurrent one-time consumption. Tests first will establish whether any runtime change is actually necessary.",
+    "rationale": "The repository already implements the requested enrollment and PoP path. Replacing it or introducing a parallel enrollment framework would violate reuse-first. The verified shortfall is regression evidence for claim rejection, replay, expiry, idempotency and concurrent one-time consumption. The implementation path is retained unchanged; this task adds tests only, so no external component is selected and no runtime code is required.",
     "reviewed_at": "2026-12-17T05:20:00Z",
     "reviewed_before_implementation": true
   },
