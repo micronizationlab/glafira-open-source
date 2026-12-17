@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "portfolio-block-linkage-coverage-1122",
+  "title": "Build cross-ecosystem block, library and plugin linkage coverage map",
+  "module": "portfolio-plugin-discovery",
+  "goal": "Reconcile existing Tauri, Python MCP, Rust/Wasm and cross-stage source catalogs into one explicit coverage and gap map without claiming exhaustiveness or authorizing runtime integration.",
+  "inputs": [
+    "Issue #1122",
+    "PR #1056",
+    "PR #1100",
+    "PR #1112",
+    "PR #1119",
+    "PR #1121",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "outputs": [
+    "Cross-ecosystem block, library and linkage coverage map v0.1"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/portfolio-block-linkage-coverage-1122.json",
+    "docs/evidence/glafira-block-plugin-linkage-coverage-v0.1.md"
+  ],
+  "acceptance_criteria": [
+    "Record official Tauri, community Tauri, cross-stage portfolio, Rust/Wasm and Python MCP inventories with exact known evidence.",
+    "Identify catalog overlap and do not add counts into a unique total.",
+    "Distinguish compile-time Tauri plugins, frontend wrappers, standalone MCP, Rust/Wasm host candidates, Android/Kotlin libraries, server infrastructure and UI components.",
+    "Record unknown licenses and other explicit discovery gaps.",
+    "Distinguish acquired, audited, integrated and production-approved states.",
+    "No runtime dependencies, builds, capability grants, permission changes or architecture selections.",
+    "One documentation task only."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/portfolio-block-linkage-coverage-1122.json",
+    "docs/evidence/glafira-block-plugin-linkage-coverage-v0.1.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1122",
+    "Existing source acquisition evidence"
+  ],
+  "spec_refs": [
+    "Issue #1122",
+    "PR #1056",
+    "PR #1100",
+    "PR #1112",
+    "PR #1119",
+    "PR #1121"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "portfolio-block-linkage-coverage-1122-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reuses existing source catalogs and acquisition artifacts; no duplicate source download or new package selection."
+    ],
+    "platform_api_review": [
+      "No platform API changes."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Documentation-only inventory and gap map.",
+    "rationale": "Provide a single truthful coverage map and explicit backlog for further discovery.",
+    "reviewed_at": "2026-12-18T00:00:00Z"
+  }
+}

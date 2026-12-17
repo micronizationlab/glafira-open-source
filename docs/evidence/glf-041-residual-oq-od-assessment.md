@@ -913,3 +913,22 @@ This section supersedes older statements about the Owner decisions and Core Lite
 - DeepSeek control review remains NOT_PERFORMED; the Owner-accepted alternate review is not DeepSeek approval.
 
 **041 remains INCOMPLETE. 047 and 042 remain paused.** No PostgreSQL or production authority/fencing choice is made.
+
+
+## 33. Controlling status reconciliation — delta 012 (2026-12-17)
+
+See `docs/evidence/glf-041-residual-reconciliation-012.md`. PR #1097 merged the per-action Step-up register draft; its proposed tiers/factors/TTLs remain OWNER_DECISION_REQUIRED. PR #1102 merged the Device lost/compromised-old-key exception options; A/B/C/D remain unselected. The accepted planned rotation policy is unchanged. Neither merge authorizes runtime implementation.
+
+Desktop Store/Window State integration is in PR #1100 and remains subject to required CI and per-SHA Owner approval for workflow changes. The Tauri Community source cache PR #1112 is separate from 041 and is source acquisition only.
+
+Production Audit/Notifications durability and delivery, Android TLS pin/hostname validation, production authority/persistence, fencing and multi-instance semantics remain open. Core Lite Audit/Notification slices are implemented only within the boundaries recorded in delta 010. Do not select PostgreSQL. DeepSeek review remains NOT_PERFORMED; 041 remains INCOMPLETE; 047 and 042 remain paused.
+
+## 34. Controlling Owner decision — Device lost-key exception (delta 013, 2026-12-18)
+
+- Owner explicitly selected **Option A — strict fail-closed** for OQ-041-010 (Issue #1101, closed; decision recorded in PR #1118).
+- If the old Device key is lost, inaccessible or suspected compromised, abort planned rotation and revoke the existing Device under the unchanged `device.revoke` contract. Re-enroll as a new Device identity with a new Device ID. No grants transfer automatically; do not preserve the former Device ID or add an offline recovery credential.
+- The accepted planned rotation remains unchanged when both old-key and new-key proofs are available: stable Device ID, 24-hour transition, old key active until commit, Device sessions revoked at commit, eligible grants preserved and critical grants reapproved by Owner.
+- This closes the **Owner policy-choice** portion of OQ-041-010 only. Critical-grant classification, commit-boundary implementation, runtime tests and production authority/persistence guarantees remain open. Existing `device.revoke` proof semantics are unchanged.
+- No API, schema, recovery factor, secret, persistence mechanism, authority topology, database, epoch, fencing or multi-instance decision is authorized. Do not choose PostgreSQL.
+
+**Current effect:** OQ-041-010 Owner choice = RESOLVED_BY_OWNER (A); Device rotation implementation = OPEN; GLAFIRA 041 = INCOMPLETE; DeepSeek review = NOT_PERFORMED; 047 and 042 remain paused.
