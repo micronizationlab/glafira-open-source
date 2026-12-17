@@ -1,6 +1,6 @@
-# GLF-BLK-045 — Isolated Rust/Wasm plugin host
+# GLF-BLK-079 — Isolated Rust/Wasm plugin host (candidate)
 
-**Status:** Draft implementation candidate, PR #1059. Not a production Desktop integration approval.
+**Status:** Draft candidate, PR #1059. The filename is a task-local historical path; the block identifier is GLF-BLK-079. GLF-BLK-045 remains the separate observability block. This is not a production Desktop integration approval.
 
 ## Decision
 
