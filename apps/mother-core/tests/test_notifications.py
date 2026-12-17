@@ -314,6 +314,32 @@ class NotificationOutboxTests(unittest.TestCase):
         ))
 
 
+    def test_revocation_is_scoped_to_exact_snapshotted_device(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(
+                connection, source_event_id="evt-revoke-scope",
+                safe_message="A security event needs review",
+                opaque_reference="opaque-revoke-scope", created_at=created,
+            )
+        a_item = self.outbox.poll(device_id="device-a", now=created)[0]
+        b_item = self.outbox.poll(device_id="device-b", now=created)[0]
+        with self.db.connection() as connection:
+            NotificationOutbox.mark_revoked(
+                connection, device_id="device-a", now=created + timedelta(seconds=1)
+            )
+        self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(seconds=2)), [])
+        self.assertFalse(self.outbox.acknowledge(
+            device_id="device-a", obligation_id=a_item["obligation_id"],
+            now=created + timedelta(seconds=2),
+        ))
+        self.assertEqual(
+            [item["obligation_id"] for item in self.outbox.poll(
+                device_id="device-b", now=created + timedelta(seconds=2)
+            )],
+            [b_item["obligation_id"]],
+        )
+
     def test_snapshot_insert_failure_rolls_back_source_and_event_markers(self):
         with self.db.connection() as connection:
             NotificationOutbox.ensure_schema(connection)
