@@ -5138,7 +5138,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         verifier_patcher.start()
         self.addCleanup(efs_patcher.stop)
         self.addCleanup(verifier_patcher.stop)
-        local_data = tempfile.TemporaryDirectory(dir=Path.cwd())
+        local_data = tempfile.TemporaryDirectory(dir=Path(Path.cwd().anchor))
         self.addCleanup(local_data.cleanup)
         test_settings = Settings(
             profile="local",
