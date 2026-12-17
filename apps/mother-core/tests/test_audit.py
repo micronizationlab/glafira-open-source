@@ -584,6 +584,10 @@ class AuditJournalTests(unittest.TestCase):
                 AuditJournal.purge_expired(
                     connection, purge_id="", now="2026-12-17T00:00:00Z"
                 )
+            with self.assertRaisesRegex(ValueError, "ISO-8601"):
+                AuditJournal.purge_expired(
+                    connection, purge_id="purge-empty-time", now=""
+                )
 
     def test_purge_requires_caller_transaction_and_purge_id_is_idempotent(self):
         with self.db.connection() as connection:
