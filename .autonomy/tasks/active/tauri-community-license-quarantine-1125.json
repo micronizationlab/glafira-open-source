@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "tauri-community-license-quarantine-1125",
+  "title": "Quarantine nine Tauri community plugin sources with unknown license provenance",
+  "module": "tauri-plugin-provenance",
+  "goal": "Record the nine community plugin repositories whose acquired source snapshots contain no license file and keep them blocked from adoption until authoritative permission is evidenced.",
+  "inputs": [
+    "Issue #1125",
+    "PR #1112",
+    "docs/evidence/tauri-community-plugin-source-cache-2026-12-17.md",
+    "Artifact #17176520399"
+  ],
+  "outputs": [
+    "License quarantine and provenance follow-up register"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/tauri-community-license-quarantine-1125.json",
+    "docs/evidence/tauri-community-license-quarantine-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "List all nine UNKNOWN repositories exactly as recorded in the acquired source-cache evidence.",
+    "Distinguish absence of a license file from registry metadata or a separately supplied license grant.",
+    "Do not infer a license from badges, topics, forks, examples or neighboring packages.",
+    "Keep all nine blocked from runtime adoption pending authoritative permission at the exact source/package revision.",
+    "Preserve original source archives and digests.",
+    "Documentation and provenance evidence only; no dependency or permission changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/tauri-community-license-quarantine-1125.json",
+    "docs/evidence/tauri-community-license-quarantine-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1125",
+    "Community source acquisition evidence in PR #1112"
+  ],
+  "spec_refs": [
+    "Issue #1125",
+    "PR #1112",
+    "Artifact #17176520399"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "tauri-community-license-quarantine-1125-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reuses the existing source-cache inventory; does not repeat downloads."
+    ],
+    "platform_api_review": [
+      "No platform API changes."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Documentation-only license provenance quarantine.",
+    "rationale": "Prevent unlicensed or unknown-license source from being mistaken as approved for adoption.",
+    "reviewed_at": "2026-12-18T00:00:00Z"
+  }
+}
