@@ -932,8 +932,6 @@ def _poll_authenticated_device_notifications(request: Request, token: str):
 
 
 def _ack_authenticated_device_notification(request: Request, token: str, obligation_id: str):
-    if not isinstance(obligation_id, str) or not obligation_id or len(obligation_id) > 128:
-        return False
     store = _store(request)
     with request.app.state.database.connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
@@ -942,6 +940,8 @@ def _ack_authenticated_device_notification(request: Request, token: str, obligat
             connection, token, "device:session:self"
         ):
             return None
+        if not isinstance(obligation_id, str) or not obligation_id or len(obligation_id) > 128:
+            return False
         return request.app.state.notification_outbox.acknowledge_in_connection(
             connection, device_id=session["device_id"], obligation_id=obligation_id,
         )
