@@ -47,6 +47,13 @@ class SpkiPinDeriverTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "PEM X.509 certificate"):
             spki_pin_from_pem(b"-----BEGIN PRIVATE KEY-----\ninvalid\n-----END PRIVATE KEY-----")
 
+    def test_rejects_multiple_certificates_and_trailing_data(self) -> None:
+        for value in (self.pem + self.pem, self.pem + b"unexpected trailing data"):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                ValueError, "exactly one PEM X.509 certificate"
+            ):
+                spki_pin_from_pem(value)
+
     def test_rejects_malformed_and_empty_input(self) -> None:
         for value in (b"", b"not a certificate"):
             with self.subTest(value=value), self.assertRaises(ValueError):
