@@ -52,6 +52,11 @@ jobs:
         with:
           python-version: "3.14.11"
 
+      - name: Verify exact CPython 3.14.11 runtime
+        shell: pwsh
+        run: |
+          $version = python -c "import sys; print('.'.join(map(str, sys.version_info[:3])))"
+          if ($version -ne "3.14.11") { throw "Expected CPython 3.14.11, got $version" }
       - name: Create isolated Python environment
         working-directory: apps/mother-core
         run: python -m venv .venv
@@ -114,6 +119,11 @@ jobs:
         with:
           python-version: "3.14.11"
 
+      - name: Verify exact CPython 3.14.11 runtime
+        shell: pwsh
+        run: |
+          $version = python -c "import sys; print('.'.join(map(str, sys.version_info[:3])))"
+          if ($version -ne "3.14.11") { throw "Expected CPython 3.14.11, got $version" }
       - name: Download the tested Core Lite runtime
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
