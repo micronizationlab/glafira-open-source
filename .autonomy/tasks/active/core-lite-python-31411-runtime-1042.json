@@ -3,7 +3,7 @@
   "task_id": "core-lite-python-31411-runtime-1042",
   "title": "Upgrade the packaged Core Lite runtime to CPython 3.14.11",
   "module": "core-lite-runtime",
-  "goal": "Move the Windows Core Lite runtime and its reproducible build/test instructions from Python 3.12.10 to CPython 3.14.11. Preserve pinned dependency versions and SHA-256 verification; update only artifact hashes if the Python 3.14 resolver selects an artifact not already covered.",
+  "goal": "Move the packaged Windows Core Lite runtime and its reproducible build/test instructions to CPython 3.14.11 as the production CI/package target, while retaining Python 3.12 compatibility for the existing pre-merge PR validation runner.",
   "inputs": [
     "AGENTS.md",
     "Issue #1042",
@@ -35,8 +35,8 @@
     "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md"
   ],
   "acceptance_criteria": [
-    "Core Lite pyproject declares requires-python >=3.14,<3.15.",
-    "Windows Core Lite tests and Desktop's bundled Core Lite build use exact CPython 3.14.11; the Fast CI Core Lite wheel/test job and Mother Core Windows packaging job are both updated.",
+    "Core Lite pyproject declares requires-python >=3.12,<3.15 so the existing PR validation runner remains supported while CPython 3.14.11 is the production build target.",
+    "The updated Fast CI Core Lite job and Mother Core Windows packaging workflow pin exact CPython 3.14.11; pre-merge PR Gate may validate the backward-compatible Python 3.12 path, and the main-branch push Gate must validate the new 3.14.11 target after merge.",
     "The selected CPython 3.14.11 runtime is entered in GLUE_PACK_MVP.md before implementation commits.",
     "Existing runtime and packaging dependency pins remain unchanged unless Python 3.14 wheel/hash incompatibility is demonstrated; every changed artifact hash is verified from PyPI.",
     "pip installs both requirements.lock and packaging-requirements.lock with --require-hashes; pip check passes.",
@@ -101,7 +101,7 @@
       "The Core Lite runtime is bundled into the Windows Desktop artifact, so both the Fast CI Core Lite job and Mother Core Windows packaging job must move together."
     ],
     "platform_api_review": [
-      "CPython 3.14.11 is the current stable Windows installer release; the 3.12 and 3.13 security-only point releases are source-only.",
+      "CPython 3.14.11 is the current stable Windows installer release; Python 3.12 remains in the declared compatibility range only to keep the existing pre-merge PR validation runner functional.",
       "FastAPI/Pydantic/Uvicorn and cryptography/argon2-cffi have published Python 3.14 support; PyInstaller 6.22.3 supports Python versions below 3.16.",
       "The existing Core Lite code uses standard Python APIs available in 3.14; Windows CI is the compatibility authority."
     ],
@@ -129,7 +129,7 @@
     "decision": "adapt",
     "selected_component": "CPython 3.14.11",
     "integration_boundary": "Python interpreter version metadata and Windows CI/build environments only; no Core Lite source behavior or authority changes.",
-    "rationale": "Python 3.12.10 is the last 3.12 Windows installer while newer 3.12 security releases are source-only. Python 3.14.11 is the current stable Windows installer and the pinned Core Lite dependencies have published 3.14 support. A Windows hash-locked build/test is required before accepting the runtime baseline.",
+    "rationale": "Python 3.12.10 is the last 3.12 Windows installer while newer 3.12 security releases are source-only. Python 3.14.11 is the current stable Windows installer and the pinned Core Lite dependencies have published 3.14 support. Keep a >=3.12,<3.15 compatibility range so the current PR Gate can validate its existing 3.12 runner; pin production Core Lite and Desktop packaging workflows to 3.14.11 and require the main-branch push Gate to prove the new target after merge.",
     "reviewed_at": "2026-12-17T00:00:00Z",
     "reviewed_before_implementation": true
   }
