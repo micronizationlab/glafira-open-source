@@ -298,6 +298,58 @@ class OperationJournalTests(unittest.TestCase):
         with self.assertRaises(OperationNotReplayable):
             self.journal.apply(operation.operation_id, lambda connection, record: {})
 
+    def test_apply_rejects_write_grant_when_session_scope_is_absent(self) -> None:
+        device_id = "device-0123456789ABCDEF"
+        session_id = "s_ABCDEFGHIJKLMNOPQRSTUVWX"
+        token_hash = hashlib.sha256(b"test-device-session-token").hexdigest()
+        timestamp = "2026-12-17T00:00:00.000Z"
+        with self.database.connection() as connection:
+            connection.execute(
+                """INSERT INTO owner_credentials(
+                       singleton_id, password_hash, created_at, updated_at
+                   ) VALUES (1, 'test-only-verifier', ?, ?)""",
+                (timestamp, timestamp),
+            )
+            connection.execute(
+                """INSERT INTO trusted_devices(
+                       device_id, device_name, public_key, key_fingerprint,
+                       status, created_at, approved_at
+                   ) VALUES (?, 'test device', 'test-public-key', 'test-fingerprint',
+                             'trusted', ?, ?)""",
+                (device_id, timestamp, timestamp),
+            )
+            connection.execute(
+                """INSERT INTO device_sessions(
+                       session_id, owner_id, device_id, token_hash, scopes_json,
+                       created_at, expires_at
+                   ) VALUES (?, 1, ?, ?, '["device:session:self"]', ?, '2099-01-01T00:00:00.000Z')""",
+                (session_id, device_id, token_hash, timestamp),
+            )
+            connection.execute(
+                """INSERT INTO device_operation_grants(device_id, granted_at, revoked_at)
+                   VALUES (?, ?, NULL)""",
+                (device_id, timestamp),
+            )
+
+        operation = self.record(
+            operation_id="op-missing-session-scope",
+            idempotency_key="idem-missing-session-scope",
+            owner_id="1",
+            device_id=device_id,
+            session_id=session_id,
+            require_device_write_grant=False,
+        )
+        handler_calls = []
+        result = self.journal.apply(
+            operation.operation_id,
+            lambda connection, record: handler_calls.append(record.operation_id) or {"applied": True},
+            require_device_write_grant=True,
+            authorized_session_id=session_id,
+        )
+        self.assertEqual(result.status, "quarantined")
+        self.assertEqual(result.failure_code, "permission_revoked")
+        self.assertEqual(handler_calls, [])
+
     def test_unknown_operation(self) -> None:
         with self.assertRaises(OperationNotFound):
             self.journal.get("missing")
