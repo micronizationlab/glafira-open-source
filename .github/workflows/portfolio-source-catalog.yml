@@ -1,0 +1,58 @@
+name: Portfolio reusable-block source acquisition
+
+on:
+  pull_request:
+    paths:
+      - "experiments/portfolio-source-catalog/**"
+      - "scripts/fetch_portfolio_source_catalog.py"
+      - ".github/workflows/portfolio-source-catalog.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-source-catalog-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  acquire:
+    name: acquire-pinned-source-snapshots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout catalog
+        uses: actions/checkout@v4
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.16"
+
+      - name: Download exact source snapshots and extract license/build metadata
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/fetch_portfolio_source_catalog.py \
+            --catalog experiments/portfolio-source-catalog/catalog.json \
+            --output "$RUNNER_TEMP/portfolio-source-catalog" \
+            --workers 4
+
+      - name: Assemble source-cache archive
+        run: |
+          set -euo pipefail
+          cp experiments/portfolio-source-catalog/catalog.json "$RUNNER_TEMP/portfolio-source-catalog/catalog.json"
+          tar -czf "$RUNNER_TEMP/GLAFIRA-Portfolio-Source-Catalog.tar.gz" \
+            -C "$RUNNER_TEMP" portfolio-source-catalog
+
+      - name: Publish source snapshots and inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLAFIRA-Portfolio-Reusable-Block-Source-Catalog
+          path: |
+            ${{ runner.temp }}/GLAFIRA-Portfolio-Source-Catalog.tar.gz
+            ${{ runner.temp }}/portfolio-source-catalog/inventory.json
+          if-no-files-found: error
+          retention-days: 90
