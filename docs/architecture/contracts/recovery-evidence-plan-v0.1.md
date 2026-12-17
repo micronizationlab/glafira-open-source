@@ -69,7 +69,7 @@ No-device recovery proof and elapsed-time clock policy are no longer open: the o
 |---|---|
 | Positive recovery | One authoritative recovery lifecycle completes only after required evidence; audit links start and completion. |
 | Replay recovery proof | Replayed evidence is rejected; no second completion or trust restoration. |
-| Wall-clock rollback/forward jump | It has no effect on the monotonic 24-hour interval. | 
+| Wall-clock rollback/forward jump | It has no effect on the monotonic 24-hour interval. |
 | Mother Core process restart | Pending recovery is re-anchored and requires a new full 24-hour interval. |
 | Audit unavailable | Protected recovery transition fails closed; no false completion receipt. |
 | Notification failure | Obligation and delivery failure remain distinct; operation/recovery state is not misreported. |
