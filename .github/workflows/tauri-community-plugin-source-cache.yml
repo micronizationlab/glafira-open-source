@@ -1,6 +1,13 @@
 name: Tauri community plugin source-cache acquisition
 
 on:
+  push:
+    branches:
+      - "experiments/tauri-community-plugin-source-cache-*"
+    paths:
+      - "experiments/tauri-community-plugin-catalog/manifest.json"
+      - "scripts/acquire_tauri_community_plugin_sources.py"
+      - ".github/workflows/tauri-community-plugin-source-cache.yml"
   pull_request:
     paths:
       - "experiments/tauri-community-plugin-catalog/manifest.json"
