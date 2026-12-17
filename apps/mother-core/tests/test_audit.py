@@ -1,5 +1,6 @@
 from pathlib import Path
 import sqlite3
+import json
 import tempfile
 import unittest
 
@@ -82,6 +83,95 @@ class AuditJournalTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 AuditJournal.place_legal_hold(connection, hold_id="h1", selector={"event_class": "SECURITY"},
                                               actor_type="AUDITOR", actor_ref="auditor-1")
+
+
+    def _append_access_fixture(self, connection):
+        AuditJournal.append(
+            connection, event_id="evt-access-fixture", event_class="SECURITY",
+            event_type="session.created",
+            metadata={"actor_type": "OWNER", "actor_ref": "owner-1",
+                      "session_ref": "session-secret-ref", "action": "session.create"},
+            occurred_at="2026-12-17T10:00:00Z",
+        )
+
+    def test_owner_can_read_audit_records_and_access_is_audited(self):
+        with self.db.connection() as connection:
+            self._append_access_fixture(connection)
+            rows = AuditJournal.read_events(
+                connection, actor_type="OWNER", actor_ref="owner-1",
+                start="2026-12-17T00:00:00Z", end="2026-12-18T00:00:00Z",
+            )
+            self.assertEqual([row["event_id"] for row in rows], ["evt-access-fixture"])
+            access = connection.execute(
+                "SELECT event_type FROM audit_events WHERE event_type='audit.records.read'"
+            ).fetchone()
+            self.assertIsNotNone(access)
+
+    def test_security_auditor_is_granted_read_only_and_revocation_is_enforced(self):
+        with self.db.connection() as connection:
+            self._append_access_fixture(connection)
+            AuditJournal.grant_security_auditor(
+                connection, actor_type="OWNER", actor_ref="owner-1", auditor_ref="auditor-1",
+            )
+            rows = AuditJournal.read_events(
+                connection, actor_type="SECURITY_AUDITOR", actor_ref="auditor-1",
+                start="2026-12-17T00:00:00Z", end="2026-12-18T00:00:00Z",
+            )
+            self.assertTrue(any(row["event_id"] == "evt-access-fixture" for row in rows))
+            with self.assertRaises(PermissionError):
+                AuditJournal.grant_security_auditor(
+                    connection, actor_type="SECURITY_AUDITOR", actor_ref="auditor-1",
+                    auditor_ref="auditor-2",
+                )
+            with self.assertRaises(PermissionError):
+                AuditJournal.export_redacted(
+                    connection, actor_type="SECURITY_AUDITOR", actor_ref="auditor-1",
+                    start="2026-12-17T00:00:00Z", end="2026-12-18T00:00:00Z",
+                    event_classes=("SECURITY",),
+                )
+            self.assertTrue(AuditJournal.revoke_security_auditor(
+                connection, actor_type="OWNER", actor_ref="owner-1", auditor_ref="auditor-1",
+            ))
+            with self.assertRaises(PermissionError):
+                AuditJournal.read_events(
+                    connection, actor_type="SECURITY_AUDITOR", actor_ref="auditor-1",
+                    start="2026-12-17T00:00:00Z", end="2026-12-18T00:00:00Z",
+                )
+
+    def test_audit_export_is_owner_only_bounded_and_redacts_opaque_references(self):
+        with self.db.connection() as connection:
+            self._append_access_fixture(connection)
+            AuditJournal.append(
+                connection, event_id="evt-access-fixture-2", event_class="SECURITY",
+                event_type="session.renewed",
+                metadata={"actor_type": "OWNER", "actor_ref": "owner-1", "action": "session.renew"},
+                occurred_at="2026-12-17T10:01:00Z",
+            )
+            exported = AuditJournal.export_redacted(
+                connection, actor_type="OWNER", actor_ref="owner-1",
+                start="2026-12-17T00:00:00Z", end="2026-12-18T00:00:00Z",
+                event_classes=("SECURITY",), limit=1,
+            )
+            records = json.loads(exported)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["event_id"], "evt-access-fixture")
+            self.assertEqual(records[0]["metadata"]["actor_ref"], "[REDACTED]")
+            self.assertEqual(records[0]["metadata"]["session_ref"], "[REDACTED]")
+            self.assertNotIn("session-secret-ref", exported)
+            with self.assertRaises(PermissionError):
+                AuditJournal.export_redacted(
+                    connection, actor_type="SECURITY_AUDITOR", actor_ref="auditor-1",
+                    start="2026-12-17T00:00:00Z", end="2026-12-18T00:00:00Z",
+                    event_classes=("SECURITY",),
+                )
+
+    def test_unrecognized_audit_reader_role_fails_closed(self):
+        with self.db.connection() as connection:
+            with self.assertRaises(PermissionError):
+                AuditJournal.read_events(
+                    connection, actor_type="DEVICE", actor_ref="device-1",
+                    start="2026-12-17T00:00:00Z", end="2026-12-18T00:00:00Z",
+                )
 
 
 if __name__ == "__main__":
