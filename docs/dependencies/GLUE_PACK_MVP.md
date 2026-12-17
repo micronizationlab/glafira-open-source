@@ -137,15 +137,10 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 **Supply-chain prerequisite:** Desktop npm/Cargo lockfiles remain absent from main; see #632 and #668. New Desktop plugins must wait for trusted lockfile promotion and exact MSRV/license/permission verification. Android dependency additions must update the committed Gradle lockfile and verification metadata. Core Lite additions must update both runtime/packaging locks and the license/SBOM evidence.
 
 
-## 12. Isolated plugin runtimes — 2026-12-17
+## 11.2 Portfolio acquisition — Python MCP plugin host testbed (2026-12-17)
 
-- **Python MCP host v1:** merged in PR #1056. Separate process/runtime; it is not a Mother Core authority adapter. Publisher trust, scoped tool exposure and worker isolation remain separate security gates.
-- **Rust/Wasm host v1:** implementation candidate in PR #1059. Wasmtime is selected only for the standalone `apps/plugin-host-rs` crate. Tauri native plugins remain compile-time linked and are not the dynamic plugin package mechanism.
-- **Runtime boundary:** no Mother Core connection, no WASI imports, no ambient filesystem/network/process access. Signed packages, SHA-256 integrity, explicit capability grant metadata, fuel and memory limits are enforced in the host.
-- **Outstanding before untrusted external publishers:** OS-level worker sandbox, adversarial integration tests, reproducible Cargo lockfile and license/SBOM closure. See issues #1060 and #1059.
-- **Desktop UI:** Owner-controlled extension catalog and lifecycle are tracked independently in #1061; do not claim Desktop plugin installation is available until that task is merged.
-
-
-### Rust plugin host lockfile promotion automation
-
-The trusted Rust host lockfile workflow now supports a push marker on the exact host PR branch. Source run `50109028751`, artifact `17142865794`, digest `sha256:c0abac8c6dc52f68edbacef65f1b795e863c37c2d3e65eb57ed70bf684bbc073`, source SHA `7a5abb085e098407b4fe10faa0cd2bbf5e07c284`. The marker commit is `[promote-rust-plugin-lockfiles]`; the writer revalidates the live PR and commits only `apps/plugin-host-rs/Cargo.lock`.
+- Existing standalone host: `apps/plugin-host`, using MCP Python SDK `2.3.0` and `cryptography 46.0.5`. It already implements signed Ed25519 manifests, publisher trust, explicit capability grants, closed tool schemas and bounded one-shot worker subprocesses.
+- Issue #1079 adds the missing end-to-end isolated testbed: launch the host as a separate process over MCP stdio, discover a signed sample tool and invoke it through the SDK client using an ephemeral test key.
+- MCP SDK is a runtime dependency of the standalone plugin-host package only. It is not added to Mother Core or any production authority runtime.
+- **Security limitation remains explicit:** the Python worker subprocess is not an OS sandbox and runs with the host user's OS permissions. Unknown/untrusted publishers remain denied; AppContainer/restricted-token or equivalent platform isolation is a separate hardening gate before accepting hostile third-party code.
+- No TCP transport, Core API, Bridge, Desktop, Android identity, shared database or user-data access is introduced by the testbed.
