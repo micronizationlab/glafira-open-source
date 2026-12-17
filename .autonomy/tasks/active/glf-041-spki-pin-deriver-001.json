@@ -1,0 +1,121 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-spki-pin-deriver-001",
+  "title": "GLAFIRA 041 — add offline SPKI pin derivation utility",
+  "module": "glf-041-spki-pin-deriver-001",
+  "goal": "Add a small offline CLI that derives the OkHttp CertificatePinner-compatible sha256/<base64> SPKI pin from a user-supplied PEM certificate. It must not fetch endpoints, infer production pins or modify Android configuration.",
+  "inputs": [
+    "Owner TLS pinning decision PR #923",
+    "TLS pinning plan PR #933",
+    "Existing cryptography dependency in apps/mother-core/pyproject.toml"
+  ],
+  "outputs": [
+    "scripts/derive_spki_pin.py",
+    "scripts/tests/test_derive_spki_pin.py"
+  ],
+  "acceptance_criteria": [
+    "Parse one PEM X.509 certificate from an explicit input file.",
+    "Serialize only SubjectPublicKeyInfo DER and calculate SHA-256 base64 pin in OkHttp format.",
+    "Reject malformed input and non-certificate PEM with a clear non-secret error.",
+    "No network access, hostname inference, certificate/private-key output or file mutation.",
+    "Use existing cryptography dependency; add no dependencies or lockfile changes.",
+    "Tests cover valid certificate, deterministic output, wrong PEM and malformed input.",
+    "No Android/Windows source or builds."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-spki-pin-deriver-001.json",
+    "scripts/derive_spki_pin.py",
+    "scripts/tests/test_derive_spki_pin.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles",
+    "Android source and build workflows"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-spki-pin-deriver-001.json",
+    "scripts/derive_spki_pin.py",
+    "scripts/tests/test_derive_spki_pin.py"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner SPKI pinning decision",
+    "Existing cryptography==46.0.5 dependency"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-tls-pinning-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-android-okhttp-dependency-readiness-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "python -m unittest scripts.tests.test_derive_spki_pin",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-spki-pin-deriver-001-v1",
+  "approval_reason": "Owner directed autonomous completion of 041. This offline utility makes the required current/backup SPKI pins reproducible once the real certificate files are supplied, without inventing pin values or changing Android builds/configuration.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the Owner-selected OkHttp SPKI SHA-256 format and confirmed no existing repository script derives SPKI pins.",
+      "Confirmed cryptography==46.0.5 is already a direct Mother Core dependency; no dependency change is needed."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "Reuse existing cryptography dependency; no dependency added."
+    ],
+    "external_candidates": [
+      {
+        "name": "cryptography.x509 and serialization",
+        "upstream": "https://github.com/pyca/cryptography",
+        "version": "46.0.5",
+        "evidence": "Existing direct project dependency provides PEM X.509 parsing and SubjectPublicKeyInfo DER serialization.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing pinned dependency; no copied source.",
+        "maintenance_security": "Mature maintained cryptography library already pinned by the project.",
+        "platform_compatibility": "Python 3.12 Mother Core tooling.",
+        "resource_impact": "One certificate parse and one SHA-256 digest per invocation.",
+        "architecture_data_boundary_fit": "Offline local file input only; no network or runtime configuration.",
+        "integration_effort": "Small CLI wrapper over existing dependency.",
+        "migration_exit": "Utility can be removed without changing runtime behavior."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing cryptography.x509 and serialization APIs",
+    "integration_boundary": "Offline CLI only; no production pin provisioning or Android config change.",
+    "rationale": "Use the existing dependency to derive exactly the SPKI representation selected by Owner, without inventing actual pin values.",
+    "reviewed_at": "2026-12-17T12:37:00Z"
+  }
+}
