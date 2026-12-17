@@ -61,6 +61,31 @@ class NotificationOutboxTests(unittest.TestCase):
                 safe_message="A security event needs review", opaque_reference="opaque", created_at=created)
         self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(days=7)), [])
 
+    def test_delivered_unacknowledged_obligation_expires(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(connection, source_event_id="evt-expire-delivered",
+                safe_message="A security event needs review", opaque_reference="opaque", created_at=created)
+        item = self.outbox.poll(device_id="device-a", now=created)[0]
+        self.assertIsNotNone(item)
+        self.assertEqual(self.outbox.poll(device_id="device-a", now=created + timedelta(days=7)), [])
+        with self.db.connection() as connection:
+            row = connection.execute("SELECT delivery_status,acknowledgement_status FROM notification_outbox WHERE source_event_id='evt-expire-delivered' AND device_id='device-a'").fetchone()
+            self.assertEqual(row["delivery_status"], "expired")
+            self.assertEqual(row["acknowledgement_status"], "pending")
+
+    def test_revoked_device_cannot_poll_or_acknowledge(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(connection, source_event_id="evt-revoked",
+                safe_message="A security event needs review", opaque_reference="opaque", created_at=created)
+            connection.execute("UPDATE trusted_devices SET status='revoked' WHERE device_id='device-a'")
+            NotificationOutbox.mark_revoked(connection, device_id="device-a", now=created)
+        self.assertEqual(self.outbox.poll(device_id="device-a", now=created), [])
+        with self.db.connection() as connection:
+            row = connection.execute("SELECT obligation_id FROM notification_outbox WHERE source_event_id='evt-revoked' AND device_id='device-a'").fetchone()
+        self.assertFalse(self.outbox.acknowledge(device_id="device-a", obligation_id=row["obligation_id"], now=created))
+
     def test_rejects_unapproved_free_form_message(self):
         with self.db.connection() as connection:
             with self.assertRaises(ValueError):
@@ -73,10 +98,12 @@ class NotificationOutboxTests(unittest.TestCase):
         with self.db.connection() as connection:
             NotificationOutbox.snapshot(connection, source_event_id="evt-4",
                 safe_message="A security event needs review", opaque_reference="opaque", created_at=created)
-        self.assertTrue(outbox.schedule_retry(obligation_id="evt-4:device-a", now=created))
-        self.assertFalse(outbox.schedule_retry(obligation_id="evt-4:device-a", now=created))
         with self.db.connection() as connection:
-            row = connection.execute("SELECT attempt_count,expires_at,next_attempt_at FROM notification_outbox").fetchone()
+            obligation_id = connection.execute("SELECT obligation_id FROM notification_outbox WHERE source_event_id='evt-4' AND device_id='device-a'").fetchone()["obligation_id"]
+        self.assertTrue(outbox.schedule_retry(obligation_id=obligation_id, now=created))
+        self.assertFalse(outbox.schedule_retry(obligation_id=obligation_id, now=created))
+        with self.db.connection() as connection:
+            row = connection.execute("SELECT attempt_count,expires_at,next_attempt_at FROM notification_outbox WHERE source_event_id='evt-4' AND device_id='device-a'").fetchone()
             self.assertEqual(row["attempt_count"], 1)
             self.assertTrue(row["expires_at"].startswith("2026-01-08"))
             self.assertTrue(row["next_attempt_at"].startswith("2026-01-01"))
