@@ -23,3 +23,16 @@
 ## Result
 
 The workflow uploads GLAFIRA-Tauri-Community-Plugin-Source-Cache with source archives, manifest and inventory. Actual fetched commit SHAs and archive digests are generated at workflow time and are not guessed in this document.
+
+
+## Verified acquisition result
+
+- GitHub Actions run: 50179660230
+- Artifact: GLAFIRA-Tauri-Community-Plugin-Source-Cache (ID 17174936961)
+- Artifact SHA-256: sha256:5dfed9477b181d8c8d08b59da70af1254ce18b837df824c883a2baf65b8528ca
+- Artifact ZIP size: 304,099,506 bytes
+- Inventory confirms 51 plugin entries and 48 unique repositories.
+- All five declared monorepo package subpaths were verified at their fetched commits.
+- 39 repositories contain a license-file candidate; 9 have no license file and remain UNKNOWN: getsentry/sentry-tauri, smokingplaya/tauri-plugin-drpc, HuakunShen/tauri-plugin-js, cristofa/tauri-plugin-keep-screen-on, HuakunShen/tauri-plugin-libsql, kuyoonjo/tauri-plugin-mqtt, kuyoonjo/tauri-plugin-tcp, fltsci/tauri-plugin-tracing and kuyoonjo/tauri-plugin-udp.
+- The ferreira-tb/tauri-store repository is archived upstream but remains included because it is still present in the official community list. This is a maintenance warning, not a compatibility or adoption approval.
+- Exact per-repository commit SHAs, source archive SHA-256 values, sizes and file inventories are in the artifact's inventory.json.
