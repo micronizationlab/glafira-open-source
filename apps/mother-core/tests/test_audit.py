@@ -220,6 +220,10 @@ class AuditJournalTests(unittest.TestCase):
                     actor_type="OWNER", actor_ref="owner-1",
                 )
 
+    def test_legal_hold_selector_rejects_oversized_event_id(self):
+        with self.assertRaisesRegex(ValueError, "event_id must be"):
+            AuditJournal._validate_hold_selector({"event_id": "e" * 129})
+
     def test_legal_hold_selector_validates_bounded_fields_and_normalizes_range(self):
         valid = AuditJournal._validate_hold_selector({
             "event_class": "SECURITY",
