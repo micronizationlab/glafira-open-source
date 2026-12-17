@@ -1,0 +1,115 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-desktop-handoff-status-delta-012",
+  "title": "GLAFIRA 041 — record Desktop login handoff Audit gap inventory",
+  "module": "glf-041-desktop-handoff-status-delta-012",
+  "goal": "Record merged source evidence for Desktop login handoff failure paths and preserve the active Owner failed-auth implementation status in the controlling 041 evidence.",
+  "inputs": [
+    "Current residual OQ/OD assessment",
+    "Current source-transition coverage map",
+    "Merged PR #998",
+    "Active PR #995"
+  ],
+  "outputs": [
+    "Dated status delta and source coverage update."
+  ],
+  "acceptance_criteria": [
+    "Record #998 as source inventory only; no new Audit event catalogue accepted or implemented.",
+    "Record #995 as active Core Lite Owner authentication failure Audit implementation with current CI state.",
+    "Preserve unresolved Bridge TLS, step-up, key rotation and production authority/persistence gates.",
+    "Keep 041 incomplete and 047/042 paused."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-desktop-handoff-status-delta-012.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-desktop-handoff-status-delta-012.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Merged PR #998",
+    "Active PR #995"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-desktop-login-handoff-audit-gap-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-desktop-handoff-status-delta-012-v1",
+  "approval_reason": "Owner directed autonomous parallel completion of 041 and successor work after merges. This status update records the Desktop handoff evidence without promoting candidate events into accepted policy.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Verified #998 merged and #995 remains the active Owner failed-auth Audit implementation."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing residual register and source coverage map",
+        "upstream": "internal: docs/evidence/glf-041-residual-oq-od-assessment.md; docs/evidence/glf-041-source-transition-coverage-map-2026-12-17.md",
+        "version": "main@28ba796d8aca0a8bf0f62998adc92e758d793503",
+        "evidence": "Existing controlling evidence tracks current PR status and source transition coverage.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing project documentation.",
+        "maintenance_security": "Documentation only.",
+        "platform_compatibility": "Repository documentation.",
+        "resource_impact": "No runtime impact.",
+        "architecture_data_boundary_fit": "No production authority/persistence change.",
+        "integration_effort": "Append dated status delta and update source coverage index.",
+        "migration_exit": "No runtime migration."
+      }
+    ],
+    "decision": "no_new_code",
+    "selected_component": "Existing residual register and source coverage map",
+    "integration_boundary": "Documentation only.",
+    "rationale": "Keep the controlling register synchronized with the latest evidence and active implementation.",
+    "reviewed_at": "2026-12-17T12:33:00Z"
+  }
+}
