@@ -101,7 +101,7 @@ class AuditJournal:
         normalized: dict[str, Any] = {}
         if "event_class" in selector:
             event_class = selector["event_class"]
-            if event_class not in {*RETENTION_DAYS, "AUTHORITY"}:
+            if not isinstance(event_class, str) or event_class not in {*RETENTION_DAYS, "AUTHORITY"}:
                 raise ValueError("legal hold event_class is invalid")
             normalized["event_class"] = event_class
         if "event_id" in selector:
@@ -168,6 +168,8 @@ class AuditJournal:
         if not isinstance(actor_ref, str) or not actor_ref or len(actor_ref) > 128:
             raise ValueError("actor_ref must be a bounded opaque string")
         stamp = released_at or _now()
+        if not isinstance(stamp, str):
+            raise ValueError("released_at must be an ISO-8601 timestamp with an explicit UTC offset")
         try:
             parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
             if parsed.tzinfo is None or parsed.utcoffset() is None:
