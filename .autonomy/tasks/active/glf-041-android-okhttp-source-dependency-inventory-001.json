@@ -96,7 +96,7 @@
         "version": "main@995311154d8310a40e3af0d2804ec47fa2189dd3",
         "evidence": "Current pairing/session clients use HttpsURLConnection and custom leaf-certificate TrustManager; no OkHttp/Okio dependency is declared in the inspected app configuration or lockfile.",
         "fit": "partial",
-        "disposition": "not_selected",
+        "disposition": "deferred",
         "license_provenance": "No third-party source copied; no dependency added.",
         "maintenance_security": "No dependency change; existing TLS trust-manager discrepancy remains documented.",
         "platform_compatibility": "Android app Gradle source configuration inspected statically only.",
