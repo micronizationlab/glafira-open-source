@@ -52,3 +52,14 @@ Before an isolated Android implementation task can safely proceed:
 - No Android/Windows build, Gradle workflow or protected path is touched.
 - The separate Android Ed25519 anomaly remains untouched.
 - PR #899 remains Draft; 047 and 042 remain paused.
+
+
+## 6. Additional repository evidence — 2026-12-17
+
+**Inspected main:** `c843e03f292f15d522c9bebfc1c360e9c897f608`.
+
+- The Android app's checked-in dependency verification metadata at `apps/android/gradle/verification-metadata.xml` was not changed or regenerated during this inventory. Any later approved OkHttp dependency addition must reconcile its checksums/signatures there as well as in the version catalog and lockfile.
+- The pairing QR schema and saved Bridge connection currently carry one `certificate_sha256` leaf-certificate fingerprint. They do not encode SPKI pins, a current/backup pair, pin-set version or overlap validity.
+- Existing tests exercise parsing and a synthetic trust-manager decision. They do not establish a full TLS handshake or platform chain/hostname behavior.
+
+The dependency inventory is static only. No Gradle resolution, dependency addition, Android build or workflow execution was performed. An implementation task must explicitly authorize the exact dependency/version and permitted source-validation path.
