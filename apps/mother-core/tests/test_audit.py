@@ -197,5 +197,22 @@ class AuditJournalTests(unittest.TestCase):
                 )
 
 
+    def test_audit_reader_applies_event_class_filter_and_row_limit(self):
+        with self.db.connection() as connection:
+            self._append_access_fixture(connection)
+            AuditJournal.append(
+                connection, event_id="evt-operation-fixture", event_class="OPERATION",
+                event_type="task.updated",
+                metadata={"actor_type": "OWNER", "actor_ref": "owner-1", "action": "task.update"},
+                occurred_at="2026-12-17T10:00:30Z",
+            )
+            rows = AuditJournal.read_events(
+                connection, actor_type="OWNER", actor_ref="owner-1",
+                start="2026-12-17T00:00:00Z", end="2026-12-18T00:00:00Z",
+                event_classes=("SECURITY",), limit=1,
+            )
+            self.assertEqual([row["event_id"] for row in rows], ["evt-access-fixture"])
+
+
 if __name__ == "__main__":
     unittest.main()
