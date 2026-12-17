@@ -71,7 +71,10 @@
     "status": "evaluated",
     "reviewed_before_implementation": true,
     "repository_review": [
-      "Reviewed the merged NotificationOutbox revocation behavior, its tests and the Owner-corrected notification gap register."
+      "Inspected NotificationOutbox.mark_revoked and current Device revocation call path on main after #982.",
+      "Verified delivery_status is changed only for the exact revoked device_id and only for pending/delivered rows whose acknowledgement_status remains pending.",
+      "Verified acknowledged obligations are not rewritten and recipient snapshots are not reassigned to replacement Device IDs.",
+      "Cross-checked revocation tests for revoked Device poll/ACK denial, terminal revocation of delivered-but-unacknowledged rows and exact recipient snapshot scoping."
     ],
     "platform_api_review": [
       "No platform API introduced."
@@ -84,6 +87,6 @@
     "selected_component": "Existing NotificationOutbox state machine and tests",
     "integration_boundary": "Documentation only.",
     "rationale": "The existing separate status fields should not be changed without an explicit terminal-state/reconciliation decision.",
-    "reviewed_at": "2026-12-17T11:19:19Z"
+    "reviewed_at": "2026-12-17T13:32:00Z"
   }
 }
