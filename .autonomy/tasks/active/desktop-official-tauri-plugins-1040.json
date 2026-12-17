@@ -24,7 +24,8 @@
     "Window State persists position, size and maximized state only; it never restores hidden/visible state, preserving close-to-tray behavior.",
     "Desktop Rust package MSRV is raised to the selected plugins' supported minimum; Fast CI, Soft CI and Tauri release workflows use the tested Rust compiler.",
     "Exact-head generated Cargo and npm lockfiles are promoted and committed.",
-    "Dependency/license and evidence ledger are updated."
+    "Dependency/license and evidence ledger are updated.",
+    "Update the trusted Desktop lockfile promotion workflow inputs to the exact verified Tauri plugin artifact and promote both regenerated lockfiles."
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/desktop-official-tauri-plugins-1040.json",
@@ -38,7 +39,8 @@
     ".github/workflows/soft-ci.yml",
     ".github/workflows/tauri-release.yml",
     "docs/dependencies/GLUE_PACK_MVP.md",
-    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md"
+    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md",
+    ".github/workflows/desktop-lockfile-baseline.yml"
   ],
   "acceptance_criteria": [
     "Rust compiler remains pinned to stable 1.100.1 in all Desktop build/release workflows; Cargo package rust-version is at least 1.94.",
@@ -49,7 +51,8 @@
     "Window State saves/restores POSITION, SIZE and MAXIMIZED only; VISIBLE is explicitly excluded so close-to-tray behavior remains unchanged.",
     "Exact-head Windows Tauri build generates npm/Cargo lockfiles; those exact artifacts are promoted and committed; npm ci and cargo build --locked pass.",
     "Rust tests cover the UI preference allowlist and reject arbitrary or sensitive keys.",
-    "Frontend tests/typecheck/build pass; license/provenance/SBOM checks pass; no other plugin or authority boundary is modified."
+    "Frontend tests/typecheck/build pass; license/provenance/SBOM checks pass; no other plugin or authority boundary is modified.",
+    "The existing trusted Desktop lockfile promotion workflow is bound to the exact successful source run, artifact ID, digest, source SHA and source branch for this plugin update; it validates manifest parity and writes only the two lockfiles."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/desktop-official-tauri-plugins-1040.json",
@@ -65,7 +68,8 @@
     ".github/workflows/soft-ci.yml",
     ".github/workflows/tauri-release.yml",
     "docs/dependencies/GLUE_PACK_MVP.md",
-    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md"
+    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md",
+    ".github/workflows/desktop-lockfile-baseline.yml"
   ],
   "forbidden_paths": [
     "apps/mother-core/**",
@@ -101,7 +105,8 @@
     "Tauri release workflow toolchain consistency",
     "npm ci",
     "cargo build --locked",
-    "license/provenance/SBOM"
+    "license/provenance/SBOM",
+    "Desktop lockfile baseline promotion workflow validates exact source run and artifact, then commits only package-lock.json and Cargo.lock."
   ],
   "data_classification": "internal",
   "external_egress": "approved_proxy_only",
@@ -113,13 +118,15 @@
       "PR #1046 upgraded the Fast CI Rust compiler to 1.100.1; Soft CI and Tauri release workflows still require alignment.",
       "The Desktop currently has no persisted navigation preference; App.tsx defaults activePage to overview.",
       "The Desktop has a custom close-to-tray handler; restoring a persisted VISIBLE flag could reopen the app hidden, so Window State must exclude VISIBLE.",
-      "The updater is already used by App.tsx and must retain signed-update verification."
+      "The updater is already used by App.tsx and must retain signed-update verification.",
+      "The existing .github/workflows/desktop-lockfile-baseline.yml is the approved main-only trusted artifact promotion path. Its input defaults were stale and must be updated to this exact source artifact before the branch push marker is emitted."
     ],
     "platform_api_review": [
       "Official Tauri Store 2.5.1 provides Rust StoreExt APIs; the WebView must not receive the generic store:default ACL.",
       "Official Window State 2.5.1 supports flags for position, size, maximized and visible; configure only position, size and maximized.",
       "Official Tauri ecosystem release catalogue lists core Tauri 2.13.1, tauri-build 2.8.1, CLI 2.13.1 and updater 2.14.1; @tauri-apps/api remains 2.13.0.",
-      "Rust 1.100.1 is above the documented minimum for the selected plugins."
+      "Rust 1.100.1 is above the documented minimum for the selected plugins.",
+      "The promotion workflow is reused unchanged in behavior; only its exact source artifact defaults are advanced. The workflow's read-only validation and narrowly scoped writer remain intact."
     ],
     "approved_dependency_review": [
       "Select tauri-plugin-store 2.5.1 and tauri-plugin-window-state 2.5.1 for concrete UI preferences and geometry.",

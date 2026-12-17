@@ -10,27 +10,27 @@ on:
         description: Successful source CI run
         required: true
         type: string
-        default: "49458677017"
+        default: "50107205804"
       artifact_id:
         description: Exact Desktop lockfile artifact ID
         required: true
         type: string
-        default: "16841801290"
+        default: "17141051989"
       artifact_digest:
         description: Exact artifact SHA-256 digest
         required: true
         type: string
-        default: "sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c"
+        default: "sha256:6830614797397e0319b10aa75da14eb0f08d94ffa604e4f9e3d9276d8963be98"
       source_sha:
         description: Exact source commit SHA
         required: true
         type: string
-        default: "0678c17a35dd1b8cd4861c89b30048c6322c0fee"
+        default: "07d0cfca0865c8d2bffcdee23be99cc65df324cf"
       source_branch:
         description: Exact source branch
         required: true
         type: string
-        default: "fix/desktop-workflow-input-context-2026-12-15"
+        default: "desktop/official-tauri-plugins-1040"
 
 permissions:
   actions: read
@@ -62,11 +62,11 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_REF: ${{ github.ref }}
           PUSH_COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id || '49458677017' }}
-          ARTIFACT_ID: ${{ inputs.artifact_id || '16841801290' }}
-          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c' }}
-          SOURCE_SHA: ${{ inputs.source_sha || '0678c17a35dd1b8cd4861c89b30048c6322c0fee' }}
-          SOURCE_BRANCH: ${{ inputs.source_branch || 'fix/desktop-workflow-input-context-2026-12-15' }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '50107205804' }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '17141051989' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:6830614797397e0319b10aa75da14eb0f08d94ffa604e4f9e3d9276d8963be98' }}
+          SOURCE_SHA: ${{ inputs.source_sha || '07d0cfca0865c8d2bffcdee23be99cc65df324cf' }}
+          SOURCE_BRANCH: ${{ inputs.source_branch || 'desktop/official-tauri-plugins-1040' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -149,11 +149,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH_SHA: ${{ needs.validate-candidate.outputs.branch_sha }}
           PR_NUMBER: ${{ needs.validate-candidate.outputs.pr_number }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id || '49458677017' }}
-          ARTIFACT_ID: ${{ inputs.artifact_id || '16841801290' }}
-          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c' }}
-          SOURCE_SHA: ${{ inputs.source_sha || '0678c17a35dd1b8cd4861c89b30048c6322c0fee' }}
-          SOURCE_BRANCH: ${{ inputs.source_branch || 'fix/desktop-workflow-input-context-2026-12-15' }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '50107205804' }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '17141051989' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:6830614797397e0319b10aa75da14eb0f08d94ffa604e4f9e3d9276d8963be98' }}
+          SOURCE_SHA: ${{ inputs.source_sha || '07d0cfca0865c8d2bffcdee23be99cc65df324cf' }}
+          SOURCE_BRANCH: ${{ inputs.source_branch || 'desktop/official-tauri-plugins-1040' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -174,8 +174,8 @@ jobs:
       - name: Download and verify the exact lockfile archive
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ inputs.artifact_id || '16841801290' }}
-          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c' }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '17141051989' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:6830614797397e0319b10aa75da14eb0f08d94ffa604e4f9e3d9276d8963be98' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -192,7 +192,7 @@ jobs:
       - name: Recheck branch and manifests; commit only the two lockfiles
         env:
           BRANCH_SHA: ${{ needs.validate-candidate.outputs.branch_sha }}
-          SOURCE_SHA: ${{ inputs.source_sha || '0678c17a35dd1b8cd4861c89b30048c6322c0fee' }}
+          SOURCE_SHA: ${{ inputs.source_sha || '07d0cfca0865c8d2bffcdee23be99cc65df324cf' }}
         shell: bash
         run: |
           set -euo pipefail
