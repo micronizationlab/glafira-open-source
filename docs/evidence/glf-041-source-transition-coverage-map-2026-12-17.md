@@ -97,3 +97,6 @@
 #1028 is the only active 041 PR in this update and must pass required-ci on its current head. PR #899 remains Draft. No other 041 PR is reported as open from this work wave.
 
 041 remains incomplete. 047 and 042 remain paused.
+
+
+#1028 is merged as documentation-only clock evidence; production time authority, rollback resistance and clock-skew policy remain open.

@@ -3,7 +3,7 @@
   "task_id": "glf-041-closeout-status-delta-008",
   "title": "GLAFIRA 041 — reconcile controlling status and source coverage after implementation wave",
   "module": "glf-041-closeout-status-delta-008",
-  "goal": "Reconcile the controlling GLAFIRA 041 residual OQ/OD assessment and source-transition coverage after PRs #1023–#1027 merged, with #1028 in the current required-ci cycle. Preserve all remaining Owner/production gates.",
+  "goal": "Reconcile the controlling GLAFIRA 041 residual OQ/OD assessment and source-transition coverage after the December 17 implementation/evidence wave through PR #1028. Record all merged evidence, superseded attempts and the remaining Owner/production gates.",
   "inputs": [
     "Current residual OQ/OD assessment",
     "Current source-transition coverage map",
@@ -15,7 +15,7 @@
   ],
   "acceptance_criteria": [
     "Record #1023, #1024, #1025, #1026 and #1027 as merged with their exact evidence scope.",
-    "Record #1028 as open on its exact current head until required-ci passes; do not pre-claim merge.",
+    "Record #1028 as merged; distinguish its docs-only clock inventory evidence from production clock-authority closure.",
     "Keep #988 closed/superseded by #994 and keep #989 as an acceptance worksheet only.",
     "Keep missing authenticated current/backup SPKI pins, canonical hostname, Device key-rotation exception/allowlist/critical grants/commit boundary, generic step-up per-action acceptance, Bridge TLS runtime saga and production authority/persistence/fencing as explicit gates.",
     "Keep 041 incomplete and 047/042 paused; do not select PostgreSQL, production authority, authority epochs, fencing or production clock."
@@ -60,7 +60,7 @@
   "priority": "P3",
   "dependencies": [
     "Merged PRs #1023–#1027",
-    "PR #1028 clock inventory update must pass required-ci on its unchanged current head",
+    "PR #1028 merged clock inventory update",
     "Bridge TLS runtime and cross-resource failure reconciliation remain separate implementation gates"
   ],
   "spec_refs": [
@@ -83,10 +83,10 @@
     "status": "evaluated",
     "reviewed_before_implementation": true,
     "repository_review": [
-      "Verified #1023–#1027 merged and reviewed their changed evidence paths.",
-      "Verified #1028 remains open with DCO complete and PR Gate/required-ci pending on its current head.",
+      "Verified #1023–#1028 merged with their exact evidence scope and checked the updated main snapshot.",
+      "Verified PR #1029 itself has DCO Check and PR Gate success on head 27007368e0a0dc8eb4bbcf8292ccb284d01d3f66 before this correction.",
       "Reconciled Device rotation, Bridge TLS Audit boundary, Owner auth transition, notification recipient/revocation and clock inventory evidence.",
-      "Confirmed 041 remains blocked by Owner/production inputs; 047/042 remain paused and #899 remains Draft."
+      "Confirmed 041 remains blocked by explicit Owner/production inputs; 047/042 remain paused and #899 remains Draft."
     ],
     "platform_api_review": [
       "No platform API introduced."
@@ -99,6 +99,6 @@
     "selected_component": "Existing residual status and source coverage documents",
     "integration_boundary": "Documentation only.",
     "rationale": "A dated delta prevents completed PRs and superseded tasks being mistaken for open work.",
-    "reviewed_at": "2026-12-17T13:39:00Z"
+    "reviewed_at": "2026-12-17T14:00:00Z"
   }
 }
