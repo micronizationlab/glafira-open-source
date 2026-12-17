@@ -1,0 +1,208 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "rust-wasm-source-catalog-1092",
+  "title": "Acquire source snapshots for Rust/Wasm plugin runtimes and component tooling",
+  "module": "portfolio-plugin-acquisition",
+  "goal": "Acquire exact source snapshots and provenance for the Rust/Wasm plugin ecosystem candidates relevant to the standalone GLAFIRA Rust plugin host. Source-only; do not compile or integrate any candidate.",
+  "inputs": [
+    "Issue #1092",
+    "Merged standalone Rust/Wasm plugin host PR #1067",
+    "Existing scripts/fetch_portfolio_source_catalog.py acquisition implementation",
+    "Official upstream GitHub repositories for Wasmtime, wasm-tools, wit-bindgen, Extism, Wasmer, wasmCloud and Tokio"
+  ],
+  "outputs": [
+    "Pinned source snapshots for seven Rust/Wasm ecosystem repositories.",
+    "Inventory of exact commit SHAs, archive SHA-256 digests/sizes, SPDX metadata, license/notice files and build manifests.",
+    "Separate source archive and small inventory artifacts for later sandbox/license/platform audit.",
+    "Self-contained bounded GitHub source acquisition script and unit tests; no dependency on another unmerged PR."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/rust-wasm-source-catalog-1092.json",
+    "experiments/rust-wasm-source-catalog/catalog.json",
+    "experiments/rust-wasm-source-catalog/README.md",
+    ".github/workflows/rust-wasm-source-catalog.yml",
+    "docs/evidence/rust-wasm-source-catalog-2026-12-17.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "scripts/fetch_rust_wasm_source_catalog.py",
+    "scripts/tests/test_fetch_rust_wasm_source_catalog.py"
+  ],
+  "acceptance_criteria": [
+    "Acquire exact default-branch commit snapshots for all seven listed repositories and record immutable commit SHAs and SHA-256 archive digests.",
+    "Record GitHub SPDX metadata and extracted license/notice/build manifests; unknown or non-standard licenses remain unknown and require manual review.",
+    "Publish a compressed source archive artifact and a separate small inventory JSON artifact.",
+    "No package is installed, compiled, executed or added to any GLAFIRA runtime dependency.",
+    "No Mother Core, Core Lite, Bridge, identity/session/permission, database or user data connection is introduced.",
+    "The catalog compares candidates only for later audit; it does not select a runtime or authorize production plugin execution."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/rust-wasm-source-catalog-1092.json",
+    "experiments/rust-wasm-source-catalog/**",
+    ".github/workflows/rust-wasm-source-catalog.yml",
+    "docs/evidence/rust-wasm-source-catalog-2026-12-17.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "scripts/fetch_rust_wasm_source_catalog.py",
+    "scripts/tests/test_fetch_rust_wasm_source_catalog.py"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1092",
+    "PR #1067 merged"
+  ],
+  "spec_refs": [
+    "Issue #1092",
+    "PR #1067",
+    "Official upstream repositories"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "Rust/Wasm source acquisition workflow",
+    "task-output validation"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "rust-wasm-source-catalog-1092-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The existing Rust/Wasm host is a separate apps/plugin-host-rs package and does not connect to Mother Core.",
+      "The current host uses Wasmtime; this acquisition adds alternative runtimes and tooling for a later comparative audit.",
+      "The generic source acquisition script already resolves default branch commit SHAs, downloads exact archives, computes SHA-256 and extracts license/notice/build metadata.",
+      "The earlier portfolio acquisition helper is not yet merged into main, so this PR uses a task-local self-contained GitHub source fetcher to remain independently valid and avoid a stacked dependency."
+    ],
+    "platform_api_review": [
+      "Use read-only GitHub API and codeload archive endpoints only.",
+      "Do not run build scripts, containers, binaries or downloaded package code."
+    ],
+    "approved_dependency_review": [
+      "Reuse scripts/fetch_portfolio_source_catalog.py; no runtime dependency is added."
+    ],
+    "external_candidates": [
+      {
+        "name": "bytecodealliance/wasmtime",
+        "upstream": "https://github.com/bytecodealliance/wasmtime",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "wasm-runtime: Bytecode Alliance Wasmtime runtime; current host engine candidate.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
+        "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
+        "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
+        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
+        "integration_effort": "Not estimated; this task only acquires source and metadata.",
+        "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
+      },
+      {
+        "name": "bytecodealliance/wasm-tools",
+        "upstream": "https://github.com/bytecodealliance/wasm-tools",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "wasm-toolchain: Official WebAssembly parser, validator, component and tooling collection.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
+        "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
+        "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
+        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
+        "integration_effort": "Not estimated; this task only acquires source and metadata.",
+        "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
+      },
+      {
+        "name": "bytecodealliance/wit-bindgen",
+        "upstream": "https://github.com/bytecodealliance/wit-bindgen",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "component-bindings: WIT bindings generator for component-model interfaces.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
+        "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
+        "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
+        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
+        "integration_effort": "Not estimated; this task only acquires source and metadata.",
+        "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
+      },
+      {
+        "name": "extism/extism",
+        "upstream": "https://github.com/extism/extism",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "wasm-plugin-framework: Extism WebAssembly plugin framework; alternative host architecture.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
+        "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
+        "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
+        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
+        "integration_effort": "Not estimated; this task only acquires source and metadata.",
+        "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
+      },
+      {
+        "name": "wasmerio/wasmer",
+        "upstream": "https://github.com/wasmerio/wasmer",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "wasm-runtime: Alternative WebAssembly runtime and component tooling.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
+        "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
+        "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
+        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
+        "integration_effort": "Not estimated; this task only acquires source and metadata.",
+        "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
+      },
+      {
+        "name": "wasmcloud/wasmCloud",
+        "upstream": "https://github.com/wasmcloud/wasmCloud",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "wasm-platform: Distributed WebAssembly application platform; broad architecture comparison only.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
+        "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
+        "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
+        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
+        "integration_effort": "Not estimated; this task only acquires source and metadata.",
+        "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
+      },
+      {
+        "name": "tokio-rs/tokio",
+        "upstream": "https://github.com/tokio-rs/tokio",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "rust-async-runtime: Rust async runtime used for comparison with the current host's execution model.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
+        "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
+        "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
+        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
+        "integration_effort": "Not estimated; this task only acquires source and metadata.",
+        "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Self-contained bounded GitHub source acquisition script scripts/fetch_rust_wasm_source_catalog.py",
+    "integration_boundary": "CI-only source acquisition artifacts. No runtime package, host, capability or Mother Core integration.",
+    "rationale": "All seven candidates are public GitHub repositories. A local standard-library fetcher avoids a dependency on another open PR while preserving exact commit/archive/license provenance.",
+    "reviewed_at": "2026-12-17T23:04:00Z",
+    "reviewed_before_implementation": true
+  }
+}
