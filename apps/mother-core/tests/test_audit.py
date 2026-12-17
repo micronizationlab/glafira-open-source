@@ -713,5 +713,41 @@ class AuditJournalTests(unittest.TestCase):
 
 
 
+    def test_purge_fails_closed_when_persisted_legal_hold_selector_is_corrupt(self):
+        with self.db.connection() as connection:
+            AuditJournal.append(
+                connection, event_id="evt-corrupt-hold-preserved", event_class="SECURITY",
+                event_type="security.test_event", metadata={"action": "test.event"},
+                occurred_at="2024-01-01T00:00:00Z",
+            )
+            AuditJournal.place_legal_hold(
+                connection, hold_id="hold-corrupt-selector",
+                selector={"event_class": "SECURITY"},
+                actor_type="OWNER", actor_ref="owner-1",
+            )
+        with self.db.connection() as connection:
+            connection.execute(
+                "UPDATE audit_legal_holds SET selector_json=? WHERE hold_id=?",
+                ('{"unsupported":"value"}', "hold-corrupt-selector"),
+            )
+        with self.assertRaisesRegex(ValueError, "unsupported fields"):
+            with self.db.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                AuditJournal.purge_expired(
+                    connection, purge_id="purge-corrupt-selector",
+                    now="2026-01-01T00:00:00Z",
+                )
+        with self.db.connection() as connection:
+            event = connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-corrupt-hold-preserved'"
+            ).fetchone()
+            trigger = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='audit_events_no_delete'"
+            ).fetchone()
+        self.assertIsNotNone(event)
+        self.assertIsNotNone(trigger)
+
+
+
 if __name__ == "__main__":
     unittest.main()
