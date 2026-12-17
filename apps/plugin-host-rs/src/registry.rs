@@ -42,7 +42,10 @@ pub fn install(source: &Path, root: &Path, trust: &HashMap<String, String>, gran
     let staging = root.join(format!(".{id}.installing"));
     let backup = root.join(format!(".{id}.previous"));
     if staging.exists() || backup.exists() { return Err("stale install transaction requires operator review".into()); }
-    copy_tree(source, &staging)?;
+    if let Err(error) = copy_tree(source, &staging) {
+        let _ = fs::remove_dir_all(&staging);
+        return Err(error);
+    }
     if let Err(error) = verify_package(&staging, trust, grants) {
         let _ = fs::remove_dir_all(&staging);
         return Err(error);
