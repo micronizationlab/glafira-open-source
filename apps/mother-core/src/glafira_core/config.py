@@ -28,7 +28,7 @@ class Settings:
     data_dir: Path
     allowed_origins: tuple[str, ...]
     bridge_host: str | None = None
-    bridge_port: int = 0
+    bridge_port: int = 8765
     tls_cert_file: Path | None = None
     tls_key_file: Path | None = None
     bridge_tls_error: str | None = None
