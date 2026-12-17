@@ -198,5 +198,21 @@ class NotificationOutboxTests(unittest.TestCase):
             )
 
 
+    def test_snapshot_normalizes_offset_timestamps_and_keeps_fixed_expiry(self):
+        created = datetime(2026, 1, 1, 5, 30, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(
+                connection, source_event_id="evt-offset-time",
+                safe_message="A security event needs review",
+                opaque_reference="opaque", created_at=created,
+            )
+            row = connection.execute(
+                "SELECT created_at,expires_at FROM notification_outbox "
+                "WHERE source_event_id='evt-offset-time' AND device_id='device-a'"
+            ).fetchone()
+            self.assertEqual(row["created_at"], "2026-01-01T00:00:00.000Z")
+            self.assertEqual(row["expires_at"], "2026-01-08T00:00:00.000Z")
+
+
 if __name__ == "__main__":
     unittest.main()
