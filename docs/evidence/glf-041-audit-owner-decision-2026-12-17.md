@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Audit owner decision packet
 
-**Decision date:** 2026-12-17  
-**Owner decision:** ACCEPTED — retention model B; legal hold A; reader role option 2; export option 2.  
+**Decision date:** 2026-12-17
+**Owner decision:** ACCEPTED — retention model B; legal hold A; reader role option 2; export option 2.
 **Scope:** Normative owner-policy record and implementation gates only. No audit writer, schema, storage or export implementation is authorized by this document.
 
 ## 1. Accepted owner decisions
