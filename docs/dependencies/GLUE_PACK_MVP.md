@@ -137,15 +137,20 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 **Supply-chain prerequisite:** Desktop npm/Cargo lockfiles remain absent from main; see #632 and #668. New Desktop plugins must wait for trusted lockfile promotion and exact MSRV/license/permission verification. Android dependency additions must update the committed Gradle lockfile and verification metadata. Core Lite additions must update both runtime/packaging locks and the license/SBOM evidence.
 
 
-## 12. Isolated plugin runtimes — 2026-12-17
+## 11.1 Portfolio acquisition — official Tauri v2 plugin source cache (2026-12-17)
 
-- **Python MCP host v1:** merged in PR #1056. Separate process/runtime; it is not a Mother Core authority adapter. Publisher trust, scoped tool exposure and worker isolation remain separate security gates.
-- **Rust/Wasm host v1:** implementation candidate in PR #1059. Wasmtime is selected only for the standalone `apps/plugin-host-rs` crate. Tauri native plugins remain compile-time linked and are not the dynamic plugin package mechanism.
-- **Runtime boundary:** no Mother Core connection, no WASI imports, no ambient filesystem/network/process access. Signed packages, SHA-256 integrity, explicit capability grant metadata, fuel and memory limits are enforced in the host.
-- **Outstanding before untrusted external publishers:** OS-level worker sandbox, adversarial integration tests, reproducible Cargo lockfile and license/SBOM closure. See issues #1060 and #1059.
-- **Desktop UI:** Owner-controlled extension catalog and lifecycle are tracked independently in #1061; do not claim Desktop plugin installation is available until that task is merged.
+**Owner direction:** acquire reusable plugins across workstreams now; do not defer discovery or source acquisition because of Stage 1/041 boundaries.
 
+- Upstream repository: [tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace), branch `v2`, pinned source revision `2f35a31883636d4522bb2e2f26d3389dd5cf0be4`.
+- Official release index: [Tauri ecosystem releases](https://v2.tauri.app/release/); official platform index: [Tauri plugin support](https://v2.tauri.app/plugin/).
+- Issue #1077 acquired all 30 official plugin crates and 27 published NPM wrappers in a separate source catalog. Artifact #17146911666 (SHA-256 `sha256:a09b48864f1c3d7044091636e8246b5d404080295e18f1a2ebfc3c3e671b2b61`, 142,958,508 bytes) contains the source cache, 720 transitive Cargo packages, 1 transitive NPM package, generated lockfiles and inventory. Direct and transitive package license metadata was complete (0 unknown entries); direct Cargo licenses are `Apache-2.0 OR MIT` and NPM licenses are `MIT OR Apache-2.0`.
+- The catalog is not a runtime dependency. It does not add plugins to the Mother Desktop Builder, alter capabilities, or connect any plugin to Mother Core authority.
+- Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
+- Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
 
-### Rust plugin host lockfile promotion automation
+## 11.2 Portfolio acquisition — Tauri community plugin source cache (2026-12-17)
 
-The trusted Rust host lockfile workflow now supports a push marker on the exact host PR branch. Source run `50109028751`, artifact `17142865794`, digest `sha256:c0abac8c6dc52f68edbacef65f1b795e863c37c2d3e65eb57ed70bf684bbc073`, source SHA `7a5abb085e098407b4fe10faa0cd2bbf5e07c284`. The marker commit is `[promote-rust-plugin-lockfiles]`; the writer revalidates the live PR and commits only `apps/plugin-host-rs/Cargo.lock`.
+- Pinned official Tauri v2 Features & Recipes community list: 51 plugin entries mapped to 48 unique public repositories; five monorepo package subpaths verified and GitLab-hosted keep-screen-on included.
+- Source-only artifact: run `50182460701`, artifact `17176520399`, SHA-256 `824dad975307e7c261ad2f91ed597f42eb804a4e3cfb47b9549bd556069781ae`, 304,013,400 bytes.
+- Nine repositories have no license file and remain `UNKNOWN`; no license is inferred. Per-repository commit, archive digest and file inventory are retained with the acquisition evidence.
+- This catalog is separate from the 30 official Tauri workspace plugin crates and 27 published NPM wrappers recorded in §11.1. It does not install, execute, select or link any plugin into GLAFIRA runtime; no capabilities or permissions are granted.
