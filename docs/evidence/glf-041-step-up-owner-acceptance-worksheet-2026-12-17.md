@@ -75,3 +75,33 @@ No default values are inferred for these fields.
 - The Device revoke 60-second proof and Owner recovery ceremony remain separate.
 - No authority, fencing, PostgreSQL or production persistence choice is made.
 - Android/Windows builds and protected paths remain untouched. PR #899 remains Draft; 047 and 042 remain paused.
+
+
+## 7. Source-grounded proof-gap reconciliation — after PR #1014
+
+**Source baseline:** main `3ae440f89e7c1415d528d82f65301dc1ac1ff981`. PR #1014's route-grounded gap register is merged. This section makes the remaining acceptance work explicit; it does not change the decision ledger.
+
+| Action | Current source facts | Owner decision still required |
+|---|---|---|
+| `device.approve` | Active Owner session; exact Device ID; IdentityStore promotes pending Device and appends identity/Audit evidence | Tier, fresh factor, freshness, TTL, one-time/replay, policy revision binding |
+| `device.permission.operations_write.change` | Active Owner session; exact Device ID and enabled flag; grant event/Audit append; changed grant invalidates active Device sessions | Enable vs revoke tier; whether permission is critical; proof factor/freshness/TTL |
+| `device.permission.projects_read.change` | Active Owner session; exact Device ID and enabled flag; grant event/Audit append; changed grant invalidates active Device sessions | Grant vs revoke tier; whether permission is critical; proof factor/freshness/TTL |
+| `device.revoke` | Existing Owner password verification and one-use proof bound to Owner session, action and Device ID; 60-second expiry | Preserve existing protocol; do not generalize its 60-second TTL |
+| `owner.recovery_key.rotate` | Active Owner session and password reauthentication in its dedicated recovery-key flow | Whether additional action-bound proof is required; do not replace the recovery ceremony |
+| `bridge.tls.stage` | Active Owner session; bind-host and certificate/private-key validation; exact staged generation returned | Tier, proof factor/freshness/TTL, audit event and generation binding |
+| `bridge.tls.activate` | Active Owner session; exact generation, host/port, listener readiness and certificate fingerprint checks | Tier, proof factor/freshness/TTL, policy revision and commit binding |
+| `bridge.tls.disable` | Active Owner session; listener must already be stopped and TLS paths unset | Tier, proof factor/freshness/TTL and audit obligation |
+| `bridge.tls.retire` | Active Owner session; exact generation passed to inactive-generation retirement | Tier, proof factor/freshness/TTL and audit obligation |
+
+### 7.1 Principal separation and policy binding
+
+- `POST /bridge/v1/operations` is a Device-principal operation route. It checks a Device bearer session and live write scope, passes Device/session identity into OperationJournal and rejects policy-version mismatch. It is not an Owner step-up route.
+- The current Owner action handlers inspected by #1014 do not expose a common action-proof envelope or explicit policy-revision argument. This is a source observation, not approval to leave the routes unchanged.
+- Existing `device.revoke` proof is bound to session/action/resource and consumed under a write transaction. Owner recovery remains a separate ceremony.
+- Listener readiness, certificate validity and inactive-generation checks are operational preconditions, not proof factors.
+
+### 7.2 Decision discipline
+
+Every undecided field in section 4 remains UNDECIDED. In particular, do not infer that `device:operations:write` is critical or that `device:projects:read` is noncritical from their names. No R0–R3 tier, proof factor, freshness window, TTL, replay rule or critical-permission classification is accepted by this appendix.
+
+**Implementation gate:** no generic step-up runtime or route migration until the Owner explicitly accepts the complete action-to-tier and action-to-proof mapping. No authority, fencing, database, production persistence, Android/Windows source/build or protected path is changed.
