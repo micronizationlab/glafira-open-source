@@ -102,11 +102,11 @@ class NotificationOutbox:
             inserted += cursor.rowcount
         return inserted
 
-    def poll_in_connection(
+    def prepare_poll_in_connection(
         self, connection: sqlite3.Connection, *, device_id: str,
         now: datetime | None = None, limit: int = 50,
     ) -> list[dict[str, str]]:
-        """Poll one exact Device using the caller's already-authenticated transaction."""
+        """Prepare pending obligations; they remain retryable until response delivery is confirmed."""
         if not isinstance(device_id, str) or not device_id or not 1 <= limit <= 100:
             raise ValueError("invalid Device or poll limit")
         current = now or _now()
@@ -126,7 +126,7 @@ class NotificationOutbox:
         )
         rows = connection.execute(
             """SELECT obligation_id,safe_message,opaque_reference,attempt_count FROM notification_outbox
-               WHERE device_id=? AND delivery_status IN ('pending','delivered')
+               WHERE device_id=? AND delivery_status='pending'
                  AND acknowledgement_status='pending' AND next_attempt_at<=? AND expires_at>?
                ORDER BY created_at, obligation_id LIMIT ?""",
             (device_id, stamp, stamp, limit),
@@ -141,11 +141,10 @@ class NotificationOutbox:
             next_at = _stamp(current + timedelta(seconds=delay))
             connection.execute(
                 """UPDATE notification_outbox
-                   SET delivery_status='delivered', delivered_at=?,
-                       attempt_count=attempt_count+1, next_attempt_at=?
+                   SET attempt_count=attempt_count+1, next_attempt_at=?
                    WHERE obligation_id=? AND device_id=? AND acknowledgement_status='pending'
-                     AND delivery_status IN ('pending','delivered')""",
-                (stamp, next_at, row["obligation_id"], device_id),
+                     AND delivery_status='pending' AND expires_at>?""",
+                (next_at, row["obligation_id"], device_id, stamp),
             )
             result.append({
                 "obligation_id": row["obligation_id"],
@@ -153,6 +152,47 @@ class NotificationOutbox:
                 "opaque_reference": row["opaque_reference"],
             })
         return result
+
+    @staticmethod
+    def mark_delivered_in_connection(
+        connection: sqlite3.Connection, *, device_id: str,
+        obligation_ids: list[str], delivered_at: datetime | None = None,
+    ) -> int:
+        if not isinstance(device_id, str) or not device_id:
+            raise ValueError("invalid Device identity")
+        if not isinstance(obligation_ids, list) or len(obligation_ids) > 100 or any(
+            not isinstance(item, str) or not item or len(item) > 128 for item in obligation_ids
+        ):
+            raise ValueError("invalid notification obligation identities")
+        if not obligation_ids:
+            return 0
+        stamp = _stamp(delivered_at or _now())
+        NotificationOutbox.ensure_schema(connection)
+        placeholders = ",".join("?" for _ in obligation_ids)
+        cursor = connection.execute(
+            f"""UPDATE notification_outbox SET delivery_status='delivered', delivered_at=?
+                WHERE device_id=? AND obligation_id IN ({placeholders})
+                  AND delivery_status='pending' AND acknowledgement_status='pending'
+                  AND expires_at>?
+                  AND EXISTS (SELECT 1 FROM trusted_devices WHERE device_id=? AND status='trusted')""",
+            (stamp, device_id, *obligation_ids, stamp, device_id),
+        )
+        return cursor.rowcount
+
+    def poll_in_connection(
+        self, connection: sqlite3.Connection, *, device_id: str,
+        now: datetime | None = None, limit: int = 50,
+    ) -> list[dict[str, str]]:
+        """Synchronous Core Lite poll wrapper: a returned response is treated as delivered."""
+        items = self.prepare_poll_in_connection(
+            connection, device_id=device_id, now=now, limit=limit,
+        )
+        self.mark_delivered_in_connection(
+            connection, device_id=device_id,
+            obligation_ids=[item["obligation_id"] for item in items],
+            delivered_at=now,
+        )
+        return items
 
     def poll(self, *, device_id: str, now: datetime | None = None, limit: int = 50) -> list[dict[str, str]]:
         with self.database.connection() as connection:
