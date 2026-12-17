@@ -417,10 +417,12 @@ class AuditJournal:
         try:
             connection.execute("DROP TRIGGER audit_events_no_delete")
             for event_id in purge_ids:
-                connection.execute(
+                deleted = connection.execute(
                     "DELETE FROM audit_events WHERE event_id=? AND retention_until<=?",
                     (event_id, stamp),
                 )
+                if deleted.rowcount != 1:
+                    raise RuntimeError("Audit purge target changed inside the caller transaction")
             connection.execute("""CREATE TRIGGER audit_events_no_delete
                 BEFORE DELETE ON audit_events
                 BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END""")
