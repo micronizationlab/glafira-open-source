@@ -99,7 +99,7 @@
     ],
     "external_candidates": [],
     "decision": "no_new_code",
-    "selected_component": null,
+    "selected_component": "None — intake-only candidate; no component or dependency selected",
     "integration_boundary": "Documentation only; future implementation requires a separate task and explicit owner decisions on time authority and skew policy.",
     "rationale": "The new requirement is a cross-cutting contract gap, not a need for another date/time library. Existing UTC and monotonic APIs can be evaluated later after policy decisions.",
     "reviewed_at": "2026-12-17T09:42:00Z"
