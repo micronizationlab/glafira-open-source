@@ -135,3 +135,15 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 **Immediate reuse:** keep the existing Tauri updater, FastAPI/Pydantic, Argon2/cryptography, Compose/ZXing, Android JobScheduler, GLAFIRA operation outbox and llama.cpp adapter. Do not add a package only to make the dependency list look fuller.
 
 **Supply-chain prerequisite:** Desktop npm/Cargo lockfiles remain absent from main; see #632 and #668. New Desktop plugins must wait for trusted lockfile promotion and exact MSRV/license/permission verification. Android dependency additions must update the committed Gradle lockfile and verification metadata. Core Lite additions must update both runtime/packaging locks and the license/SBOM evidence.
+
+
+## 11.1 Portfolio acquisition — official Tauri v2 plugin source cache (2026-12-17)
+
+**Owner direction:** acquire reusable plugins across workstreams now; do not defer discovery or source acquisition because of Stage 1/041 boundaries.
+
+- Upstream repository: [tauri-apps/plugins-workspace](https://github.com/tauri-apps/plugins-workspace), branch `v2`, pinned source revision `2f35a31883636d4522bb2e2f26d3389dd5cf0be4`.
+- Official release index: [Tauri ecosystem releases](https://v2.tauri.app/release/); official platform index: [Tauri plugin support](https://v2.tauri.app/plugin/).
+- Issue #1077 acquires all 30 official plugin crates and every published NPM wrapper in a separate source catalog. The package source graph is downloaded and retained as a CI artifact for later license, compatibility, platform and integration audit.
+- The catalog is not a runtime dependency. It does not add plugins to the Mother Desktop Builder, alter capabilities, or connect any plugin to Mother Core authority.
+- Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
+- Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
