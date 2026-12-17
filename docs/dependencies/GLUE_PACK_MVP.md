@@ -123,3 +123,14 @@ A package appearing in a lockfile, SBOM or ADR is not proof that its runtime int
 - [Android outbox store](../../apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxStore.kt)
 - [Issue #314 — Android instrumentation](https://github.com/micronizationlab/glafira-open-source/issues/314)
 - [Issue #518 — Android storage security](https://github.com/micronizationlab/glafira-open-source/issues/518)
+
+
+## 11. Reuse-first component review — 2026-12-17
+
+The detailed source-backed review, license notes, exact compatibility blockers, adoption decisions and next-stage backlog are maintained in [Reuse-first component decisions and next-stage backlog](REUSE_FIRST_COMPONENT_DECISIONS_2026-12-17.md).
+
+**Current Stage 1 result:** no new third-party runtime dependency is approved by this review. Existing native/platform components already cover the active requirements where they fit. The principal candidates (SyncForge, WorkManager, Room, OkHttp CertificatePinner, py_webauthn, PyCasbin, OpenTelemetry and Tauri Stronghold/Notification/Store/WebSocket) are either not semantically equivalent to GLAFIRA's current contracts, require unresolved Owner inputs, duplicate native APIs, or are blocked by Desktop lockfile/toolchain prerequisites.
+
+**Immediate reuse:** keep the existing Tauri updater, FastAPI/Pydantic, Argon2/cryptography, Compose/ZXing, Android JobScheduler, GLAFIRA operation outbox and llama.cpp adapter. Do not add a package only to make the dependency list look fuller.
+
+**Supply-chain prerequisite:** Desktop npm/Cargo lockfiles remain absent from main; see #632 and #668. New Desktop plugins must wait for trusted lockfile promotion and exact MSRV/license/permission verification. Android dependency additions must update the committed Gradle lockfile and verification metadata. Core Lite additions must update both runtime/packaging locks and the license/SBOM evidence.
