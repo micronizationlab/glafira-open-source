@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-device-authority-audit-integration-002",
+  "title": "GLAFIRA 041 — audit Device claim, approval, grants and revocation",
+  "module": "core-lite-device-authority-audit-integration",
+  "goal": "Integrate the Core Lite AuditJournal into Device claim, Owner approval, capability grant/revoke and Device revocation transitions in the existing local transaction.",
+  "inputs": [
+    "Owner Audit policy PR #923",
+    "AuditJournal PR #931",
+    "Source-transition inventory PR #946",
+    "Current IdentityStore and Device transition tests"
+  ],
+  "outputs": [
+    "IdentityStore source integration and tests proving audit append failure rolls back the source transition."
+  ],
+  "acceptance_criteria": [
+    "Append one bounded AuditJournal event for Device claim, approval, operation-write grant/revoke, shared-read grant/revoke and Device revoke.",
+    "Use SECURITY for Device claim and AUTHORITY for Owner trust/grant/revoke transitions.",
+    "Use stable unique event IDs derived from append-only source event row IDs.",
+    "Use only allowlisted metadata; no tokens, keys, fingerprints, proofs or payloads.",
+    "Audit append shares the existing SQLite transaction; failure rolls back source transition and yields no success.",
+    "Test event correspondence and injected append failure rollback.",
+    "Do not integrate notification recipients or infer notification mappings."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-device-authority-audit-integration-002.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/tests/test_identity_api.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**/android/**",
+    "apps/**/windows/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-device-authority-audit-integration-002.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/tests/test_identity_api.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Owner Audit policy PR #923",
+    "AuditJournal PR #931",
+    "Source inventory PR #946"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-source-transition-audit-notifications-inventory-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-device-authority-audit-integration-002-v1",
+  "approval_reason": "Owner authorized autonomous parallel completion of 041. This task integrates the accepted Audit helper with existing Core Lite Device authority transitions; production authority/persistence remains untouched.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reused AuditJournal.append and existing append-only IdentityStore event rows.",
+      "Verified Device claim, approval, grant changes and revoke use existing local SQLite transactions.",
+      "Reviewed allowed metadata and confirmed no secret/key material is required."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing internal AuditJournal and Core Lite Database abstraction",
+        "upstream": "internal: apps/mother-core/src/glafira_core/audit.py and apps/mother-core/src/glafira_core/database.py",
+        "version": "main@298978b5b669786600d7647cbb53764d61ea915f",
+        "evidence": "The merged AuditJournal already supplies append-only records, metadata allowlisting, retention deadlines and Owner-only legal-hold placement, but has no reader grants or export API.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party source copied.",
+        "maintenance_security": "Python standard library sqlite3/json/uuid; bounded role and field allowlists; no new dependency.",
+        "platform_compatibility": "Existing Mother Core Python 3.12 Core Lite runtime.",
+        "resource_impact": "Bounded indexed audit reads capped at 1000 rows and bounded JSON export; no background worker or external service.",
+        "architecture_data_boundary_fit": "Core Lite dev/test only; caller must supply verified principal claims; no production persistence or authority claim.",
+        "integration_effort": "Extend the existing AuditJournal with grant/revocation, bounded read and redacted export methods.",
+        "migration_exit": "Replace or migrate only after a separately approved production persistence/authentication contract."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "AuditJournal.append + IdentityStore",
+    "integration_boundary": "Core Lite only; append shares existing SQLite connection and transaction. No production atomicity claim.",
+    "rationale": "The source inventory found no direct AuditJournal calls at these transition seams; stable source event row IDs provide unique audit IDs.",
+    "reviewed_at": "2026-12-17T10:39:00Z"
+  }
+}
