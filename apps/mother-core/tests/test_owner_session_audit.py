@@ -43,6 +43,9 @@ class OwnerSessionAuditTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(row["event_class"], "AUTHORITY")
         self.assertEqual(row["event_type"], "owner.initialized")
+        metadata = json.loads(row["metadata_json"])
+        self.assertEqual(metadata["action"], "owner.setup")
+        self.assertNotIn("recovery", row["metadata_json"].lower())
 
     def test_password_login_and_logout_fail_closed_on_audit_append(self) -> None:
         self.store.setup_owner(_PASSWORD)
