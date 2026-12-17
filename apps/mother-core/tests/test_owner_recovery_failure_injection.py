@@ -225,6 +225,17 @@ class OwnerRecoveryFailureInjectionTests(unittest.TestCase):
                     "SELECT value FROM core_metadata WHERE key='owner_recovery_challenge'"
                 ).fetchone()
             self.assertIsNone(old_challenge)
+            recovery_hash = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+            start_event_id = f"owner-recovery-start:{recovery_hash}"
+            with self.database.connection() as connection:
+                self.assertEqual(connection.execute(
+                    "SELECT COUNT(*) FROM audit_events WHERE event_id=?",
+                    (start_event_id,),
+                ).fetchone()[0], 1)
+                self.assertEqual(connection.execute(
+                    "SELECT COUNT(*) FROM notification_event_snapshots WHERE source_event_id=?",
+                    (start_event_id,),
+                ).fetchone()[0], 1)
 
     def test_committed_completion_replay_is_stable_after_lost_response(self) -> None:
         recovery_id = "4" * 32
