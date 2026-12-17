@@ -95,7 +95,23 @@
     "approved_dependency_review": [
       "No dependency introduced."
     ],
-    "external_candidates": [],
+    "external_candidates": [
+      {
+        "name": "Existing internal NotificationOutbox.mark_revoked helper",
+        "upstream": "internal: apps/mother-core/src/glafira_core/notifications.py",
+        "version": "main@91dbbf050cbe8d165b7cabe04d44f703cf48b542",
+        "evidence": "The existing helper updates only pending/delivered unacknowledged obligations for the supplied Device ID and preserves the separate acknowledgement status.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party source copied.",
+        "maintenance_security": "Python standard library sqlite3/datetime; parameterized Device-scoped update; no new dependency.",
+        "platform_compatibility": "Existing Mother Core Python 3.12 Core Lite runtime.",
+        "resource_impact": "One indexed UPDATE per Device revocation; no worker or external service.",
+        "architecture_data_boundary_fit": "Core Lite caller-owned SQLite transaction only; no production authority or persistence claim.",
+        "integration_effort": "Invoke the existing helper from the existing revoke_device transaction using its exact UTC timestamp.",
+        "migration_exit": "Keep the helper as an internal transaction-scoped primitive; any production persistence migration requires a separate approved contract."
+      }
+    ],
     "decision": "adapt",
     "selected_component": "Existing IdentityStore.revoke_device and NotificationOutbox.mark_revoked",
     "integration_boundary": "Core Lite SQLite transaction only; no production durability or authority claim.",
