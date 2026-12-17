@@ -1,7 +1,9 @@
+import json
 import unittest
+from pathlib import Path
 from pathlib import PurePosixPath
 
-from fetch_tauri_community_plugin_sources import (
+from scripts.fetch_tauri_community_plugin_sources import (
     canonical_repository_url,
     metadata_kind,
     parse_default_head,
@@ -43,6 +45,14 @@ class SourceCatalogTests(unittest.TestCase):
     def test_missing_symref_fails_closed(self):
         with self.assertRaises(ValueError):
             parse_default_head("0123456789abcdef0123456789abcdef01234567\tHEAD\n")
+
+    def test_catalog_has_exact_official_entry_and_deduplicated_repo_counts(self):
+        catalog_path = Path("experiments/tauri-community-plugin-catalog/catalog.json")
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        self.assertEqual(catalog["entry_count"], 51)
+        self.assertEqual(len(catalog["entries"]), 51)
+        self.assertEqual(catalog["unique_repository_count"], 48)
+        self.assertEqual(len({entry["repository_url"] for entry in catalog["entries"]}), 48)
 
     def test_metadata_classification(self):
         self.assertEqual(metadata_kind(PurePosixPath("LICENSE-MIT")), "license")

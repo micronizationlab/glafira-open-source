@@ -88,7 +88,7 @@ def parse_default_head(output: str) -> tuple[str, str]:
 def metadata_kind(path: PurePosixPath) -> str | None:
     name = path.name
     upper = name.upper()
-    if any(upper == prefix or upper.startswith(prefix + ".") or upper.startswith(prefix + "_") for prefix in LICENSE_PREFIXES):
+    if any(upper == prefix or upper.startswith(prefix + ".") or upper.startswith(prefix + "_") or upper.startswith(prefix + "-") for prefix in LICENSE_PREFIXES):
         return "license"
     if name in MANIFEST_NAMES:
         return "manifest"
