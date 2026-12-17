@@ -1,0 +1,136 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "core-lite-python-31411-runtime-1042",
+  "title": "Upgrade the packaged Core Lite runtime to CPython 3.14.11",
+  "module": "core-lite-runtime",
+  "goal": "Move the Windows Core Lite runtime and its reproducible build/test instructions from Python 3.12.10 to CPython 3.14.11. Preserve pinned dependency versions and SHA-256 verification; update only artifact hashes if the Python 3.14 resolver selects an artifact not already covered.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #1042",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/packaging-requirements.lock",
+    "apps/mother-core/README.md",
+    ".github/workflows/mother-core-windows.yml",
+    ".github/workflows/fast-ci.yml",
+    "docs/architecture/PRODUCT_TOPOLOGY.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md",
+    "Python 3.14.11 official release metadata"
+  ],
+  "outputs": [
+    "Core Lite project requires-python range updated to Python 3.14",
+    "Windows Core Lite build/test workflow pinned to Python 3.14.11",
+    "Developer instructions and current component/runtime records updated",
+    "Hash-locked runtime and packaging installs, Core Lite tests, wheel and frozen executable validated on Windows"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/core-lite-python-31411-runtime-1042.json",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "apps/mother-core/pyproject.toml",
+    ".github/workflows/mother-core-windows.yml",
+    ".github/workflows/fast-ci.yml",
+    "apps/mother-core/README.md",
+    "docs/architecture/PRODUCT_TOPOLOGY.md",
+    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md"
+  ],
+  "acceptance_criteria": [
+    "Core Lite pyproject declares requires-python >=3.14,<3.15.",
+    "Windows Core Lite tests and Desktop's bundled Core Lite build use exact CPython 3.14.11; the Fast CI Core Lite wheel/test job and Mother Core Windows packaging job are both updated.",
+    "The selected CPython 3.14.11 runtime is entered in GLUE_PACK_MVP.md before implementation commits.",
+    "Existing runtime and packaging dependency pins remain unchanged unless Python 3.14 wheel/hash incompatibility is demonstrated; every changed artifact hash is verified from PyPI.",
+    "pip installs both requirements.lock and packaging-requirements.lock with --require-hashes; pip check passes.",
+    "Core Lite unit/regression tests, compileall, wheel build and frozen Windows executable smoke test pass on the exact PR head SHA.",
+    "README and current Core Lite topology/component evidence no longer claim Python 3.12 is the active runtime.",
+    "No Python 3.15 migration, Mother Core behavior/API/database change, Android or Desktop Rust change."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-lite-python-31411-runtime-1042.json",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "apps/mother-core/pyproject.toml",
+    ".github/workflows/mother-core-windows.yml",
+    ".github/workflows/fast-ci.yml",
+    "apps/mother-core/README.md",
+    "docs/architecture/PRODUCT_TOPOLOGY.md",
+    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/packaging-requirements.lock"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/mother-core/src/**",
+    "apps/mother-core/tests/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1042",
+    "Current Core Lite runtime and packaging locks"
+  ],
+  "spec_refs": [
+    "Issue #1042",
+    "https://www.python.org/downloads/release/python-31411/",
+    "https://www.pyinstaller.org/en/latest/CHANGES.html",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "required-ci",
+    "Fast CI Core Lite wheel and unit tests on Python 3.14.11",
+    "Mother Core Windows: pip --require-hashes, pip check, Core Lite tests, wheel build, PyInstaller frozen executable smoke test"
+  ],
+  "data_classification": "public",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "core-lite-python-31411-runtime-1042-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Current Core Lite pyproject requires Python >=3.12,<3.13 and the Windows workflows pin Python 3.12.10 for Core Lite test/build and Desktop packaging.",
+      "Core Lite README instructs py -3.12 and current product topology/component register records Python 3.12.",
+      "requirements.lock and packaging-requirements.lock already pin runtime/build dependencies with SHA-256; no dependency version update is needed unless Python 3.14 wheel resolution proves otherwise.",
+      "The Core Lite runtime is bundled into the Windows Desktop artifact, so both the Fast CI Core Lite job and Mother Core Windows packaging job must move together."
+    ],
+    "platform_api_review": [
+      "CPython 3.14.11 is the current stable Windows installer release; the 3.12 and 3.13 security-only point releases are source-only.",
+      "FastAPI/Pydantic/Uvicorn and cryptography/argon2-cffi have published Python 3.14 support; PyInstaller 6.22.3 supports Python versions below 3.16.",
+      "The existing Core Lite code uses standard Python APIs available in 3.14; Windows CI is the compatibility authority."
+    ],
+    "approved_dependency_review": [
+      "No third-party dependency is added or upgraded in this task.",
+      "Preserve all current pins and require hashes; update only artifact hashes when the exact Python 3.14 wheel is not already represented."
+    ],
+    "external_candidates": [
+      {
+        "name": "CPython",
+        "upstream": "https://github.com/python/cpython",
+        "version": "3.14.11",
+        "evidence": "Official Python.org release metadata dated 2026-12-08 lists Python 3.14.11 and Windows x64 installer availability.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Python Software Foundation License Version 2; source and Windows installer are official CPython release artifacts.",
+        "maintenance_security": "Current stable CPython release line with regular security/bugfix maintenance; exact 3.14.11 CI pin provides reproducibility.",
+        "platform_compatibility": "Official Windows x64 installer available; runtime dependency compatibility is validated by the Windows Core Lite build job.",
+        "resource_impact": "No additional service or runtime dependency; interpreter is bundled in the existing onedir Core Lite package.",
+        "architecture_data_boundary_fit": "Interpreter-only migration; preserves Core Lite authority, local SQLite ownership, API boundaries and offline behavior.",
+        "integration_effort": "Update requires-python, Fast CI and Windows packaging interpreter pins, developer instructions and runtime block records; retain and validate existing hash locks.",
+        "migration_exit": "Revert interpreter pins and requires-python to Python 3.12.10 if a required package lacks a verified wheel or runtime regression is found; no data migration."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "CPython 3.14.11",
+    "integration_boundary": "Python interpreter version metadata and Windows CI/build environments only; no Core Lite source behavior or authority changes.",
+    "rationale": "Python 3.12.10 is the last 3.12 Windows installer while newer 3.12 security releases are source-only. Python 3.14.11 is the current stable Windows installer and the pinned Core Lite dependencies have published 3.14 support. A Windows hash-locked build/test is required before accepting the runtime baseline.",
+    "reviewed_at": "2026-12-17T00:00:00Z",
+    "reviewed_before_implementation": true
+  }
+}
