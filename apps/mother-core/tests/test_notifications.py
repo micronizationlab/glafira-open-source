@@ -397,7 +397,11 @@ class NotificationOutboxTests(unittest.TestCase):
             count = connection.execute(
                 "SELECT COUNT(*) FROM notification_outbox WHERE source_event_id='evt-no-recipients-at-commit'"
             ).fetchone()[0]
+            marker_count = connection.execute(
+                "SELECT COUNT(*) FROM notification_event_snapshots WHERE source_event_id='evt-no-recipients-at-commit'"
+            ).fetchone()[0]
             self.assertEqual(count, 0)
+            self.assertEqual(marker_count, 1)
 
 
 
