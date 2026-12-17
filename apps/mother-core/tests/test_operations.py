@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from pathlib import Path
 
@@ -349,6 +350,133 @@ class OperationJournalTests(unittest.TestCase):
         self.assertEqual(result.status, "quarantined")
         self.assertEqual(result.failure_code, "permission_revoked")
         self.assertEqual(handler_calls, [])
+
+
+    def test_apply_rejects_expired_absolute_device_session_with_live_short_ttl(self) -> None:
+        device_id = "device-0123456789ABCDEF"
+        session_id = "s_ABCDEFGHIJKLMNOPQRSTUVWX"
+        now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+        created_at = operations_module._stamp(now - timedelta(days=7))
+        expires_at = operations_module._stamp(now + timedelta(hours=1))
+        absolute_expires_at = operations_module._stamp(now - timedelta(seconds=1))
+        token_hash = hashlib.sha256(b"expired-family-token").hexdigest()
+        with self.database.connection() as connection:
+            connection.execute(
+                """INSERT INTO owner_credentials(
+                       singleton_id, password_hash, created_at, updated_at
+                   ) VALUES (1, 'test-only-verifier', ?, ?)""",
+                (created_at, created_at),
+            )
+            connection.execute(
+                """INSERT INTO trusted_devices(
+                       device_id, device_name, public_key, key_fingerprint,
+                       status, created_at, approved_at
+                   ) VALUES (?, 'test device', 'test-public-key', 'test-fingerprint',
+                             'trusted', ?, ?)""",
+                (device_id, created_at, created_at),
+            )
+            connection.execute(
+                """INSERT INTO device_sessions(
+                       session_id, owner_id, device_id, token_hash, scopes_json,
+                       created_at, expires_at, absolute_expires_at
+                   ) VALUES (?, 1, ?, ?, '["device:operations:write"]', ?, ?, ?)""",
+                (session_id, device_id, token_hash, created_at, expires_at, absolute_expires_at),
+            )
+            connection.execute(
+                """INSERT INTO device_operation_grants(device_id, granted_at, revoked_at)
+                   VALUES (?, ?, NULL)""",
+                (device_id, created_at),
+            )
+
+        operation = self.record(
+            operation_id="op-expired-absolute-family",
+            idempotency_key="idem-expired-absolute-family",
+            owner_id="1",
+            device_id=device_id,
+            session_id=session_id,
+        )
+        handler_calls = []
+        with patch.object(operations_module, "_now", return_value=now):
+            result = self.journal.apply(
+                operation.operation_id,
+                lambda connection, record: handler_calls.append(record.operation_id) or {"applied": True},
+                require_device_write_grant=True,
+                authorized_session_id=session_id,
+            )
+        self.assertEqual(result.status, "quarantined")
+        self.assertEqual(result.failure_code, "permission_revoked")
+        self.assertEqual(handler_calls, [])
+        self.assertIsNone(result.result)
+        self.assertIsNone(result.committed_at)
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT result_json, committed_at FROM operation_log WHERE operation_id=?",
+                (operation.operation_id,),
+            ).fetchone()
+        self.assertIsNone(row["result_json"])
+        self.assertIsNone(row["committed_at"])
+
+    def test_apply_fails_closed_for_missing_or_invalid_absolute_device_deadline(self) -> None:
+        device_id = "device-0123456789ABCDEF"
+        now = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
+        created_at = operations_module._stamp(now - timedelta(days=1))
+        expires_at = operations_module._stamp(now + timedelta(hours=1))
+        invalid_deadlines = (None, "", "not-a-timestamp", "2026-12-18T00:00:00")
+        with self.database.connection() as connection:
+            connection.execute(
+                """INSERT INTO owner_credentials(
+                       singleton_id, password_hash, created_at, updated_at
+                   ) VALUES (1, 'test-only-verifier', ?, ?)""",
+                (created_at, created_at),
+            )
+            connection.execute(
+                """INSERT INTO trusted_devices(
+                       device_id, device_name, public_key, key_fingerprint,
+                       status, created_at, approved_at
+                   ) VALUES (?, 'test device', 'test-public-key', 'test-fingerprint',
+                             'trusted', ?, ?)""",
+                (device_id, created_at, created_at),
+            )
+            connection.execute(
+                """INSERT INTO device_operation_grants(device_id, granted_at, revoked_at)
+                   VALUES (?, ?, NULL)""",
+                (device_id, created_at),
+            )
+            for index, deadline in enumerate(invalid_deadlines):
+                session_id = "s_" + chr(ord("A") + index) * 24
+                token_hash = hashlib.sha256(f"invalid-deadline-{index}".encode()).hexdigest()
+                connection.execute(
+                    """INSERT INTO device_sessions(
+                           session_id, owner_id, device_id, token_hash, scopes_json,
+                           created_at, expires_at, absolute_expires_at
+                       ) VALUES (?, 1, ?, ?, '["device:operations:write"]', ?, ?, ?)""",
+                    (session_id, device_id, token_hash, created_at, expires_at, deadline),
+                )
+
+        for index, _deadline in enumerate(invalid_deadlines):
+            session_id = "s_" + chr(ord("A") + index) * 24
+            operation = self.record(
+                operation_id=f"op-invalid-absolute-{index}",
+                idempotency_key=f"idem-invalid-absolute-{index}",
+                owner_id="1",
+                device_id=device_id,
+                session_id=session_id,
+            )
+            handler_calls = []
+            with self.subTest(deadline=_deadline), patch.object(
+                operations_module, "_now", return_value=now
+            ):
+                result = self.journal.apply(
+                    operation.operation_id,
+                    lambda connection, record: handler_calls.append(record.operation_id) or {"applied": True},
+                    require_device_write_grant=True,
+                    authorized_session_id=session_id,
+                )
+            self.assertEqual(result.status, "quarantined")
+            self.assertEqual(result.failure_code, "permission_revoked")
+            self.assertEqual(handler_calls, [])
+            self.assertIsNone(result.result)
+            self.assertIsNone(result.committed_at)
 
     def test_operation_captures_current_policy_revision(self) -> None:
         operation = self.record()

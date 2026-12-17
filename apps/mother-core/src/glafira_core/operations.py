@@ -199,16 +199,27 @@ class OperationJournal:
     ) -> bool:
         """Revalidate the exact device session and owner grant inside the write transaction."""
         row = connection.execute(
-            """SELECT s.scopes_json
+            """SELECT s.scopes_json, s.absolute_expires_at
                FROM device_sessions s
                JOIN trusted_devices d ON d.device_id=s.device_id
                JOIN device_operation_grants g ON g.device_id=d.device_id
                WHERE s.session_id=? AND s.device_id=? AND s.owner_id=?
                  AND s.revoked_at IS NULL AND s.expires_at > ?
+                 AND s.absolute_expires_at IS NOT NULL AND s.absolute_expires_at != ''
                  AND d.status='trusted' AND g.revoked_at IS NULL""",
             (session_id, device_id, owner_id, _stamp(now)),
         ).fetchone()
-        if row is None:
+        if row is None or now.tzinfo is None or now.utcoffset() is None:
+            return False
+        try:
+            absolute_expiry = datetime.fromisoformat(
+                str(row["absolute_expires_at"]).replace("Z", "+00:00")
+            )
+        except (TypeError, ValueError, OverflowError):
+            return False
+        if absolute_expiry.tzinfo is None or absolute_expiry.utcoffset() is None:
+            return False
+        if absolute_expiry <= now:
             return False
         try:
             scopes = json.loads(str(row["scopes_json"]))
