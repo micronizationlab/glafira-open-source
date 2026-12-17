@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-residual-status-delta-002",
+  "title": "GLAFIRA 041 — reconcile residual OQ/OD assessment with current merged evidence",
+  "module": "041-residual-evidence-reconciliation",
+  "goal": "Append a controlling evidence delta to the GLAFIRA 041 residual OQ/OD assessment reflecting the latest merged PRs and active implementation gates. Preserve all unresolved authority, fencing, production persistence, TLS pin and device-key rotation boundaries.",
+  "inputs": [
+    "Current residual OQ/OD assessment on main",
+    "Merged PRs #925, #926, #930, #931, #933, #934, #935, #936 and #939",
+    "Open implementation PRs #932, #937 and #940",
+    "Owner decisions and prohibitions recorded in the 2026-12-17 project instructions"
+  ],
+  "outputs": [
+    "One dated controlling status delta distinguishing merged Core Lite evidence, active PRs and blocked architecture decisions."
+  ],
+  "acceptance_criteria": [
+    "Update audit status to distinguish the merged Core Lite writer from still-open reader/export, hold lifecycle and failure-injection evidence.",
+    "Update notification status to distinguish the fixed Owner policy and in-progress Core Lite outbox implementation from not-yet-merged failure tests.",
+    "Record the merged route inventory as evidence only; do not claim the candidate step-up mapping or proof contract is accepted.",
+    "Record device key rotation and TLS as blocked by their explicit prerequisites; do not select authority, persistence, fencing, SPKI values or run Android/Windows builds.",
+    "Keep PR #899 Draft and 047/042 paused; preserve all prohibited project boundaries.",
+    "State clearly that 041 remains incomplete until the remaining required implementation/proof gates are satisfied."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-residual-status-delta-002.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-residual-status-delta-002.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner decision packets in PR #923",
+    "Merged Audit writer and evidence PRs #931, #935, #936",
+    "Current active PR heads #932, #937 and #940"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-residual-status-delta-002-v1",
+  "approval_reason": "Owner directed autonomous completion of 041, parallel work and explicit preservation of unresolved architecture boundaries. This task updates the evidence register only and makes no new architecture or policy decision.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed the complete current residual OQ/OD assessment and identified stale historical status text that requires a dated controlling delta.",
+      "Verified the merged and open PR evidence against live GitHub PR state and source heads.",
+      "Cross-checked the Owner Audit and Notifications policy packets and the device-key/TLS implementation plans."
+    ],
+    "platform_api_review": [
+      "No platform API introduced; documentation-only reconciliation."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing residual OQ/OD evidence register",
+    "integration_boundary": "Documentation only; no runtime, architecture decision or policy change.",
+    "rationale": "A dated controlling delta prevents historical open/closed statements from being mistaken for the current state while retaining the audit trail of earlier assessments.",
+    "reviewed_at": "2026-12-17T10:05:00Z"
+  }
+}
