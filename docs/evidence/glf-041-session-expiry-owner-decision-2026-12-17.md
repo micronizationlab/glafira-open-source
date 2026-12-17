@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Session absolute-expiry owner decision packet
 
-**Decision date:** 2026-12-17  
-**Owner decision:** ACCEPTED — hard seven-day absolute ceiling; renewal does not extend the absolute lifetime.  
+**Decision date:** 2026-12-17
+**Owner decision:** ACCEPTED — hard seven-day absolute ceiling; renewal does not extend the absolute lifetime.
 **Scope:** Session lifetime contract and implementation proof plan. No runtime or schema change is authorized here.
 
 ## 1. Accepted policy
