@@ -80,8 +80,10 @@
     "status": "evaluated",
     "reviewed_before_implementation": true,
     "repository_review": [
-      "Compared merged gap register against the accepted Owner notification decision and the notification obligation contract.",
-      "Verified recovery start/completion active-Device snapshot rule and exact Device polling/ACK restrictions."
+      "Compared the stale recipient gap register with the Owner-accepted notification policy, merged #964 recovery notification integration, #979 Device-bound polling/ACK, #982 revocation cleanup and #1025 source reconciliation.",
+      "Verified only Owner recovery start/completion are accepted notification source families in the current Owner packet; no other event family is silently added.",
+      "Verified recipient snapshot is the trusted Device set at source-event time, and polling/ACK remain bound to the exact snapshotted Device ID.",
+      "Verified revocation terminalizes pending/delivered unacknowledged obligations for the exact Device without redirecting or acknowledging them."
     ],
     "platform_api_review": [
       "No platform API introduced."
@@ -94,6 +96,6 @@
     "selected_component": "Existing notification decision and gap register",
     "integration_boundary": "Documentation only; no recipient policy change.",
     "rationale": "The previous register accidentally reopened accepted decisions. This correction restores the governing policy.",
-    "reviewed_at": "2026-12-17T10:36:00Z"
+    "reviewed_at": "2026-12-17T13:35:00Z"
   }
 }
