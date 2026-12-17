@@ -1,8 +1,8 @@
 # GLAFIRA 041 — audit policy decision packet
 
-**Governing issue:** #904  
-**Controlling contract:** docs/architecture/contracts/identity-transition-contract-suite-v0.1.md, pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e  
-**Implementation evidence:** docs/evidence/glf-041-residual-oq-od-assessment.md  
+**Governing issue:** #904
+**Controlling contract:** docs/architecture/contracts/identity-transition-contract-suite-v0.1.md, pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e
+**Implementation evidence:** docs/evidence/glf-041-residual-oq-od-assessment.md
 **Status:** Policy shape and fail-closed invariant are documented; retention, reader roles and export policy remain owner decisions. No audit store or persistence mechanism is selected.
 
 ## 1. Decision summary
