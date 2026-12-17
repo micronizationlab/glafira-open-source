@@ -290,5 +290,28 @@ class NotificationOutboxTests(unittest.TestCase):
             self.assertEqual(row["acknowledgement_status"], "pending")
 
 
+    def test_revocation_marks_delivered_unacknowledged_obligation_revoked(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(
+                connection, source_event_id="evt-delivered-revoked",
+                safe_message="A security event needs review",
+                opaque_reference="opaque", created_at=created,
+            )
+        item = self.outbox.poll(device_id="device-a", now=created)[0]
+        with self.db.connection() as connection:
+            NotificationOutbox.mark_revoked(connection, device_id="device-a", now=created)
+            row = connection.execute(
+                "SELECT delivery_status,acknowledgement_status FROM notification_outbox "
+                "WHERE obligation_id=? AND device_id='device-a'",
+                (item["obligation_id"],),
+            ).fetchone()
+            self.assertEqual(row["delivery_status"], "revoked")
+            self.assertEqual(row["acknowledgement_status"], "pending")
+        self.assertFalse(self.outbox.acknowledge(
+            device_id="device-a", obligation_id=item["obligation_id"], now=created,
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()
