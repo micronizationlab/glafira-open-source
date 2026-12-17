@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-closeout-status-delta-006",
+  "title": "GLAFIRA 041 — reconcile residual OQ/OD status after latest merge wave",
+  "module": "glf-041-closeout-status-delta-006",
+  "goal": "Update the controlling 041 residual register after the latest merged Audit, notification and policy-evidence PRs, preserving all unresolved gates and not starting 047.",
+  "inputs": [
+    "Current residual OQ/OD assessment on main",
+    "Merged PRs #961, #966, #972, #973, #974, #975, #976, #979 and #980",
+    "Active implementation PRs #970, #978, #982 and #983"
+  ],
+  "outputs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "acceptance_criteria": [
+    "Record merged PRs and current active PRs accurately at the time of this change.",
+    "Keep superseded/closed-unmerged PRs out of completion evidence.",
+    "State remaining Core Lite implementation tasks separately from Owner/architecture hard gates.",
+    "Keep 041 INCOMPLETE while hard gates remain.",
+    "Do not start 047 or 042 and do not choose authority/fencing/production persistence."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-closeout-status-delta-006.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-closeout-status-delta-006.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Merged implementation/evidence PRs through #980",
+    "Active Core Lite implementation PRs #970/#978/#982/#983"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-closeout-status-delta-006-v1",
+  "approval_reason": "Owner directed autonomous completion of 041 with parallel independent work; this documentation-only delta prevents stale PR references and preserves explicit no-go decisions.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed the controlling residual register and current merged/open PR states before authoring the status delta."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing residual OQ/OD assessment",
+    "integration_boundary": "Documentation only; no runtime or policy change.",
+    "rationale": "A dated controlling delta keeps project state accurate while independent implementation PRs continue.",
+    "reviewed_at": "2026-12-17T11:32:44Z"
+  }
+}
