@@ -1,0 +1,106 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-step-up-proof-gap-register-001",
+  "title": "GLAFIRA 041 — reconcile privileged action proof gaps against live Core Lite routes",
+  "module": "identity-step-up-proof-gap-register",
+  "goal": "Create a documentation-only, route-grounded gap register for OQ-041-009. Reconcile the existing candidate R0–R3 action register against current Core Lite API routes and identify missing per-action proof facts without approving tiers, proof factors, TTLs or generic runtime.",
+  "inputs": [
+    "Owner decision matrix C and existing candidate action register",
+    "Current Core Lite identity_api.py and operation_api.py routes",
+    "Owner decision packets in merged PR #923",
+    "Existing device.revoke scoped proof and Owner recovery contracts"
+  ],
+  "outputs": [
+    "One route-grounded proof-gap matrix with evidence links, explicit unknowns and owner-decision gates.",
+    "Task record documenting reuse-first review and strict no-runtime boundary."
+  ],
+  "acceptance_criteria": [
+    "Inventory only routes confirmed in current source; distinguish routes from internal methods.",
+    "For each candidate R2/R3 action record principal, target binding, current proof, session binding, policy revision, freshness, TTL, replay/consumption and audit/outbox dependencies where evidence exists.",
+    "Mark absent evidence as UNKNOWN; never infer a proof factor, tier, TTL, freshness window or critical permission from route names.",
+    "Preserve device.revoke's existing 60-second scoped proof as a separate protocol.",
+    "Preserve Owner recovery as a separate ceremony; do not replace it with generic step-up.",
+    "Identify which action details must be accepted before any generic step-up implementation.",
+    "No runtime, API, schema, migration, dependency, Android/Windows source/build, CI/workflow, branch protection, authority, fencing or database changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-proof-gap-register-001.json",
+    "docs/evidence/glf-041-step-up-proof-gap-register-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-proof-gap-register-001.json",
+    "docs/evidence/glf-041-step-up-proof-gap-register-2026-12-17.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner-approved risk matrix C recorded in PR #923",
+    "Existing candidate action register in docs/evidence/glf-041-step-up-action-register-2026-12-17.md",
+    "No generic step-up runtime authorization until per-action requirements are accepted"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-step-up-action-register-2026-12-17.md",
+    "docs/evidence/glf-041-step-up-risk-matrix-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-session-expiry-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-step-up-proof-gap-register-001-v1",
+  "approval_reason": "The Owner directed closing residual 041 OQ/OD and confirmed the risk matrix policy. Existing register explicitly leaves action-specific proof details open; this independent route-grounded evidence task narrows those gaps without inventing policy or implementing runtime.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed the existing candidate action register; it already lists proposed routes and explicitly leaves exact action-to-tier and proof requirements unaccepted.",
+      "Reviewed current operation_api.py and identity_api.py route implementations and their existing auth/proof boundaries.",
+      "Reviewed the Owner's distinct device.revoke 60-second proof and recovery ceremony boundaries."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "None — documentation-only gap reconciliation",
+    "integration_boundary": "Evidence only; runtime authorization remains blocked pending per-action Owner acceptance.",
+    "rationale": "Existing route code and candidate register are sufficient evidence sources. A new framework or dependency would duplicate rather than close the missing policy decisions.",
+    "reviewed_at": "2026-12-17T10:02:00Z"
+  }
+}
