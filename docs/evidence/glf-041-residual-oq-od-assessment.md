@@ -496,3 +496,37 @@ The previous #940/#943 attempts are closed and superseded. They are not completi
 ### 16.5 Completion boundary
 
 **041 remains INCOMPLETE.** The active Core Lite PRs are necessary but not sufficient. After they merge, continue independent failure-injection, Audit hold/purge lifecycle and source-transition integration tasks. Keep device key rotation, TLS and generic step-up blocked until their exact prerequisites are resolved. Do not start 047 or 042. Keep all protected paths, Android Ed25519 anomaly and build prohibitions untouched.
+
+
+## 17. Controlling evidence delta — 2026-12-17 (after PR #946)
+
+This section supersedes stale active-PR references in sections 15–16. Earlier sections remain historical.
+
+### 17.1 Newly merged source evidence
+
+**PR #946 — Identity source-transition inventory:** merged. It confirms that the existing local `identity_events`, `device_session_events` and grant-event tables are distinct from the new AuditJournal and NotificationOutbox helpers. The inspected `identity.py`, `identity_api.py` and `bridge_certificates.py` contain no direct AuditJournal or NotificationOutbox calls. The memo is source inventory only; it does not integrate or atomically couple those helpers to protected transitions.
+
+### 17.2 Active implementation PRs
+
+| PR | Scope | Current status |
+|---|---|---|
+| #932 | Core Lite notification outbox | Open; current head tests immutable event-time snapshot, repeated ACK, timezone-aware timestamps, seven-day expiry and full-jitter bounds/cap. Required CI is running. |
+| #937 | Core Lite Audit append failure-injection tests | Open; current head tests repeated storage failure, no persisted event, no metadata echo and recovery after removing the injected failure. Required CI is running. |
+| #947 | Core Lite Audit access/export | Open; adapts AuditJournal with Owner-managed Security Auditor grants, Owner + active Auditor read access, Owner-only bounded redacted export and access/export audit events. Required checks are running. The previous #940/#943/#944 attempts are closed/superseded and are not completion evidence. |
+
+### 17.3 Remaining work after these helpers merge
+
+1. Implement separate Audit failure-injection and Notifications failure-injection tasks against the final merged source; #937 covers the Audit append failure slice, while notification failure tests must follow #932 merge.
+2. Implement Audit legal-hold release, selector completeness and controlled Core Lite purge/expiry behavior as a separate task. Do not claim production purge or durable retention.
+3. Integrate AuditJournal and NotificationOutbox into protected IdentityStore source transitions through independent Core Lite tasks. Existing identity event rows are not a substitute for Audit or notification obligations. Each integration must specify its accepted event identity, metadata, recipient snapshot and no-effect/no-success-receipt behavior.
+4. Keep source-transition integration local to the Core Lite caller-owned SQLite transaction; do not generalize to production authority or transaction guarantees.
+
+### 17.4 Unchanged hard gates
+
+- OQ-041-001 authority/fencing/production persistence remains unresolved and unselected.
+- OQ-041-009 generic step-up remains a candidate action/proof register; no generic runtime until the Owner accepts per-action tiers and proof contracts.
+- OQ-041-010 Device key rotation remains blocked by transition allowlist and authority/persistence/commit-boundary requirements; lost/compromised old-key path remains fail-closed.
+- OQ-041-012 TLS pinning remains blocked by authenticated current+backup SPKI values and an allowed Android source-validation path. Do not invent pins or run Android/Windows builds.
+- PR #899 remains Draft; 047 and 042 remain paused.
+
+**041 remains INCOMPLETE.** The source inventory clarifies integration work but does not implement it. Do not start 047 before 041 is complete. SQLite remains a Core Lite candidate only; no PostgreSQL, authority epoch, fencing, multi-instance or production transaction mechanism is selected. All protected paths and build prohibitions remain untouched.
