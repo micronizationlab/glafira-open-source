@@ -9,8 +9,8 @@
 | Device claim, approval, grant changes, revocation | #959 — SECURITY/AUTHORITY events in the existing transaction | No new notification source mapping accepted | Merged |
 | Device session issue, renewal, self-revocation | #965 — SECURITY events in the existing transaction | No new notification source mapping accepted | Merged |
 | Device notification poll and ACK | N/A — delivery receipt is not an Audit source event | #979 — authenticated Device-bound polling/ACK | Merged |
-| Device revocation cleanup of existing obligations | #959 records Device revocation | #982 — marks only the revoked Device's existing obligations terminal; no redirection | Open |
-| Bridge TLS stage/activate/disable/retire | No runtime Audit integration | No notification source mapping accepted | Blocked by filesystem/SQLite commit and crash-reconciliation contract; see #976 |
+| Device revocation cleanup of existing obligations | #959 records Device revocation | #982 — marks only the revoked Device's existing obligations terminal; no redirection | Merged |
+| Bridge TLS stage/activate/disable/retire | No runtime Audit integration | No notification source mapping accepted | Cross-resource protocol candidate documented in #988; runtime remains blocked |
 
 ## Shared helper and failure evidence
 
@@ -18,9 +18,12 @@
 - #937 — Audit append failure/rollback evidence.
 - #961 — Notification snapshot failure/rollback evidence.
 - #967 — Owner-managed Security Auditor access, bounded reads and Owner-only redacted export.
-- #970 — Audit retention purge with legal holds; still open at this snapshot.
-- #978 — Audit read/export access-journal failure injection; still open at this snapshot.
-- #983 — pseudonymize exported event IDs to prevent embedded session-reference leakage; still open at this snapshot.
+- #970 — Audit retention purge with legal holds; merged.
+- #978 — Audit read/export access-journal failure injection; merged.
+- #983 — pseudonymize exported event IDs to prevent embedded session-reference leakage; merged.
+- #986 — current route-level Owner proof guard inventory; merged.
+- #988 — Bridge TLS filesystem/Audit reconciliation candidate protocol; open.
+- #989 — per-action generic step-up acceptance worksheet; open.
 
 ## Coverage boundaries
 
@@ -32,10 +35,10 @@
 
 ## Remaining 041 gates
 
-- Generic step-up per-action proof mapping not accepted.
+- Generic step-up per-action proof mapping remains unaccepted; #989 records the exact missing Owner acceptance fields.
 - Device key rotation operation allowlist and authority/persistence/commit boundary unresolved.
 - TLS current+backup SPKI pins and permitted Android source-validation path absent.
-- Bridge TLS cross-resource intent/completion/reconciliation contract unresolved.
+- Bridge TLS cross-resource intent/completion/reconciliation candidate documented in #988; runtime integration remains unresolved.
 - Production authority/fencing/persistence remains unselected; PR #899 remains Draft.
 
 041 remains incomplete. 047 and 042 remain paused.
