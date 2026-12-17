@@ -314,6 +314,10 @@ class IdentityRecoveryReceiptUnavailableError(IdentityError):
     """A stored recovery receipt exists but cannot be safely interpreted."""
 
 
+class IdentityOwnerRecoveryConflictError(IdentityError):
+    """A different recovery ID attempted to replace the active pending attempt."""
+
+
 class IdentityOwnerRecoveryTooEarlyError(IdentityError):
     """The owner recovery delay has not elapsed."""
 
@@ -748,18 +752,25 @@ class IdentityStore:
                     raise IdentityRecoveryReceiptUnavailableError(
                         "Stored owner recovery state is malformed"
                     )
-                remaining = self._owner_recovery_remaining_seconds(pending, now_ns)
-                if (
-                    pending.get("recovery_id_hash") != recovery_id_hash
-                    or pending.get("clock_epoch") != _RECOVERY_CLOCK_EPOCH
-                    or remaining is None
-                ):
+                if pending.get("recovery_id_hash") != recovery_id_hash:
+                    raise IdentityOwnerRecoveryConflictError(
+                        "A different owner recovery attempt is already pending"
+                    )
+                if pending.get("clock_epoch") != _RECOVERY_CLOCK_EPOCH:
+                    # A process restart resets elapsed time, but never changes
+                    # the identity of the already accepted recovery attempt.
                     pending = {
                         "recovery_id_hash": recovery_id_hash,
                         "clock_epoch": _RECOVERY_CLOCK_EPOCH,
                         "started_monotonic_ns": now_ns,
                     }
                     reset = True
+                else:
+                    remaining = self._owner_recovery_remaining_seconds(pending, now_ns)
+                    if remaining is None:
+                        raise IdentityRecoveryReceiptUnavailableError(
+                            "Stored owner recovery clock state is invalid"
+                        )
             if reset:
                 connection.execute(
                     """INSERT INTO core_metadata(key, value) VALUES (?, ?)

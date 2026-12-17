@@ -34,6 +34,7 @@ from .identity import (
     IdentityPairingLimitError,
     IdentityRecoveryExpiredError,
     IdentityRecoveryReceiptUnavailableError,
+    IdentityOwnerRecoveryConflictError,
     IdentityOwnerRecoveryTooEarlyError,
     IdentityOwnerRecoveryProofRequiredError,
     IdentityOwnerRecoveryProofInvalidError,
@@ -1585,6 +1586,11 @@ def create_identity_router(
             ) from error
         except IdentityRecoveryReceiptUnavailableError as error:
             raise HTTPException(status_code=503, detail="Owner recovery state is unavailable") from error
+        except IdentityOwnerRecoveryConflictError as error:
+            raise HTTPException(
+                status_code=409,
+                detail="A different owner recovery attempt is already pending",
+            ) from error
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         if result is None:

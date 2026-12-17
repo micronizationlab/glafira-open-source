@@ -1,0 +1,151 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-recovery-concurrency-001",
+  "title": "GLAFIRA 041 — preserve one pending Owner recovery attempt under concurrent starts",
+  "module": "mother-core-owner-recovery",
+  "goal": "Correct the existing Mother Core Owner recovery start path so the first accepted recovery ID remains the single pending attempt. Repeating the same ID is idempotent. A distinct ID while the attempt is pending must return an explicit conflict and must never replace the accepted ID, reset its monotonic start, or clear its challenge. Across a Mother Core process epoch change, only the same accepted ID may resume and re-anchor the full 24-hour delay. Add deterministic competing-start tests and map the conflict to HTTP 409. This is Core Lite dev/test-harness evidence only; do not claim production persistence, cross-instance serialization, authority epoch or fencing.",
+  "inputs": [
+    "AGENTS.md and CONTRIBUTING.md",
+    "Owner instruction in conversation 2026-12-17: continue GLAFIRA 041 and close the concurrent recovery gap; do not select authority/fencing, PostgreSQL or production persistence; SQLite remains a candidate only.",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md — section 5.2 identifies distinct-ID replacement as the concrete discrepancy and specifies first-ID-wins semantics.",
+    "docs/architecture/contracts/recovery-evidence-plan-v0.1.md — one pending recovery flow, 24-hour monotonic delay and process-restart reset; pinned contract remains immutable.",
+    "apps/mother-core/src/glafira_core/identity.py — IdentityStore.start_owner_recovery and current local BEGIN IMMEDIATE transaction.",
+    "apps/mother-core/src/glafira_core/identity_api.py — POST /auth/recovery/start error mapping.",
+    "apps/mother-core/tests/test_identity_api.py — existing Owner recovery lifecycle and TestClient fixtures.",
+    ".autonomy/tasks/schema.json and docs/dependencies/reuse-first-policy.json"
+  ],
+  "outputs": [
+    "Reuse-first preflight is fully recorded in the immutable task JSON before runtime edits; no separate evidence file is produced.",
+    "A domain conflict for a distinct recovery ID while a pending recovery exists; same-ID retries remain idempotent.",
+    "The accepted pending recovery ID remains unchanged across a simulated process epoch change; the same ID re-anchors the full 24-hour delay.",
+    "An HTTP 409 response for a distinct-ID conflict, without exposing recovery state or secrets.",
+    "Deterministic concurrent-start tests prove exactly one ID is accepted, the other conflicts, and persisted state is unchanged by the loser."
+  ],
+  "acceptance_criteria": [
+    "The first valid recovery ID creates the single pending attempt.",
+    "A repeated start with the same ID returns the existing attempt and does not reset its monotonic start during the same process epoch.",
+    "A distinct ID while pending returns a domain conflict and cannot replace the accepted ID, restart the delay, or delete/replace its challenge.",
+    "After a simulated process epoch change, only the same accepted ID can resume; that same ID re-anchors a fresh full 24-hour delay.",
+    "The API maps the domain conflict to HTTP 409 with a generic safe response.",
+    "A deterministic two-thread test synchronizes both requests after credential verification and proves one accepted ID plus one conflict; it does not claim cross-instance or production fencing.",
+    "Existing 24-hour monotonic, restart-reset, recovery-key lifecycle and conditional trusted-device Ed25519 proof behavior remains unchanged.",
+    "No database schema, database.py, migration, dependency, production persistence, authority, fencing, epoch or transaction mechanism is selected or changed.",
+    "Only the task JSON, preflight evidence, identity.py, identity_api.py and test_identity_api.py change; the PR is one independent task based on current main.",
+    "Focused Owner recovery tests, complete Mother Core unit/regression tests, active-task validation, reuse-first validation, policy checks, DCO and required-ci pass on the final PR head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-recovery-concurrency-001.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_api.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/BLOCK_REGISTRY.md",
+    "docs/architecture/adr/**",
+    "docs/architecture/adr/drafts/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/dependencies/**",
+    "scripts/**",
+    "secrets/**",
+    ".env*",
+    "**/requirements*.txt",
+    "**/requirements*.lock",
+    "**/pyproject.toml",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/gradle.lockfile",
+    "**/libs.versions.toml",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "PR #901 merged at f2027fb8fbb52ef08697836df47288e4a5083cce; PRs #890–#893 merged."
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md §5.2",
+    "docs/architecture/contracts/recovery-evidence-plan-v0.1.md",
+    "GLAFIRA 041 Identity Transition Contract Suite v0.1 pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e",
+    "Owner instruction 2026-12-17: continue 041; no authority/fencing or production database selection."
+  ],
+  "required_checks": [
+    "PYTHONPATH=apps/mother-core/src python -m unittest discover -s apps/mother-core/tests -p 'test_identity_api.py'",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate: policy-checks",
+    "PR Gate: required-ci",
+    "DCO Check"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-recovery-concurrency-001-v1",
+  "approval_reason": "Owner explicitly directed continuation of 041 and closure of the concurrent recovery gap in the current conversation. Scope preserves the accepted recovery policy and makes no production persistence or authority decision.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected IdentityStore.start_owner_recovery: it already serializes local SQLite writes with BEGIN IMMEDIATE, resumes the same recovery ID, but replaces a pending record when a distinct ID arrives or the process clock epoch differs.",
+      "Inspected the Owner recovery API route: it maps IdentityError subclasses to safe HTTP outcomes; a specific conflict type can be mapped to HTTP 409 without a schema or endpoint change.",
+      "Inspected the existing Owner recovery tests: key rotation, 24-hour monotonic delay, process restart, trusted-device proof and no-key rejection are already covered; deterministic distinct-ID competition is missing."
+    ],
+    "platform_api_review": [
+      "Reuse the existing Python sqlite3 connection transaction and BEGIN IMMEDIATE already used by IdentityStore; its scope is local harness writer serialization only.",
+      "Reuse existing FastAPI exception mapping and unittest ThreadPoolExecutor/Barrier primitives for deterministic competing-start tests.",
+      "No new external API, clock source, cryptographic primitive or client surface."
+    ],
+    "approved_dependency_review": [
+      "Reuse Python standard-library sqlite3, threading/concurrent.futures, unittest and the existing FastAPI application.",
+      "No new runtime or test dependency; no dependency manifest or lockfile changes."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Mother Core IdentityStore pending-recovery metadata",
+        "upstream": "internal:apps/mother-core/src/glafira_core/identity.py#IdentityStore",
+        "version": "Python standard library in the repository runtime",
+        "evidence": "The repository's existing IdentityStore pending-recovery metadata and local sqlite3 BEGIN IMMEDIATE transaction are the implementation being adapted; no external component is introduced.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Python standard library; no third-party dependency or license change.",
+        "maintenance_security": "Already shipped with the runtime; no new package surface or update cadence.",
+        "platform_compatibility": "Already exercised by the Mother Core Core Lite test harness.",
+        "resource_impact": "No added runtime dependency; two concurrent test calls are bounded to the focused test.",
+        "architecture_data_boundary_fit": "Local Core Lite dev/test harness only. This does not provide multi-instance fencing or production transaction guarantees.",
+        "integration_effort": "Adapt the existing pending-record comparison and reuse the current transaction; add a domain conflict and API mapping.",
+        "migration_exit": "No schema migration. A future production persistence implementation remains a separate owner decision."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing IdentityStore pending recovery metadata and local sqlite3 BEGIN IMMEDIATE transaction, with a specific conflict result for competing IDs.",
+    "integration_boundary": "Only the task JSON, preflight evidence, identity.py, identity_api.py and test_identity_api.py. No database.py, schema, migration, client, dependency, ADR, contract, workflow or production authority change.",
+    "rationale": "The repository already has the required local transaction and API boundaries. The defect is a comparison/state-transition bug, not a missing external component. Reusing the existing IdentityStore and local transaction is the smallest change. The preflight explicitly limits its claim to Core Lite local behavior; production persistence, authority epochs, fencing and cross-instance guarantees remain unselected.",
+    "reviewed_at": "2026-12-17T07:05:08.284Z",
+    "reviewed_before_implementation": true
+  },
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-recovery-concurrency-001.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_api.py"
+  ]
+}

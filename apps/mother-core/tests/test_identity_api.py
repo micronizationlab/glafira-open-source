@@ -13,7 +13,7 @@ import unittest
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from threading import BoundedSemaphore, Event, Lock
+from threading import Barrier, BoundedSemaphore, Event, Lock
 from pathlib import Path
 from unittest.mock import patch
 
@@ -5442,6 +5442,138 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={"Idempotency-Key": "9" * 32},
             )
             self.assertEqual(absent_key.status_code, 401)
+
+
+    def test_owner_recovery_distinct_id_conflicts_and_restart_preserves_pending_id(self) -> None:
+        secret = "x" * 48
+        password = "a sufficiently long owner password"
+        first_id = "a" * 32
+        second_id = "b" * 32
+        now = [1_000_000_000_000]
+        with self.client(secret) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(setup.status_code, 201, setup.text)
+            recovery_key = setup.json()["recovery_key"]
+            with patch.object(identity_module.time, "monotonic_ns", side_effect=lambda: now[0]):
+                first = client.post(
+                    "/auth/recovery/start",
+                    json={"recovery_id": first_id, "recovery_key": recovery_key},
+                    headers={"Idempotency-Key": first_id},
+                )
+                self.assertEqual(first.status_code, 202, first.text)
+                self.assertEqual(first.json()["remaining_seconds"], 86400)
+
+                same_id_retry = client.post(
+                    "/auth/recovery/start",
+                    json={"recovery_id": first_id, "recovery_key": recovery_key},
+                    headers={"Idempotency-Key": first_id},
+                )
+                self.assertEqual(same_id_retry.status_code, 202, same_id_retry.text)
+                with client.app.state.database.connection() as connection:
+                    pending_before_conflict = connection.execute(
+                        "SELECT value FROM core_metadata WHERE key='owner_recovery_pending'"
+                    ).fetchone()["value"]
+
+                now[0] += 1_000_000_000
+                conflict = client.post(
+                    "/auth/recovery/start",
+                    json={"recovery_id": second_id, "recovery_key": recovery_key},
+                    headers={"Idempotency-Key": second_id},
+                )
+                self.assertEqual(conflict.status_code, 409, conflict.text)
+                with client.app.state.database.connection() as connection:
+                    pending_after_conflict = connection.execute(
+                        "SELECT value FROM core_metadata WHERE key='owner_recovery_pending'"
+                    ).fetchone()["value"]
+                self.assertEqual(pending_after_conflict, pending_before_conflict)
+
+                # A process epoch change resets elapsed time for the accepted ID,
+                # but a competing ID still cannot replace it.
+                with patch.object(identity_module, "_RECOVERY_CLOCK_EPOCH", "simulated-new-process"):
+                    conflict_after_restart = client.post(
+                        "/auth/recovery/start",
+                        json={"recovery_id": second_id, "recovery_key": recovery_key},
+                        headers={"Idempotency-Key": second_id},
+                    )
+                    self.assertEqual(conflict_after_restart.status_code, 409, conflict_after_restart.text)
+                    resumed = client.post(
+                        "/auth/recovery/start",
+                        json={"recovery_id": first_id, "recovery_key": recovery_key},
+                        headers={"Idempotency-Key": first_id},
+                    )
+                    self.assertEqual(resumed.status_code, 202, resumed.text)
+                    self.assertEqual(resumed.json()["remaining_seconds"], 86400)
+                    with client.app.state.database.connection() as connection:
+                        pending_after_restart = json.loads(connection.execute(
+                            "SELECT value FROM core_metadata WHERE key='owner_recovery_pending'"
+                        ).fetchone()["value"])
+                    self.assertEqual(
+                        pending_after_restart["recovery_id_hash"],
+                        hashlib.sha256(first_id.encode("ascii")).hexdigest(),
+                    )
+                    self.assertEqual(
+                        pending_after_restart["clock_epoch"],
+                        "simulated-new-process",
+                    )
+
+    def test_owner_recovery_competing_starts_accept_only_one_pending_id(self) -> None:
+        database = Database(Path(self.directory.name) / "owner-recovery-competing-starts.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        recovery_key = store.setup_owner("a sufficiently long owner password")
+        first_id = "c" * 32
+        second_id = "d" * 32
+        barrier = Barrier(2)
+        original_verify = store._verified_owner_recovery_verifier
+
+        def verify_then_wait(candidate_key: str) -> str | None:
+            verifier = original_verify(candidate_key)
+            barrier.wait(timeout=5)
+            return verifier
+
+        with (
+            patch.object(store, "_verified_owner_recovery_verifier", side_effect=verify_then_wait),
+            patch.object(identity_module.time, "monotonic_ns", return_value=2_000_000_000_000),
+            ThreadPoolExecutor(max_workers=2) as executor,
+        ):
+            futures = {
+                first_id: executor.submit(store.start_owner_recovery, recovery_key, first_id),
+                second_id: executor.submit(store.start_owner_recovery, recovery_key, second_id),
+            }
+            outcomes: dict[str, tuple[str, object | None]] = {}
+            for recovery_id, future in futures.items():
+                try:
+                    outcomes[recovery_id] = ("accepted", future.result(timeout=10))
+                except identity_module.IdentityOwnerRecoveryConflictError:
+                    outcomes[recovery_id] = ("conflict", None)
+
+        self.assertCountEqual(
+            [outcome[0] for outcome in outcomes.values()],
+            ["accepted", "conflict"],
+        )
+        winner_id = next(
+            recovery_id for recovery_id, outcome in outcomes.items()
+            if outcome[0] == "accepted"
+        )
+        loser_id = second_id if winner_id == first_id else first_id
+        with database.connection() as connection:
+            pending = json.loads(connection.execute(
+                "SELECT value FROM core_metadata WHERE key='owner_recovery_pending'"
+            ).fetchone()["value"])
+        self.assertEqual(
+            pending["recovery_id_hash"],
+            hashlib.sha256(winner_id.encode("ascii")).hexdigest(),
+        )
+        with self.assertRaises(identity_module.IdentityOwnerRecoveryConflictError):
+            store.start_owner_recovery(recovery_key, loser_id)
+        with patch.object(identity_module.time, "monotonic_ns", return_value=2_000_000_000_000):
+            resumed = store.start_owner_recovery(recovery_key, winner_id)
+        self.assertIsNotNone(resumed)
+        self.assertEqual(resumed["recovery_id"], winner_id)
 
 
 if __name__ == "__main__":
