@@ -906,15 +906,20 @@ class DeviceSessionStoreTests(unittest.TestCase):
         revoked = self.store.revoke_device_session(renewed["access_token"])
         self.assertTrue(revoked)
         with self.database.connection() as connection:
-            event_types = connection.execute(
-                "SELECT event_type FROM audit_events WHERE event_type IN "
+            event_rows = connection.execute(
+                "SELECT event_type,metadata_json FROM audit_events WHERE event_type IN "
                 "('device.session.issued','device.session.renewed','device.session.revoked') "
                 "ORDER BY event_type"
             ).fetchall()
         self.assertEqual(
-            [row["event_type"] for row in event_types],
+            [row["event_type"] for row in event_rows],
             ["device.session.issued", "device.session.renewed", "device.session.revoked"],
         )
+        for row in event_rows:
+            metadata = json.loads(row["metadata_json"])
+            self.assertEqual(metadata["device_ref"], self.device_id)
+            self.assertTrue(metadata["session_ref"])
+            self.assertNotIn("token", row["metadata_json"].lower())
 
 
 
