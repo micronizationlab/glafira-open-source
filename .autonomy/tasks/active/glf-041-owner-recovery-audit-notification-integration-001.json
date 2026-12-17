@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-owner-recovery-audit-notification-integration-001",
+  "title": "GLAFIRA 041 — specify Owner recovery Audit and notification integration",
+  "module": "041-owner-recovery-source-integration",
+  "goal": "Record the source-grounded integration contract for required Owner recovery start/completion Audit events and active-Device notification obligations.",
+  "inputs": [
+    "Owner Audit decision PR #923",
+    "Owner Notifications decision PR #923",
+    "Notification obligation contract",
+    "Current IdentityStore recovery methods"
+  ],
+  "outputs": [
+    "A precise Core Lite recovery source-integration contract."
+  ],
+  "acceptance_criteria": [
+    "Identify initial recovery start and successful completion commit points.",
+    "Specify stable event identity based on the opaque recovery ID hash, not raw recovery ID.",
+    "Use AUTHORITY retention for recovery transitions as explicitly included by Owner Audit policy.",
+    "Require active trusted Device recipient snapshot at each recovery event commit boundary.",
+    "Specify one transaction for source state, AuditJournal and NotificationOutbox; append failure means rollback and no success receipt.",
+    "Distinguish a resumed/replayed start from a new start and an already committed completion receipt.",
+    "Forbid secrets, passwords, recovery key, challenge, signature, proof or session token in audit/notification metadata.",
+    "Do not change runtime or choose production authority/persistence."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-owner-recovery-audit-notification-integration-001.json",
+    "docs/evidence/glf-041-owner-recovery-audit-notification-integration-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-owner-recovery-audit-notification-integration-001.json",
+    "docs/evidence/glf-041-owner-recovery-audit-notification-integration-2026-12-17.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Owner Audit and Notifications decisions PR #923",
+    "NotificationOutbox PR #932",
+    "IdentityStore recovery source"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notification-obligation-contract.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-owner-recovery-audit-notification-integration-001-v1",
+  "approval_reason": "Owner authorized autonomous completion of 041. This document translates already accepted Audit and notification decisions into a source-grounded Core Lite implementation contract without selecting production architecture.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected start_owner_recovery and complete_owner_recovery transaction boundaries and idempotency/receipt handling.",
+      "Cross-checked Owner Audit policy that recovery is an AUTHORITY-retention transition and security-critical changes fail closed.",
+      "Cross-checked Owner Notifications decision requiring recovery start/completion active-Device snapshots at each source-event commit boundary."
+    ],
+    "platform_api_review": [
+      "No platform API introduced; documentation-only."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing IdentityStore recovery transactions, AuditJournal and NotificationOutbox",
+    "integration_boundary": "Contract only; no runtime integration or production transaction guarantee.",
+    "rationale": "A precise source contract is required before implementing recovery integration so the transaction and replay boundaries are not guessed.",
+    "reviewed_at": "2026-12-17T10:46:00Z"
+  }
+}
