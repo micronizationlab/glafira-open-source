@@ -3,20 +3,20 @@
   "task_id": "glf-041-closeout-status-delta-008",
   "title": "GLAFIRA 041 — reconcile controlling status and source coverage after implementation wave",
   "module": "glf-041-closeout-status-delta-008",
-  "goal": "Reconcile the controlling GLAFIRA 041 residual OQ/OD assessment and source-transition coverage after the December 17 implementation/evidence wave through PR #1020. Record all merged evidence, superseded attempts and the remaining Owner/production gates.",
+  "goal": "Reconcile the controlling GLAFIRA 041 residual OQ/OD assessment and source-transition coverage after PRs #1023–#1027 merged, with #1028 in the current required-ci cycle. Preserve all remaining Owner/production gates.",
   "inputs": [
     "Current residual OQ/OD assessment",
     "Current source-transition coverage map",
-    "Merged PRs #1002, #1007, #1009, #1011, #1013–#1019 and #1020",
-    "Closed/superseded #988 and merged replacement #994"
+    "Merged PRs #1023–#1027",
+    "Open PR #1028 clock inventory update"
   ],
   "outputs": [
     "Updated dated controlling status delta and source coverage index."
   ],
   "acceptance_criteria": [
-    "Record #1002, #1007, #1009, #1011, #1013, #1014, #1015, #1016, #1017, #1018, #1019 and #1020 as merged with their exact evidence scope.",
-    "Record #988 as closed/superseded and #994 as the merged Bridge TLS saga candidate replacement; record #989 as merged acceptance worksheet.",
-    "State that no active 041 implementation/evidence PR remains in this wave; PR #899 remains Draft and unauthorized to merge.",
+    "Record #1023, #1024, #1025, #1026 and #1027 as merged with their exact evidence scope.",
+    "Record #1028 as open on its exact current head until required-ci passes; do not pre-claim merge.",
+    "Keep #988 closed/superseded by #994 and keep #989 as an acceptance worksheet only.",
     "Keep missing authenticated current/backup SPKI pins, canonical hostname, Device key-rotation exception/allowlist/critical grants/commit boundary, generic step-up per-action acceptance, Bridge TLS runtime saga and production authority/persistence/fencing as explicit gates.",
     "Keep 041 incomplete and 047/042 paused; do not select PostgreSQL, production authority, authority epochs, fencing or production clock."
   ],
@@ -59,7 +59,8 @@
   "owner": "@micronizationlab",
   "priority": "P3",
   "dependencies": [
-    "Merged evidence PRs #1002, #1007, #1009, #1011, #1013–#1019 and #1020",
+    "Merged PRs #1023–#1027",
+    "PR #1028 clock inventory update must pass required-ci on its unchanged current head",
     "Bridge TLS runtime and cross-resource failure reconciliation remain separate implementation gates"
   ],
   "spec_refs": [
@@ -82,10 +83,10 @@
     "status": "evaluated",
     "reviewed_before_implementation": true,
     "repository_review": [
-      "Verified merged status and exact scopes of #1002, #1007, #1009, #1011, #1013–#1019 and #1020 against GitHub PR metadata and current-main source evidence.",
-      "Verified #988 is closed unmerged and superseded by merged #994; #989 is merged as an acceptance worksheet only.",
-      "Reconciled current Android source/dependency inventory, SPKI material gaps, Device rotation source, step-up route proof gaps, clock candidate, Bridge TLS saga candidate and Audit/Notifications failure tests.",
-      "Confirmed no active 041 implementation/evidence PR remains in this wave; #899 remains Draft."
+      "Verified #1023–#1027 merged and reviewed their changed evidence paths.",
+      "Verified #1028 remains open with DCO complete and PR Gate/required-ci pending on its current head.",
+      "Reconciled Device rotation, Bridge TLS Audit boundary, Owner auth transition, notification recipient/revocation and clock inventory evidence.",
+      "Confirmed 041 remains blocked by Owner/production inputs; 047/042 remain paused and #899 remains Draft."
     ],
     "platform_api_review": [
       "No platform API introduced."
@@ -98,6 +99,6 @@
     "selected_component": "Existing residual status and source coverage documents",
     "integration_boundary": "Documentation only.",
     "rationale": "A dated delta prevents completed PRs and superseded tasks being mistaken for open work.",
-    "reviewed_at": "2026-12-17T13:28:00Z"
+    "reviewed_at": "2026-12-17T13:39:00Z"
   }
 }

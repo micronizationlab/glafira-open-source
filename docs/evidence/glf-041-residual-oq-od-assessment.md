@@ -766,3 +766,29 @@ This section supersedes the stale active-PR status in section 25. Earlier entrie
 6. **Audit/Notifications:** Core Lite writer, outbox, legal-hold release/purge and current failure tests are merged. Production durability, backup/restore and any unproven source-transition coupling are not claimed.
 
 **041 remains INCOMPLETE.** Do not start 047 or 042. Do not touch PR #899, production authority, PostgreSQL, authority epochs, fencing, protected paths or Android/Windows build lanes.
+
+
+## 27. Controlling evidence delta — after PRs #1023–#1027
+
+### 27.1 Newly merged gate evidence
+
+- **#1023 — Device rotation implementation-gate packet:** merged. Confirms no rotation runtime; current key renewal is not public-key rotation. Lost/compromised-old-key exception, transition allowlist, critical grants and commit boundary remain unresolved.
+- **#1024 — Bridge TLS Audit boundary:** merged. Confirms filesystem-local stage/manifest/retire operations are not atomic with SQLite Audit; current handlers do not implement saga operation IDs or Audit intent/completion/compensation phases.
+- **#1025 — notification revocation reconciliation:** merged. Confirms exact Device-scoped revocation changes delivery state to revoked while acknowledgement remains pending; acknowledged obligations are unchanged; no replacement-Device redirection.
+- **#1026 — Owner auth transition inventory:** merged. Reconciles bootstrap, successful login, failed password/cooldown, logout, recovery and Desktop handoff success Audit evidence; Desktop handoff failure transitions and other gaps remain explicitly unaccepted.
+- **#1027 — notification recipient gap correction:** merged. Recovery start/completion are the only accepted notification source families; recipient snapshot and exact Device-bound poll/ACK are implemented in Core Lite. Other event families are not silently added.
+
+### 27.2 Current open PR
+
+- **#1028 — clock/deadline implementation inventory refresh:** open on head `6c417dfa29772a390feb8d3ddac847a5d68a1553`, based on current main `ad1f810146bca518c878fa091ca73f4b1c6cac01`. DCO passed; PR Gate/required-ci is still pending. It corrects the historical #1009 status note and distinguishes persisted UTC wall-clock deadlines from process-local monotonic durations. Do not merge until required-ci passes on this exact head.
+
+### 27.3 Remaining hard gates — unchanged
+
+1. Production authority/persistence/fencing/database remain unresolved and unselected.
+2. Android TLS still lacks authenticated current/backup SPKI values, canonical hostname, provenance and permitted source-validation path. No OkHttp migration or Android build is performed.
+3. Device key rotation still lacks old-key-lost/compromised exception policy, transition allowlist, critical-permission classification and accepted commit boundary.
+4. Generic step-up still lacks Owner acceptance of per-action tier, proof factor, freshness, TTL, binding/replay and critical-permission classification.
+5. Bridge TLS saga runtime, cross-resource failure handling and crash reconciliation remain unimplemented.
+6. Core Lite Audit/Notifications behavior is covered by merged tests but does not establish production durability or cross-resource atomicity.
+
+**041 remains INCOMPLETE.** PR #899 remains Draft. 047 and 042 remain paused. No PostgreSQL, production authority, authority epochs, fencing, protected paths or Android/Windows build lanes are selected or changed.
