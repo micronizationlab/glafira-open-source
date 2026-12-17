@@ -91,15 +91,19 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         challenge = self.client.post(f"/devices/{device_id}/session/challenge")
         self.assertEqual(challenge.status_code, 201, challenge.text)
         payload = challenge.json()
+        signature = self._signature(key, payload["signing_message"])
         issued = self.client.post(
             "/devices/session",
             json={
                 "challenge_id": payload["challenge_id"],
-                "signature": self._signature(key, payload["signing_message"]),
+                "signature": signature,
             },
         )
         self.assertEqual(issued.status_code, 201, issued.text)
-        return issued.json()
+        result = issued.json()
+        result["_challenge_id"] = payload["challenge_id"]
+        result["_signature"] = signature
+        return result
 
     def _renew_device_session(
         self, token: str, key: Ed25519PrivateKey
@@ -177,10 +181,8 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         replay = self.client.post(
             "/devices/session",
             json={
-                "challenge_id": self.client.post(
-                    f"/devices/{device_id}/session/challenge"
-                ).json()["challenge_id"],
-                "signature": self._signature(device_key, "not-the-issued-signing-message"),
+                "challenge_id": initial["_challenge_id"],
+                "signature": initial["_signature"],
             },
         )
         self.assertEqual(replay.status_code, 401)
