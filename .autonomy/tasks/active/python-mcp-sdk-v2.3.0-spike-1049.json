@@ -1,0 +1,132 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "python-mcp-sdk-v2.3.0-spike-1049",
+  "title": "Migrate the isolated LangBot MCP fixture to official MCP Python SDK v2.3.0",
+  "module": "python-plugin-interoperability",
+  "goal": "Replace the old MCP SDK 1.30.0/FastMCP usage in the isolated LangBot interoperability fixture with the owner-selected official MCP Python SDK 2.3.0 and its MCPServer API. Keep the server loopback-only, deterministic, read-only and disconnected from production Core.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #1049",
+    "docs/architecture/adr/drafts/GLF-BLK-044-mcp-plugin-manifest-trust-sandbox.md",
+    "experiments/langbot-mcp-spike/pyproject.toml",
+    "experiments/langbot-mcp-spike/src/glafira_langbot_spike/server.py",
+    "experiments/langbot-mcp-spike/tests/test_server.py",
+    "Official MCP Python SDK v2.3.0 release and migration guide",
+    "PyPI mcp 2.3.0 metadata"
+  ],
+  "outputs": [
+    "Isolated spike pins mcp==2.3.0 and Python >=3.12,<3.15",
+    "Server uses mcp.server.mcpserver.MCPServer; transport settings are passed to run()",
+    "Loopback-only 127.0.0.1:8765, stateless JSON Streamable HTTP, bounded request size and exactly three deterministic demo tools are preserved",
+    "Spike tests, README, component register, owner authorization note and dependency evidence ledger updated",
+    "No production Core or Desktop dependency is introduced"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/python-mcp-sdk-v2.3.0-spike-1049.json",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/architecture/adr/drafts/GLF-BLK-044-mcp-plugin-manifest-trust-sandbox.md",
+    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md",
+    "experiments/langbot-mcp-spike/pyproject.toml",
+    "experiments/langbot-mcp-spike/README.md",
+    "experiments/langbot-mcp-spike/src/glafira_langbot_spike/server.py",
+    "experiments/langbot-mcp-spike/tests/test_server.py"
+  ],
+  "acceptance_criteria": [
+    "The isolated project pins mcp==2.3.0 and requires Python >=3.12,<3.15; no mcp dependency is added to apps/mother-core, Desktop or Android.",
+    "Production source imports MCPServer from mcp.server.mcpserver; no FastMCP import or class remains in the isolated spike.",
+    "MCPServer constructor receives identity/instructions only; host, port, stateless_http, json_response and max_request_body_size are passed to run() per the v2 API.",
+    "The server binds exactly 127.0.0.1:8765, uses Streamable HTTP, stateless_http=True, json_response=True and max_request_body_size=65536; SDK loopback DNS-rebinding protection is not disabled.",
+    "Exactly demo_status, demo_catalog and demo_get_item are registered; all data remains fixed public fixtures and no arbitrary command, file, database, secret or outbound network tool exists.",
+    "The tests validate the three tools, input validation, MCPServer construction and run() transport options.",
+    "GLUE_PACK_MVP and GLF-BLK-044 ADR record the exact selected SDK artifact and the 2026-12-17 owner authorization for the isolated fixture only.",
+    "The evidence ledger records MIT license, wheel/sdist SHA-256 and signed source commit; production trust/sandbox gates remain open."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/python-mcp-sdk-v2.3.0-spike-1049.json",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/architecture/adr/drafts/GLF-BLK-044-mcp-plugin-manifest-trust-sandbox.md",
+    "docs/governance/REGISTERED_BLOCK_EVIDENCE_LEDGER.md",
+    "experiments/langbot-mcp-spike/pyproject.toml",
+    "experiments/langbot-mcp-spike/README.md",
+    "experiments/langbot-mcp-spike/src/glafira_langbot_spike/server.py",
+    "experiments/langbot-mcp-spike/tests/test_server.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/android/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1049",
+    "Owner decision GLF-CAN-022",
+    "Signed MCP Python SDK v2.3.0 release"
+  ],
+  "spec_refs": [
+    "Issue #1049",
+    "https://github.com/modelcontextprotocol/python-sdk/releases/tag/v2.3.0",
+    "https://py.sdk.modelcontextprotocol.io/migration/",
+    "https://pypi.org/project/mcp/2.3.0/",
+    "docs/architecture/adr/drafts/GLF-BLK-044-mcp-plugin-manifest-trust-sandbox.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "required-ci",
+    "Isolated MCP spike tests: uv sync --extra test; uv run pytest"
+  ],
+  "data_classification": "public",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "python-mcp-sdk-v2.3.0-spike-1049-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The current isolated LangBot spike uses mcp==1.30.0 and imports mcp.server.fastmcp.FastMCP; the project explicitly does not connect to GLAFIRA Core or use real data.",
+      "The owner-selected architecture component is the MCP Python SDK, not FastMCP as a separately selected runtime; the current v1-era fixture is not aligned with the SDK v2 API.",
+      "The experiment has no committed uv.lock by design; its direct SDK dependency is pinned exactly and the generated uv.lock remains disposable within the isolated experiment."
+    ],
+    "platform_api_review": [
+      "Official MCP Python SDK v2.3.0 requires Python >=3.10 and supports Python 3.14; the isolated project can target >=3.12,<3.15.",
+      "The v2 migration guide replaces FastMCP with MCPServer and moves HTTP host/port/stateless/json settings from the constructor to run().",
+      "When host is 127.0.0.1, the SDK automatically enables DNS-rebinding protection unless explicitly overridden; this fixture must not disable it."
+    ],
+    "approved_dependency_review": [
+      "PyPI mcp==2.3.0 wheel SHA-256: dd0c44c089d16453e8ae31a3877a0054d7a2314caaa81f5e0541b9b1734b2377.",
+      "PyPI mcp==2.3.0 sdist SHA-256: 8b147a50441cf059dc88c684e0aeed3687f0aa0f39c6cde7b90330effd2b34d8.",
+      "The PyPI metadata declares MIT; the v2.3.0 source tag resolves to signed commit 2118f14f8a19bc158d8a1cf90af58d85d187f849.",
+      "No production runtime dependency is added; mcp-types==2.3.0 remains an exact SDK transitive dependency."
+    ],
+    "external_candidates": [
+      {
+        "name": "MCP Python SDK",
+        "upstream": "https://github.com/modelcontextprotocol/python-sdk",
+        "version": "2.3.0",
+        "evidence": "Official v2.3.0 release; signed source commit 2118f14f8a19bc158d8a1cf90af58d85d187f849; PyPI wheel and sdist SHA-256 recorded in the task.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "MIT from PyPI metadata and upstream LICENSE; signed GitHub source commit; wheel SHA-256 dd0c44c089d16453e8ae31a3877a0054d7a2314caaa81f5e0541b9b1734b2377.",
+        "maintenance_security": "Official SDK v2 stable line; v1 is maintenance-only. Release is signed and the exact direct package artifact is pinned.",
+        "platform_compatibility": "Python >=3.10; CPython 3.12-3.14 supported; Windows runtime uses the SDK's documented platform dependencies.",
+        "resource_impact": "Only the disposable research fixture; no production Core process or service is changed.",
+        "architecture_data_boundary_fit": "Protocol/invocation only. The fixture remains loopback-only and exposes static public demo records; SDK does not become GLAFIRA authority.",
+        "integration_effort": "Update one isolated pyproject, one server module, tests, README, and component/license evidence; no production lockfile or native capability changes.",
+        "migration_exit": "Revert the isolated fixture to its previous version or remove the experiment; no persistent data, account state or production dependency migration."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "MCP Python SDK 2.3.0 / MCPServer",
+    "integration_boundary": "Isolated LangBot interoperability spike only. No production plugin host, no Core operation exposure and no change to owner/device/session/permission authority.",
+    "rationale": "The owner selected the MCP Python SDK and explicitly authorized plugin/library integration on 2026-12-17. v2.3.0 is the official current stable release, MIT-licensed, signed and supports Python 3.14. The existing fixture uses v1-era FastMCP; migrating it to MCPServer uses the ready-made SDK rather than custom protocol code. The owner authorization is limited to the isolated research fixture; the ADR's signed-manifest, publisher revocation, capability policy, owner consent, audit and out-of-process sandbox gates remain mandatory before production execution.",
+    "reviewed_at": "2026-12-17T00:00:00Z",
+    "reviewed_before_implementation": true
+  }
+}

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 _ITEMS: dict[str, dict[str, str]] = {
     "demo-001": {
@@ -52,19 +52,15 @@ def demo_get_item(item_id: str) -> dict[str, Any]:
     return dict(item)
 
 
-def build_server() -> FastMCP:
-    """Create the MCP server with only the three deterministic demo tools."""
-    server = FastMCP(
-        name="GLAFIRA Demo Gateway",
+def build_server() -> MCPServer:
+    """Create the MCP v2 server with only the three deterministic demo tools."""
+    server = MCPServer(
+        "GLAFIRA Demo Gateway",
         instructions=(
             "This is a disposable interoperability fixture. It exposes only "
             "static public sample records. It is not connected to GLAFIRA Core "
             "and must not be used for real user data or production operations."
         ),
-        host="127.0.0.1",
-        port=8765,
-        stateless_http=True,
-        json_response=True,
     )
     server.tool()(demo_status)
     server.tool()(demo_catalog)
@@ -73,8 +69,15 @@ def build_server() -> FastMCP:
 
 
 def main() -> None:
-    """Serve Streamable HTTP on loopback only."""
-    build_server().run(transport="streamable-http")
+    """Serve bounded Streamable HTTP on loopback only."""
+    build_server().run(
+        transport="streamable-http",
+        host="127.0.0.1",
+        port=8765,
+        stateless_http=True,
+        json_response=True,
+        max_request_body_size=65_536,
+    )
 
 
 if __name__ == "__main__":

@@ -10,11 +10,11 @@ The demo gateway is a separate Python project. It does not import glafira_core, 
 - demo_catalog
 - demo_get_item(item_id)
 
-The server binds to 127.0.0.1:8765 and uses MCP Streamable HTTP at /mcp. Do not change the bind address or expose this fixture to a LAN/Internet. The endpoint has no authentication because it contains no private data and is deliberately loopback-only.
+The fixture uses the official MCP Python SDK 2.3.0 (MIT) and the v2 MCPServer API; FastMCP is not used. HTTP transport settings are passed to run(), not the server constructor. The server binds to 127.0.0.1:8765, uses MCP Streamable HTTP at /mcp and limits request bodies to 64 KiB. SDK v2 automatically enables DNS-rebinding protection for a 127.0.0.1 host. Do not override that protection or expose this fixture to a LAN/Internet. The endpoint has no application authentication because it contains no private data and is deliberately loopback-only.
 
 ## Run in a separate environment
 
-Requirements: Python 3.12 and uv.
+Requirements: CPython 3.12+ and uv; CPython 3.14.11 is the recommended target.
 
 From the repository root:
 
