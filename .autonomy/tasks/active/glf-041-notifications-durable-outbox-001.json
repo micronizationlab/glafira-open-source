@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-notifications-durable-outbox-001",
+  "title": "GLAFIRA 041 — durable Notifications outbox in Core Lite",
+  "module": "mother-core-notification-outbox",
+  "goal": "Implement durable event-time Device recipient snapshots, Mother Core polling, persisted retry/expiry and separate delivery/acknowledgement states in Core Lite using SQLite as a dev/test candidate only. Do not claim production durability or atomic coupling to source transitions.",
+  "inputs": [
+    "Owner instructions 2026-12-17 for GLAFIRA 041",
+    "Owner decision packet: docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "ADR-0011 Core Lite dev/test-only boundary",
+    "Existing Core Lite Database abstraction and unittest test suite",
+    "AGENTS.md and CONTRIBUTING.md"
+  ],
+  "outputs": [
+    "NotificationOutbox with immutable event-time recipients, Device-scoped polling, seven-day expiry, persisted full-jitter retry and separate delivery/acknowledgement transitions.",
+    "Unittest coverage for idempotent snapshots, Device isolation, expiry and persisted retry."
+  ],
+  "acceptance_criteria": [
+    "A source event and exact Device identity produce at most one immutable obligation.",
+    "Polling returns only obligations for the exact authenticated Device identifier supplied by the caller and marks delivery separately from acknowledgement.",
+    "Retry state persists and uses exponential full jitter bounded by six hours; expiry remains fixed at seven days.",
+    "Acknowledgement is separate, Device-scoped and idempotent.",
+    "No recipient reassignment, push/email channel, production durability, source-transition atomic coupling, worker or authority/fencing/database choice is claimed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-notifications-durable-outbox-001.json",
+    "apps/mother-core/src/glafira_core/notifications.py",
+    "apps/mother-core/tests/test_notifications.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/android/**",
+    "apps/desktop/**",
+    "apps/mother-desktop/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-notifications-durable-outbox-001.json",
+    "apps/mother-core/src/glafira_core/notifications.py",
+    "apps/mother-core/tests/test_notifications.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner-approved Audit/Notification policy recorded in PR #923",
+    "Core Lite remains dev/test-only; SQLite is candidate only"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "ADR-0011"
+  ],
+  "required_checks": [
+    "PYTHONPATH=apps/mother-core/src python -m unittest discover -s apps/mother-core/tests -p 'test_audit.py'",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-notifications-durable-outbox-001-v1",
+  "approval_reason": "Owner explicitly instructed implementation of durable Core Lite audit/outbox components while prohibiting production durability and production database/authority choices.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected existing Database.connection transaction boundary and Core Lite schema v23 before introducing isolated journal/outbox tables.",
+      "Inspected existing operation journal patterns for idempotency and transaction-scoped writes; new components remain independent and do not alter production authority.",
+      "Reviewed owner-approved policy packet and its explicit non-claims before implementation."
+    ],
+    "platform_api_review": [
+      "Use existing Python sqlite3 connection and Core Lite Database abstraction; no new service, transport provider or external platform API."
+    ],
+    "approved_dependency_review": [
+      "No new Python dependency; use Python standard library sqlite3, json, datetime, unittest and random."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Core Lite SQLite Database abstraction",
+        "upstream": "internal: apps/mother-core/src/glafira_core/database.py",
+        "version": "main@b15caff1ebc76495ebccce095f251f7b35bfff48",
+        "evidence": "The repository already provides file-backed SQLite connections with transactions, foreign keys, WAL mode and busy timeout for the Core Lite dev/test harness.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party code copied.",
+        "maintenance_security": "Python standard library sqlite3; schema and constraints remain local to Core Lite.",
+        "platform_compatibility": "Existing Mother Core supported Python 3.12 runtime.",
+        "resource_impact": "Small bounded metadata rows; no external worker or service introduced.",
+        "architecture_data_boundary_fit": "Core Lite-only persistence candidate; no production authority or database choice implied.",
+        "integration_effort": "New isolated module with lazy idempotent table initialization and tests.",
+        "migration_exit": "Can be replaced or migrated after a separately approved production persistence contract."
+      }
+    ],
+    "decision": "custom",
+    "selected_component": "Core Lite SQLite tables and explicit Python writer/outbox APIs",
+    "integration_boundary": "Local Core Lite Database connection only; callers own the transaction boundary; no production service/API wiring in this task.",
+    "rationale": "A bounded Core Lite implementation is required to exercise durable writer/outbox behavior and failure semantics without selecting production persistence, authority, fencing or a database.",
+    "reviewed_at": "2026-12-17T09:33:00Z"
+  }
+}
