@@ -11,7 +11,7 @@ class RustPluginLockfilePromotionWorkflowTests(unittest.TestCase):
     def test_manual_dispatch_and_marker_gated_push_only(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
         self.assertIn("push:", WORKFLOW)
-        self.assertIn("plugins/rust-wasm-plugin-host-v1-1059", WORKFLOW)
+        self.assertIn("plugins/rust-wasm-host-v1-1059", WORKFLOW)
         self.assertIn("if: github.ref == 'refs/heads/main'", WORKFLOW)
         self.assertIn("[promote-rust-plugin-lockfiles]", WORKFLOW)
         self.assertNotIn("\n  pull_request:", WORKFLOW)
