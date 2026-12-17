@@ -24,14 +24,14 @@ def test_item_lookup_rejects_malformed_identifiers() -> None:
     assert demo_get_item("x" * 33) == {"error": "invalid_item_id"}
 
 
-def test_transport_options_use_pinned_sdk_constructor(monkeypatch) -> None:
-    from glafira_langbot_spike import server as spike_server
+def test_transport_options_use_mcpserver_v2_run(monkeypatch) -> None:
+    from glafira_langbot_mcp_spike import server as spike_server
 
     captured = {"registered": []}
 
-    class FakeFastMCP:
-        def __init__(self, **kwargs):
-            captured["constructor"] = kwargs
+    class FakeMCPServer:
+        def __init__(self, name, *, instructions):
+            captured["constructor"] = {"name": name, "instructions": instructions}
 
         def tool(self):
             return lambda function: captured["registered"].append(function.__name__) or function
@@ -39,13 +39,19 @@ def test_transport_options_use_pinned_sdk_constructor(monkeypatch) -> None:
         def run(self, **kwargs):
             captured["run"] = kwargs
 
-    monkeypatch.setattr(spike_server, "FastMCP", FakeFastMCP)
+    monkeypatch.setattr(spike_server, "MCPServer", FakeMCPServer)
 
     spike_server.main()
 
-    assert captured["constructor"]["host"] == "127.0.0.1"
-    assert captured["constructor"]["port"] == 8765
-    assert captured["constructor"]["stateless_http"] is True
-    assert captured["constructor"]["json_response"] is True
-    assert captured["run"] == {"transport": "streamable-http"}
+    assert captured["constructor"]["name"] == "GLAFIRA Demo Gateway"
+    assert "host" not in captured["constructor"]
+    assert "port" not in captured["constructor"]
+    assert captured["run"] == {
+        "transport": "streamable-http",
+        "host": "127.0.0.1",
+        "port": 8765,
+        "stateless_http": True,
+        "json_response": True,
+        "max_request_body_size": 65_536,
+    }
     assert captured["registered"] == ["demo_status", "demo_catalog", "demo_get_item"]
