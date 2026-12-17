@@ -461,6 +461,7 @@ class OperationJournalTests(unittest.TestCase):
                 owner_id="1",
                 device_id=device_id,
                 session_id=session_id,
+                device_sequence=index + 1,
             )
             handler_calls = []
             with self.subTest(deadline=_deadline), patch.object(
