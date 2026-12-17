@@ -17,7 +17,8 @@
   "outputs": [
     "Core Lite load_settings disables legacy non-loopback Bridge listener configuration",
     "Core Lite executable starts exactly one loopback listener and no TLS Bridge listener",
-    "Regression tests for legacy Bridge env settings and executable listener boundary"
+    "Regression tests for legacy Bridge env settings and executable listener boundary",
+    "Core settings regression tests updated to assert remote Bridge TLS configuration is disabled"
   ],
   "acceptance_criteria": [
     "load_settings never returns an active non-loopback bridge_host for the local Core Lite profile, even when valid legacy Bridge TLS files are configured.",
@@ -27,13 +28,15 @@
     "In-process TestClient coverage does not claim that a network Bridge listener exists.",
     "No Android or Windows build is run; no Android source or Ed25519 compatibility anomaly is changed.",
     "No database, production persistence, authority, fencing, PostgreSQL, dependency, CI, branch protection or required-ci changes are made.",
-    "Only the exact allowed paths are changed."
+    "Only the exact allowed paths are changed.",
+    "Existing config tests that previously enabled or migrated a remote Bridge TLS endpoint are replaced with assertions that legacy configuration cannot enable it."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/glf-041-core-lite-loopback-only-001.json",
     "apps/mother-core/src/glafira_core/config.py",
     "apps/mother-core/src/glafira_core/__main__.py",
-    "apps/mother-core/tests/test_bridge_transport.py"
+    "apps/mother-core/tests/test_bridge_transport.py",
+    "apps/mother-core/tests/test_core.py"
   ],
   "forbidden_paths": [
     "apps/android/**",
@@ -56,7 +59,8 @@
     ".autonomy/tasks/active/glf-041-core-lite-loopback-only-001.json",
     "apps/mother-core/src/glafira_core/config.py",
     "apps/mother-core/src/glafira_core/__main__.py",
-    "apps/mother-core/tests/test_bridge_transport.py"
+    "apps/mother-core/tests/test_bridge_transport.py",
+    "apps/mother-core/tests/test_core.py"
   ],
   "risk_level": "high",
   "requires_human_approval": true,
@@ -87,7 +91,8 @@
       "Inspected config.py: local profile fixes the Core control host to 127.0.0.1 but accepts GLAFIRA_BRIDGE_HOST as a specific non-loopback IPv4 address and validates external TLS material.",
       "Inspected __main__.py: the executable creates a second socket and uvicorn TLS server when Settings.bridge_host is populated.",
       "Inspected test_bridge_transport.py: existing tests explicitly assert that valid TLS material enables the non-loopback listener; these expectations must be replaced with fail-closed local-profile assertions.",
-      "Inspected ADR-0011 evidence: accepted owner boundary explicitly prohibits a product Bridge listener and Android production traffic to Core Lite."
+      "Inspected ADR-0011 evidence: accepted owner boundary explicitly prohibits a product Bridge listener and Android production traffic to Core Lite.",
+      "Inspected test_core.py: two legacy tests still assert remote Bridge TLS configuration and key migration; they must be rewritten to reflect the accepted local-only boundary."
     ],
     "platform_api_review": [
       "Reuse the existing Python socket listener and Uvicorn local server; no additional platform API or external service is needed.",
