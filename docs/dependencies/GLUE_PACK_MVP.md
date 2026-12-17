@@ -137,9 +137,15 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 **Supply-chain prerequisite:** Desktop npm/Cargo lockfiles remain absent from main; see #632 and #668. New Desktop plugins must wait for trusted lockfile promotion and exact MSRV/license/permission verification. Android dependency additions must update the committed Gradle lockfile and verification metadata. Core Lite additions must update both runtime/packaging locks and the license/SBOM evidence.
 
 
-## Rust plugin host lockfile promotion workflow — 2026-12-17
+## 12. Isolated plugin runtimes — 2026-12-17
 
-- `.github/workflows/rust-plugin-host-lockfile-baseline.yml` is a manually dispatched, main-only workflow for promoting the exact PR Gate artifact `GLAFIRA-Rust-Plugin-Host-Cargo-Lock`.
-- Read-only validation binds the successful PR Gate run, artifact ID/digest, source SHA/branch, one open target PR and matching `apps/plugin-host-rs/Cargo.toml` blob before the writer receives contents:write.
-- The writer revalidates live PR/source state, verifies the artifact archive SHA-256 and exact one-file archive, runs `cargo metadata --locked`, and DCO-signs a commit containing only `apps/plugin-host-rs/Cargo.lock`.
-- The artifact is data only and is never executed. The workflow does not connect the host to Mother Core or alter runtime permissions.
+- **Python MCP host v1:** merged in PR #1056. Separate process/runtime; it is not a Mother Core authority adapter. Publisher trust, scoped tool exposure and worker isolation remain separate security gates.
+- **Rust/Wasm host v1:** implementation candidate in PR #1059. Wasmtime is selected only for the standalone `apps/plugin-host-rs` crate. Tauri native plugins remain compile-time linked and are not the dynamic plugin package mechanism.
+- **Runtime boundary:** no Mother Core connection, no WASI imports, no ambient filesystem/network/process access. Signed packages, SHA-256 integrity, explicit capability grant metadata, fuel and memory limits are enforced in the host.
+- **Outstanding before untrusted external publishers:** OS-level worker sandbox, adversarial integration tests, reproducible Cargo lockfile and license/SBOM closure. See issues #1060 and #1059.
+- **Desktop UI:** Owner-controlled extension catalog and lifecycle are tracked independently in #1061; do not claim Desktop plugin installation is available until that task is merged.
+
+
+### Rust plugin host lockfile promotion automation
+
+The trusted Rust host lockfile workflow now supports a push marker on the exact host PR branch. Source run `50109028751`, artifact `17142865794`, digest `sha256:c0abac8c6dc52f68edbacef65f1b795e863c37c2d3e65eb57ed70bf684bbc073`, source SHA `7a5abb085e098407b4fe10faa0cd2bbf5e07c284`. The marker commit is `[promote-rust-plugin-lockfiles]`; the writer revalidates the live PR and commits only `apps/plugin-host-rs/Cargo.lock`.

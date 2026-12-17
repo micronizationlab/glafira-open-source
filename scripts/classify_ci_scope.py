@@ -102,7 +102,7 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
                 "run_license": True,
             })
             continue
-        if path.startswith("apps/plugin-host/"):
+        if path.startswith(("apps/plugin-host/", "apps/plugin-host-rs/")):
             selected.update({
                 "run_architecture": True,
                 "run_license": True,

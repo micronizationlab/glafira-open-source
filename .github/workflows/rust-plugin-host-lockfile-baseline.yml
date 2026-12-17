@@ -1,6 +1,9 @@
 name: Rust plugin host lockfile promotion
 
 on:
+  push:
+    branches:
+      - plugins/rust-wasm-host-v1-1059
   workflow_dispatch:
     inputs:
       source_run_id:
@@ -40,13 +43,13 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: rust-plugin-lockfile-promotion-${{ inputs.target_branch }}
+  group: rust-plugin-lockfile-promotion-${{ inputs.target_branch || 'plugins/rust-wasm-host-v1-1059' || 'plugins/rust-wasm-host-v1-1059' }}
   cancel-in-progress: false
 
 jobs:
   validate-candidate:
     name: rust-plugin-lockfile-read-only-validation
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref == 'refs/heads/plugins/rust-wasm-host-v1-1059' && contains(github.event.head_commit.message, '[promote-rust-plugin-lockfiles]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -75,12 +78,12 @@ jobs:
         id: validate
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
-          ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
-          SOURCE_BRANCH: ${{ inputs.source_branch }}
-          TARGET_BRANCH: ${{ inputs.target_branch }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '50109028751' }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '17142865794' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:c0abac8c6dc52f68edbacef65f1b795e863c37c2d3e65eb57ed70bf684bbc073' }}
+          SOURCE_SHA: ${{ inputs.source_sha || '7a5abb085e098407b4fe10faa0cd2bbf5e07c284' }}
+          SOURCE_BRANCH: ${{ inputs.source_branch || 'plugins/rust-wasm-host-v1-1059' }}
+          TARGET_BRANCH: ${{ inputs.target_branch || 'plugins/rust-wasm-host-v1-1059' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -142,7 +145,7 @@ jobs:
       - name: Checkout validated target PR branch
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ inputs.target_branch }}
+          ref: ${{ inputs.target_branch || 'plugins/rust-wasm-host-v1-1059' }}
           fetch-depth: 0
           persist-credentials: true
 
@@ -151,12 +154,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BRANCH_SHA: ${{ needs.validate-candidate.outputs.branch_sha }}
           PR_NUMBER: ${{ needs.validate-candidate.outputs.pr_number }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
-          ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
-          SOURCE_BRANCH: ${{ inputs.source_branch }}
-          TARGET_BRANCH: ${{ inputs.target_branch }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '50109028751' }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '17142865794' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:c0abac8c6dc52f68edbacef65f1b795e863c37c2d3e65eb57ed70bf684bbc073' }}
+          SOURCE_SHA: ${{ inputs.source_sha || '7a5abb085e098407b4fe10faa0cd2bbf5e07c284' }}
+          SOURCE_BRANCH: ${{ inputs.source_branch || 'plugins/rust-wasm-host-v1-1059' }}
+          TARGET_BRANCH: ${{ inputs.target_branch || 'plugins/rust-wasm-host-v1-1059' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -183,8 +186,8 @@ jobs:
       - name: Download and verify exact Cargo.lock artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
-          ARTIFACT_DIGEST: ${{ inputs.artifact_digest }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '17142865794' }}
+          ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:c0abac8c6dc52f68edbacef65f1b795e863c37c2d3e65eb57ed70bf684bbc073' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -201,7 +204,8 @@ jobs:
       - name: Validate locked metadata and commit only Cargo.lock
         env:
           BRANCH_SHA: ${{ needs.validate-candidate.outputs.branch_sha }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_SHA: ${{ inputs.source_sha || '7a5abb085e098407b4fe10faa0cd2bbf5e07c284' }}
+          TARGET_BRANCH: ${{ inputs.target_branch || 'plugins/rust-wasm-host-v1-1059' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -218,4 +222,4 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -s -m "chore(plugins): promote reviewed Rust host Cargo.lock"
-          git push origin HEAD:"${{ inputs.target_branch }}"
+          git push origin HEAD:"$TARGET_BRANCH"

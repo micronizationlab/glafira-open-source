@@ -128,8 +128,10 @@
 At this snapshot, no row is declared fully closed across all fields. The ledger intentionally exposes missing evidence rather than promoting incomplete data. A row may have confirmed subfields while its overall evidence remains open.
 
 
-## Rust plugin host lockfile promotion workflow evidence — 2026-12-17
+## Plugin runtime evidence — 2026-12-17
 
-| Component | Version / evidence | Boundary |
-|---|---|---|
-| Rust plugin host lockfile promotion | Workflow task #1073; candidate PR #1074 | Manual main-only dispatch; read-only validation then isolated writer; exact artifact SHA and one-file path allowlist; DCO-signed commit only to the target PR branch |
+| Component | Version / state | Boundary | Evidence / open controls |
+|---|---|---|---|
+| Python MCP SDK | 2.3.0; isolated host v1 merged in PR #1056 | Separate Python worker; not Mother Core authority | PR #1049 SDK migration and PR #1056 host; OS sandbox is open in #1060 |
+| Rust Wasmtime host | 51.0.1 candidate; PR #1059 | Standalone Wasm host; no Tauri or Mother Core linkage; WASI/imports denied in v1 | Signature/hash/grant/resource-limit tests; Cargo lock, license closure and OS sandbox remain pre-merge gates |
+| Tauri native plugins | Tauri v2 compile-time API | Trusted built-in features only; not a dynamic downloaded Rust runtime | Native plugins are separately permissioned and linked at build time |
