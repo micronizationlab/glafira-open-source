@@ -148,7 +148,9 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
 
+## 11.4 Cross-stage reusable-block source portfolio (2026-12-17)
 
-### Portfolio-wide source acquisition (54 repositories)
-
-Issue #1081 acquires 54 public source repositories across GLAFIRA blocks, including Android/Kotlin candidates. Source cache artifact ID `17174935675`, SHA-256 `sha256:d77aa63bc8e9d5962f2e4ba676a89727003006985e7291541af71f9ac33ab768`, size 1,794,510,818 bytes; 54/54 repositories downloaded with no acquisition failures. No package is installed or runtime-linked.
+- 54 public repositories were acquired as exact source snapshots across the portfolio categories, including agents, automation, MCP, memory/search, policy, secrets, backup, sync, voice, observability, UI, workflow, messaging, object storage, crypto and Android/Kotlin libraries.
+- Acquisition evidence: PR #1121; portfolio source acquisition run `50183930451`; artifact `17176185511`; SHA-256 `aa1cc4944446c164d553ae8537413aba01b3194bd30f4f8105b637d9a3c46058`.
+- 54/54 source snapshots were acquired. Catalogs overlap with the Tauri and Rust/Wasm catalogs; do not add their counts into a unique-repository total.
+- Source acquisition does not select, install or integrate any package, grant capabilities, or authorize production runtime use.
