@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import sqlite3
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +18,7 @@ import glafira_core.identity as identity_module
 from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
+from glafira_core.audit import AuditJournal
 from glafira_core.identity import (
     IdentityActionProofInvalidError,
     IdentityDeviceSessionInvalidError,
@@ -860,6 +862,59 @@ class DeviceSessionStoreTests(unittest.TestCase):
         self.assertFalse(revoked["enabled"])
         self.assertTrue(revoked["sessions_invalidated"])
         self.assertIsNone(self.store.get_device_session(renewed_token))
+
+
+    def test_device_session_issue_renew_revoke_are_audited_and_fail_closed(self) -> None:
+        challenge = self.store.start_device_session_challenge(self.device_id)
+        signature = base64.b64encode(
+            self.private_key.sign(challenge["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        with patch.object(
+            AuditJournal, "append",
+            side_effect=sqlite3.IntegrityError("injected session issue audit failure"),
+        ):
+            with self.assertRaises(sqlite3.IntegrityError):
+                self.store.issue_device_session(challenge["challenge_id"], signature)
+        with self.database.connection() as connection:
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM device_sessions"
+            ).fetchone()[0], 0)
+            challenge_state = connection.execute(
+                "SELECT consumed_at FROM device_auth_challenges WHERE challenge_id=?",
+                (challenge["challenge_id"],),
+            ).fetchone()
+            self.assertIsNone(challenge_state["consumed_at"])
+
+        issued = self.store.issue_device_session(challenge["challenge_id"], signature)
+        with self.database.connection() as connection:
+            issued_audit = connection.execute(
+                "SELECT event_class,metadata_json FROM audit_events WHERE event_type='device.session.issued'"
+            ).fetchone()
+        self.assertEqual(issued_audit["event_class"], "SECURITY")
+        issued_metadata = json.loads(issued_audit["metadata_json"])
+        self.assertEqual(issued_metadata["device_ref"], self.device_id)
+        self.assertNotIn("access_token", issued_metadata)
+
+        renewal = self.store.start_device_session_renewal_challenge(issued["access_token"])
+        renewal_signature = base64.b64encode(
+            self.private_key.sign(renewal["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        renewed = self.store.renew_device_session(
+            issued["access_token"], renewal["challenge_id"], renewal_signature
+        )
+        revoked = self.store.revoke_device_session(renewed["access_token"])
+        self.assertTrue(revoked)
+        with self.database.connection() as connection:
+            event_types = connection.execute(
+                "SELECT event_type FROM audit_events WHERE event_type IN "
+                "('device.session.issued','device.session.renewed','device.session.revoked') "
+                "ORDER BY event_type"
+            ).fetchall()
+        self.assertEqual(
+            [row["event_type"] for row in event_types],
+            ["device.session.issued", "device.session.renewed", "device.session.revoked"],
+        )
+
 
 
 class DeviceSessionApiTests(unittest.TestCase):
