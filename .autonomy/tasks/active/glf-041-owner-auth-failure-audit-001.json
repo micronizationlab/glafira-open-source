@@ -95,7 +95,7 @@
       "No dependency introduced."
     ],
     "external_candidates": [],
-    "decision": "adapt_existing",
+    "decision": "adapt",
     "selected_component": "Existing AuditJournal.append and IdentityStore._authenticate transaction",
     "integration_boundary": "Core Lite only; same local transaction. No production durability/authority claim.",
     "rationale": "The accepted Audit policy includes SECURITY events and fail-closed behavior for protected security state; this closes a source coverage gap using the existing helper.",
