@@ -1,0 +1,416 @@
+{
+  "schema_version": 1,
+  "source": "https://v2.tauri.app/plugin/",
+  "snapshot_date": "2026-12-17",
+  "entry_count": 51,
+  "entries": [
+    {
+      "entry_id": "community-01",
+      "plugin_name": "connectrpc-tauri",
+      "repository_id": "mathematic-inc/connectrpc-tauri",
+      "source_url": "https://github.com/mathematic-inc/connectrpc-tauri.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-02",
+      "plugin_name": "sentry-tauri",
+      "repository_id": "getsentry/sentry-tauri",
+      "source_url": "https://github.com/getsentry/sentry-tauri.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-03",
+      "plugin_name": "tauri-awesome-rpc",
+      "repository_id": "ahkohd/tauri-awesome-rpc",
+      "source_url": "https://github.com/ahkohd/tauri-awesome-rpc.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-04",
+      "plugin_name": "tauri-nspanel",
+      "repository_id": "ahkohd/tauri-nspanel",
+      "source_url": "https://github.com/ahkohd/tauri-nspanel.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-05",
+      "plugin_name": "tauri-nspopover-plugin",
+      "repository_id": "freethinkel/tauri-nspopover-plugin",
+      "source_url": "https://github.com/freethinkel/tauri-nspopover-plugin.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-06",
+      "plugin_name": "tauri-plugin-android-battery-optimization",
+      "repository_id": "NeoHuncho/tauri-plugin-android-battery-optimization",
+      "source_url": "https://github.com/NeoHuncho/tauri-plugin-android-battery-optimization.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-07",
+      "plugin_name": "tauri-plugin-android-fs",
+      "repository_id": "aiueo13/tauri-plugin-android-fs",
+      "source_url": "https://github.com/aiueo13/tauri-plugin-android-fs.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-08",
+      "plugin_name": "tauri-plugin-aptabase",
+      "repository_id": "aptabase/tauri-plugin-aptabase",
+      "source_url": "https://github.com/aptabase/tauri-plugin-aptabase.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-09",
+      "plugin_name": "tauri-plugin-auth",
+      "repository_id": "inKibra/tauri-plugins",
+      "source_url": "https://github.com/inKibra/tauri-plugins.git",
+      "source_subpath": "packages/tauri-plugin-auth",
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-10",
+      "plugin_name": "tauri-plugin-blec",
+      "repository_id": "MnlPhlp/tauri-plugin-blec",
+      "source_url": "https://github.com/MnlPhlp/tauri-plugin-blec.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-11",
+      "plugin_name": "tauri-plugin-cache",
+      "repository_id": "Taiizor/tauri-plugin-cache",
+      "source_url": "https://github.com/Taiizor/tauri-plugin-cache.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-12",
+      "plugin_name": "tauri-plugin-clipboard",
+      "repository_id": "CrossCopy/tauri-plugin-clipboard",
+      "source_url": "https://github.com/CrossCopy/tauri-plugin-clipboard.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-13",
+      "plugin_name": "tauri-plugin-context-menu",
+      "repository_id": "c2r0b/tauri-plugin-context-menu",
+      "source_url": "https://github.com/c2r0b/tauri-plugin-context-menu.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-14",
+      "plugin_name": "tauri-plugin-desktop-underlay",
+      "repository_id": "Charlie-XIAO/tauri-plugin-desktop-underlay",
+      "source_url": "https://github.com/Charlie-XIAO/tauri-plugin-desktop-underlay.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-15",
+      "plugin_name": "tauri-plugin-device-info",
+      "repository_id": "edisdev/tauri-plugin-device-info",
+      "source_url": "https://github.com/edisdev/tauri-plugin-device-info.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-16",
+      "plugin_name": "tauri-plugin-dragout",
+      "repository_id": "alexqqqqqq777/tauri-plugin-dragout",
+      "source_url": "https://github.com/alexqqqqqq777/tauri-plugin-dragout.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-17",
+      "plugin_name": "tauri-plugin-drpc",
+      "repository_id": "smokingplaya/tauri-plugin-drpc",
+      "source_url": "https://github.com/smokingplaya/tauri-plugin-drpc.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-18",
+      "plugin_name": "tauri-plugin-esc-pos",
+      "repository_id": "Kosadchiy/tauri-plugin-esc-pos",
+      "source_url": "https://github.com/Kosadchiy/tauri-plugin-esc-pos.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-19",
+      "plugin_name": "tauri-plugin-fs-pro",
+      "repository_id": "ayangweb/tauri-plugin-fs-pro",
+      "source_url": "https://github.com/ayangweb/tauri-plugin-fs-pro.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-20",
+      "plugin_name": "tauri-plugin-graphql",
+      "repository_id": "JonasKruckenberg/tauri-plugin-graphql",
+      "source_url": "https://github.com/JonasKruckenberg/tauri-plugin-graphql.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-21",
+      "plugin_name": "tauri-plugin-iap",
+      "repository_id": "Choochmeque/tauri-plugin-iap",
+      "source_url": "https://github.com/Choochmeque/tauri-plugin-iap.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-22",
+      "plugin_name": "tauri-plugin-iap",
+      "repository_id": "inKibra/tauri-plugins",
+      "source_url": "https://github.com/inKibra/tauri-plugins.git",
+      "source_subpath": "packages/tauri-plugin-iap",
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-23",
+      "plugin_name": "tauri-plugin-in-app-review",
+      "repository_id": "Gbyte-Group/tauri-plugin-in-app-review",
+      "source_url": "https://github.com/Gbyte-Group/tauri-plugin-in-app-review.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-24",
+      "plugin_name": "tauri-plugin-ios-photos",
+      "repository_id": "Gbyte-Group/tauri-plugin-ios-photos",
+      "source_url": "https://github.com/Gbyte-Group/tauri-plugin-ios-photos.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-25",
+      "plugin_name": "tauri-plugin-js",
+      "repository_id": "HuakunShen/tauri-plugin-js",
+      "source_url": "https://github.com/HuakunShen/tauri-plugin-js.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-26",
+      "plugin_name": "tauri-plugin-keep-screen-on",
+      "repository_id": "cristofa/tauri-plugin-keep-screen-on",
+      "source_url": "https://gitlab.com/cristofa/tauri-plugin-keep-screen-on.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-27",
+      "plugin_name": "tauri-plugin-libsql",
+      "repository_id": "HuakunShen/tauri-plugin-libsql",
+      "source_url": "https://github.com/HuakunShen/tauri-plugin-libsql.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-28",
+      "plugin_name": "tauri-plugin-macos-permissions",
+      "repository_id": "ayangweb/tauri-plugin-macos-permissions",
+      "source_url": "https://github.com/ayangweb/tauri-plugin-macos-permissions.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-29",
+      "plugin_name": "tauri-plugin-mobile-sharetarget",
+      "repository_id": "IT-ess/tauri-plugin-mobile-sharetarget",
+      "source_url": "https://github.com/IT-ess/tauri-plugin-mobile-sharetarget.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-30",
+      "plugin_name": "tauri-plugin-mqtt",
+      "repository_id": "kuyoonjo/tauri-plugin-mqtt",
+      "source_url": "https://github.com/kuyoonjo/tauri-plugin-mqtt.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-31",
+      "plugin_name": "tauri-plugin-network",
+      "repository_id": "HuakunShen/tauri-plugin-network",
+      "source_url": "https://github.com/HuakunShen/tauri-plugin-network.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-32",
+      "plugin_name": "tauri-plugin-nosleep",
+      "repository_id": "pevers/tauri-plugin-nosleep",
+      "source_url": "https://github.com/pevers/tauri-plugin-nosleep.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-33",
+      "plugin_name": "tauri-plugin-ota",
+      "repository_id": "inKibra/tauri-plugins",
+      "source_url": "https://github.com/inKibra/tauri-plugins.git",
+      "source_subpath": "packages/tauri-plugin-ota",
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-34",
+      "plugin_name": "tauri-plugin-pinia",
+      "repository_id": "ferreira-tb/tauri-store",
+      "source_url": "https://github.com/ferreira-tb/tauri-store.git",
+      "source_subpath": "packages/plugin-pinia",
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-35",
+      "plugin_name": "tauri-plugin-prevent-default",
+      "repository_id": "ferreira-tb/tauri-plugin-prevent-default",
+      "source_url": "https://github.com/ferreira-tb/tauri-plugin-prevent-default.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-36",
+      "plugin_name": "tauri-plugin-python",
+      "repository_id": "marcomq/tauri-plugin-python",
+      "source_url": "https://github.com/marcomq/tauri-plugin-python.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-37",
+      "plugin_name": "tauri-plugin-screenshots",
+      "repository_id": "ayangweb/tauri-plugin-screenshots",
+      "source_url": "https://github.com/ayangweb/tauri-plugin-screenshots.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-38",
+      "plugin_name": "tauri-plugin-serialport",
+      "repository_id": "deid84/tauri-plugin-serialport",
+      "source_url": "https://github.com/deid84/tauri-plugin-serialport.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-39",
+      "plugin_name": "tauri-plugin-serialplugin",
+      "repository_id": "s00d/tauri-plugin-serialplugin",
+      "source_url": "https://github.com/s00d/tauri-plugin-serialplugin.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-40",
+      "plugin_name": "tauri-plugin-sharesheet",
+      "repository_id": "buildyourwebapp/tauri-plugin-sharesheet",
+      "source_url": "https://github.com/buildyourwebapp/tauri-plugin-sharesheet.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-41",
+      "plugin_name": "tauri-plugin-svelte",
+      "repository_id": "ferreira-tb/tauri-store",
+      "source_url": "https://github.com/ferreira-tb/tauri-store.git",
+      "source_subpath": "packages/plugin-svelte",
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-42",
+      "plugin_name": "tauri-plugin-system-info",
+      "repository_id": "HuakunShen/tauri-plugin-system-info",
+      "source_url": "https://github.com/HuakunShen/tauri-plugin-system-info.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-43",
+      "plugin_name": "tauri-plugin-tcp",
+      "repository_id": "kuyoonjo/tauri-plugin-tcp",
+      "source_url": "https://github.com/kuyoonjo/tauri-plugin-tcp.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-44",
+      "plugin_name": "tauri-plugin-thermal-printer",
+      "repository_id": "luis3132/tauri-plugin-thermal-printer",
+      "source_url": "https://github.com/luis3132/tauri-plugin-thermal-printer.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-45",
+      "plugin_name": "tauri-plugin-tracing",
+      "repository_id": "fltsci/tauri-plugin-tracing",
+      "source_url": "https://github.com/fltsci/tauri-plugin-tracing.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-46",
+      "plugin_name": "tauri-plugin-udp",
+      "repository_id": "kuyoonjo/tauri-plugin-udp",
+      "source_url": "https://github.com/kuyoonjo/tauri-plugin-udp.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-47",
+      "plugin_name": "tauri-plugin-velesdb",
+      "repository_id": "cyberlife-coder/VelesDB",
+      "source_url": "https://github.com/cyberlife-coder/VelesDB.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-48",
+      "plugin_name": "tauri-plugin-view",
+      "repository_id": "ecmel/tauri-plugin-view",
+      "source_url": "https://github.com/ecmel/tauri-plugin-view.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-49",
+      "plugin_name": "tauri-plugin-widgets",
+      "repository_id": "s00d/tauri-plugin-widgets",
+      "source_url": "https://github.com/s00d/tauri-plugin-widgets.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-50",
+      "plugin_name": "tauri-remote-ui",
+      "repository_id": "DraviaVemal/tauri-remote-ui",
+      "source_url": "https://github.com/DraviaVemal/tauri-remote-ui.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    },
+    {
+      "entry_id": "community-51",
+      "plugin_name": "taurpc",
+      "repository_id": "MatsDK/TauRPC",
+      "source_url": "https://github.com/MatsDK/TauRPC.git",
+      "source_subpath": null,
+      "runtime_adoption_approved": false
+    }
+  ]
+}
