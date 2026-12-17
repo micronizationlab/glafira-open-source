@@ -92,18 +92,106 @@ class AuditJournal:
         )
 
     @staticmethod
+    def _validate_hold_selector(selector: Mapping[str, Any]) -> dict[str, Any]:
+        if not isinstance(selector, Mapping) or not selector:
+            raise ValueError("legal hold selector must be a non-empty object")
+        allowed = {"event_class", "event_id", "from", "to", "opaque_ref"}
+        if set(selector) - allowed:
+            raise ValueError("legal hold selector contains unsupported fields")
+        normalized: dict[str, Any] = {}
+        if "event_class" in selector:
+            event_class = selector["event_class"]
+            if event_class not in {*RETENTION_DAYS, "AUTHORITY"}:
+                raise ValueError("legal hold event_class is invalid")
+            normalized["event_class"] = event_class
+        if "event_id" in selector:
+            event_id = selector["event_id"]
+            if not isinstance(event_id, str) or not event_id or len(event_id) > 128:
+                raise ValueError("legal hold event_id must be a bounded opaque string")
+            normalized["event_id"] = event_id
+        if ("from" in selector) != ("to" in selector):
+            raise ValueError("legal hold time range requires both from and to")
+        if "from" in selector:
+            parsed_range = []
+            for key in ("from", "to"):
+                value = selector[key]
+                if not isinstance(value, str):
+                    raise ValueError("legal hold range timestamps must be strings")
+                try:
+                    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                except ValueError as exc:
+                    raise ValueError("legal hold range timestamps must be ISO-8601") from exc
+                if parsed.tzinfo is None or parsed.utcoffset() is None:
+                    raise ValueError("legal hold range timestamps must be timezone-aware")
+                parsed_range.append(parsed.astimezone(timezone.utc))
+            if parsed_range[0] >= parsed_range[1]:
+                raise ValueError("legal hold range must satisfy from < to")
+            normalized["from"] = parsed_range[0].isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            normalized["to"] = parsed_range[1].isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        if "opaque_ref" in selector:
+            opaque = selector["opaque_ref"]
+            fields = {"actor_ref", "device_ref", "session_ref", "correlation_ref"}
+            if not isinstance(opaque, Mapping) or len(opaque) != 1 or set(opaque) - fields:
+                raise ValueError("opaque_ref must select exactly one approved reference field")
+            key, value = next(iter(opaque.items()))
+            if not isinstance(value, str) or not value or len(value) > 128:
+                raise ValueError("opaque_ref value must be a bounded opaque string")
+            normalized["opaque_ref"] = {key: value}
+        if not normalized:
+            raise ValueError("legal hold selector must contain at least one criterion")
+        return normalized
+
+    @staticmethod
     def place_legal_hold(connection: sqlite3.Connection, *, hold_id: str, selector: Mapping[str, Any],
                          actor_type: str, actor_ref: str) -> None:
         if actor_type != "OWNER":
             raise PermissionError("only the Owner may place an audit legal hold")
-        if not selector or set(selector) - {"event_class", "event_id", "from", "to"}:
-            raise ValueError("legal hold selector must be bounded")
+        if not isinstance(hold_id, str) or not hold_id or len(hold_id) > 128:
+            raise ValueError("hold_id must be a bounded opaque string")
+        if not isinstance(actor_ref, str) or not actor_ref or len(actor_ref) > 128:
+            raise ValueError("actor_ref must be a bounded opaque string")
+        normalized = AuditJournal._validate_hold_selector(selector)
         AuditJournal.ensure_schema(connection)
         connection.execute("INSERT INTO audit_legal_holds VALUES(?,?,?,?,?,?)",
-                           (hold_id, json.dumps(dict(selector), sort_keys=True), _now(), None, actor_ref, None))
+                           (hold_id, json.dumps(normalized, sort_keys=True), _now(), None, actor_ref, None))
         AuditJournal.append(connection, event_id=f"hold:{hold_id}", event_class="AUTHORITY",
                             event_type="audit.legal_hold.placed",
                             metadata={"actor_type": actor_type, "actor_ref": actor_ref, "action": "legal_hold.place"})
+
+    @staticmethod
+    def release_legal_hold(connection: sqlite3.Connection, *, hold_id: str,
+                           actor_type: str, actor_ref: str, released_at: str | None = None) -> bool:
+        if actor_type != "OWNER":
+            raise PermissionError("only the Owner may release an audit legal hold")
+        if not isinstance(hold_id, str) or not hold_id or len(hold_id) > 128:
+            raise ValueError("hold_id must be a bounded opaque string")
+        if not isinstance(actor_ref, str) or not actor_ref or len(actor_ref) > 128:
+            raise ValueError("actor_ref must be a bounded opaque string")
+        stamp = released_at or _now()
+        try:
+            parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
+                raise ValueError("released_at must be timezone-aware")
+            stamp = parsed.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        except ValueError as exc:
+            raise ValueError("released_at must be an ISO-8601 timestamp with an explicit UTC offset") from exc
+        AuditJournal.ensure_schema(connection)
+        row = connection.execute(
+            "SELECT released_at FROM audit_legal_holds WHERE hold_id=?", (hold_id,)
+        ).fetchone()
+        if row is None:
+            raise KeyError("audit legal hold does not exist")
+        if row["released_at"] is not None:
+            return False
+        connection.execute(
+            "UPDATE audit_legal_holds SET released_at=?, released_by=? WHERE hold_id=? AND released_at IS NULL",
+            (stamp, actor_ref, hold_id),
+        )
+        AuditJournal.append(connection, event_id=f"hold-release:{hold_id}", event_class="AUTHORITY",
+                            event_type="audit.legal_hold.released",
+                            metadata={"actor_type": actor_type, "actor_ref": actor_ref, "action": "legal_hold.release"},
+                            occurred_at=stamp)
+        return True
 
     @staticmethod
     def purge_expired(connection: sqlite3.Connection, *, now: str | None = None) -> int:
