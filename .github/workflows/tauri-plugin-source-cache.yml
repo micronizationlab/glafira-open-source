@@ -1,0 +1,93 @@
+name: Tauri official plugin source-cache acquisition
+
+on:
+  pull_request:
+    paths:
+      - "experiments/tauri-plugin-catalog/**"
+      - "scripts/audit_tauri_plugin_catalog.py"
+      - ".github/workflows/tauri-plugin-source-cache.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tauri-plugin-source-cache-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  acquire-source-cache:
+    name: acquire-all-official-tauri-v2-plugin-sources
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact catalog revision
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100.1
+
+      - name: Install pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.12.0"
+
+      - name: Install pinned Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.16"
+
+      - name: Resolve and download all Cargo plugin sources
+        working-directory: experiments/tauri-plugin-catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo generate-lockfile
+          cargo fetch --locked
+          cargo vendor --locked vendor/cargo > .cargo-vendor-config.toml
+          cargo metadata --format-version 1 --locked > cargo-metadata.json
+
+      - name: Resolve and download all NPM plugin sources without lifecycle scripts
+        working-directory: experiments/tauri-plugin-catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Audit exact package versions and license metadata
+        run: |
+          python scripts/audit_tauri_plugin_catalog.py \
+            --root experiments/tauri-plugin-catalog \
+            --cargo-metadata experiments/tauri-plugin-catalog/cargo-metadata.json \
+            --output experiments/tauri-plugin-catalog/inventory.json
+
+      - name: Verify production manifests were not modified
+        run: |
+          git diff --exit-code -- \
+            apps/mother-desktop/package.json \
+            apps/mother-desktop/src-tauri/Cargo.toml \
+            apps/mother-core/pyproject.toml \
+            apps/android/app/build.gradle
+
+      - name: Assemble complete source cache
+        run: |
+          set -euo pipefail
+          tar -czf "$RUNNER_TEMP/tauri-official-plugin-source-cache.tar.gz" \
+            -C experiments/tauri-plugin-catalog \
+            Cargo.toml Cargo.lock package.json package-lock.json \
+            vendor node_modules inventory.json .cargo-vendor-config.toml
+
+      - name: Publish source cache and audit inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLAFIRA-Tauri-Official-Plugin-Source-Cache
+          path: |
+            ${{ runner.temp }}/tauri-official-plugin-source-cache.tar.gz
+            experiments/tauri-plugin-catalog/inventory.json
+            experiments/tauri-plugin-catalog/Cargo.lock
+            experiments/tauri-plugin-catalog/package-lock.json
+          if-no-files-found: error
+          retention-days: 30
