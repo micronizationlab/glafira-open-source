@@ -389,7 +389,12 @@ class BridgeCertificateStore:
             raise ValueError("Bridge TLS generation reference is invalid")
         staging = self.root / f".staging-{generation}"
         final = self.root / generation
-        if staging.exists() or final.exists():
+        for candidate in (staging, final):
+            try:
+                candidate.lstat()
+            except FileNotFoundError:
+                continue
+            self._reject_reparse(candidate)
             raise ValueError("Bridge TLS generation already exists")
         staging.mkdir(mode=0o700)
         try:
@@ -799,8 +804,24 @@ class BridgeCertificateStore:
         if not path.is_file() or path.stat().st_size > 4096:
             raise ValueError("Bridge TLS operation snapshot is unavailable")
         snapshot = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(snapshot, dict) or snapshot.get("operation_id") != operation_id:
+        allowed = {
+            "operation_id", "action", "prior_manifest", "target_manifest",
+            "bind_host", "bind_port", "certificate_sha256", "expected_sha256",
+            "target_generation", "request_fingerprint",
+        }
+        if (
+            not isinstance(snapshot, dict)
+            or snapshot.get("operation_id") != operation_id
+            or set(snapshot) - allowed
+            or snapshot.get("action") not in {"stage", "activate", "disable", "retire"}
+        ):
             raise ValueError("Bridge TLS operation snapshot is invalid")
+        for key in ("certificate_sha256", "expected_sha256", "request_fingerprint"):
+            value = snapshot.get(key)
+            if value is not None and (
+                not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+            ):
+                raise ValueError("Bridge TLS operation snapshot fingerprint is invalid")
         return snapshot
 
     @_serialized
@@ -856,7 +877,6 @@ class BridgeCertificateStore:
         self._secure_directory()
         if self.active_generation() == generation:
             raise ValueError("Cannot discard the active Bridge TLS generation")
-        import shutil
         for directory in (self.root / f".staging-{generation}", self.root / generation):
             try:
                 directory.lstat()
@@ -911,7 +931,11 @@ class BridgeCertificateStore:
         self._reject_reparse(source)
         if not source.is_dir():
             raise ValueError("Bridge TLS generation path is not a directory")
-        if quarantine.exists():
+        try:
+            quarantine.lstat()
+        except FileNotFoundError:
+            pass
+        else:
             self._reject_reparse(quarantine)
             raise ValueError("Bridge TLS quarantine already exists")
         for material in (source / "certificate.pem", source / "private-key.pem"):
@@ -963,6 +987,7 @@ class BridgeCertificateStore:
             try:
                 manifest.lstat()
             except FileNotFoundError:
+                self.discard_operation_snapshot(operation_id)
                 return None
             self._reject_reparse(manifest)
             if not manifest.is_file():
