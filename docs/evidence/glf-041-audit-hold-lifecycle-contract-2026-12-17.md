@@ -86,3 +86,37 @@ The retention deadline is calculated when the event is appended. Purge eligibili
 - No production purge actor/scheduler is selected.
 - No runtime, schema, test, dependency, Android/Windows build or protected path is changed.
 - PR #899 remains Draft; 047 and 042 remain paused.
+
+
+## 8. Implementation evidence update — after PRs #958 and #970
+
+Sections 1, 3, 4, 6 and 7 above describe the pre-implementation baseline and candidate sequence. The following merged Core Lite evidence supersedes any statement there that release or purge is still absent.
+
+### 8.1 Legal-hold selector validation and lifecycle
+
+- PR **#958** implemented Owner-only legal-hold release in AuditJournal.
+- Current selector validation accepts only event_class, event_id, paired from/to timestamps and one opaque_ref field.
+- event_class is restricted to the supported Audit classes; event_id and opaque references are bounded opaque strings.
+- from and to must both be present, timezone-aware ISO-8601 values, normalized to UTC, and satisfy from < to.
+- opaque_ref must select exactly one of actor_ref, device_ref, session_ref or correlation_ref.
+- place_legal_hold remains Owner-only and appends audit.legal_hold.placed through the caller's SQLite connection.
+- release_legal_hold is Owner-only, normalizes the release timestamp to UTC, appends audit.legal_hold.released in the caller transaction and returns an idempotent no-change result when the hold is already released. It does not rewrite original release evidence.
+
+### 8.2 Core Lite retention purge
+
+PR **#970** implemented bounded Audit retention purge with active legal-hold matching and failure rollback.
+
+Current AuditJournal.purge_expired:
+- requires an already-open caller-owned SQLite transaction;
+- validates a bounded purge_id and timezone-aware purge time;
+- returns no additional deletion for an already-recorded deterministic purge event ID;
+- selects only records whose stored retention_until is at or before the supplied UTC time;
+- excludes records matching any active legal hold;
+- uses a savepoint, temporarily removes the append-only delete trigger, deletes only the preselected expired/unheld event IDs, recreates the trigger and appends audit.retention.purged;
+- rolls back to the savepoint if deletion, trigger restoration or the purge Audit append fails.
+
+The purge implementation is a local Core Lite maintenance primitive. It does not provide a production scheduler, production purge authority, durable retention guarantee, cross-instance coordination or legal-compliance certification.
+
+### 8.3 Verification boundary
+
+The merged #958 and #970 implementation/test evidence closes the Core Lite legal-hold release and bounded purge slices. It does not close production retention, production audit durability, backup/restore, authority/fencing, cross-resource Bridge TLS reconciliation or PR #899. SQLite remains a Core Lite dev/test candidate only. No 047 or 042 work is authorized.
