@@ -1,6 +1,6 @@
 # GLAFIRA 041 — Core Lite Audit legal-hold lifecycle contract
 
-**Date:** 2026-12-17  
+**Date:** 2026-12-17
 **Scope:** Core Lite test harness only; this is not a production retention or purge contract.
 
 ## 1. Current source state
