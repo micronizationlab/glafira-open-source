@@ -1491,8 +1491,6 @@ class IdentityStore:
                             ),
                         )
                         if client_id is None:
-                            from .audit import AuditJournal
-
                             AuditJournal.append(
                                 connection, event_id=f"owner:session-issued:{owner_session_id}",
                                 event_class="SECURITY", event_type="owner.session.issued",
