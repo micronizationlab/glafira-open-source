@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-clock-deadline-implementation-inventory-002",
+  "title": "GLAFIRA 041 — inventory current clock and deadline implementation semantics",
+  "module": "041-clock-deadline-implementation-inventory",
+  "goal": "Compare the merged candidate Clock/Deadline contract with actual Core Lite clock usage and document unresolved source-of-truth boundaries without selecting a production clock authority.",
+  "inputs": [
+    "Merged Clock/Deadline candidate contract PR #934",
+    "Current IdentityStore, AuditJournal, Database and notification source on main"
+  ],
+  "outputs": [
+    "Source-grounded clock/deadline inventory and gap register."
+  ],
+  "acceptance_criteria": [
+    "Distinguish wall-clock timestamps, monotonic elapsed-time deadlines and persisted absolute expiries.",
+    "Identify exact current time acquisition helpers and affected subsystems.",
+    "Record timezone parsing/normalization and restart behavior where evidenced.",
+    "Do not select a production time authority, distributed clock, fencing or PostgreSQL.",
+    "Do not change runtime or build paths."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-clock-deadline-implementation-inventory-002.json",
+    "docs/evidence/glf-041-clock-deadline-implementation-inventory-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-clock-deadline-implementation-inventory-002.json",
+    "docs/evidence/glf-041-clock-deadline-implementation-inventory-2026-12-17.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Clock/Deadline candidate contract PR #934",
+    "Notification outbox implementation PR #932 merged"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-clock-deadline-contract-2026-12-17.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-clock-deadline-implementation-inventory-002-v1",
+  "approval_reason": "Owner authorized parallel completion of 041. This inventory records implementation evidence without choosing a production clock authority.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed the merged Clock/Deadline candidate contract and current clock helpers in source."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing time helpers and candidate contract",
+    "integration_boundary": "Documentation only; no runtime behavior or clock authority change.",
+    "rationale": "The candidate contract needs source-grounded implementation evidence before any future authority decision.",
+    "reviewed_at": "2026-12-17T10:40:00Z"
+  }
+}
