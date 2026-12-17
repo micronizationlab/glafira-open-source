@@ -163,7 +163,16 @@ class NotificationOutbox:
                      AND EXISTS (SELECT 1 FROM trusted_devices WHERE device_id=? AND status='trusted')""",
                 (stamp, obligation_id, device_id, stamp, device_id),
             )
-            return cursor.rowcount == 1
+            if cursor.rowcount == 1:
+                return True
+            # A repeated ACK from the same Device is idempotent. The exact
+            # Device/obligation pair is still required; no cross-device lookup.
+            existing = connection.execute(
+                """SELECT 1 FROM notification_outbox
+                   WHERE obligation_id=? AND device_id=? AND acknowledgement_status='acknowledged'""",
+                (obligation_id, device_id),
+            ).fetchone()
+            return existing is not None
 
     def schedule_retry(self, *, obligation_id: str, now: datetime | None = None) -> bool:
         """Persist exponential full-jitter retry; expiry remains anchored to source event."""
