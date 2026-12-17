@@ -97,7 +97,7 @@
       "No dependency introduced."
     ],
     "external_candidates": [],
-    "decision": "adapt_existing",
+    "decision": "adapt",
     "selected_component": "AuditJournal.append + IdentityStore",
     "integration_boundary": "Core Lite only; append shares the existing SQLite connection and transaction. No production atomicity claim.",
     "rationale": "The source inventory found no direct AuditJournal calls at these protected transition seams; stable source event row IDs provide unique audit IDs.",
