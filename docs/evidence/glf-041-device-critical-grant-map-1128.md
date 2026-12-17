@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Device grant classification evidence 1128
 
-**Issue:** #1128  
-**Status:** SOURCE INVENTORY VERIFIED; OWNER CLASSIFICATION PROPOSED, NOT ACCEPTED  
+**Issue:** #1128
+**Status:** SOURCE INVENTORY VERIFIED; OWNER CLASSIFICATION PROPOSED, NOT ACCEPTED
 **Scope:** Documentation only; no runtime or schema changes.
 
 ## 1. Exact current Device session scope inventory
