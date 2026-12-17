@@ -1,0 +1,106 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-audit-outbox-failure-matrix-001",
+  "title": "GLAFIRA 041 — define Core Lite audit and notification failure-injection matrix",
+  "module": "core-lite-audit-notification-failure-evidence",
+  "goal": "Define independent Core Lite failure-injection cases for the Owner-approved audit writer and notification outbox policies. Specify fail-closed and retry/ack expectations without claiming production durability or source-transition atomicity.",
+  "inputs": [
+    "Owner audit and notification decision packets in merged PR #923",
+    "Audit writer implementation under review in PR #931",
+    "Notification outbox implementation under review in PR #932",
+    "Core Lite dev/test-only boundary ADR-0011",
+    "Merged session absolute-expiry implementation PR #925"
+  ],
+  "outputs": [
+    "Failure-injection matrix covering audit storage failure, notification snapshot/outbox write failure, polling response loss, acknowledgement failure, expiry and redaction.",
+    "Task record with reuse-first assessment and explicit evidence gates."
+  ],
+  "acceptance_criteria": [
+    "Separate audit append failure from notification obligation write failure; do not simulate one as the other.",
+    "For a protected Core Lite operation, specify no-effect/no-success-receipt expectations only where the existing source transition can share the local transaction; otherwise mark source coupling unproven and keep the test isolated.",
+    "For notification polling, prove response loss does not strand an unacknowledged obligation and ACK remains Device-scoped and idempotent.",
+    "Prove retry scheduling failure rolls back delivery-state mutation and does not lose the obligation.",
+    "Cover expiry at exact boundary and ensure retry never extends the fixed seven-day expiry.",
+    "Cover audit metadata redaction and legal-hold behavior according to Owner policy.",
+    "Mark Core Lite SQLite behavior as local test evidence only; no production durability, cross-process authority, fencing or database choice.",
+    "No runtime, schema, dependency, Android/Windows source/build, CI/workflow, branch protection or protected boundary changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-audit-outbox-failure-matrix-001.json",
+    "docs/evidence/glf-041-audit-outbox-failure-matrix-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-audit-outbox-failure-matrix-001.json",
+    "docs/evidence/glf-041-audit-outbox-failure-matrix-2026-12-17.md"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "Owner-approved audit and notification policies recorded in PR #923",
+    "Audit and notification Core Lite implementation PRs #931 and #932 are under review; test matrix must be reconciled against their final merged source before implementation"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "ADR-0011"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-audit-outbox-failure-matrix-001-v1",
+  "approval_reason": "The Owner directed closing residual 041 OQ/OD while requiring audit and notifications to remain unclaimed as complete until failure evidence exists. This matrix makes the next independent test task precise without modifying runtime or selecting production persistence.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed the current residual OQ/OD assessment: audit-store and notification-outbox failure injection are explicitly outstanding.",
+      "Reviewed the Owner policy packets and the current independent Audit and Notifications PR scopes.",
+      "Reviewed Core Lite boundary ADR-0011; no production or multi-instance claims are authorized."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "None — documentation-only test design",
+    "integration_boundary": "Test design only; implementation will be a separate independent PR after the relevant writer/outbox source is merged.",
+    "rationale": "A failure matrix is needed to prevent audit/outbox failure tests from accidentally asserting production transaction guarantees or conflating delivery with acknowledgement.",
+    "reviewed_at": "2026-12-17T10:06:00Z"
+  }
+}
