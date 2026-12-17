@@ -1,0 +1,125 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-pr4-identity-e2e-evidence-001",
+  "title": "GLAFIRA 041 PR 4 — Owner-to-Device-to-Session end-to-end evidence",
+  "module": "mother-core-identity-e2e",
+  "goal": "Add an independent end-to-end regression suite and privacy-safe evidence for the existing Owner → Device → Session → Permission lifecycle. Exercise the real Mother Core API through setup/login, signed device enrollment, explicit owner approval, device proof-of-possession session issuance, and owner-controlled permission grant/revocation. This task does not implement or test the new recovery-key/24-hour flow from PR 3; it remains independently mergeable and uses only already-existing routes and behavior. Begin with a reuse-first audit and task JSON; do not change runtime code.",
+  "inputs": [
+    "AGENTS.md and CONTRIBUTING.md",
+    "GLAFIRA 041 Identity Transition Contract Suite v0.1 pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e",
+    "ADR-0013 device pairing and session model",
+    "ADR-0016 Stage 1 Owner authentication cryptography",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    ".autonomy/tasks/schema.json",
+    "docs/dependencies/reuse-first-policy.json"
+  ],
+  "outputs": [
+    "Add this task JSON and reuse-first preflight before test implementation.",
+    "Add an independent API-level end-to-end test that creates an Owner, starts pairing, claims a device with a valid Ed25519 signature, confirms that claim remains pending, explicitly approves it, obtains a device session challenge and issues a device session with a valid proof.",
+    "Prove least privilege: device session receives only server-derived default scope before owner grants; owner grant enables only the selected capability; owner revocation or device revocation invalidates the relevant capability/session as defined by existing behavior.",
+    "Add negative E2E assertions for wrong-key proof, self-approval attempt, unknown/revoked device, challenge replay and unauthorized grant mutation.",
+    "Add a concise evidence note containing test names, command, commit/PR references and pass/fail results only; exclude secrets, tokens, private keys, raw challenges, owner content and personal data."
+  ],
+  "acceptance_criteria": [
+    "The test exercises the public FastAPI routes through TestClient, not direct private-method calls for the principal lifecycle transitions.",
+    "Device enrollment requires a valid Ed25519 proof over the exact server-issued pairing challenge and creates pending status only.",
+    "Only an authenticated owner explicitly approves the pending device.",
+    "Device session issuance requires a fresh challenge and proof-of-possession bound to the trusted device key and purpose.",
+    "The device receives no owner-level authority or unrequested scope; permissions are granted only through explicit owner action.",
+    "Revocation and replay outcomes match existing API contract; no stale device session or permission can be used after the authoritative revoke commits.",
+    "Evidence is reproducible and contains no credentials, secrets, tokens, signatures, private keys, challenge values, prompts, model output or owner data.",
+    "No runtime code, API contract, dependencies, migrations, database choice, persistence/authority decision, client code, build workflow or excluded workstream is changed.",
+    "Only the task JSON, a dedicated Mother Core E2E test file and the evidence note are changed; one PR contains this one task.",
+    "Focused E2E tests, complete Mother Core unit/regression tests, DCO, policy checks and required-ci pass on the final PR head before merge."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-pr4-identity-e2e-evidence-001.json",
+    "apps/mother-core/tests/test_identity_e2e.py",
+    "docs/evidence/glf-041-pr4-identity-e2e-evidence.md"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/src/**",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/BLOCK_REGISTRY.md",
+    "docs/architecture/adr/**",
+    "docs/architecture/adr/drafts/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/dependencies/**",
+    "scripts/**",
+    "secrets/**",
+    ".env*",
+    "**/requirements*.txt",
+    "**/requirements*.lock",
+    "**/pyproject.toml",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/gradle.lockfile",
+    "**/libs.versions.toml"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P3",
+  "dependencies": [
+    "PR #891 merged at e26327a5082c47077e7626432c125d59ffa7e0aa"
+  ],
+  "spec_refs": [
+    "GLAFIRA 041 Identity Transition Contract Suite v0.1 pinned at bf36c1ff1a5a481897d59924e1a5f935d65fec9e",
+    "ADR-0013 device pairing/session model",
+    "ADR-0016 Stage 1 owner authentication cryptography",
+    "PR #890 policy/session boundary and PR #891 enrollment/PoP regression coverage"
+  ],
+  "required_checks": [
+    "PYTHONPATH=apps/mother-core/src python -m unittest discover -s apps/mother-core/tests -p 'test_identity_e2e.py'",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate: policy-checks",
+    "PR Gate: required-ci",
+    "DCO Check"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-pr4-identity-e2e-evidence-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The repository already has broad route-level tests for setup/login, device pairing/claim, owner approval, device session challenge/issuance, permission grant and revocation.",
+      "The existing test_device_sessions.py covers internal session challenge/signature semantics; test_identity_api.py covers API route validation and device management, but there is no dedicated independent end-to-end test module and evidence artifact for the complete Owner-to-Device-to-Session-to-Permission path.",
+      "The API exposes existing setup, login, pairing, claim, approve, per-device permission and device-session challenge/issuance routes; this task reuses those routes without modifying runtime code."
+    ],
+    "platform_api_review": [
+      "Reuse FastAPI TestClient and existing API body models/headers; no new API or client surface.",
+      "Reuse cryptography Ed25519 key generation/signing in tests and Mother Core's existing verifier; no custom cryptography.",
+      "Reuse existing unittest/tempfile fixtures and existing test command."
+    ],
+    "approved_dependency_review": [
+      "Reuse Python unittest, FastAPI TestClient and the already-pinned cryptography package.",
+      "No new runtime or test dependency, no external identity provider and no network egress."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing FastAPI Identity API, IdentityStore enrollment/session/permission lifecycle and current unittest/TestClient infrastructure; test-only end-to-end extension.",
+    "integration_boundary": "Only the task JSON, apps/mother-core/tests/test_identity_e2e.py and docs/evidence/glf-041-pr4-identity-e2e-evidence.md. No runtime or API implementation changes.",
+    "rationale": "The requested lifecycle already exists in Mother Core. A dedicated route-level test and privacy-safe evidence provide independent integration proof without duplicating implementation or expanding scope. Existing tests and dependencies are reused; no external component or runtime change is needed.",
+    "reviewed_at": "2026-12-17T05:37:42.821Z",
+    "reviewed_before_implementation": true
+  },
+  "required_output_paths": [
+    "apps/mother-core/tests/test_identity_e2e.py",
+    "docs/evidence/glf-041-pr4-identity-e2e-evidence.md"
+  ]
+}
