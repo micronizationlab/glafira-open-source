@@ -77,3 +77,48 @@ Tests must label their transaction boundary and never infer production guarantee
 - No CI/workflow or branch-protection change.
 - PR #899 remains Draft; 047 and 042 remain paused.
 - No protected project boundary is changed.
+
+
+## 7. Implementation/test reconciliation — after PRs #931, #932, #958 and #970
+
+**Inspected main:** `ef49f7a992a95bb725f3b396ba73b6e12f1292da`. The implementation sequence in section 5 is historical: the Core Lite Audit writer, notification outbox, Owner-only legal-hold release and bounded retention purge are now merged. The matrix below maps existing tests to the failure cases; it does not imply production durability.
+
+### 7.1 Audit failure and retention coverage
+
+| Matrix item | Current test evidence | Current disposition |
+|---|---|---|
+| AUD-F01 storage/append failure | `test_audit_storage_failure_propagates_without_persisted_event`; `test_audit_writer_can_append_after_injected_storage_failure_is_removed` | Core Lite SQLite trigger injection proves append error propagation and absence of persisted event |
+| AUD-F02 caller rollback | `test_audit_append_rolls_back_with_the_callers_transaction`; `test_audit_append_failure_rolls_back_callers_core_lite_transaction` | Same-connection local transaction only |
+| AUD-F03 sensitive metadata | `test_audit_rejects_unallowlisted_or_sensitive_metadata`; `test_rejected_sensitive_metadata_is_not_persisted_or_echoed` | Allowlist and error non-echo covered |
+| AUD-F04 non-Owner hold | `test_legal_hold_is_owner_only` | Owner-only placement covered |
+| AUD-F05 Owner hold | Placement, selector validation, release/idempotency and caller rollback tests | Placement/release lifecycle covered in Core Lite |
+| Retention purge | Tests cover active hold, opaque reference/time range, corrupt selector, inclusive deadline, delete failure, Audit append failure, trigger restoration and idempotent purge ID | Bounded Core Lite purge and rollback covered; no production scheduler/durability claim |
+
+### 7.2 Notification failure and delivery coverage
+
+| Matrix item | Current test evidence | Current disposition |
+|---|---|---|
+| NOT-F01 snapshot/outbox failure | `test_snapshot_rolls_back_atomically_with_source_event`; `test_snapshot_insert_failure_rolls_back_source_and_event_markers` | Same local connection transaction; event-time snapshot is idempotent |
+| NOT-F02 retry scheduling failure | `test_poll_delivery_state_rolls_back_if_retry_schedule_fails` | Local delivery/attempt mutation rolls back on scheduling failure |
+| NOT-F03 response loss / retry | `test_unconfirmed_poll_retries_but_confirmed_delivery_stops_retry`; `test_delivered_unacknowledged_obligation_is_not_retried` | Unconfirmed prepared delivery remains retryable; confirmed delivery stops retry |
+| NOT-F04 Device isolation | `test_delivery_and_acknowledgement_are_separate_and_device_scoped`; API auth tests | Cross-Device poll/ACK isolation covered in Core Lite/API tests |
+| NOT-F05 ACK replay | Device-scoped ACK test and API auth tests | Repeated ACK is idempotent for the exact Device/obligation |
+| NOT-F06 expiry | Seven-day exact-boundary, delivered-unacknowledged expiry and retry-does-not-extend-expiry tests | Fixed expiry and exact boundary covered |
+| NOT-F07 revocation/re-enrollment | Revoked Device poll/ACK denial, revocation marks unacknowledged obligation revoked, acknowledged obligation remains terminal, exact recipient snapshot tests | Revocation behavior covered; a newly enrolled Device does not inherit the prior recipient snapshot |
+
+### 7.3 Current source transaction boundary
+
+- `AuditJournal.append(connection, ...)` writes through the caller-supplied SQLite connection; it does not create an independent transaction.
+- `NotificationOutbox.snapshot(connection, ...)` also writes through the caller connection and captures the trusted Device recipient set at event time.
+- Existing identity transitions that explicitly call AuditJournal/NotificationOutbox on the same local connection can be tested for Core Lite rollback as one local transaction.
+- This evidence does not prove that every protected transition, every Bridge TLS filesystem operation or every future production service shares that connection. Bridge TLS filesystem mutations and SQLite Audit remain separate resources without a shared atomic commit.
+
+### 7.4 Remaining failure-injection gaps
+
+1. Add a dedicated source-transition test for each high-risk IdentityStore operation where Audit append failure must prove that the protected state change, source event, Audit event and notification snapshot all roll back together on the same connection.
+2. Add a direct test for notification outbox insertion failure at each relevant source transition, proving no success receipt or partial state survives.
+3. Keep filesystem-backed Bridge TLS failure/reconciliation separate; the local SQLite tests above do not exercise cross-resource crashes.
+4. Keep restart/reopen checks for each test that claims persisted state; do not substitute in-memory assertions.
+5. Do not treat a Core Lite failure-injection pass as production durability, backup/restore, cross-instance authority or fencing proof.
+
+OQ-041-005/006 are closed only for the merged Core Lite writer/outbox slices and the tests actually present. Any remaining source-transition coupling or production durability claim remains separately open. No PostgreSQL, production authority, fencing, schema, dependency, Android/Windows source/build or CI/workflow choice is made.
