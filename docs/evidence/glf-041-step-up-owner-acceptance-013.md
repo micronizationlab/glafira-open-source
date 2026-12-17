@@ -1,8 +1,8 @@
 # GLAFIRA 041 — per-action Step-up Owner acceptance proposal 013
 
-**Issue:** #1126  
-**Basis:** merged PR #1097 and accepted risk model C  
-**Decision status:** PROPOSAL ONLY — not accepted by Owner  
+**Issue:** #1126
+**Basis:** merged PR #1097 and accepted risk model C
+**Decision status:** PROPOSAL ONLY — not accepted by Owner
 **Runtime status:** NOT_AUTHORIZED
 
 ## 1. Global invariants
