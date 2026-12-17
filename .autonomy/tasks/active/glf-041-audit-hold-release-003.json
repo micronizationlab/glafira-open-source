@@ -1,0 +1,121 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-audit-hold-release-003",
+  "title": "GLAFIRA 041 — implement Owner-only Core Lite Audit legal-hold release",
+  "module": "core-lite-audit-hold-release",
+  "goal": "Implement bounded legal-hold selector validation and Owner-only idempotent release in the Core Lite AuditJournal. Purge remains disabled.",
+  "inputs": [
+    "Owner Audit policy PR #923",
+    "Audit writer PR #931",
+    "Audit hold lifecycle contract PR #949"
+  ],
+  "outputs": [
+    "AuditJournal selector validation and release operation with regression tests."
+  ],
+  "acceptance_criteria": [
+    "Validate bounded event_class, event_id, paired aware from/to range and one approved opaque_ref.",
+    "Normalize selector/release timestamps to UTC and require from < to.",
+    "Validate bounded hold_id and actor_ref.",
+    "Owner-only release updates release fields and appends AUTHORITY event in the caller transaction.",
+    "Repeated release is idempotent and does not overwrite original release evidence.",
+    "Test unauthorized release, malformed selectors, UTC normalization, idempotency and rollback.",
+    "Keep purge_expired disabled; no deletion or trigger manipulation."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-audit-hold-release-003.json",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**/android/**",
+    "apps/**/windows/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-audit-hold-release-003.json",
+    "apps/mother-core/src/glafira_core/audit.py",
+    "apps/mother-core/tests/test_audit.py"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Owner Audit policy PR #923",
+    "Audit writer PR #931",
+    "Hold lifecycle contract PR #949"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-audit-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-audit-hold-lifecycle-contract-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-audit-hold-release-003-v1",
+  "approval_reason": "Owner authorized autonomous completion of 041. This task implements only the accepted Core Lite legal-hold release and selector validation; purge remains disabled.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reused the existing AuditJournal and audit_legal_holds table; no new persistence abstraction.",
+      "Verified purge_expired remains intentionally disabled and excluded.",
+      "Reviewed the accepted bounded selector contract and Owner-only hold policy."
+    ],
+    "platform_api_review": [
+      "No platform API introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency introduced."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing internal AuditJournal and Core Lite Database abstraction",
+        "upstream": "internal: apps/mother-core/src/glafira_core/audit.py and apps/mother-core/src/glafira_core/database.py",
+        "version": "main@298978b5b669786600d7647cbb53764d61ea915f",
+        "evidence": "The merged AuditJournal already supplies append-only records, metadata allowlisting, retention deadlines and Owner-only legal-hold placement, but has no reader grants or export API.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party source copied.",
+        "maintenance_security": "Python standard library sqlite3/json/uuid; bounded role and field allowlists; no new dependency.",
+        "platform_compatibility": "Existing Mother Core Python 3.12 Core Lite runtime.",
+        "resource_impact": "Bounded indexed audit reads capped at 1000 rows and bounded JSON export; no background worker or external service.",
+        "architecture_data_boundary_fit": "Core Lite dev/test only; caller must supply verified principal claims; no production persistence or authority claim.",
+        "integration_effort": "Extend the existing AuditJournal with grant/revocation, bounded read and redacted export methods.",
+        "migration_exit": "Replace or migrate only after a separately approved production persistence/authentication contract."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "AuditJournal and audit_legal_holds",
+    "integration_boundary": "Core Lite helper only; caller supplies authenticated principal and transaction.",
+    "rationale": "Existing table already stores release timestamps and actor. Implement release lifecycle without schema migration or purge behavior.",
+    "reviewed_at": "2026-12-17T10:38:00Z"
+  }
+}
