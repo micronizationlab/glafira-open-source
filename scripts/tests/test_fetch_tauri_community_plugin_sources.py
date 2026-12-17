@@ -1,0 +1,67 @@
+import json
+import unittest
+from pathlib import Path
+from pathlib import PurePosixPath
+
+from scripts.fetch_tauri_community_plugin_sources import (
+    canonical_repository_url,
+    metadata_kind,
+    parse_default_head,
+)
+
+
+class SourceCatalogTests(unittest.TestCase):
+    def test_github_monorepo_subpath_is_preserved(self):
+        remote, subpath = canonical_repository_url(
+            "https://github.com/inKibra/tauri-plugins/tree/main/packages/tauri-plugin-auth"
+        )
+        self.assertEqual(remote, "https://github.com/inKibra/tauri-plugins.git")
+        self.assertEqual(subpath, "packages/tauri-plugin-auth")
+
+    def test_gitlab_and_codeberg_remotes_are_supported(self):
+        self.assertEqual(
+            canonical_repository_url("https://gitlab.com/cristofa/tauri-plugin-keep-screen-on"),
+            ("https://gitlab.com/cristofa/tauri-plugin-keep-screen-on.git", ""),
+        )
+        self.assertEqual(
+            canonical_repository_url("https://codeberg.org/crapsilon/ngx-tauri"),
+            ("https://codeberg.org/crapsilon/ngx-tauri.git", ""),
+        )
+
+    def test_embedded_credentials_and_http_are_rejected(self):
+        with self.assertRaises(ValueError):
+            canonical_repository_url("http://github.com/org/repo")
+        with self.assertRaises(ValueError):
+            canonical_repository_url("https://user:pass@github.com/org/repo")
+
+    def test_default_branch_and_commit_are_pinned(self):
+        branch, sha = parse_default_head(
+            "ref: refs/heads/main\tHEAD\n"
+            "0123456789abcdef0123456789abcdef01234567\tHEAD\n"
+        )
+        self.assertEqual(branch, "main")
+        self.assertEqual(sha, "0123456789abcdef0123456789abcdef01234567")
+
+    def test_missing_symref_fails_closed(self):
+        with self.assertRaises(ValueError):
+            parse_default_head("0123456789abcdef0123456789abcdef01234567\tHEAD\n")
+
+    def test_catalog_has_exact_official_entry_and_deduplicated_repo_counts(self):
+        catalog_path = Path("experiments/tauri-community-plugin-catalog/catalog.json")
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        self.assertEqual(catalog["entry_count"], 51)
+        self.assertEqual(len(catalog["entries"]), 51)
+        self.assertEqual(catalog["unique_repository_count"], 48)
+        self.assertEqual(len({entry["repository_url"] for entry in catalog["entries"]}), 48)
+
+    def test_metadata_classification(self):
+        self.assertEqual(metadata_kind(PurePosixPath("LICENSE-MIT")), "license")
+        self.assertEqual(metadata_kind(PurePosixPath("NOTICE.txt")), "license")
+        self.assertEqual(metadata_kind(PurePosixPath("Cargo.toml")), "manifest")
+        self.assertEqual(metadata_kind(PurePosixPath("package.json")), "manifest")
+        self.assertEqual(metadata_kind(PurePosixPath("README.md")), "readme")
+        self.assertIsNone(metadata_kind(PurePosixPath("src/lib.rs")))
+
+
+if __name__ == "__main__":
+    unittest.main()
