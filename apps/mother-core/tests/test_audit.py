@@ -599,6 +599,23 @@ class AuditJournalTests(unittest.TestCase):
                 "SELECT 1 FROM audit_events WHERE event_id='evt-authority-six-years'"
             ).fetchone())
 
+    def test_purge_fails_closed_on_corrupt_active_hold_selector(self):
+        with self.db.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._append_expired_event(connection, "evt-corrupt-hold")
+            connection.execute(
+                "INSERT INTO audit_legal_holds VALUES(?,?,?,?,?,?)",
+                ("hold-corrupt", '{"unknown":"value"}', "2026-12-17T00:00:00Z", None, "owner-1", None),
+            )
+            with self.assertRaises(ValueError):
+                AuditJournal.purge_expired(
+                    connection, purge_id="purge-corrupt-hold",
+                    now="2026-12-17T00:00:00Z",
+                )
+            self.assertIsNotNone(connection.execute(
+                "SELECT 1 FROM audit_events WHERE event_id='evt-corrupt-hold'"
+            ).fetchone())
+
     def test_purge_rejects_naive_or_invalid_clock_values(self):
         with self.db.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
