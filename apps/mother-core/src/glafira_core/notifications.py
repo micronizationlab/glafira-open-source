@@ -102,79 +102,134 @@ class NotificationOutbox:
             inserted += cursor.rowcount
         return inserted
 
-    def poll(self, *, device_id: str, now: datetime | None = None, limit: int = 50) -> list[dict[str, str]]:
-        if not device_id or not 1 <= limit <= 100:
+    def prepare_poll_in_connection(
+        self, connection: sqlite3.Connection, *, device_id: str,
+        now: datetime | None = None, limit: int = 50,
+    ) -> list[dict[str, str]]:
+        """Prepare pending obligations; they remain retryable until response delivery is confirmed."""
+        if not isinstance(device_id, str) or not device_id or not 1 <= limit <= 100:
             raise ValueError("invalid Device or poll limit")
         current = now or _now()
         stamp = _stamp(current)
-        with self.database.connection() as connection:
-            self.ensure_schema(connection)
-            trusted = connection.execute(
-                "SELECT 1 FROM trusted_devices WHERE device_id=? AND status='trusted'",
-                (device_id,),
-            ).fetchone()
-            if trusted is None:
-                return []
-            connection.execute(
-                """UPDATE notification_outbox SET delivery_status='expired'
-                   WHERE device_id=? AND delivery_status IN ('pending','delivered')
-                     AND acknowledgement_status='pending' AND expires_at<=?""",
-                (device_id, stamp),
+        self.ensure_schema(connection)
+        trusted = connection.execute(
+            "SELECT 1 FROM trusted_devices WHERE device_id=? AND status='trusted'",
+            (device_id,),
+        ).fetchone()
+        if trusted is None:
+            return []
+        connection.execute(
+            """UPDATE notification_outbox SET delivery_status='expired'
+               WHERE device_id=? AND delivery_status IN ('pending','delivered')
+                 AND acknowledgement_status='pending' AND expires_at<=?""",
+            (device_id, stamp),
+        )
+        rows = connection.execute(
+            """SELECT obligation_id,safe_message,opaque_reference,attempt_count FROM notification_outbox
+               WHERE device_id=? AND delivery_status='pending'
+                 AND acknowledgement_status='pending' AND next_attempt_at<=? AND expires_at>?
+               ORDER BY created_at, obligation_id LIMIT ?""",
+            (device_id, stamp, stamp, limit),
+        ).fetchall()
+        result = []
+        for row in rows:
+            ceiling = min(
+                MAX_BACKOFF_SECONDS,
+                BASE_BACKOFF_SECONDS * (2 ** min(int(row["attempt_count"]), 16)),
             )
-            rows = connection.execute(
-                """SELECT obligation_id,safe_message,opaque_reference,attempt_count FROM notification_outbox
-                   WHERE device_id=? AND delivery_status IN ('pending','delivered')
-                     AND acknowledgement_status='pending' AND next_attempt_at<=? AND expires_at>?
-                   ORDER BY created_at, obligation_id LIMIT ?""",
-                (device_id, stamp, stamp, limit),
-            ).fetchall()
-            result = []
-            for row in rows:
-                # Poll delivery is at-least-once until the Device acknowledges.
-                # Persist the next retry deadline before returning the item so a
-                # dropped response cannot strand an unacknowledged obligation.
-                ceiling = min(
-                    MAX_BACKOFF_SECONDS,
-                    BASE_BACKOFF_SECONDS * (2 ** min(int(row["attempt_count"]), 16)),
-                )
-                delay = self.random.uniform(0, ceiling)
-                next_at = _stamp(current + timedelta(seconds=delay))
-                connection.execute(
-                    """UPDATE notification_outbox
-                       SET delivery_status='delivered', delivered_at=?,
-                           attempt_count=attempt_count+1, next_attempt_at=?
-                       WHERE obligation_id=? AND acknowledgement_status='pending'
-                         AND delivery_status IN ('pending','delivered')""",
-                    (stamp, next_at, row["obligation_id"]),
-                )
-                result.append({
-                    "obligation_id": row["obligation_id"],
-                    "safe_message": row["safe_message"],
-                    "opaque_reference": row["opaque_reference"],
-                })
-            return result
+            delay = self.random.uniform(0, ceiling)
+            next_at = _stamp(current + timedelta(seconds=delay))
+            connection.execute(
+                """UPDATE notification_outbox
+                   SET attempt_count=attempt_count+1, next_attempt_at=?
+                   WHERE obligation_id=? AND device_id=? AND acknowledgement_status='pending'
+                     AND delivery_status='pending' AND expires_at>?""",
+                (next_at, row["obligation_id"], device_id, stamp),
+            )
+            result.append({
+                "obligation_id": row["obligation_id"],
+                "safe_message": row["safe_message"],
+                "opaque_reference": row["opaque_reference"],
+            })
+        return result
+
+    @staticmethod
+    def mark_delivered_in_connection(
+        connection: sqlite3.Connection, *, device_id: str,
+        obligation_ids: list[str], delivered_at: datetime | None = None,
+    ) -> int:
+        if not isinstance(device_id, str) or not device_id:
+            raise ValueError("invalid Device identity")
+        if not isinstance(obligation_ids, list) or len(obligation_ids) > 100 or any(
+            not isinstance(item, str) or not item or len(item) > 128 for item in obligation_ids
+        ):
+            raise ValueError("invalid notification obligation identities")
+        if not obligation_ids:
+            return 0
+        stamp = _stamp(delivered_at or _now())
+        NotificationOutbox.ensure_schema(connection)
+        placeholders = ",".join("?" for _ in obligation_ids)
+        cursor = connection.execute(
+            f"""UPDATE notification_outbox SET delivery_status='delivered', delivered_at=?
+                WHERE device_id=? AND obligation_id IN ({placeholders})
+                  AND delivery_status='pending' AND acknowledgement_status='pending'
+                  AND expires_at>?
+                  AND EXISTS (SELECT 1 FROM trusted_devices WHERE device_id=? AND status='trusted')""",
+            (stamp, device_id, *obligation_ids, stamp, device_id),
+        )
+        return cursor.rowcount
+
+    def poll_in_connection(
+        self, connection: sqlite3.Connection, *, device_id: str,
+        now: datetime | None = None, limit: int = 50,
+    ) -> list[dict[str, str]]:
+        """Synchronous Core Lite poll wrapper: a returned response is treated as delivered."""
+        items = self.prepare_poll_in_connection(
+            connection, device_id=device_id, now=now, limit=limit,
+        )
+        self.mark_delivered_in_connection(
+            connection, device_id=device_id,
+            obligation_ids=[item["obligation_id"] for item in items],
+            delivered_at=now,
+        )
+        return items
+
+    def poll(self, *, device_id: str, now: datetime | None = None, limit: int = 50) -> list[dict[str, str]]:
+        with self.database.connection() as connection:
+            return self.poll_in_connection(connection, device_id=device_id, now=now, limit=limit)
+
+    @staticmethod
+    def acknowledge_in_connection(
+        connection: sqlite3.Connection, *, device_id: str, obligation_id: str,
+        now: datetime | None = None,
+    ) -> bool:
+        stamp = _stamp(now or _now())
+        if not isinstance(device_id, str) or not device_id or not isinstance(obligation_id, str) or not obligation_id:
+            raise ValueError("invalid Device or obligation identity")
+        NotificationOutbox.ensure_schema(connection)
+        cursor = connection.execute(
+            """UPDATE notification_outbox
+               SET delivery_status='delivered', delivered_at=COALESCE(delivered_at,?),
+                   acknowledgement_status='acknowledged', acknowledged_at=?
+               WHERE obligation_id=? AND device_id=? AND delivery_status IN ('pending','delivered')
+                 AND attempt_count>0 AND acknowledgement_status='pending' AND expires_at>?
+                 AND EXISTS (SELECT 1 FROM trusted_devices WHERE device_id=? AND status='trusted')""",
+            (stamp, stamp, obligation_id, device_id, stamp, device_id),
+        )
+        if cursor.rowcount == 1:
+            return True
+        existing = connection.execute(
+            """SELECT 1 FROM notification_outbox
+               WHERE obligation_id=? AND device_id=? AND acknowledgement_status='acknowledged'""",
+            (obligation_id, device_id),
+        ).fetchone()
+        return existing is not None
 
     def acknowledge(self, *, device_id: str, obligation_id: str, now: datetime | None = None) -> bool:
-        stamp = _stamp(now or _now())
         with self.database.connection() as connection:
-            self.ensure_schema(connection)
-            cursor = connection.execute(
-                """UPDATE notification_outbox SET acknowledgement_status='acknowledged', acknowledged_at=?
-                   WHERE obligation_id=? AND device_id=? AND delivery_status='delivered'
-                     AND acknowledgement_status='pending' AND expires_at>?
-                     AND EXISTS (SELECT 1 FROM trusted_devices WHERE device_id=? AND status='trusted')""",
-                (stamp, obligation_id, device_id, stamp, device_id),
+            return self.acknowledge_in_connection(
+                connection, device_id=device_id, obligation_id=obligation_id, now=now,
             )
-            if cursor.rowcount == 1:
-                return True
-            # A repeated ACK from the same Device is idempotent. The exact
-            # Device/obligation pair is still required; no cross-device lookup.
-            existing = connection.execute(
-                """SELECT 1 FROM notification_outbox
-                   WHERE obligation_id=? AND device_id=? AND acknowledgement_status='acknowledged'""",
-                (obligation_id, device_id),
-            ).fetchone()
-            return existing is not None
 
     def schedule_retry(self, *, obligation_id: str, now: datetime | None = None) -> bool:
         """Persist exponential full-jitter retry; expiry remains anchored to source event."""

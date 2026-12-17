@@ -917,6 +917,57 @@ def _store(request: Request) -> IdentityStore:
     return IdentityStore(request.app.state.database)
 
 
+def _prepare_authenticated_device_notifications(request: Request, token: str):
+    store = _store(request)
+    with request.app.state.database.connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        session = store.get_device_session_in_connection(connection, token)
+        if session is None or not store.device_session_has_scope_in_connection(
+            connection, token, "device:session:self"
+        ):
+            return None
+        device_id = str(session["device_id"])
+        items = request.app.state.notification_outbox.prepare_poll_in_connection(
+            connection, device_id=device_id,
+        )
+        return {"device_id": device_id, "notifications": items}
+
+
+def _mark_authenticated_device_notifications_delivered(
+    request: Request, token: str, device_id: str, obligation_ids: list[str],
+) -> None:
+    """Runs after the HTTP response send; failed sends leave obligations retryable."""
+    store = _store(request)
+    with request.app.state.database.connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        session = store.get_device_session_in_connection(connection, token)
+        if session is None or str(session["device_id"]) != device_id:
+            return
+        if not store.device_session_has_scope_in_connection(
+            connection, token, "device:session:self"
+        ):
+            return
+        request.app.state.notification_outbox.mark_delivered_in_connection(
+            connection, device_id=device_id, obligation_ids=obligation_ids,
+        )
+
+
+def _ack_authenticated_device_notification(request: Request, token: str, obligation_id: str):
+    store = _store(request)
+    with request.app.state.database.connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        session = store.get_device_session_in_connection(connection, token)
+        if session is None or not store.device_session_has_scope_in_connection(
+            connection, token, "device:session:self"
+        ):
+            return None
+        if not isinstance(obligation_id, str) or not obligation_id or len(obligation_id) > 128:
+            return False
+        return request.app.state.notification_outbox.acknowledge_in_connection(
+            connection, device_id=session["device_id"], obligation_id=obligation_id,
+        )
+
+
 def _device_session_lane(request: Request):
     """Keep remote Bridge work separate from local device-session capacity."""
     if request.url.path.startswith("/bridge/v1/"):
@@ -2181,6 +2232,61 @@ def create_identity_router(
         if session is None or not has_scope:
             raise HTTPException(status_code=401, detail="Device session is invalid or expired")
         return {"authenticated": True, **session}
+
+    @router.get("/bridge/v1/notifications")
+    @router.get("/devices/notifications")
+    async def poll_device_notifications(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Poll only obligations bound to the exact authenticated trusted Device."""
+        response.headers["Cache-Control"] = "no-store"
+        token = _bearer(authorization)
+        slots, executor, saturation_detail = _device_session_lane(request)
+        try:
+            prepared = await _run_auth_with_slot(
+                slots, executor, _prepare_authenticated_device_notifications,
+                request, token, saturation_detail=saturation_detail,
+            )
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if prepared is None:
+            raise HTTPException(status_code=401, detail="Device session is invalid or expired")
+        notifications = prepared["notifications"]
+        device_id = prepared["device_id"]
+        return JSONResponse(
+            content={"notifications": notifications},
+            headers={"Cache-Control": "no-store"},
+            background=BackgroundTask(
+                _mark_authenticated_device_notifications_delivered,
+                request, token, device_id,
+                [item["obligation_id"] for item in notifications],
+            ),
+        )
+
+    @router.post("/bridge/v1/notifications/{obligation_id}/ack")
+    @router.post("/devices/notifications/{obligation_id}/ack")
+    async def acknowledge_device_notification(
+        obligation_id: str,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Acknowledge receipt only for an obligation owned by this authenticated Device."""
+        response.headers["Cache-Control"] = "no-store"
+        token = _bearer(authorization)
+        slots, executor, saturation_detail = _device_session_lane(request)
+        try:
+            acknowledged = await _run_auth_with_slot(
+                slots, executor, _ack_authenticated_device_notification,
+                request, token, obligation_id, saturation_detail=saturation_detail,
+            )
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if acknowledged is None:
+            raise HTTPException(status_code=401, detail="Device session is invalid or expired")
+        return {"acknowledged": acknowledged}
 
     @router.post("/bridge/v1/session/logout", status_code=204)
     @router.post("/devices/session/logout", status_code=204)

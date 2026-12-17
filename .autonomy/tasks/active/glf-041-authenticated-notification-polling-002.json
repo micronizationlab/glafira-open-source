@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-authenticated-notification-polling-002",
+  "title": "GLAFIRA 041 — authenticate notification polling and mark delivery only after response",
+  "module": "core-lite-authenticated-notification-polling",
+  "goal": "Expose Mother Core polling-only notifications through exact authenticated Device sessions and align delivery/retry transitions with the accepted Owner policy: retry only while pending and not delivered; mark delivered only after the HTTP response send completes.",
+  "inputs": [
+    "Owner Notifications decision PR #923",
+    "Merged NotificationOutbox PR #932",
+    "Merged notification failure-injection tests PR #961",
+    "Current IdentityStore session verifier and FastAPI routes"
+  ],
+  "outputs": [
+    "Connection-scoped outbox prepare/deliver/ACK methods, authenticated API routes with post-response delivery confirmation and regression tests."
+  ],
+  "acceptance_criteria": [
+    "Initialize NotificationOutbox at Mother Core startup.",
+    "Bind prepare-poll and ACK to the exact bearer-authenticated trusted Device using one BEGIN IMMEDIATE transaction; never accept a Device ID from request input.",
+    "Prepare poll returns only pending, unexpired obligations and advances full-jitter retry schedule without marking delivered.",
+    "A response BackgroundTask marks returned obligations delivered only after the HTTP response send completes and revalidates the same live Device session.",
+    "Once delivered, an obligation is not retried; unacknowledged delivered obligations remain pending only for acknowledgement until seven-day expiry.",
+    "If response send/background confirmation fails, obligation remains pending and can retry at next_attempt_at without extending expiry.",
+    "ACK is exact-Device-bound and idempotent only for that Device; revoked/missing/expired sessions cannot poll or ACK.",
+    "No-store response headers and generic safe payload only.",
+    "Test API isolation, caller-supplied device_id ignored, post-response delivery confirmation, no retry after delivered, retry after unconfirmed response, duplicate ACK and revoked session denial."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-authenticated-notification-polling-002.json",
+    "apps/mother-core/src/glafira_core/notifications.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_notification_api.py",
+    "apps/mother-core/tests/test_notifications.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**/android/**",
+    "apps/**/windows/**",
+    "docs/architecture/adr/**",
+    "docs/architecture/contracts/**",
+    "docs/security/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    ".autonomy/tasks/schema.json",
+    "branch protection",
+    "required-ci",
+    "P0/**",
+    "P1/**",
+    "P2/**",
+    "CANDIDATE/**",
+    "GAP_CODE/**",
+    "RRS/**",
+    "Voice/**",
+    "PR #899",
+    "047/**",
+    "042/**",
+    "dependency manifests and lockfiles"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-authenticated-notification-polling-002.json",
+    "apps/mother-core/src/glafira_core/notifications.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_notification_api.py",
+    "apps/mother-core/tests/test_notifications.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Owner Notifications decision PR #923",
+    "NotificationOutbox PR #932",
+    "Notification failure-injection tests PR #961 merged"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-notifications-owner-decision-2026-12-17.md",
+    "docs/evidence/glf-041-notification-obligation-contract.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Sign-off",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-authenticated-notification-polling-002-v1",
+  "approval_reason": "Owner authorized autonomous completion of 041. This corrects delivery/retry transitions to match the accepted Owner policy while preserving authenticated Mother Core polling and exact Device identity.",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reused NotificationOutbox schema, IdentityStore.get_device_session_in_connection/device_session_has_scope_in_connection and existing FastAPI BackgroundTask support.",
+      "Reviewed Owner policy definition: delivery and acknowledgement are separate; retries stop after delivery; expiry remains seven days.",
+      "Identified current implementation re-polls delivered-but-unacknowledged rows, which conflicts with the accepted retry-only-while-not-delivered rule."
+    ],
+    "platform_api_review": [
+      "No external platform API introduced; Mother Core local API only."
+    ],
+    "approved_dependency_review": [
+      "No new dependency; existing FastAPI, Starlette BackgroundTask, sqlite3 and standard library."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing NotificationOutbox + IdentityStore session verifier",
+        "upstream": "internal: glafira_core.notifications.NotificationOutbox and glafira_core.identity.IdentityStore",
+        "version": "main@848a8a362f0dedb0dc61547fcb4f8d04cf0beb66",
+        "evidence": "NotificationOutbox persists event-time recipient obligations and exposes poll/ACK methods; IdentityStore can verify a bearer session and scope using a caller-supplied SQLite connection.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned code; no third-party source copied.",
+        "maintenance_security": "Use the existing bearer token verifier, exact Device identity, session scope and caller-owned connection; no new secret handling.",
+        "platform_compatibility": "Existing Mother Core Python 3.12 FastAPI runtime.",
+        "resource_impact": "Bounded poll page of at most 100 items and one write transaction per poll/ACK.",
+        "architecture_data_boundary_fit": "Core Lite authenticated API; no production persistence or authority claim.",
+        "integration_effort": "Add connection-scoped outbox methods and thin authenticated API routes.",
+        "migration_exit": "Replace only after separately approved production persistence/authentication contract."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "NotificationOutbox + IdentityStore session verifier + Starlette BackgroundTask",
+    "integration_boundary": "Core Lite only; prepare-poll and ACK use caller-owned SQLite transactions; delivery confirmation runs after response send in a second transaction. No production durability/authority claim.",
+    "rationale": "The current helper marks delivery before the response is sent and retries delivered rows, contrary to Owner policy. A post-response confirmation keeps retry eligibility only while pending.",
+    "reviewed_at": "2026-12-17T10:30:00Z"
+  }
+}
