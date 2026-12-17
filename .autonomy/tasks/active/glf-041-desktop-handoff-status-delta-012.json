@@ -8,7 +8,7 @@
     "Current residual OQ/OD assessment",
     "Current source-transition coverage map",
     "Merged PR #998 Desktop handoff failure-path inventory",
-    "Merged PR #1005 Owner failed-password/cooldown Audit implementation",
+    "Closed unmerged PRs #995/#1000 and merged replacement #1005",
     "Merged PR #1026 Owner authentication transition inventory"
   ],
   "outputs": [
@@ -84,11 +84,10 @@
     "status": "evaluated",
     "reviewed_before_implementation": true,
     "repository_review": [
-      "Verified #998 merged as source inventory only.",
+      "Verified #998 merged as a source inventory only.",
       "Verified #995 and #1000 closed unmerged; #1005 merged the failed Owner password/cooldown Audit implementation.",
-      "Verified successful Desktop handoff writes owner.desktop_login.committed in the same Core Lite transaction as session expiry update, pending-receipt consumption and committed-receipt creation.",
-      "Verified validated failure cleanup paths may revoke a staged session or consume pending state but do not currently append dedicated Audit events in the inspected method.",
-      "Reconciled the current residual matrix and source-transition coverage without adding an event catalogue or recipient policy."
+      "Verified successful Desktop handoff writes owner.desktop_login.committed in the Core Lite transaction; failure cleanup paths remain unaccepted Audit events.",
+      "Reconciled the current residual matrix and source-transition coverage without adding event catalogue or recipient policy."
     ],
     "platform_api_review": [
       "No platform API introduced."
@@ -117,6 +116,6 @@
     "selected_component": "Existing residual register and source coverage map",
     "integration_boundary": "Documentation only.",
     "rationale": "Keep the controlling register synchronized with the latest evidence and active implementation.",
-    "reviewed_at": "2026-12-17T14:04:00Z"
+    "reviewed_at": "2026-12-17T13:42:00Z"
   }
 }

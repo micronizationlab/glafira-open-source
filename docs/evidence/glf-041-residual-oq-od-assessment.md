@@ -82,21 +82,15 @@ No audit implementation or retention/access policy is approved by this assessmen
 
 ## 5. Recovery — notification, concurrency, limits and failure evidence
 
-### 5.1 Active-device notification — current Core Lite state after #932/#961/#964/#979/#982/#1025/#1027
+### 5.1 Active-device notification
 
-Owner policy requires active trusted Devices to be notified about Owner recovery. The accepted source mapping is limited to **Owner recovery started** and **Owner recovery completed**; no other event family is silently added.
+- Owner-selected requirement: notify active trusted devices about recovery.
+- Contract semantics: create a durable notification obligation separately from delivery; delivery failure must not be reported as delivery success and must not silently roll back a committed recovery.
+- Current identity runtime has no durable notification outbox / delivery worker / delivery evidence path.
+- Required event minimum: recovery started, recovery completed, and recovery-key replacement where it affects an active recovery. Message body must be generic and must not contain recovery keys, proof, secrets or private owner content.
+- Retry, unavailable-device, expiry and acknowledgement semantics remain to be specified.
 
-Current Core Lite implementation evidence:
-- #932 provides a durable NotificationOutbox with immutable event-time recipient snapshots, unique source-event/Device obligations, approved generic message templates, UTC timestamps, fixed seven-day expiry, full-jitter retry scheduling and separate delivery/acknowledgement states.
-- #961 injects recipient-snapshot insertion failure and verifies that the source-event/snapshot transaction rolls back without partial obligations.
-- #964 creates recovery Audit events and the corresponding trusted-Device recipient snapshot through the same caller-owned SQLite connection; recovery replay does not duplicate the start obligation.
-- #979 exposes authenticated Device-bound polling and ACK. The API derives Device identity from the authenticated session, marks delivery only after the HTTP response is sent, and keeps application acknowledgement separate.
-- #982/#1025 reconcile already-snapshotted obligations on Device revocation: only that Device's pending/delivered unacknowledged obligations become revoked; ACK is not fabricated and obligations are not redirected.
-- #1027 corrects the recipient register and confirms recovery start/completion as the only accepted notification sources.
-
-**Remaining client gap:** repository search of the current Android source found no notification poller, notification ACK caller or notification display consumer. The server-side Core Lite outbox/API is implemented; end-to-end delivery to the Android user is not complete. No Android system-notification permission/UX or in-app inbox behavior is inferred here.
-
-**Disposition:** OWNER POLICY RESOLVED; CORE LITE OBLIGATION/POLL/ACK IMPLEMENTATION PRESENT; ANDROID CLIENT CONSUMER/END-TO-END DELIVERY OPEN. All evidence is Core Lite/test-harness only; production durability and cross-instance delivery are not established.
+**Disposition:** OWNER POLICY RESOLVED; IMPLEMENTATION OPEN. Delivery mechanism is not selected.
 
 ### 5.2 Concurrent recovery starts — concrete current-code discrepancy
 
@@ -123,28 +117,33 @@ These are not interchangeable limits. The device-claim limiter is process-local;
 
 **Disposition:** EVIDENCE_AVAILABLE for current local behavior; production/shared rate-limit policy and cross-instance enforcement remain OPEN under the authority/persistence decision.
 
-### 5.4 Failure injection — current partial closure
+### 5.4 Failure injection
 
-- #903 closes deterministic competing distinct recovery IDs in the Core Lite local transaction boundary; production/cross-instance serialization remains unproven.
-- #961 covers notification recipient insert failure and rollback of source/snapshot markers and partial recipient rows.
-- #964 covers recovery Audit/notification integration failure paths and same-transaction source-event/snapshot behavior.
-- #932/#979 cover outbox retry/expiry, delivery-vs-ACK separation, response-send delivery transition and Device-bound polling/ACK behavior.
-- #1020 maps the broader Audit/Notifications failure matrix to existing Core Lite tests.
+Existing test_identity_api.py covers recovery receipt replay, retry-marker capacity and lockout-related cases. The current suite does not establish the full required failure-injection matrix for:
+- crash/failure before and after recovery state commit;
+- recovery completion racing with login, session renewal, enrollment and permission change;
+- concurrent distinct recovery IDs;
+- unavailable audit storage;
+- notification obligation commit vs delivery failure;
+- process restart at each recovery transition boundary.
 
-Still open: crash/restart injection across every recovery boundary; unavailable Audit storage in the production authority model; Android notification display/ACK consumer failures; production backup/restore and multi-instance failure behavior. Do not infer production guarantees from local SQLite tests.
+Audit-unavailable and notification-delivery injection cannot be meaningfully completed until those boundaries exist.
 
-**Disposition:** PARTIALLY_CLOSED_FOR_CORE_LITE. The exact untested production/client boundaries remain open.
+**Disposition:** OPEN_EVIDENCE. Add deterministic fault hooks only within a separately scoped test/implementation task; do not change production runtime while documenting this matrix.
 
-## 6. Policy-version invalidation — Core Lite implementation after #921
+## 6. Policy-version invalidation
 
-PR #921 implemented the policy-revision contract in the Core Lite harness:
-1. Schema v22 stores a local policy revision and code-owned ruleset revision.
-2. Authorization-relevant Owner credential, trusted-Device and grant changes advance the local revision through SQLite triggers.
-3. Newly admitted operations capture the current revision.
-4. Apply-time code re-reads and compares the revision inside the existing local BEGIN IMMEDIATE transaction before invoking the domain handler.
-5. A stale operation is quarantined as policy_version_mismatch, produces no domain effect or success receipt, and maps to HTTP 409 POLICY_VERSION_MISMATCH. Missing/invalid revision state fails closed.
+The v0.1 contract requires current policy checks and rejects stale-policy operations. Inspection of the current identity runtime did not find a persisted policy revision/version field or a consistent policy-version comparison at session, grant and operation commit boundaries.
 
-**Disposition:** CLOSED_FOR_CORE_LITE_LOCAL_IMPLEMENTATION by #921. Production persistence, cross-instance revision propagation, authority/fencing and transaction guarantees remain open and unselected.
+Required contract semantics to carry forward:
+1. a policy revision change invalidates any cached authorization result derived from the prior revision;
+2. every protected operation is checked against the current policy at commit, not only at request preflight;
+3. a stale client cache or session claim never preserves a revoked or narrowed grant;
+4. the failure is explicit (POLICY_VERSION_MISMATCH) and does not create an effect or receipt.
+
+The version representation, persistence, invalidation propagation and transaction mechanism are not selected here.
+
+**Disposition:** OPEN_IMPLEMENTATION_GAP; mechanism remains unselected.
 
 ## 7. Authority epoch, fencing and transaction guarantees
 
@@ -161,9 +160,9 @@ The current BEGIN IMMEDIATE SQLite behavior proves only local harness write seri
 | OQ-041-001 authority epoch / fencing | OWNER_DECISION_REQUIRED | Separate owner architecture decision; no mechanism selected. |
 | OQ-041-002 24h delay / clock rollback | RESOLVED_BY_OWNER | 24h monotonic; restart resets to full 24h. |
 | OQ-041-003 no-active-device evidence | RESOLVED_BY_OWNER | Recovery key + 24h; active device requires Ed25519 PoP. |
-| OQ-041-004 policy-version invalidation | CLOSED_FOR_CORE_LITE / PRODUCTION OPEN | #921 stores local policy revision, captures it at admission, revalidates at protected commit and quarantines stale operations with HTTP 409/no effect/no receipt. No production or cross-instance guarantee. |
+| OQ-041-004 policy-version invalidation | OPEN_IMPLEMENTATION_GAP | Contract semantics exist; current runtime lacks version enforcement. |
 | OQ-041-005 audit unavailable | PRINCIPLE_FIXED / IMPLEMENTATION_OPEN | Fail closed; schema, retention/access, durable store and failure evidence incomplete. |
-| OQ-041-006 notifications | OWNER POLICY RESOLVED / CORE LITE SERVER IMPLEMENTED / ANDROID CONSUMER OPEN | #932/#961/#964/#979/#982/#1025/#1027 implement event-time outbox, recovery source snapshot, Device-bound poll/ACK, retries/expiry and revocation cleanup. Android poll/display/ACK consumer is absent; production durability remains open. |
+| OQ-041-006 notifications | OWNER POLICY RESOLVED / IMPLEMENTATION OPEN | Active devices must be notified; obligation/delivery system absent. |
 | OQ-041-007 challenge storage/consumption | EVIDENCE_AVAILABLE / PRODUCTION OPEN | Harness has pairing/device challenge and owner-action-proof records; this is not a production persistence choice. |
 | OQ-041-008 session token/verifier | EVIDENCE_AVAILABLE | 256-bit token, SHA-256 verifier storage; 12h owner / 15m device TTL. Absolute-expiry semantics still need reconciliation. |
 | OQ-041-009 step-up proof | EVIDENCE_AVAILABLE / SCOPE OPEN | Exact device.revoke proof is specified above; do not generalize to all actions. |
@@ -181,8 +180,8 @@ The current BEGIN IMMEDIATE SQLite behavior proves only local harness write seri
 ## 9. Next 041 work — ordered, independent subjects
 
 1. **Audit policy decision packet:** settle retention durations and access roles; preserve fail-closed and redaction invariants. No storage implementation until authority/persistence is separately decided.
-2. **Recovery race correction:** completed in Core Lite by #903; only production/cross-instance proof remains behind the authority/persistence decision.
-3. **Android notification consumer:** design and implement the Device-bound poll/display/ACK client only after Owner confirms the intended user-facing behavior and notification-permission/consent handling. Server-side Core Lite outbox/API is already implemented; do not add push/email providers.
+2. **Recovery race correction + tests:** enforce one pending recovery ID; same-ID retry idempotent; different-ID start conflicts; add deterministic competing-start and failure-injection tests.
+3. **Notification obligation contract:** specify durable obligation fields, recipients, retry/ack/unavailable-device semantics and safe message content. Do not select delivery infrastructure.
 4. **Identity contract successor:** reconcile token/session TTL and absolute-expiry semantics; specify policy-revision invalidation and exact step-up action matrix without selecting a persistence or fencing mechanism.
 5. **Authority decision packet:** prepare options and consequences for epoch/fencing and transaction guarantees only after the separate owner decision.
 
@@ -771,34 +770,10 @@ This section supersedes the stale active-PR status in section 25. Earlier entrie
 
 ## 28. Desktop handoff status correction — after PRs #998, #1005 and #1026
 
-- **#998** merged as source inventory only. It did not approve or implement a new Desktop handoff failure Audit event catalogue.
+- **#998** merged as a source inventory only. It did not approve or implement a new Desktop handoff failure Audit event catalogue.
 - **#995** and **#1000** closed unmerged; **#1005** is the merged Owner authentication failure Audit implementation. Do not report #1000 as the active successor.
-- The successful Desktop handoff path appends \`owner.desktop_login.committed\` in the same Core Lite transaction as session expiry update, pending-receipt consumption and committed-receipt creation.
-- Validated failure cleanup paths (pending receipt expiry, generation supersession, staged-session missing/expired/revoked, explicit cancellation) can mutate security/session metadata but do not currently append dedicated Audit events in the inspected method. Candidate event names in #998 remain proposals only.
+- The successful Desktop handoff path already appends `owner.desktop_login.committed` in the same Core Lite transaction as session expiry update, pending-receipt consumption and committed-receipt creation.
+- Validated failure cleanup paths (pending receipt expiry, generation supersession, staged-session missing/expired/revoked, explicit cancellation) can mutate security/session metadata but do not currently append dedicated Audit events in the inspected method. The candidate event names in #998 remain proposals only.
 - Do not create Audit rows for arbitrary malformed unauthenticated requests without an accepted bounded policy; no notification recipients are inferred for Desktop handoff events.
 
 No new event catalogue or runtime change is accepted. Core Lite only. PR #899 remains Draft; 047/042 remain paused.
-
-
-## 31. Audit implementation status correction — after #931/#937/#958/#967/#970/#978/#983/#1013/#1020
-
-The older OQ-041-005 rows describing the Audit writer, access/export and retention lifecycle as absent are historical and superseded by the merged Core Lite implementation:
-
-- **Writer and append-only guard:** #931 implements the Core Lite SQLite AuditJournal; append uses the caller-owned transaction, an explicit metadata allowlist and forbidden sensitive-field checks. Database triggers reject event UPDATE/DELETE outside the controlled purge path.
-- **Failure behavior:** #937 injects append/storage failure and verifies no success event or state survives the failed caller transaction. #978 proves reader/export fails closed when its access-audit append cannot commit.
-- **Access and export:** #967 provides Owner and active read-only Security Auditor access, with Owner-only bounded redacted export and audit-of-audit events. #983 hashes event IDs when opaque session references are embedded to avoid leaking those references in exports.
-- **Legal holds:** #958 implements Owner-only idempotent release with an Audit event. #970 implements bounded expiry purge, active-hold matching, savepoint rollback and a purge audit event. #1013 reconciles the legal-hold lifecycle contract.
-- **Failure matrix:** #1020 maps current append, read/export, hold and purge failure cases to the exact Core Lite tests.
-
-### Current retention/access policy boundary
-
-PR #923 records SECURITY 365 days, AUTHORITY 7 years, OPERATION 365 days and DELIVERY 90 days as proposed operational defaults. The packet explicitly requires jurisdiction/legal validation; the code implementing those defaults is not legal advice or a validated regulatory retention schedule. Owner-only legal hold, Owner + read-only Security Auditor access and Owner-only redacted export are the recorded policy boundaries.
-
-### Remaining Audit gates
-
-1. SQLite AuditJournal and its caller-owned transaction are Core Lite dev/test evidence only. No production durable store, backup/restore, disaster recovery, tamper-resistant external anchor or multi-instance transaction guarantee is established.
-2. Audit integration is present for selected Owner recovery, Owner bootstrap/login/logout, failed Owner authentication and Device authority/session transitions. It is not proof that every protected identity/Bridge transition has an accepted Audit event.
-3. Desktop handoff success is audited; validated expiry/supersession/cancellation cleanup still has no accepted dedicated failure-event catalogue. Arbitrary malformed unauthenticated requests are not promoted to Audit events.
-4. Jurisdiction/legal review of numeric retention defaults remains outstanding.
-
-**Disposition:** OQ-041-005 is CLOSED_FOR_CORE_LITE_WRITER_ACCESS_RETENTION_AND_FAILURE_EVIDENCE, but OPEN for production durability/backup/restore, full source-transition coverage and legal validation. Do not label Audit production-ready or legally compliant.
