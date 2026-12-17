@@ -47,7 +47,7 @@ def main():
         if sub and not ok: raise SystemExit("missing declared subpath: "+e["entry_id"]+" -> "+sub)
         rows_out.append({"entry_id":e["entry_id"],"plugin_name":e["plugin_name"],"repository_id":e["repository_id"],"source_subpath":sub,"subpath_verified":ok,"commit_sha":repo["commit_sha"],"archive_sha256":repo["archive_sha256"],"runtime_adoption_approved":False})
     inv={"schema_version":1,"catalog_source":m["source"],"snapshot_date":m["snapshot_date"],"plugin_entries":len(rows_out),"unique_repositories":len(repos),"entries":rows_out,"repositories":list(repos.values()),"execution_policy":{"source_only":True,"install_scripts":False,"builds":False,"containers":False,"binaries":False,"runtime_adoption_approved":False},"license_policy":"Missing license evidence is UNKNOWN; no license is inferred."}
-    (out/"inventory.json").write_text(json.dumps(inv,indent=2,sort_keys=True)+"\\n",encoding="utf-8")
-    (out/"manifest.json").write_text(json.dumps(m,indent=2,sort_keys=True)+"\\n",encoding="utf-8")
+    (out/"inventory.json").write_text(json.dumps(inv,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+    (out/"manifest.json").write_text(json.dumps(m,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     print(f"PASS: {len(rows_out)} entries, {len(repos)} unique repositories; no downloaded code executed.")
 if __name__=="__main__": main()
