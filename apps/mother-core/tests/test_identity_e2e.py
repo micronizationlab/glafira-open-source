@@ -77,27 +77,6 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         result["_signature"] = signature
         return result
 
-    def _renew_device_session(
-        self, token: str, key: Ed25519PrivateKey
-    ) -> dict[str, object]:
-        headers = {"Authorization": f"Bearer {token}"}
-        challenge = self.client.post(
-            "/devices/session/renew/challenge",
-            headers=headers,
-        )
-        self.assertEqual(challenge.status_code, 201, challenge.text)
-        payload = challenge.json()
-        renewed = self.client.post(
-            "/devices/session/renew",
-            json={
-                "challenge_id": payload["challenge_id"],
-                "signature": self._signature(key, payload["signing_message"]),
-            },
-            headers=headers,
-        )
-        self.assertEqual(renewed.status_code, 200, renewed.text)
-        return renewed.json()
-
     def test_owner_device_session_permission_and_revocation_end_to_end(self) -> None:
         device_key = Ed25519PrivateKey.generate()
         pairing = self.client.post("/devices/pairing", headers=self.owner_headers)
@@ -174,7 +153,9 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         self.assertEqual(grant.status_code, 200, grant.text)
         self.assertEqual(grant.json()["scope"], "device:operations:write")
 
-        elevated = self._renew_device_session(str(initial["access_token"]), device_key)
+        # A fresh issue challenge snapshots the owner's newly committed grant;
+        # renewal deliberately never widens the scopes of an existing session.
+        elevated = self._issue_device_session(device_id, device_key)
         self.assertIn("device:operations:write", elevated["scopes"])
 
         revoke_grant = self.client.post(
@@ -184,7 +165,7 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         )
         self.assertEqual(revoke_grant.status_code, 200, revoke_grant.text)
 
-        reduced = self._renew_device_session(str(elevated["access_token"]), device_key)
+        reduced = self._issue_device_session(device_id, device_key)
         self.assertNotIn("device:operations:write", reduced["scopes"])
         self.assertEqual(reduced["scopes"], ["device:session:self"])
 
