@@ -12,6 +12,11 @@ class FixedRandom:
         return high
 
 
+class RaisingRandom:
+    def uniform(self, low, high):
+        raise RuntimeError("simulated delivery scheduling failure")
+
+
 class NotificationOutboxTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -91,6 +96,42 @@ class NotificationOutboxTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 NotificationOutbox.snapshot(connection, source_event_id="evt-x",
                     safe_message="private recovery token 123", opaque_reference="opaque")
+
+    def test_snapshot_rolls_back_atomically_with_source_event(self):
+        with self.assertRaises(RuntimeError):
+            with self.db.connection() as connection:
+                NotificationOutbox.snapshot(connection, source_event_id="evt-source-rollback",
+                    safe_message="A security event needs review", opaque_reference="opaque")
+                raise RuntimeError("simulated source event failure")
+        with self.db.connection() as connection:
+            marker = connection.execute(
+                "SELECT 1 FROM notification_event_snapshots WHERE source_event_id='evt-source-rollback'"
+            ).fetchone()
+            rows = connection.execute(
+                "SELECT COUNT(*) AS count FROM notification_outbox WHERE source_event_id='evt-source-rollback'"
+            ).fetchone()
+            self.assertIsNone(marker)
+            self.assertEqual(rows["count"], 0)
+        with self.db.connection() as connection:
+            self.assertEqual(NotificationOutbox.snapshot(connection, source_event_id="evt-source-rollback",
+                safe_message="A security event needs review", opaque_reference="opaque"), 2)
+
+    def test_poll_delivery_state_rolls_back_if_retry_schedule_fails(self):
+        created = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with self.db.connection() as connection:
+            NotificationOutbox.snapshot(connection, source_event_id="evt-poll-rollback",
+                safe_message="A security event needs review", opaque_reference="opaque", created_at=created)
+        failing = NotificationOutbox(self.db, random_source=RaisingRandom())
+        with self.assertRaises(RuntimeError):
+            failing.poll(device_id="device-a", now=created)
+        with self.db.connection() as connection:
+            row = connection.execute(
+                "SELECT delivery_status,attempt_count FROM notification_outbox "
+                "WHERE source_event_id='evt-poll-rollback' AND device_id='device-a'"
+            ).fetchone()
+            self.assertEqual(row["delivery_status"], "pending")
+            self.assertEqual(row["attempt_count"], 0)
+        self.assertEqual(len(self.outbox.poll(device_id="device-a", now=created)), 1)
 
     def test_unacknowledged_poll_delivery_is_retried_with_persisted_backoff(self):
         created = datetime(2026, 1, 1, tzinfo=timezone.utc)
