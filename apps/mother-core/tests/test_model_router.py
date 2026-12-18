@@ -19,6 +19,9 @@ from glafira_core.model_router import (
     ModelAdapterFailure,
     ModelErrorCode,
     LlamaCppRouter,
+    OllamaRouter,
+    OLLAMA_APPROVED_PROFILES,
+    validate_ollama_url,
     ModelInvalidResponse,
     ModelMessage,
     ModelPolicyDenied,
@@ -434,3 +437,168 @@ class LlamaCppRouterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _FakeOllamaHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        del format, args
+
+    def _send(self, status: int, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        if status in (301, 302, 303, 307, 308):
+            self.send_header("Location", "http://example.com/redirect")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except OSError:
+            pass
+
+    def do_GET(self) -> None:
+        self.server.paths.append(self.path)
+        if self.path == "/api/tags":
+            self._send(self.server.tags_status, self.server.tags_response)
+        else:
+            self._send(404, b"{}")
+
+    def do_POST(self) -> None:
+        self.server.paths.append(self.path)
+        length = int(self.headers.get("Content-Length", "0"))
+        self.server.request_body = self.rfile.read(length)
+        self.server.chat_started.set()
+        if self.server.chat_delay:
+            time.sleep(self.server.chat_delay)
+        self._send(self.server.chat_status, self.server.chat_response)
+
+
+class OllamaRouterTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), _FakeOllamaHandler)
+        self.server.daemon_threads = True
+        self.server.tags_status = 200
+        self.server.chat_status = 200
+        self.server.chat_delay = 0.0
+        self.server.request_body = None
+        self.server.chat_started = threading.Event()
+        self.server.paths = []
+        model_id, prefix = OLLAMA_APPROVED_PROFILES["general"]
+        self.server.tags_response = json.dumps({
+            "models": [{"name": model_id, "digest": prefix + ("0" * 52)}]
+        }).encode("utf-8")
+        self.server.chat_response = json.dumps({
+            "model": model_id,
+            "done": True,
+            "message": {"role": "assistant", "content": "Hello from Ollama"},
+            "prompt_eval_count": 4,
+            "eval_count": 5,
+        }).encode("utf-8")
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base_url = f"http://127.0.0.1:{self.server.server_port}"
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+    @staticmethod
+    def request(profile: str = "general") -> ModelRequest:
+        return ModelRequest(
+            purpose="assistant_reply",
+            messages=(ModelMessage(role="user", content="Hello"),),
+            profile=profile,
+            max_output_tokens=17,
+        )
+
+    def test_url_is_loopback_only_and_requires_explicit_port(self) -> None:
+        self.assertEqual(validate_ollama_url(self.base_url + "/"), self.base_url)
+        for value in (
+            "http://localhost:11434",
+            "http://192.168.1.5:11434",
+            "https://127.0.0.1:11434",
+            "http://127.0.0.1",
+            "http://user:pass@127.0.0.1:11434",
+        ):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                validate_ollama_url(value)
+
+    def test_generates_only_approved_profile_and_normalizes_usage(self) -> None:
+        router = OllamaRouter(self.base_url, timeout_seconds=5)
+        result = asyncio.run(router.generate(self.request()))
+        self.assertEqual(result.content, "Hello from Ollama")
+        self.assertEqual(result.profile, "general")
+        self.assertEqual(result.model_id, OLLAMA_APPROVED_PROFILES["general"][0])
+        self.assertEqual(result.input_tokens, 4)
+        self.assertEqual(result.output_tokens, 5)
+        sent = json.loads(self.server.request_body)
+        self.assertEqual(sent["model"], OLLAMA_APPROVED_PROFILES["general"][0])
+        self.assertEqual(sent["options"]["num_predict"], 17)
+        self.assertFalse(sent["stream"])
+        self.assertEqual(self.server.paths, ["/api/tags", "/api/chat"])
+        self.assertNotIn("/api/pull", self.server.paths)
+
+    def test_rejects_unapproved_profile_and_model_digest(self) -> None:
+        router = OllamaRouter(self.base_url, timeout_seconds=5)
+        with self.assertRaises(ModelPolicyDenied):
+            asyncio.run(router.generate(self.request("unapproved")))
+        self.assertIsNone(self.server.request_body)
+
+        self.server.tags_response = json.dumps({
+            "models": [{
+                "name": OLLAMA_APPROVED_PROFILES["general"][0],
+                "digest": "f" * 64,
+            }]
+        }).encode("utf-8")
+        with self.assertRaises(ModelPolicyDenied):
+            asyncio.run(router.generate(self.request()))
+        self.assertIsNone(self.server.request_body)
+
+    def test_missing_approved_model_is_unavailable_and_health_is_not_ready(self) -> None:
+        self.server.tags_response = b'{"models":[]}'
+        router = OllamaRouter(self.base_url, timeout_seconds=5)
+        self.assertEqual(router.health_check().state, "not_ready")
+        with self.assertRaises(ModelUnavailable):
+            asyncio.run(router.generate(self.request()))
+        self.assertIsNone(self.server.request_body)
+
+    def test_health_check_does_not_generate_or_pull(self) -> None:
+        router = OllamaRouter(self.base_url, timeout_seconds=5)
+        self.assertEqual(router.health_check().state, "ready")
+        self.assertEqual(self.server.paths, ["/api/tags"])
+        self.assertIsNone(self.server.request_body)
+
+    def test_redirects_are_not_followed_and_server_failures_are_normalized(self) -> None:
+        self.server.chat_status = 302
+        router = OllamaRouter(self.base_url, timeout_seconds=5)
+        with self.assertRaises(ModelPolicyDenied):
+            asyncio.run(router.generate(self.request()))
+        self.assertEqual(self.server.paths, ["/api/tags", "/api/chat"])
+
+        self.server.chat_status = 503
+        with self.assertRaises(ModelAdapterFailure) as raised:
+            asyncio.run(router.generate(self.request()))
+        self.assertTrue(raised.exception.retryable)
+
+    def test_timeout_and_oversized_response_are_bounded(self) -> None:
+        self.server.chat_delay = 1.5
+        router = OllamaRouter(self.base_url, timeout_seconds=1)
+        with self.assertRaises(ModelTimeout):
+            asyncio.run(router.generate(self.request()))
+
+        self.server.chat_delay = 0.0
+        self.server.chat_response = b" " * (MAX_RESPONSE_BYTES + 1)
+        with self.assertRaises(ModelInvalidResponse):
+            asyncio.run(router.generate(self.request()))
+
+    def test_concurrency_limit_rejects_additional_generation(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.server.chat_delay = 0.8
+        router = OllamaRouter(self.base_url, timeout_seconds=5, max_concurrent=1)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            first = pool.submit(asyncio.run, router.generate(self.request()))
+            self.assertTrue(self.server.chat_started.wait(timeout=2))
+            with self.assertRaises(ModelAdapterFailure):
+                asyncio.run(router.generate(self.request()))
+            self.assertTrue(first.result(timeout=5).content)
