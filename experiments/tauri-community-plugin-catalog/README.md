@@ -4,6 +4,8 @@ This catalogue mirrors the **51 Community Plugins** entries in the Tauri v2 Feat
 
 Source list is pinned to the Awesome Tauri README commit `2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2`. There are 48 unique public repository roots for 51 plugin entries. Monorepo package subpaths are retained for each plugin entry.
 
-CI uses HTTPS-only Git metadata/archive operations. It resolves exact default branches and commit SHAs, archives repository trees without initializing submodules, records SHA-256 and size, and extracts license/notice/build manifests. GitHub SPDX metadata is captured where available; non-GitHub sources remain UNKNOWN unless license files are found.
+Manual acquisition uses HTTPS-only Git metadata/archive operations through the owner-approved proxy. It requires the GLAFIRA_APPROVED_HTTPS_PROXY secret and fails closed without it. Pull-request CI runs local tests only. It resolves exact default branches and commit SHAs, archives repository trees without initializing submodules, records SHA-256 and size, and extracts bounded license/notice/build metadata. GitHub SPDX metadata is captured where available; non-GitHub sources remain UNKNOWN unless license files are found. Only the inventory is published; source archive bytes remain ephemeral pending exact license review.
 
 No package manager, build script, container, binary or plugin code is executed. No plugin is installed or linked to GLAFIRA runtime.
+
+Git archive creation is wall-clock bounded, size capped, avoids stderr pipe deadlocks, and rejects repositories whose .gitattributes export-ignore/export-subst rules would alter the pinned tree. API bearer credentials are restricted to api.github.com and cross-origin redirects are rejected.
