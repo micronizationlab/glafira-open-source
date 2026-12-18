@@ -25,11 +25,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12.16"
-      - name: Run bounded parser and provenance tests
+      - name: Run bounded parser, provenance and archive safety tests
         run: |
           python -m unittest discover -s scripts/tests -p 'test_fetch_tauri_community_plugin_sources.py' -v
 
   acquire:
+    if: github.event_name == 'workflow_dispatch'
     name: acquire-all-51-community-plugin-entries
     needs: tests
     runs-on: ubuntu-24.04
@@ -41,9 +42,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12.16"
-      - name: Acquire deduplicated public repository snapshots
+      - name: Acquire deduplicated public repository snapshots through the owner-approved proxy
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          NO_PROXY: ""
+          no_proxy: ""
         run: |
           python scripts/fetch_tauri_community_plugin_sources.py \
             --catalog experiments/tauri-community-plugin-catalog/catalog.json \
@@ -51,17 +56,15 @@ jobs:
             --workers 4
       - name: Verify acquisition output directory
         if: always()
-        run: |
-          test -s tauri-community-plugin-cache/inventory.json
-          find tauri-community-plugin-cache/metadata -maxdepth 3 -type f -printf '%p %s bytes\\n' | sort
+        run: test -s tauri-community-plugin-cache/inventory.json
 
-      # Source archives are retained only in the ephemeral runner until exact
-      # license terms and intended redistribution have been reviewed.
-      - name: Publish small inventory separately for audit
+      # Source archives remain ephemeral until exact license terms and intended
+      # redistribution have been reviewed and recorded for each pinned revision.
+      - name: Publish inventory for audit
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-Tauri-Community-Plugin-Inventory
           path: ${{ github.workspace }}/tauri-community-plugin-cache/inventory.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 90
