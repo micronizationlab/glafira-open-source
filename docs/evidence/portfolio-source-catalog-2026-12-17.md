@@ -76,3 +76,28 @@ The 54 repositories are discovery candidates across 25 categories, not a set of 
 ## Metadata bundle for nested review
 
 The acquisition script now retains up to 160 metadata files per repository, prioritizing root LICENSE/NOTICE files and root/first-level dependency manifests before deep vendored notices. It reports `metadata_file_limit` and `metadata_truncated` per source. The trusted workflow publishes the inventory and extracted `metadata/` tree (license/NOTICE and build/lock manifests) as a metadata-only artifact; complete third-party source archives remain ephemeral. This makes exact nested license and dependency review possible without distributing the 1.79-GB source cache. The new CI run must confirm the metadata artifact and its truncation flags before this output is considered complete.
+
+## Nested license and dependency scan of metadata artifact 17183877689
+
+The 13,798,520-byte metadata artifact passed outer ZIP CRC validation and contains 2,898 extracted metadata files: 452 LICENSE/NOTICE/COPYING files and 1,820 build manifests/lockfiles. It is an inventory/metadata bundle, not the 1.79-GB source archive.
+
+Lockfile scan (only files present in the metadata bundle):
+- 9,242 distinct package/version pairs across the 54 repositories.
+- 4,489 package names.
+- 3,622 package/version pairs recur across multiple repositories.
+- These are upstream lockfile duplicates/overlaps, not instructions to install all copies into GLAFIRA. Each candidate must be resolved against GLAFIRA's own platform lockfiles.
+
+Nested license findings:
+- `n8n-io/n8n`: package manifests declare `LicenseRef-n8n-sustainable-use` (107 package declarations) and one `PROPRIETARY` package; root license excludes Enterprise files and non-main branches. EXCLUDE from GLAFIRA runtime reuse.
+- `rabbitmq/rabbitmq-server`: root LICENSE explicitly places server and tier-1 plugins under MPL-2.0; some subcomponents are Apache-2.0. DEFER; not a uniform permissive dependency.
+- `langgenius/dify`: root license is a modified Apache-2.0 with additional conditions; not plain Apache-2.0. DEFER pending legal review of every additional condition and intended server use.
+- `microsoft/autogen`: root metadata is CC-BY-4.0; code/documentation license boundary is not yet established. DEFER.
+- `modelcontextprotocol/servers`: license transition is in progress; new code/spec under Apache-2.0, documentation under CC-BY-4.0, and some older server subdirectories carry separate Anthropic PBC MIT-style texts. Review each server subpath separately; do not treat the repository as one license.
+- NOASSERTION roots with permissive text found: `borgbackup/borg` has BSD-style redistribution terms; `google/protobuf` has BSD-style terms; `hynek/structlog` is dual Apache-2.0/MIT; `lucide-icons/lucide` root is ISC with some packages MIT; `pgvector/pgvector` carries the PostgreSQL License. These are candidates for exact SPDX/NOTICE normalization, not auto-approved solely by root metadata.
+- Exclude GPL/AGPL: `OHF-Voice/piper1-gpl` (GPL-3.0), `grafana/k6` and `minio/minio` (AGPL-3.0).
+- Defer MPL-2.0: `openbao/openbao` and `syncthing/syncthing`.
+
+The nested package-manifest scan also found 166 MIT, 154 Apache-2.0, 30 ISC, 107 n8n Sustainable Use License references, and several package-specific `SEE LICENSE` declarations. A root SPDX value is not enough to approve a monorepo.
+
+Seven repositories hit the initial 160-file metadata cap: JetBrains/koog, androidx/androidx, k2-fsa/sherpa-onnx, n8n-io/n8n, rabbitmq/rabbitmq-server, TanStack/table and ktorio/ktor. The dependency counts above are therefore incomplete for those repositories. The extraction cap is being increased and candidate counts will be recorded before declaring metadata coverage complete.
+
