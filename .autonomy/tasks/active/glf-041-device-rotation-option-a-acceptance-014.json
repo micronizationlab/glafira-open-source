@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-device-rotation-option-a-acceptance-014",
+  "title": "Record Owner acceptance of Option A for lost or compromised Device key",
+  "module": "glafira-041-device-rotation",
+  "goal": "Record the Owner's explicit selection of strict fail-closed and new Device enrollment for lost/inaccessible/compromised old-key cases, without changing planned rotation or adding recovery APIs, schemas, credentials, persistence or authority behavior.",
+  "inputs": [
+    "Issue #1101 Owner comment dated 2026-12-18 selecting Option A",
+    "PR #1102 decision packet",
+    "docs/architecture/decisions/glf-041-device-rotation-exception-options-013.md",
+    "docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md"
+  ],
+  "outputs": [
+    "Updated exception decision packet with Option A accepted",
+    "Updated owner decision evidence and completed prior decision task"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-device-rotation-option-a-acceptance-014.json",
+    ".autonomy/tasks/active/glf-041-device-rotation-exception-options-013.json",
+    "docs/architecture/decisions/glf-041-device-rotation-exception-options-013.md",
+    "docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "Record Owner selection of Option A dated 2026-12-18; Option B, C and D are not selected.",
+    "Lost, inaccessible or suspected compromised old key aborts planned rotation; old-key proof is never bypassed.",
+    "Use only the existing Device revoke proof contract: fresh Owner password, one-time, bound to Owner session, revoke action and exact Device ID, 60-second TTL; do not alter it.",
+    "After successful revoke, use normal pairing and Owner approval to enroll a new Device with a new Device ID.",
+    "No automatic transfer of old Device sessions, permissions or identity aliases; critical grants require explicit Owner approval under the existing permission catalogue.",
+    "Record revoke and new enrollment as separate lifecycle events; do not add audit schema or correlation fields.",
+    "No new recovery API, schema, credential, persistence mechanism, database choice, authority epoch, fencing or multi-instance design.",
+    "Preserve the accepted planned-rotation policy unchanged: stable Device ID, old/new-key proof, 24-hour transition, old key active until commit, session revocation at commit, eligible grant preservation and critical grant reapproval.",
+    "No runtime code or permission taxonomy changes in this documentation-only task."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-device-rotation-option-a-acceptance-014.json",
+    ".autonomy/tasks/active/glf-041-device-rotation-exception-options-013.json",
+    "docs/architecture/decisions/glf-041-device-rotation-exception-options-013.md",
+    "docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1101",
+    "PR #1102",
+    "Existing Device revoke proof contract",
+    "Accepted planned Device key rotation policy"
+  ],
+  "spec_refs": [
+    "Issue #1101",
+    "docs/architecture/decisions/glf-041-device-rotation-exception-options-013.md",
+    "docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-device-rotation-option-a-acceptance-014-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Option A reuses the existing Device revoke and normal enrollment contracts; no new recovery mechanism is introduced.",
+      "Issue #1101 records explicit Owner acceptance of Option A on 2026-12-18."
+    ],
+    "platform_api_review": [
+      "No platform API changes."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Documentation-only owner-policy acceptance record.",
+    "rationale": "The accepted policy uses existing revoke and enrollment semantics and deliberately introduces no new runtime, persistence or authority mechanism.",
+    "reviewed_at": "2026-12-18T00:00:00Z"
+  }
+}
