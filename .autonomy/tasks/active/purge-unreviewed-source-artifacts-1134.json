@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "purge-unreviewed-source-artifacts-1134",
+  "title": "Delete historical unreviewed third-party source archive artifacts",
+  "module": "license-policy-enforcement",
+  "goal": "Remove six historical GitHub Actions artifacts that contain third-party source archives uploaded before the license-review publication gate was corrected. Preserve the small inventory-only artifacts.",
+  "inputs": [
+    "LICENSE_POLICY.md",
+    "Historical source acquisition workflow evidence for PRs #1119, #1120, #1121 and #1131"
+  ],
+  "outputs": [
+    "A narrowly scoped GitHub Actions cleanup workflow that deletes only six pinned source-archive artifact IDs.",
+    "Evidence confirming inventory-only artifacts are retained and no runtime or source files are changed."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/purge-unreviewed-source-artifacts-1134.json",
+    ".github/workflows/purge-unreviewed-source-artifacts.yml",
+    "docs/evidence/purge-unreviewed-source-artifacts-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "Delete only the four exact historical source-archive artifact IDs listed in the task and evidence document.",
+    "Do not delete inventory-only artifacts, source catalogs, repository files, workflow runs or any other artifact.",
+    "Use the repository-scoped GITHUB_TOKEN with actions:write only in the cleanup job; no PAT, user token, third-party action or external dependency.",
+    "Treat 404 as already deleted so the cleanup is idempotent; fail on other API errors.",
+    "Trigger automatically only when this workflow is merged to main, with workflow_dispatch as a controlled retry path.",
+    "No application code, runtime dependency, permission, capability, Mother Core authority or user data is changed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/purge-unreviewed-source-artifacts-1134.json",
+    ".github/workflows/purge-unreviewed-source-artifacts.yml",
+    "docs/evidence/purge-unreviewed-source-artifacts-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "None; cleanup only targets historical Actions artifacts already created by the source-acquisition workflows."
+  ],
+  "spec_refs": [
+    "LICENSE_POLICY.md",
+    "AGENTS.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "Workflow permission policy"
+  ],
+  "data_classification": "internal",
+  "external_egress": "explicitly_approved",
+  "idempotency_key": "purge-unreviewed-source-artifacts-1134-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Historical source acquisition artifacts contain full third-party source archives despite license statuses including UNKNOWN, NOASSERTION, AGPL, GPL and source-available/custom terms.",
+      "The corresponding source workflows have been corrected to publish inventory metadata only; the older source archives remain in Actions retention and need a one-time cleanup.",
+      "The small inventory artifacts are metadata-only and are intentionally preserved for provenance and later review."
+    ],
+    "platform_api_review": [
+      "GitHub REST API DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id} deletes a single Actions artifact and requires the repository-scoped actions:write permission.",
+      "The workflow pins six exact artifact IDs and handles 404 as an idempotent already-absent result; it does not enumerate or delete other artifacts."
+    ],
+    "approved_dependency_review": [
+      "No new package, action, external binary or third-party dependency is introduced; the runner-provided GitHub CLI uses the workflow's scoped GITHUB_TOKEN."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "None — historical Actions artifact cleanup only",
+    "integration_boundary": "GitHub Actions artifact retention only; no repository source, application runtime, database, Mother Core or user data is touched.",
+    "rationale": "The source archive artifacts were created before license clearance and remain retained; removing only those exact artifacts restores the inventory-only publication boundary. The cleanup uses a repository-scoped token and is within the owner's standing Stage 1 delegation; the workflow is still constrained to four immutable IDs.",
+    "reviewed_at": "2026-12-18T00:30:00Z",
+    "reviewed_before_implementation": true
+  }
+}
