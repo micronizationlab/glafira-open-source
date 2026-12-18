@@ -34,7 +34,9 @@
     "The published artifact contains inventory metadata only; source archive bytes remain in the ephemeral runner pending license review. No model weights, voice assets, binaries, secrets, user data or generated build outputs are published.",
     "No GLAFIRA runtime manifest, Tauri Builder, Android dependency, Python Core dependency, Mother Core authority, Bridge, identity, permissions or database is modified.",
     "CI has read-only repository permissions, no secrets beyond a read-only GitHub API token, bounded parallel downloads and no package build/install scripts.",
-    "Regression tests prove gzip trailer/CRC validation, NOTICE filename recognition and prioritization of root license files."
+    "Regression tests prove gzip trailer/CRC validation, NOTICE filename recognition and prioritization of root license files.",
+    "Publish a metadata-only artifact containing extracted LICENSE/NOTICE and root/first-level dependency manifests; keep full source archives ephemeral.",
+    "Report metadata extraction cap and truncation per repository; prioritize lockfiles/manifests before deep vendored notices."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/portfolio-source-catalog-1081.json",
