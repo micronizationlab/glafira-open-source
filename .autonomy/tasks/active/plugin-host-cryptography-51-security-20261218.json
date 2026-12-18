@@ -102,7 +102,23 @@
     "approved_dependency_review": [
       "pyca/cryptography 51.0.1 is already used and reviewed in Mother Core; this change reuses the existing version and introduces no new package."
     ],
-    "external_candidates": [],
+    "external_candidates": [
+      {
+        "name": "pyca/cryptography",
+        "upstream": "https://github.com/pyca/cryptography",
+        "version": "51.0.1",
+        "evidence": "Already approved and hash-pinned in Mother Core runtime/packaging locks; PyPI provenance metadata and Apache-2.0 OR BSD-3-Clause license evidence are recorded.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Apache-2.0 OR BSD-3-Clause; exact upstream license text is already stored and bound to version 51.0.1.",
+        "maintenance_security": "Maintained cryptographic library; this task reuses the version already used by Mother Core and does not change cryptographic APIs.",
+        "platform_compatibility": "Python 3.12 supported on Windows x64 and Linux x86_64.",
+        "resource_impact": "No new package family or runtime service; only version alignment.",
+        "architecture_data_boundary_fit": "Ed25519 signature verification of signed Plugin Host manifests remains unchanged.",
+        "integration_effort": "Exact-version pin plus matching inventory update; resolved Plugin Host lockfile remains a separate task.",
+        "migration_exit": "Revert the Plugin Host pin to the prior version only if a tested compatibility issue is found; no persisted key/data migration."
+      }
+    ],
     "decision": "adapt",
     "selected_component": "Existing approved pyca/cryptography 51.0.1 package, reused by the isolated Plugin Host.",
     "integration_boundary": "One exact dependency pin and matching package inventory; no signature contract or key format changes.",
