@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "windows-source-acquisition-job-guard-1136",
+  "title": "Ensure selected Windows source acquisition job is scheduled on trusted main",
+  "module": "windows-native-source-evidence",
+  "goal": "Correct the trusted-main acquisition job condition so the selected Windows source workflow actually schedules its acquisition job on main pushes and manual main dispatches, while PR events remain test-only and never receive the proxy secret.",
+  "inputs": [
+    ".github/workflows/windows-native-source-catalog.yml",
+    "scripts/tests/test_fetch_windows_native_source_catalog.py",
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md"
+  ],
+  "outputs": [
+    "A trusted-main-only acquisition job that downloads exactly five pinned Windows source archives from two approved upstream repositories.",
+    "Regression coverage distinguishing main push/manual acquisition from PR-only validation.",
+    "Evidence documenting the prior zero-job run and successful scheduling."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/windows-source-acquisition-job-guard-1136.json",
+    ".github/workflows/windows-native-source-catalog.yml",
+    "scripts/tests/test_fetch_windows_native_source_catalog.py",
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "The acquire job uses explicit GitHub expression syntax and runs only for main push or manual dispatch on main.",
+    "Pull requests run local tests only and do not receive GLAFIRA_APPROVED_HTTPS_PROXY.",
+    "The acquisition job checks out refs/heads/main and downloads exactly four Cargo.lock-pinned windows-sys crate archives plus the pinned Win32Metadata release from the two selected upstream repositories.",
+    "No pull_request_target event is used.",
+    "The existing archive bounds, Cargo.lock checksum verification, immutable Win32Metadata SHA pin, proxy-only networking, metadata completeness checks and source API index behavior remain unchanged.",
+    "A main push must produce a non-empty acquisition job list; PR tests assert the exact job guard and five-archive job label."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/windows-source-acquisition-job-guard-1136.json",
+    ".github/workflows/windows-native-source-catalog.yml",
+    "scripts/tests/test_fetch_windows_native_source_catalog.py",
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #1217 established the two-upstream Windows source boundary.",
+    "PR #1242 pins exactly four Windows-target windows-sys crate archives and one Win32Metadata release.",
+    "PR #1232 established trusted-main-only workflow dispatch."
+  ],
+  "spec_refs": [
+    ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "python -m unittest scripts.tests.test_fetch_windows_native_source_catalog -v"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "windows-source-acquisition-job-guard-1136-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "The selected Windows source acquisition now consists of five immutable archive records: four Cargo.lock-pinned windows-sys crate versions from microsoft/windows-rs and one exact Win32Metadata release from microsoft/win32metadata.",
+      "The first post-merge trusted-main run created zero jobs; the downloader was not executed and no archive is claimed acquired.",
+      "The workflow change only ensures the trusted-main job schedules; source selection, checksums and API scan remain in the separate Windows source pinning task."
+    ],
+    "platform_api_review": [
+      "GitHub Actions job-level if conditions gate access to the proxy secret; the acquire job checks out trusted main only."
+    ],
+    "approved_dependency_review": [
+      "No new dependency or source repository is introduced."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing Windows-native source acquisition workflow for the five exact selected archives.",
+    "integration_boundary": "GitHub Actions workflow only; no Windows application/runtime code changes.",
+    "rationale": "The workflow must schedule a real trusted acquisition job before the five selected Windows source archives can be analyzed for function coverage.",
+    "reviewed_at": "2026-12-18T12:07:00Z"
+  }
+}
