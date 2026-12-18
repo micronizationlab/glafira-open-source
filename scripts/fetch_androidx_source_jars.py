@@ -24,7 +24,7 @@ MAX_POM_BYTES = 2 * 1024 * 1024
 MAX_ZIP_ENTRIES = 20000
 MAX_ZIP_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
 MAX_METADATA_FILE_BYTES = 2 * 1024 * 1024
-MAX_LICENSE_FILES = 100
+MAX_LICENSE_FILES = 200
 
 
 class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -103,8 +103,8 @@ def pom_licenses(payload: bytes) -> list[dict[str, str]]:
     return found
 
 
-def inspect_source_jar(path: Path) -> dict[str, Any]:
-    licenses: list[str] = []
+def inspect_source_jar(path: Path, destination: Path | None = None) -> dict[str, Any]:
+    candidates: list[zipfile.ZipInfo] = []
     entry_count = 0
     uncompressed = 0
     with zipfile.ZipFile(path) as archive:
@@ -117,7 +117,7 @@ def inspect_source_jar(path: Path) -> dict[str, Any]:
             if uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
                 raise ValueError("source JAR exceeds uncompressed-size limit")
             safe = safe_zip_path(info.filename)
-            if safe is None or info.is_dir():
+            if safe is None or info.is_dir() or info.file_size > MAX_METADATA_FILE_BYTES:
                 continue
             upper = safe.name.upper()
             is_license = any(
@@ -125,13 +125,42 @@ def inspect_source_jar(path: Path) -> dict[str, Any]:
                 or upper.startswith(prefix + "_") or upper.startswith(prefix + "-")
                 for prefix in ("LICENSE", "LICENCE", "COPYING", "NOTICE", "PATENTS")
             )
-            if is_license and len(licenses) < MAX_LICENSE_FILES and len(safe.parts) <= 2:
-                if info.file_size <= MAX_METADATA_FILE_BYTES:
-                    licenses.append(safe.as_posix())
+            if is_license:
+                candidates.append(info)
+        candidates.sort(key=lambda info: (len(safe_zip_path(info.filename).parts), info.filename))
+        selected = candidates[:MAX_LICENSE_FILES]
+        licenses: list[str] = []
+        digests: list[dict[str, Any]] = []
+        if destination is not None:
+            destination.mkdir(parents=True, exist_ok=True)
+        for info in selected:
+            safe = safe_zip_path(info.filename)
+            if safe is None:
+                continue
+            raw = archive.read(info)
+            licenses.append(safe.as_posix())
+            digests.append({
+                "path": safe.as_posix(),
+                "size_bytes": len(raw),
+                "sha256": hashlib.sha256(raw).hexdigest(),
+            })
+            if destination is not None:
+                target = destination.joinpath(*safe.parts)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(raw)
         corrupt = archive.testzip()
         if corrupt is not None:
             raise ValueError(f"source JAR CRC failure: {corrupt}")
-    return {"zip_entries": entry_count, "zip_uncompressed_bytes": uncompressed, "license_files": sorted(licenses)}
+    return {
+        "zip_entries": entry_count,
+        "zip_uncompressed_bytes": uncompressed,
+        "license_files": sorted(licenses),
+        "license_file_digests": sorted(digests, key=lambda item: item["path"]),
+        "license_candidate_count": len(candidates),
+        "license_file_limit": MAX_LICENSE_FILES,
+        "license_truncated": len(candidates) > MAX_LICENSE_FILES,
+        "metadata_file_count": len(licenses),
+    }
 
 
 def download(url: str, destination: Path, limit: int) -> tuple[int, str]:
@@ -167,7 +196,7 @@ def acquire_one(item: dict[str, Any], output: Path) -> dict[str, Any]:
     pom_path = output / "poms" / f"{slug}.pom"
     source_size, source_sha = download(source_url, source_path, MAX_SOURCE_JAR_BYTES)
     pom_size, pom_sha = download(pom_url, pom_path, MAX_POM_BYTES)
-    source_info = inspect_source_jar(source_path)
+    source_info = inspect_source_jar(source_path, output / "metadata" / slug)
     licenses = pom_licenses(pom_path.read_bytes())
     return {
         "group": group, "artifact": artifact, "version": version,
