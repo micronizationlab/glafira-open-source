@@ -10,17 +10,9 @@
 >
 > Windows Core Lite + SQLite is retained only as a development/test harness. Its current packaging, process supervision and local persistence are not product authority or production fallback. This specification does not claim production server implementation.
 
-# GLAFIRA Server Desktop — product and engineering specification
-
-> **OWNER-APPROVED TOPOLOGY — 2026-12-05.** Stage 1 has exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**. The **GLAFIRA Mother main Core runs on the server**, together with the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces. These are server runtime infrastructure, not a third application and not a local sidecar hosted by this desktop client.
->
-> **GLAFIRA Server Desktop** is a full desktop client. It includes ordinary GLAFIRA Desktop user-facing capabilities plus approved server-administration interfaces and modules. The later ordinary **GLAFIRA Desktop** is a profile/build of the same modular codebase that excludes server-administration modules; it is not a separate Stage 1 application.
->
-> Android and Server Desktop are authenticated clients of the server-hosted Mother. Stage 1 has no local Mother Core sidecar in Server Desktop, no authoritative local Mother Core on Windows, and no automatic authority failover to a client. This is an architecture specification, not evidence of implementation.
-
-**Date:** 2026-12-05  
-**Status:** owner-approved architecture specification; implementation must be verified separately  
-**Implementation status:** not implemented or verified by this document
+**Date:** 2026-12-18  
+**Status:** owner-approved product specification; implementation must be verified separately  
+**Implementation status:** production Mother Core/PostgreSQL and Server Desktop client integration are not claimed complete by this document
 
 ## 1. Purpose and product boundary
 
