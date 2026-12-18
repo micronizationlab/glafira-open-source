@@ -1,0 +1,100 @@
+name: Portfolio reusable-block source acquisition
+
+on:
+  pull_request:
+    paths:
+      - "experiments/portfolio-source-catalog/**"
+      - "scripts/fetch_portfolio_source_catalog.py"
+      - ".github/workflows/portfolio-source-catalog.yml"
+  pull_request_target:
+    types: [closed]
+    paths:
+      - "experiments/portfolio-source-catalog/**"
+      - "scripts/fetch_portfolio_source_catalog.py"
+      - ".github/workflows/portfolio-source-catalog.yml"
+  push:
+    branches: [main]
+    paths:
+      - "experiments/portfolio-source-catalog/**"
+      - "scripts/fetch_portfolio_source_catalog.py"
+      - ".github/workflows/portfolio-source-catalog.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-source-catalog-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-catalog:
+    if: github.event_name != 'pull_request_target'
+    name: validate-catalog-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout catalog
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Install Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12.16"
+      - name: Run source catalog regression tests
+        run: python -m unittest scripts.tests.test_fetch_portfolio_source_catalog
+
+  acquire:
+    if: >-
+      always() &&
+      (
+        (needs.validate-catalog.result == 'success' &&
+          (github.event_name == 'workflow_dispatch' || github.event_name == 'push'))
+        ||
+        (github.event_name == 'pull_request_target' &&
+          github.event.pull_request.merged == true &&
+          github.event.pull_request.base.ref == 'main' &&
+          github.event.pull_request.head.repo.full_name == github.repository)
+      )
+    needs: validate-catalog
+    name: acquire-pinned-source-snapshots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted main
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: refs/heads/main
+
+      - name: Install Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12.16"
+
+      - name: Download exact source snapshots and extract license/build metadata
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+        run: |
+          python scripts/fetch_portfolio_source_catalog.py \
+            --catalog experiments/portfolio-source-catalog/catalog.json \
+            --output "$RUNNER_TEMP/portfolio-source-catalog" \
+            --workers 4
+
+      # Third-party source archives remain in the ephemeral runner. Do not
+      # bundle or redistribute them until exact license terms and intended use
+      # have been reviewed and recorded for each pinned revision.
+      - name: Publish inventory for audit
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Portfolio-Reusable-Block-Inventory
+          path: |
+            ${{ runner.temp }}/portfolio-source-catalog/inventory.json
+            ${{ runner.temp }}/portfolio-source-catalog/metadata/
+          if-no-files-found: error
+          retention-days: 90
