@@ -4135,6 +4135,125 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(final_device["status"], "revoked")
 
+    def test_lost_old_key_option_a_reenrollment_does_not_transfer_sessions_or_grants(self) -> None:
+        password = "a sufficiently long owner password"
+        with self.client() as client:
+            store = IdentityStore(client.app.state.database)
+            owner_token = self._owner_session(store)
+            owner_headers = {"Authorization": f"Bearer {owner_token}"}
+
+            old_pairing = store.start_pairing(owner_token)
+            old_private_key = Ed25519PrivateKey.generate()
+            old_public_key = old_private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            old_claim = store.claim_pairing(
+                pairing_code=old_pairing["pairing_code"],
+                device_name="Original Device",
+                public_key=base64.b64encode(old_public_key).decode("ascii"),
+                signature=base64.b64encode(
+                    old_private_key.sign(old_pairing["challenge"].encode("utf-8"))
+                ).decode("ascii"),
+            )
+            old_device_id = old_claim["device_id"]
+            store.approve_device(old_device_id, owner_token)
+            store.set_device_operations_write(old_device_id, True, owner_token)
+            store.set_device_shared_read(old_device_id, True, owner_token)
+
+            old_challenge = store.start_device_session_challenge(old_device_id)
+            old_session = store.issue_device_session(
+                old_challenge["challenge_id"],
+                base64.b64encode(
+                    old_private_key.sign(old_challenge["signing_message"].encode("utf-8"))
+                ).decode("ascii"),
+            )
+            self.assertEqual(
+                set(old_session["scopes"]),
+                {"device:session:self", "device:operations:write", "device:projects:read"},
+            )
+
+            proof = self._device_revoke_proof(
+                client, old_device_id, owner_headers, password
+            )
+            revoked = client.post(
+                f"/devices/{old_device_id}/revoke",
+                json={"proof": proof},
+                headers=owner_headers,
+            )
+            self.assertEqual(revoked.status_code, 200, revoked.text)
+            self.assertEqual(revoked.json()["status"], "revoked")
+
+            new_pairing = store.start_pairing(owner_token)
+            new_private_key = Ed25519PrivateKey.generate()
+            new_public_key = new_private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            new_claim = store.claim_pairing(
+                pairing_code=new_pairing["pairing_code"],
+                device_name="Replacement Device",
+                public_key=base64.b64encode(new_public_key).decode("ascii"),
+                signature=base64.b64encode(
+                    new_private_key.sign(new_pairing["challenge"].encode("utf-8"))
+                ).decode("ascii"),
+            )
+            new_device_id = new_claim["device_id"]
+            self.assertNotEqual(new_device_id, old_device_id)
+            store.approve_device(new_device_id, owner_token)
+
+            with client.app.state.database.connection() as connection:
+                old_device = connection.execute(
+                    "SELECT status FROM trusted_devices WHERE device_id=?",
+                    (old_device_id,),
+                ).fetchone()
+                old_session_row = connection.execute(
+                    "SELECT revoked_at FROM device_sessions WHERE token_hash=?",
+                    (hashlib.sha256(old_session["access_token"].encode("utf-8")).hexdigest(),),
+                ).fetchone()
+                self.assertEqual(old_device["status"], "revoked")
+                self.assertIsNotNone(old_session_row["revoked_at"])
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT COUNT(*) FROM device_operation_grants WHERE device_id=?",
+                        (new_device_id,),
+                    ).fetchone()[0],
+                    0,
+                )
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT COUNT(*) FROM device_shared_read_grants WHERE device_id=?",
+                        (new_device_id,),
+                    ).fetchone()[0],
+                    0,
+                )
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT COUNT(*) FROM device_sessions WHERE device_id=?",
+                        (new_device_id,),
+                    ).fetchone()[0],
+                    0,
+                )
+
+            new_challenge = store.start_device_session_challenge(new_device_id)
+            new_session = store.issue_device_session(
+                new_challenge["challenge_id"],
+                base64.b64encode(
+                    new_private_key.sign(new_challenge["signing_message"].encode("utf-8"))
+                ).decode("ascii"),
+            )
+            self.assertEqual(new_session["device_id"], new_device_id)
+            self.assertEqual(new_session["scopes"], ["device:session:self"])
+
+            with client.app.state.database.connection() as connection:
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT COUNT(*) FROM device_sessions WHERE device_id=? AND revoked_at IS NULL",
+                        (new_device_id,),
+                    ).fetchone()[0],
+                    1,
+                )
+
     def test_device_revocation_requires_password_proof_bound_to_session_and_device(self) -> None:
         password = "a sufficiently long owner password"
         with self.client() as client:
