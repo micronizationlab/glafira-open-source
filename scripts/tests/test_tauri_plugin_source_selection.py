@@ -58,7 +58,8 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertIn("if: github.event_name == 'pull_request'", tests_job)
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         self.assertNotIn("pull_request_target", workflow)
-        self.assertIn("push:\\n    branches: [main]", workflow)
+        push_trigger = workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0]
+        self.assertIn("branches: [main]", push_trigger)
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn(
             "if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}",
