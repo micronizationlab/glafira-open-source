@@ -4312,6 +4312,28 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             proof = self._device_revoke_proof(
                 client, old_device_id, owner_headers, password
             )
+            proof_hash = hashlib.sha256(proof.encode("utf-8")).hexdigest()
+            with client.app.state.database.connection() as connection:
+                stored_proof = connection.execute(
+                    """SELECT expires_at, owner_session_token_hash, action, resource_id,
+                              consumed_at
+                       FROM owner_action_proofs WHERE proof_hash=?""",
+                    (proof_hash,),
+                ).fetchone()
+            self.assertEqual(
+                stored_proof["owner_session_token_hash"],
+                hashlib.sha256(owner_token.encode("utf-8")).hexdigest(),
+            )
+            self.assertEqual(stored_proof["action"], "device.revoke")
+            self.assertEqual(stored_proof["resource_id"], old_device_id)
+            self.assertIsNone(stored_proof["consumed_at"])
+            expires_at = datetime.fromisoformat(
+                stored_proof["expires_at"].replace("Z", "+00:00")
+            )
+            ttl_seconds = (expires_at - datetime.now(timezone.utc)).total_seconds()
+            self.assertGreater(ttl_seconds, 55)
+            self.assertLessEqual(ttl_seconds, 60)
+
             revoked = client.post(
                 f"/devices/{old_device_id}/revoke",
                 json={"proof": proof},
