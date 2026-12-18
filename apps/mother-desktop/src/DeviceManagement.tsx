@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   fetchAllDevices,
   deviceIdDisplay,
+  deviceGrantStepUpAction,
   type Device,
   type DevicePage,
 } from "./device-management";
@@ -129,7 +130,7 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
                   : "Право доступа выключено. Android должен обновить сессию.",
               );
             }}>
-              <p>Для изменения прав устройства «{device.device_name}» подтвердите действие паролем владельца.</p>
+              <p>Для изменения права «{deviceGrantStepUpAction(scopeTarget.scope) === "device.shared_read" ? "чтение общих проектов и задач" : "изменение проектов и задач"}» устройства «{device.device_name}» подтвердите действие паролем владельца.</p>
               <label>Пароль владельца
                 <input
                   type="password"
