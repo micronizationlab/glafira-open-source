@@ -125,3 +125,11 @@ jobs:
             ${{ runner.temp }}/portfolio-source-catalog/metadata/
           if-no-files-found: error
           retention-days: 90
+      - name: Preserve partial acquisition inventory for diagnosis
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Selected-OSS-Acquisition-Diagnostics
+          path: ${{ runner.temp }}/portfolio-source-catalog/inventory.json
+          if-no-files-found: ignore
+          retention-days: 7
