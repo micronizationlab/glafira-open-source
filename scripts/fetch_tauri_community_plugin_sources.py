@@ -356,8 +356,12 @@ def main() -> int:
         os.environ["no_proxy"] = ""
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
     entries = catalog.get("entries", [])
-    if len(entries) != 51:
-        raise SystemExit(f"catalog must contain exactly 51 entries; found {len(entries)}")
+    expected_entries = int(catalog.get("entry_count", 0))
+    if expected_entries < 1 or len(entries) != expected_entries:
+        raise SystemExit(f"catalog entry_count mismatch: expected {expected_entries}, found {len(entries)}")
+    expected_repositories = int(catalog.get("unique_repository_count", 0))
+    if expected_repositories < 1:
+        raise SystemExit("catalog unique_repository_count must be positive")
     repositories: dict[str, list[dict[str, Any]]] = {}
     for entry in entries:
         remote, subpath = canonical_repository_url(entry["source_url"])
