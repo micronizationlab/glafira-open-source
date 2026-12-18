@@ -99,7 +99,7 @@
     "external_candidates": [
       {
         "name": "Existing GLAFIRA Owner Memory API authorization and rate-limit controls",
-        "upstream": "https://github.com/micronizationlab/glafira-open-source/tree/main/apps/mother-core/src/glafira_core/owner_memory_api.py",
+        "upstream": "internal:apps/mother-core/src/glafira_core/owner_memory_api.py",
         "version": "current-main",
         "evidence": "Existing Owner memory endpoints already use active Owner session authorization, strict bounded request bodies, shared rate limiting, no-store headers and generic errors. This is an internal reuse pattern, not a newly selected external component; no new component is added to GLUE_PACK.",
         "fit": "partial",
@@ -114,7 +114,7 @@
       },
       {
         "name": "Existing action-bound Device proof provider",
-        "upstream": "https://github.com/micronizationlab/glafira-open-source/tree/main/apps/mother-core/src/glafira_core/identity.py",
+        "upstream": "internal:apps/mother-core/src/glafira_core/identity.py",
         "version": "current-main",
         "evidence": "The device.revoke and R2 Device grant proofs are scoped to distinct actions, resources and Owner-session state; they do not provide an approved independent R3 factor for irreversible memory purge.",
         "fit": "no_fit",
