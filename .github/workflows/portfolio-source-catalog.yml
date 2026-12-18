@@ -96,16 +96,30 @@ jobs:
             --catalog experiments/portfolio-source-catalog/acquisition-selection.json \
             --output "$RUNNER_TEMP/portfolio-source-catalog" \
             --workers 4
-      - name: Verify selected-source inventory
+      - name: Verify selected-source archives and inventory
         run: |
           test -s "$RUNNER_TEMP/portfolio-source-catalog/inventory.json"
+          test -d "$RUNNER_TEMP/portfolio-source-catalog/sources"
           test -d "$RUNNER_TEMP/portfolio-source-catalog/metadata"
-      - name: Publish selected-source inventory and metadata only
-        if: always()
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("$RUNNER_TEMP/portfolio-source-catalog")
+          inventory = json.loads((root / "inventory.json").read_text())
+          assert inventory["downloaded_count"] == 4, inventory
+          assert inventory["failed_count"] == 0, inventory
+          archives = list((root / "sources").glob("*.tar.gz"))
+          assert len(archives) == 4, [p.name for p in archives]
+          assert all(p.stat().st_size > 0 for p in archives)
+          print("verified four non-empty pinned source archives")
+          PY
+      - name: Publish selected source archives, inventory and license/build metadata
+        if: success()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: GLAFIRA-Selected-OSS-Source-Inventory
+          name: GLAFIRA-Selected-OSS-Source-Archives
           path: |
+            ${{ runner.temp }}/portfolio-source-catalog/sources/
             ${{ runner.temp }}/portfolio-source-catalog/inventory.json
             ${{ runner.temp }}/portfolio-source-catalog/metadata/
           if-no-files-found: error
