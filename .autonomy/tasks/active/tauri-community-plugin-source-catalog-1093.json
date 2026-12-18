@@ -1,20 +1,21 @@
 {
   "schema_version": "1.3.0",
   "task_id": "tauri-community-plugin-source-catalog-1093",
-  "title": "Acquire all official-listed Tauri community plugin source repositories",
+  "title": "Acquire official and community Tauri plugin source metadata",
   "module": "tauri-plugin-acquisition",
-  "goal": "Acquire source snapshots for all 51 Community Plugins entries in the Tauri v2 official Features & Recipes list, deduplicating monorepo downloads while preserving all entry/package subpaths. Support GitHub, GitLab and Codeberg/public Forgejo remotes.",
+  "goal": "Acquire source snapshots and audit metadata for all 51 Tauri v2 community plugin entries plus four official plugins-workspace entries, deduplicating monorepo downloads while preserving all package subpaths. No source is installed into GLAFIRA runtime.",
   "inputs": [
     "Issue #1093",
     "Tauri v2 Features & Recipes community plugin section",
     "Pinned Awesome Tauri README at commit 2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2",
-    "Existing official Tauri plugin source cache from PR #1086"
+    "Existing official Tauri plugin source cache from PR #1086",
+    "Official Tauri v2 plugins-workspace repository and package manifests"
   ],
   "outputs": [
-    "Exactly 51 community plugin catalog entries, excluding the official plugin workspace and the two legacy window-vibrancy/window-shadows entries.",
-    "Deduplicated repository-level source archives with exact commit SHA, source URL, default branch, SHA-256, size, metadata and license provenance.",
+    "55 catalog entries (51 community entries plus four official workspace entries) across 49 unique repositories.",
+    "Deduplicated repository source archives with exact commit SHA, source URL, default branch, SHA-256, size, metadata and license provenance.",
     "Entry-to-repository/package-subpath mapping for monorepos.",
-    "Separate full source-cache and small machine-readable inventory artifacts."
+    "Inventory plus metadata-only artifact containing extracted license/NOTICE and build/lock manifests; full source archives remain ephemeral pending license review."
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/tauri-community-plugin-source-catalog-1093.json",
@@ -26,21 +27,22 @@
     "docs/evidence/tauri-community-plugin-source-catalog-2026-12-17.md"
   ],
   "acceptance_criteria": [
-    "Catalog has exactly 51 entries from the pinned Tauri v2 community plugin list and preserves each displayed plugin name, description, source URL and version marker.",
+    "Catalog has exactly 55 entries: 51 from the pinned Tauri v2 community plugin list plus four official v2 plugins-workspace entries; preserve each displayed plugin name, description, source URL, package subpath and version marker.",
     "Deduplicate repository downloads by canonical remote URL while preserving each plugin package/subpath mapping, including monorepo subpackages.",
     "Support public GitHub, GitLab and Codeberg/Forgejo HTTPS remotes; resolve and record the exact default branch and commit SHA.",
     "Record SHA-256 and size for each repository archive, GitHub SPDX metadata when available, extracted license/notice/build manifest paths, and UNKNOWN when license evidence is missing.",
-    "Publish the full source cache and a separate small inventory JSON artifact with 90-day retention.",
+    "Publish inventory plus extracted license/NOTICE and build/lock metadata as a metadata-only artifact; keep full source archives ephemeral pending exact license review.",
     "No package manager install, build script, container, binary or plugin code is executed; no package is installed into GLAFIRA runtime.",
     "No Mother Core, Core Lite, Bridge, identity, permission, session or user data integration.",
-    "Manual acquisition requires GLAFIRA_APPROVED_HTTPS_PROXY and fails closed without it; pull-request CI runs local tests only.",
+    "Trusted push-to-main acquisition and manual dispatch require GLAFIRA_APPROVED_HTTPS_PROXY and fail closed without it; pull-request CI runs local tests only.",
     "Authenticated GitHub API requests attach GITHUB_TOKEN only to api.github.com and reject cross-origin redirects.",
     "Git archive creation enforces a wall-clock timeout and size cap without blocking on stderr; repositories using export-ignore/export-subst are rejected rather than producing a non-exact snapshot.",
     "Metadata scanning enforces member-count, decompressed-byte and metadata-file quotas; NOASSERTION and license-file presence remain unreviewed rather than approved.",
     "Each non-empty package_subpath is validated as a safe relative path and verified as a tree/blob at the exact pinned commit; missing paths fail acquisition.",
     "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled.",
     "Publish inventory plus extracted license/NOTICE and build/lock metadata as a metadata-only artifact; do not publish unreviewed full source archives.",
-    "Record eligible metadata candidate counts and truncation flags; cap at 200 license/NOTICE files and 400 manifests/readmes per repository, prioritizing root/first-level manifests."
+    "Record eligible metadata candidate counts and truncation flags; cap at 200 license/NOTICE files and 400 manifests/readmes per repository, prioritizing root/first-level manifests.",
+    "The official workspace entries include Store 2.5.1, Window State 2.5.1, Updater 2.14.1 and the full plugins workspace; platform support is package-specific."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/tauri-community-plugin-source-catalog-1093.json",
