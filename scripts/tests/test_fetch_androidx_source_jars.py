@@ -24,6 +24,8 @@ class AndroidXSourceJarTests(unittest.TestCase):
             validate_coordinate("../evil", "artifact", "1.0")
         with self.assertRaises(ValueError):
             validate_coordinate("androidx.core", "artifact", "../1.0")
+        with self.assertRaises(ValueError):
+            validate_coordinate("androidx..core", "artifact", "1.0")
 
     def test_zip_paths_reject_posix_and_windows_traversal(self):
         self.assertEqual(safe_zip_path("META-INF/LICENSE"), PurePosixPath("META-INF/LICENSE"))
