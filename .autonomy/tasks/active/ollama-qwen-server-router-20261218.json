@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "ollama-qwen-server-router-20261218",
+  "title": "Integrate the owner-selected Ollama server runtime and Qwen profiles behind Mother Core Model Router",
+  "goal": "Implement the accepted server-side Ollama adapter for the three owner-selected Qwen model profiles. The adapter must remain loopback-only, never download models automatically, verify the currently recorded model digest prefixes, bound requests/responses and concurrency, and fail closed when an approved model is unavailable.",
+  "allowed_paths": [
+    ".autonomy/tasks/active/ollama-qwen-server-router-20261218.json",
+    "apps/mother-core/src/glafira_core/model_router.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_model_router.py"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/ollama-qwen-server-router-20261218.json",
+    "apps/mother-core/src/glafira_core/model_router.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_model_router.py"
+  ],
+  "acceptance_criteria": [
+    "Ollama adapter accepts only explicit HTTP 127.0.0.1 endpoint; redirects and non-loopback URLs are rejected.",
+    "Only the three ADR-0001 owner-selected Qwen profiles are selectable: Qwen2.5-14B-Instruct, Qwen2.5-Coder-14B and Qwen2.5-Coder-7B.",
+    "Adapter checks /api/tags and verifies the currently recorded digest prefixes before generation; it never pulls or downloads models.",
+    "The adapter uses /api/chat with stream=false and normalizes content, token usage and latency into ModelResult.",
+    "Request/response sizes, timeout and concurrent requests are bounded; unsupported profiles, unapproved model digests and HTTP redirects fail closed.",
+    "No external model API, cloud fallback, tool execution or authorization behavior is introduced.",
+    "Core still starts with no model adapter when Ollama is not configured; Ollama is opt-in and cannot block deterministic Core startup.",
+    "Tests cover endpoint validation, approved model/digest matching, missing model, no auto-pull, normalized generation, timeout, oversized response and concurrent saturation.",
+    "Existing llama.cpp adapter and disabled default behavior remain unchanged."
+  ],
+  "required_checks": [
+    "python -m pytest apps/mother-core/tests/test_model_router.py -q",
+    "PR Gate",
+    "Contract Compatibility",
+    "DCO Check",
+    "Soft CI"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0001-mvp-stack-and-models.md",
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md",
+    "docs/governance/BLOCK_REGISTRY.md"
+  ],
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "ModelRouter Protocol, ModelRequest/Result, normalized errors, bounded request/response constants and no-redirect urllib opener already exist.",
+      "Ollama and three Qwen profiles are explicitly selected in ADR-0001 and GLF-BLK-026–028.",
+      "No Ollama adapter or server-side profile selection exists in Mother Core main; current app only supports DisabledModelRouter or local llama.cpp."
+    ],
+    "platform_api_review": [
+      "The implementation uses the existing Python 3.12 standard library and the current typed ModelRouter / request-context interfaces.",
+      "No Android TLS, Windows DPAPI/CNG, external network egress or client authority boundary is changed."
+    ],
+    "approved_dependency_review": [
+      "Ollama is already selected by ADR-0001 and GLF-BLK-026–028; no new Python package is introduced. Model tags and partial digest prefixes are recorded in ADR-0001; full immutable digests remain a deployment gate."
+    ],
+    "external_candidates": [
+      {
+        "name": "Ollama official local HTTP API",
+        "upstream": "https://github.com/ollama/ollama",
+        "version": "Exact runtime release not pinned in ADR-0001",
+        "evidence": "ADR-0001 selects Ollama as the self-hosted server inference runtime and identifies the /api/tags and /api/chat contract as the runtime integration boundary.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Ollama project metadata identifies MIT; exact release and binary digest remain a deployment pinning gate.",
+        "maintenance_security": "Official self-hosted runtime. The adapter restricts to IPv4 loopback, rejects redirects, does not use a proxy and never invokes model pull/download.",
+        "platform_compatibility": "Windows/Linux server profile; exact owner-PC OS and runtime release remain to be inventoried and tested.",
+        "resource_impact": "Qwen2.5-14B Q4_K_M is estimated around 9 GB; concurrent model workloads are limited to two pending hardware capacity tests.",
+        "architecture_data_boundary_fit": "Server-side inference only behind Mother Core ModelRouter; model output remains untrusted and cannot authorize tools or side effects.",
+        "integration_effort": "Adapter implemented in this PR; actual Ollama runtime installation, full model digest pinning and hardware benchmark remain separate deployment tasks.",
+        "migration_exit": "Disable GLAFIRA_OLLAMA_URL to restore the deterministic disabled router; no domain state or model data migration."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing owner-selected Ollama runtime behind the ModelRouter interface",
+    "integration_boundary": "Mother Core model adapter only; no model downloads, external providers or tool authorization",
+    "rationale": "Reuse the selected runtime and existing ModelRouter contract; fail closed on non-approved profiles/digests and never download model weights automatically.",
+    "reviewed_at": "2026-12-18T15:00:00Z"
+  },
+  "module": "mother-core-model-router",
+  "inputs": [
+    "docs/architecture/adr/0001-mvp-stack-and-models.md",
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md",
+    "docs/governance/BLOCK_REGISTRY.md",
+    "apps/mother-core/src/glafira_core/model_router.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/app.py"
+  ],
+  "outputs": [
+    "Ollama adapter accepts only explicit HTTP 127.0.0.1 endpoint; redirects and non-loopback URLs are rejected.",
+    "Only the three ADR-0001 owner-selected Qwen profiles are selectable: Qwen2.5-14B-Instruct, Qwen2.5-Coder-14B and Qwen2.5-Coder-7B.",
+    "Adapter checks /api/tags and verifies the currently recorded digest prefixes before generation; it never pulls or downloads models.",
+    "The adapter uses /api/chat with stream=false and normalizes content, token usage and latency into ModelResult.",
+    "Request/response sizes, timeout and concurrent requests are bounded; unsupported profiles, unapproved model digests and HTTP redirects fail closed.",
+    "No external model API, cloud fallback, tool execution or authorization behavior is introduced.",
+    "Core still starts with no model adapter when Ollama is not configured; Ollama is opt-in and cannot block deterministic Core startup.",
+    "Tests cover endpoint validation, approved model/digest matching, missing model, no auto-pull, normalized generation, timeout, oversized response and concurrent saturation.",
+    "Existing llama.cpp adapter and disabled default behavior remain unchanged."
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "ollama-qwen-server-router-20261218-v1"
+}
