@@ -29,10 +29,17 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/acquire_android_peripheral_sources.py --output-dir out/android-peripheral-source-cache
-      - name: Upload source and inventory artifacts
+      - name: Upload source archives
         uses: actions/upload-artifact@v4
         with:
-          name: GLAFIRA-Android-Peripheral-Source-Cache
-          path: out/android-peripheral-source-cache/**
+          name: GLAFIRA-Android-Peripheral-Source-Archives
+          path: out/android-peripheral-source-cache/*.zip
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload source inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLAFIRA-Android-Peripheral-Source-Inventory
+          path: out/android-peripheral-source-cache/inventory.json
           if-no-files-found: error
           retention-days: 90
