@@ -50,14 +50,17 @@ class RustWasmSourceCatalogTests(unittest.TestCase):
             self.assertTrue((destination / "LICENSE").is_file())
             self.assertTrue((destination / "vendor/component/LICENSE").is_file())
 
-    def test_post_merge_acquisition_uses_only_trusted_main(self):
+    def test_source_catalogue_workflow_is_research_only(self):
         workflow = Path(".github/workflows/rust-wasm-source-catalog.yml").read_text(encoding="utf-8")
-        self.assertIn("pull_request_target:" + chr(10) + "    types: [closed]", workflow)
-        self.assertIn("github.event.pull_request.merged == true", workflow)
-        self.assertIn("github.event.pull_request.base.ref == 'main'", workflow)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
-        self.assertIn("ref: refs/heads/main", workflow)
-        self.assertIn("if: github.event_name != 'pull_request_target'", workflow)
+        self.assertIn("pull_request:", workflow)
+        self.assertNotIn("pull_request_target", workflow)
+        self.assertNotIn("  push:", workflow)
+        self.assertNotIn("workflow_dispatch:", workflow)
+        self.assertNotIn("  acquire:", workflow)
+        self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", workflow)
+        self.assertNotIn("upload-artifact", workflow)
+        self.assertIn("research-catalogue-validation-only", workflow)
+
 
     def test_github_repository_url_is_canonical(self):
         self.assertEqual(
