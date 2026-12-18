@@ -10,6 +10,11 @@ from contextvars import ContextVar
 from typing import Any
 from uuid import uuid4
 
+from structlog.contextvars import bind_contextvars, reset_contextvars
+from opentelemetry.trace import get_current_span
+
+from .observability import get_tracer
+
 _REQUEST_ID: ContextVar[str | None] = ContextVar("glafira_request_id", default=None)
 _RESPONSE_HEADER = (b"x-glafira-request-id",)
 
@@ -32,9 +37,13 @@ class RequestContextMiddleware:
 
         request_id = uuid4().hex
         context_token = _REQUEST_ID.set(request_id)
+        structlog_tokens = bind_contextvars(request_id=request_id)
 
         async def send_with_request_id(message: dict[str, Any]) -> None:
             if message.get("type") == "http.response.start":
+                status_code = message.get("status")
+                if isinstance(status_code, int):
+                    get_current_span().set_attribute("http.response.status_code", status_code)
                 headers = [
                     (name, value)
                     for name, value in message.get("headers", [])
@@ -45,6 +54,12 @@ class RequestContextMiddleware:
             await send(message)
 
         try:
-            await self.app(scope, receive, send_with_request_id)
+            with get_tracer().start_as_current_span("http.request") as span:
+                span.set_attribute("glafira.request_id", request_id)
+                method = scope.get("method")
+                if isinstance(method, str) and method.isascii() and len(method) <= 16:
+                    span.set_attribute("http.request.method", method)
+                await self.app(scope, receive, send_with_request_id)
         finally:
+            reset_contextvars(**structlog_tokens)
             _REQUEST_ID.reset(context_token)
