@@ -94,7 +94,7 @@
     "selected_component": "none",
     "integration_boundary": "Controlling evidence reconciliation only; no runtime, API, schema, authority, persistence or dependency changes.",
     "rationale": "The controlling residual assessment needs to distinguish the already accepted lost-key policy from the still-unaccepted grant classification and the missing Android TLS trust inputs.",
-    "reviewed_at": "2026-12-18T01:45:00Z",
+    "reviewed_at": "2026-12-18T01:41:00Z",
     "reviewed_before_implementation": true
   }
 }
