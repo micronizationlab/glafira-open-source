@@ -180,6 +180,26 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 source_catalog.build_source_opener()
 
+    def test_direct_public_pinned_source_mode_does_not_use_proxy(self) -> None:
+        with patch.dict(
+            os.environ,
+            {"GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES": "1"},
+            clear=True,
+        ):
+            opener = source_catalog.build_source_opener()
+            self.assertIsInstance(opener, urllib.request.OpenerDirector)
+
+    def test_direct_mode_rejects_simultaneous_proxy_configuration(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES": "1",
+                "GLAFIRA_APPROVED_HTTPS_PROXY": "http://proxy.example:8080",
+            },
+            clear=True,
+        ), self.assertRaisesRegex(RuntimeError, "mutually exclusive"):
+            source_catalog.build_source_opener()
+
     def test_approved_proxy_clears_no_proxy_bypasses(self) -> None:
         with patch.dict(
             os.environ,
