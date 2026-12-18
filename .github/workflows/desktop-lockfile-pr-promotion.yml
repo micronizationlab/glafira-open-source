@@ -128,6 +128,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "GLAFIRA_GITHUB_TOKEN secret is required for exact PR lockfile promotion."; exit 1; }
           gh api "repos/$GH_REPO/pulls/$PR_NUMBER" > "$RUNNER_TEMP/live-pr.json"
           test "$(jq -r '.state' "$RUNNER_TEMP/live-pr.json")" = "open"
           test "$(jq -r '.head.sha' "$RUNNER_TEMP/live-pr.json")" = "$HEAD_SHA"
