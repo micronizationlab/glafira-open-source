@@ -193,9 +193,10 @@ def metadata_member_priority(member: tarfile.TarInfo) -> tuple[int, int, str]:
 
 def extract_metadata(
     archive_path: Path, destination: Path
-) -> tuple[dict[str, list[str]], dict[str, int | bool]]:
+) -> tuple[dict[str, list[str]], dict[str, object]]:
     found = {"license": [], "manifest": [], "readme": []}
     candidates = {"license": 0, "manifest": 0, "readme": 0}
+    digests: list[dict[str, object]] = []
     other_count = 0
     scanned = 0
     uncompressed_bytes = 0
@@ -236,13 +237,15 @@ def extract_metadata(
                 continue
             target = destination.joinpath(*relative.parts)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(source.read(MAX_METADATA_BYTES + 1))
+            raw = source.read(MAX_METADATA_BYTES + 1)
+            target.write_bytes(raw)
             found[kind].append(relative.as_posix())
+            digests.append({"path": relative.as_posix(), "size_bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()})
             if kind != "license":
                 other_count += 1
     for values in found.values():
         values.sort()
-    stats: dict[str, int | bool] = {
+    stats: dict[str, object] = {
         "metadata_file_count": sum(len(values) for values in found.values()),
         "metadata_file_limit": MAX_METADATA_FILES,
         "license_file_limit": MAX_LICENSE_FILES,
@@ -256,6 +259,7 @@ def extract_metadata(
             candidates["license"] > MAX_LICENSE_FILES
             or candidates["manifest"] + candidates["readme"] > MAX_METADATA_FILES
         ),
+        "metadata_file_digests": sorted(digests, key=lambda item: str(item["path"])),
     }
     return found, stats
 
