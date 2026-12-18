@@ -1357,7 +1357,7 @@ def create_identity_router(
         """Replace the owner-held recovery key after fresh owner authentication."""
         response.headers["Cache-Control"] = "no-store"
         owner_token = await _require_owner_async(
-            request, authorization, executor=_AUTH_DEVICE_GRANT_STEP_UP_EXECUTOR
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
         )
         try:
             recovery_key = await _run_auth(
@@ -2081,7 +2081,7 @@ def create_identity_router(
     ):
         """Issue a short-lived proof for one allowlisted Device grant action."""
         owner_token = await _require_owner_async(
-            request, authorization, executor=_AUTH_DEVICE_REVOKE_EXECUTOR
+            request, authorization, executor=_AUTH_DEVICE_GRANT_STEP_UP_EXECUTOR
         )
         response.headers["Cache-Control"] = "no-store"
         try:
