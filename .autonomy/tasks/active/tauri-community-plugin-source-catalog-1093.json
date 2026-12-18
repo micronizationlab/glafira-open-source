@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "tauri-community-plugin-source-catalog-1093",
+  "title": "Acquire official and community Tauri plugin source metadata",
+  "module": "tauri-plugin-acquisition",
+  "goal": "Acquire source snapshots and audit metadata for all 51 Tauri v2 community plugin entries plus four official plugins-workspace entries, deduplicating monorepo downloads while preserving all package subpaths. No source is installed into GLAFIRA runtime.",
+  "inputs": [
+    "Issue #1093",
+    "Tauri v2 Features & Recipes community plugin section",
+    "Pinned Awesome Tauri README at commit 2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2",
+    "Existing official Tauri plugin source cache from PR #1086",
+    "Official Tauri v2 plugins-workspace repository and package manifests"
+  ],
+  "outputs": [
+    "55 catalog entries (51 community entries plus four official workspace entries) across 49 unique repositories.",
+    "Deduplicated repository source archives with exact commit SHA, source URL, default branch, SHA-256, size, metadata and license provenance.",
+    "Entry-to-repository/package-subpath mapping for monorepos.",
+    "Inventory plus metadata-only artifact containing extracted license/NOTICE and build/lock manifests; full source archives remain ephemeral pending license review."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/tauri-community-plugin-source-catalog-1093.json",
+    "experiments/tauri-community-plugin-catalog/catalog.json",
+    "experiments/tauri-community-plugin-catalog/README.md",
+    "scripts/fetch_tauri_community_plugin_sources.py",
+    "scripts/tests/test_fetch_tauri_community_plugin_sources.py",
+    ".github/workflows/tauri-community-plugin-source-catalog.yml",
+    "docs/evidence/tauri-community-plugin-source-catalog-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "Catalog has exactly 55 entries: 51 from the pinned Tauri v2 community plugin list plus four official v2 plugins-workspace entries; preserve each displayed plugin name, description, source URL, package subpath and version marker.",
+    "Deduplicate repository downloads by canonical remote URL while preserving each plugin package/subpath mapping, including monorepo subpackages.",
+    "Support public GitHub, GitLab and Codeberg/Forgejo HTTPS remotes; resolve and record the exact default branch and commit SHA.",
+    "Record SHA-256 and size for each repository archive, GitHub SPDX metadata when available, extracted license/notice/build manifest paths, and UNKNOWN when license evidence is missing.",
+    "Publish inventory plus extracted license/NOTICE and build/lock metadata as a metadata-only artifact; keep full source archives ephemeral pending exact license review.",
+    "No package manager install, build script, container, binary or plugin code is executed; no package is installed into GLAFIRA runtime.",
+    "No Mother Core, Core Lite, Bridge, identity, permission, session or user data integration.",
+    "Trusted push-to-main acquisition and manual dispatch require GLAFIRA_APPROVED_HTTPS_PROXY and fail closed without it; pull-request CI runs local tests only.",
+    "Authenticated GitHub API requests attach GITHUB_TOKEN only to api.github.com and reject cross-origin redirects.",
+    "Git archive creation enforces a wall-clock timeout and size cap without blocking on stderr; repositories using export-ignore/export-subst are rejected rather than producing a non-exact snapshot.",
+    "Metadata scanning enforces member-count, decompressed-byte and metadata-file quotas; NOASSERTION and license-file presence remain unreviewed rather than approved.",
+    "Each non-empty package_subpath is validated as a safe relative path and verified as a tree/blob at the exact pinned commit; missing paths fail acquisition.",
+    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled.",
+    "Publish inventory plus extracted license/NOTICE and build/lock metadata as a metadata-only artifact; do not publish unreviewed full source archives.",
+    "Record eligible metadata candidate counts and truncation flags; cap at 200 license/NOTICE files and 400 manifests/readmes per repository, prioritizing root/first-level manifests.",
+    "The official workspace entries include Store 2.5.1, Window State 2.5.1, Updater 2.14.1 and the full plugins workspace; platform support is package-specific.",
+    "Trigger source acquisition after a merged same-repository PR using pull_request_target closed, guarded by merged/base/head repository and checkout of refs/heads/main; never execute PR-head code with the proxy secret."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/tauri-community-plugin-source-catalog-1093.json",
+    "experiments/tauri-community-plugin-catalog/**",
+    "scripts/fetch_tauri_community_plugin_sources.py",
+    "scripts/tests/test_fetch_tauri_community_plugin_sources.py",
+    ".github/workflows/tauri-community-plugin-source-catalog.yml",
+    "docs/evidence/tauri-community-plugin-source-catalog-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1093",
+    "PR #1086 official Tauri plugin source catalog"
+  ],
+  "spec_refs": [
+    "https://v2.tauri.app/plugin/",
+    "https://github.com/tauri-apps/awesome-tauri/blob/2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2/README.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "Tauri community plugin source acquisition workflow",
+    "task-output validation"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "tauri-community-plugin-source-catalog-1093-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The pinned Tauri v2 Features & Recipes community list is sourced from the Awesome Tauri submodule at commit 2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2.",
+      "The existing official Tauri plugin cache obtains package artifacts and audits Cargo/npm registry packages; it does not snapshot all community Git repositories or preserve their monorepo package subpaths.",
+      "The separate portfolio helper is GitHub-only and was not merged at planning time; it cannot cover the GitLab/Codeberg remotes in this list. Reuse bounded Git CLI operations, provenance checks and metadata classification where compatible.",
+      "The 51 entries map to 48 unique repositories; preserve every entry and subpath while deduplicating only the source archive acquisition.",
+      "Reviewed docs/dependencies/GLUE_PACK_MVP.md sections 11.1 and 5: the existing official Tauri plugin cache covers the pinned plugins-workspace Cargo/NPM packages and the register records Store, Window State, Updater and other current components; it does not enumerate or snapshot the separate 51-entry Awesome Tauri community list.",
+      "Reviewed the candidate/release proof gates in GLUE_PACK_MVP.md: a community listing is discovery evidence only; each candidate still needs exact license, platform, maintenance, security, capability and architecture review before runtime adoption.",
+      "Reviewed acquisition tooling: Git CLI handles GitHub/GitLab/Codeberg snapshots, while Python urllib is used only for GitHub API metadata; urllib proxy mode is restricted to an owner-approved HTTP CONNECT endpoint without embedded credentials."
+    ],
+    "platform_api_review": [
+      "Use HTTPS-only public Git remotes and Git CLI metadata/archive operations. Do not initialize submodules or execute repository code.",
+      "Use bounded archive sizes, timeouts, no credential helper and no interactive prompt."
+    ],
+    "approved_dependency_review": [
+      "Use Python standard library plus system Git; no new runtime dependency."
+    ],
+    "external_candidates": [
+      {
+        "name": "Awesome Tauri community plugin catalogue",
+        "upstream": "https://github.com/tauri-apps/awesome-tauri",
+        "version": "2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2",
+        "evidence": "Pinned submodule commit used by the Tauri v2 docs repository; contains the community Plugins list.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "GitHub API reports MIT for the catalogue repository; each plugin repository's license must be independently captured and reviewed.",
+        "maintenance_security": "Catalogue is maintained upstream; each listed plugin has independent maintenance/security posture and is not trusted by association.",
+        "platform_compatibility": "Community entries span desktop/mobile/macOS/Linux/Windows; platform claims are not inferred and must be audited per source.",
+        "resource_impact": "Source archives only; no runtime impact.",
+        "architecture_data_boundary_fit": "No runtime integration, permissions or Mother Core access.",
+        "integration_effort": "Source acquisition only; later audit estimates integration cost per candidate.",
+        "migration_exit": "Discard any candidate with unacceptable license, maintenance, security, platform or architecture characteristics."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Bounded Git CLI source acquisition for public HTTPS remotes; preserve per-entry mapping and deduplicate repositories.",
+    "integration_boundary": "CI-only source acquisition and inventory. Source archives are validated in an ephemeral runner and are not published until exact license and intended redistribution review is recorded. No plugin is linked into Tauri Desktop or any runtime.",
+    "rationale": "The official community list includes non-GitHub remotes and monorepo paths; a generic HTTPS Git archive flow is needed to acquire all listed source without executing it.",
+    "reviewed_at": "2026-12-17T23:12:00Z",
+    "reviewed_before_implementation": true
+  }
+}
