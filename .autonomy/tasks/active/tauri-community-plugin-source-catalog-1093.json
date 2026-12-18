@@ -23,8 +23,7 @@
     "scripts/fetch_tauri_community_plugin_sources.py",
     "scripts/tests/test_fetch_tauri_community_plugin_sources.py",
     ".github/workflows/tauri-community-plugin-source-catalog.yml",
-    "docs/evidence/tauri-community-plugin-source-catalog-2026-12-17.md",
-    "docs/dependencies/GLUE_PACK_MVP.md"
+    "docs/evidence/tauri-community-plugin-source-catalog-2026-12-17.md"
   ],
   "acceptance_criteria": [
     "Catalog has exactly 51 entries from the pinned Tauri v2 community plugin list and preserves each displayed plugin name, description, source URL and version marker.",
@@ -47,8 +46,7 @@
     "scripts/fetch_tauri_community_plugin_sources.py",
     "scripts/tests/test_fetch_tauri_community_plugin_sources.py",
     ".github/workflows/tauri-community-plugin-source-catalog.yml",
-    "docs/evidence/tauri-community-plugin-source-catalog-2026-12-17.md",
-    "docs/dependencies/GLUE_PACK_MVP.md"
+    "docs/evidence/tauri-community-plugin-source-catalog-2026-12-17.md"
   ],
   "forbidden_paths": [
     "apps/**",
