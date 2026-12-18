@@ -3533,10 +3533,6 @@ class IdentityStore:
                 metadata={
                     "actor_type": "OWNER", "device_ref": str(rotation["device_id"]),
                     "action": "device.key.rotate", "outcome": "committed",
-                    "old_key_fingerprint": str(rotation["old_key_fingerprint"]),
-                    "new_key_fingerprint": str(rotation["new_key_fingerprint"]),
-                    "sessions_revoked": len(old_sessions),
-                    "critical_grant_reapproval_required": critical_reapproval,
                 },
                 occurred_at=now_stamp,
             )
@@ -3589,8 +3585,6 @@ class IdentityStore:
                 metadata={
                     "actor_type": "OWNER", "device_ref": device_id,
                     "action": "device.key.rotate.cancel", "outcome": "cancelled",
-                    "old_key_fingerprint": str(rotation["old_key_fingerprint"]),
-                    "new_key_fingerprint": str(rotation["new_key_fingerprint"]),
                 },
                 occurred_at=now_stamp,
             )
