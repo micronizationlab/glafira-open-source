@@ -23,12 +23,13 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
         validation_job = workflow.split("  validate-catalog:", 1)[1].split("  acquire:", 1)[0]
         acquisition_job = workflow.split("  acquire:", 1)[1]
         self.assertIn("if: github.event_name == 'pull_request'", validation_job)
-        self.assertIn("github.event_name != 'pull_request'", acquisition_job)
-        self.assertIn("github.ref == 'refs/heads/main'", acquisition_job)
+        self.assertIn("${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}", acquisition_job)
         self.assertIn("guard-non-main-push", workflow)
         self.assertIn("Non-main push/dispatch; source acquisition intentionally skipped.", workflow)
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("push:", workflow)
+        push_trigger = workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0]
+        self.assertIn("branches: [main]", push_trigger)
         self.assertNotIn("pull_request_target", workflow)
         self.assertIn("ref: refs/heads/main", acquisition_job)
         self.assertIn("acquisition-selection.json", workflow)
