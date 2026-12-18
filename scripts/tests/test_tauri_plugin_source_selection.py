@@ -17,13 +17,16 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
             "tauri-plugin-updater": "=2.14.1",
             "tauri-plugin-window-state": "=2.5.1",
         }
+        def pinned_version(value):
+            return value["version"] if isinstance(value, dict) else value
+
         actual = {
-            name: value["version"]
+            name: pinned_version(value)
             for name, value in production["dependencies"].items()
             if name.startswith("tauri-plugin-")
         }
         selected = {
-            name: value["version"]
+            name: pinned_version(value)
             for name, value in catalog["dependencies"].items()
         }
         self.assertEqual(actual, expected)
@@ -65,8 +68,10 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
             "if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}",
             acquire_job,
         )
-        self.assertIn("ref: refs/heads/main", acquire_job)
+        self.assertIn("ref: ${{ github.sha }}", acquire_job)
         self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
+        self.assertLess(acquire_job.index("Require the owner-approved HTTPS proxy"), acquire_job.index("actions/checkout"))
+        self.assertIn("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", acquire_job)
         self.assertIn('name: GLAFIRA-Tauri-Current-Plugin-Source-Cache', acquire_job)
 
     def test_catalog_documentation_defers_unused_official_plugins(self):
