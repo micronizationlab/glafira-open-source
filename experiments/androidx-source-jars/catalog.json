@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-18",
+  "source": "Google Maven repository",
+  "stable_versions_reference": "https://developer.android.com/jetpack/androidx/versions/stable-channel",
+  "purpose": "Source-JAR acquisition for exactly 15 AndroidX coordinates present in the current Android Gradle lockfile and used by the native Kotlin/Compose client. No future candidate framework or unselected Android feature is included.",
+  "artifacts": [
+    {
+      "group": "androidx.activity",
+      "artifact": "activity-compose",
+      "version": "1.10.1",
+      "family": "Activity Compose",
+      "purpose": "Compose Activity host used by MainActivity."
+    },
+    {
+      "group": "androidx.activity",
+      "artifact": "activity",
+      "version": "1.10.1",
+      "family": "Activity",
+      "purpose": "Activity Result API used by the ZXing pairing scanner."
+    },
+    {
+      "group": "androidx.compose.ui",
+      "artifact": "ui",
+      "version": "1.7.7",
+      "family": "Compose UI",
+      "purpose": "Native Compose UI foundation used by the Android application."
+    },
+    {
+      "group": "androidx.compose.material3",
+      "artifact": "material3",
+      "version": "1.3.1",
+      "family": "Material 3",
+      "purpose": "Material 3 controls and theme used by the Android application."
+    },
+    {
+      "group": "androidx.navigation",
+      "artifact": "navigation-compose",
+      "version": "2.8.8",
+      "family": "Navigation Compose",
+      "purpose": "Compose navigation used by the app shell."
+    },
+    {
+      "group": "androidx.lifecycle",
+      "artifact": "lifecycle-runtime-compose",
+      "version": "2.8.7",
+      "family": "Lifecycle",
+      "purpose": "Lifecycle-aware StateFlow collection used by the app."
+    },
+    {
+      "group": "androidx.compose.runtime",
+      "artifact": "runtime",
+      "version": "1.7.7",
+      "family": "Compose Runtime",
+      "purpose": "Runtime dependency of the current Compose UI stack."
+    },
+    {
+      "group": "androidx.compose.foundation",
+      "artifact": "foundation",
+      "version": "1.7.7",
+      "family": "Compose Foundation",
+      "purpose": "Foundation layouts and interactions used by Compose UI."
+    },
+    {
+      "group": "androidx.compose.material",
+      "artifact": "material-icons-core",
+      "version": "1.7.7",
+      "family": "Material Icons",
+      "purpose": "Core icon vector support in the Compose UI stack."
+    },
+    {
+      "group": "androidx.core",
+      "artifact": "core",
+      "version": "1.13.1",
+      "family": "AndroidX Core",
+      "purpose": "Current AndroidX Core transitive runtime dependency in Gradle lockfile."
+    },
+    {
+      "group": "androidx.core",
+      "artifact": "core-ktx",
+      "version": "1.13.1",
+      "family": "AndroidX Core KTX",
+      "purpose": "Current AndroidX Core KTX dependency in Gradle lockfile."
+    },
+    {
+      "group": "androidx.lifecycle",
+      "artifact": "lifecycle-runtime",
+      "version": "2.8.7",
+      "family": "Lifecycle Runtime",
+      "purpose": "Runtime lifecycle component used by Compose lifecycle integration."
+    },
+    {
+      "group": "androidx.lifecycle",
+      "artifact": "lifecycle-viewmodel",
+      "version": "2.8.7",
+      "family": "Lifecycle ViewModel",
+      "purpose": "ViewModel component in the current AndroidX dependency graph."
+    },
+    {
+      "group": "androidx.navigation",
+      "artifact": "navigation-runtime",
+      "version": "2.8.8",
+      "family": "Navigation Runtime",
+      "purpose": "Navigation runtime used by Navigation Compose."
+    },
+    {
+      "group": "androidx.navigation",
+      "artifact": "navigation-common",
+      "version": "2.8.8",
+      "family": "Navigation Common",
+      "purpose": "Navigation common runtime used by Navigation Compose."
+    }
+  ],
+  "selection_basis": "Every coordinate is pinned to an exact version in apps/android/app/gradle.lockfile. WorkManager, Room, CameraX, Biometric, DataStore and Health Connect are not current GLAFIRA Android dependencies and are excluded from acquisition."
+}
