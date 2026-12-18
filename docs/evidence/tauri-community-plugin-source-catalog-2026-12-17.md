@@ -84,3 +84,8 @@ No candidate from this community catalog is added to GLAFIRA Android, Mother Cor
 The current catalog now contains 55 entries across 49 unique repositories; the historical archive verified above predates the addition of the official workspace. Four entries map to the official `tauri-apps/plugins-workspace` v2 monorepo: Store 2.5.1, Window State 2.5.1, Updater 2.14.1, and the remaining official plugin workspace for discovery. The workspace root declares `Apache-2.0 OR MIT`, edition 2024 and Rust MSRV 1.94. Exact package manifests confirm Store supports Windows/macOS/Linux/Android/iOS; Window State and Updater declare desktop-only support. The earlier catalog metadata incorrectly marked Window State and Updater as mobile-capable; that has been corrected.
 
 The source-acquisition workflow now runs on a trusted push to main after merge (or manual dispatch), uses the owner-approved HTTPS proxy, and publishes inventory plus extracted metadata-only files for exact license/NOTICE and manifest review. Full source archives remain ephemeral. The next trusted run must verify the 49-repository count and package subpaths; PR Gate alone does not prove source acquisition.
+
+
+## Metadata coverage controls
+
+The acquisition script now extracts up to 200 license/NOTICE files and 400 manifest/readme files per repository (individual metadata file limit 1 MiB; archive scan limit 10,000 members and 256 MiB uncompressed). Root licenses and root/first-level manifests are prioritized before deep vendored files. The inventory reports eligible candidate counts and explicit license/manifest/overall truncation flags. The next trusted run must be inspected for any `metadata_truncated=true` repository; a cap hit is not a completeness pass.
