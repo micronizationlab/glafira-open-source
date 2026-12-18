@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "selection_only": true,
+  "snapshot_date": "2026-12-18",
+  "purpose": "Only source archives corresponding to currently pinned GLAFIRA runtime dependencies are acquired. Candidate catalogues remain research-only and are not used as acquisition inputs.",
+  "sources": [
+    {
+      "category": "desktop-runtime",
+      "repository": "tauri-apps/tauri",
+      "ref": "tauri-v2.13.1",
+      "commit_sha": "e8a798648533627cda58889c09ec970a47e56dc8",
+      "reason": "Current Mother Desktop Tauri runtime pin 2.13.1."
+    },
+    {
+      "category": "plugin-runtime",
+      "repository": "bytecodealliance/wasmtime",
+      "ref": "v51.0.1",
+      "commit_sha": "af889753ac9218cb98eb0ed3ffd5e26ee8650c3e",
+      "reason": "Current Rust plugin-host runtime pin 51.0.1."
+    },
+    {
+      "category": "plugin-host-sdk",
+      "repository": "modelcontextprotocol/python-sdk",
+      "ref": "v2.3.0",
+      "commit_sha": "2118f14f8a19bc158d8a1cf90af58d85d187f849",
+      "reason": "Current isolated Python plugin-host MCP SDK pin 2.3.0."
+    },
+    {
+      "category": "android-qr",
+      "repository": "journeyapps/zxing-android-embedded",
+      "ref": "v4.3.0",
+      "commit_sha": "961d6c696eb1f63c5d3e96a93fb9875c266dbb69",
+      "reason": "Current Android QR pairing scanner pin 4.3.0."
+    }
+  ],
+  "already_acquired": [
+    {
+      "repository": "tauri-apps/plugins-workspace",
+      "commit_sha": "2f35a31883636d4522bb2e2f26d3389dd5cf0be4",
+      "evidence": "Official Tauri v2 plugin source cache already acquired in artifact 17146911666; do not download again."
+    }
+  ],
+  "separately_selected": [
+    {
+      "repository": "microsoft/windows-rs",
+      "evidence": "Selected separately in PR #1217 for Windows API gap analysis; not a runtime dependency promotion."
+    },
+    {
+      "repository": "microsoft/win32metadata",
+      "evidence": "Selected separately in PR #1217 for Windows API coverage indexing."
+    },
+    {
+      "repository": "AndroidX Maven source JARs",
+      "evidence": "15 exact pinned AndroidX coordinates are handled by PR #1177; do not duplicate them in the GitHub codeload portfolio."
+    }
+  ],
+  "deferred_rule": "All other entries in the 54-repository and 111-repository catalogues remain research-only. Do not download them unless a concrete current GLAFIRA function or an accepted block identifies an exact missing component and its source revision."
+}
