@@ -53,3 +53,8 @@ No candidate is added to Gradle manifests or permissions by this evidence update
 ## Metadata-only output for nested review
 
 The trusted acquisition workflow now publishes inventory, exact POM files and extracted LICENSE/NOTICE files from each source JAR. Full source JARs remain ephemeral. Each source record includes the total license-file candidate count, extracted file paths and SHA-256 digests, a 200-file cap and explicit truncation flag. POM dependency/license declarations can be reviewed without retaining or publishing full source code. The post-merge artifact must show all 15 coordinates downloaded and no unresolved truncation before the source review is complete.
+
+
+## Trusted post-merge trigger
+
+The workflow acquires only after a merged same-repository PR targets main, via `pull_request_target: closed`. The job explicitly checks out `refs/heads/main` and verifies merged status, base branch and same-repository head. Ordinary pull_request events run tests only; no PR-head code is executed with the approved proxy secret.
