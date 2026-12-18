@@ -25,6 +25,27 @@ class PostgresSettings:
     max_pool_size: int = 10
     command_timeout_seconds: int = 10
 
+    def __post_init__(self) -> None:
+        if self.host.strip().lower() not in {"127.0.0.1", "::1", "localhost"}:
+            raise ValueError("PostgreSQL host must be loopback")
+        if isinstance(self.port, bool) or not isinstance(self.port, int) or not 1 <= self.port <= 65535:
+            raise ValueError("PostgreSQL port must be between 1 and 65535")
+        for name, value in (("database", self.database), ("user", self.user), ("password", self.password)):
+            if not isinstance(value, str) or not value or len(value) > 256 or "\\x00" in value:
+                raise ValueError(f"PostgreSQL {name} must be set and bounded")
+        if (
+            isinstance(self.min_pool_size, bool) or not isinstance(self.min_pool_size, int)
+            or isinstance(self.max_pool_size, bool) or not isinstance(self.max_pool_size, int)
+            or not 1 <= self.min_pool_size <= self.max_pool_size <= 20
+        ):
+            raise ValueError("PostgreSQL pool bounds must satisfy 1 <= min <= max <= 20")
+        if (
+            isinstance(self.command_timeout_seconds, bool)
+            or not isinstance(self.command_timeout_seconds, int)
+            or not 1 <= self.command_timeout_seconds <= 60
+        ):
+            raise ValueError("PostgreSQL command timeout must be between 1 and 60 seconds")
+
     @classmethod
     def from_env(cls) -> "PostgresSettings":
         host = os.getenv("GLAFIRA_POSTGRES_HOST", "127.0.0.1").strip().lower()
@@ -115,38 +136,43 @@ class PostgresRuntime:
         if not migration_files:
             raise RuntimeError("No PostgreSQL migration files were found")
         async with pool.acquire() as connection:
-            await connection.execute("CREATE SCHEMA IF NOT EXISTS glafira")
-            await connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS glafira.schema_migrations (
-                    version text PRIMARY KEY,
-                    checksum_sha256 char(64) NOT NULL,
-                    applied_at timestamptz NOT NULL DEFAULT now()
-                )
-                """
-            )
-            for migration_file in migration_files:
-                version = migration_file.stem
-                raw = migration_file.read_bytes()
-                checksum = hashlib.sha256(raw).hexdigest()
-                existing = await connection.fetchrow(
-                    "SELECT checksum_sha256 FROM glafira.schema_migrations WHERE version = $1",
-                    version,
-                )
-                if existing is not None:
-                    if str(existing["checksum_sha256"]).strip() != checksum:
-                        raise RuntimeError(
-                            f"PostgreSQL migration checksum mismatch for {version}"
-                        )
-                    continue
-                sql = raw.decode("utf-8")
-                async with connection.transaction():
-                    await connection.execute(sql)
-                    await connection.execute(
-                        """
-                        INSERT INTO glafira.schema_migrations (version, checksum_sha256)
-                        VALUES ($1, $2)
-                        """,
-                        version,
-                        checksum,
+            advisory_lock_id = 0x474C4146495241
+            await connection.execute("SELECT pg_advisory_lock($1)", advisory_lock_id)
+            try:
+                await connection.execute("CREATE SCHEMA IF NOT EXISTS glafira")
+                await connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS glafira.schema_migrations (
+                        version text PRIMARY KEY,
+                        checksum_sha256 char(64) NOT NULL,
+                        applied_at timestamptz NOT NULL DEFAULT now()
                     )
+                    """
+                )
+                for migration_file in migration_files:
+                    version = migration_file.stem
+                    raw = migration_file.read_bytes()
+                    checksum = hashlib.sha256(raw).hexdigest()
+                    existing = await connection.fetchrow(
+                        "SELECT checksum_sha256 FROM glafira.schema_migrations WHERE version = $1",
+                        version,
+                    )
+                    if existing is not None:
+                        if str(existing["checksum_sha256"]).strip() != checksum:
+                            raise RuntimeError(
+                                f"PostgreSQL migration checksum mismatch for {version}"
+                            )
+                        continue
+                    sql = raw.decode("utf-8")
+                    async with connection.transaction():
+                        await connection.execute(sql)
+                        await connection.execute(
+                            """
+                            INSERT INTO glafira.schema_migrations (version, checksum_sha256)
+                            VALUES ($1, $2)
+                            """,
+                            version,
+                            checksum,
+                        )
+            finally:
+                await connection.execute("SELECT pg_advisory_unlock($1)", advisory_lock_id)
