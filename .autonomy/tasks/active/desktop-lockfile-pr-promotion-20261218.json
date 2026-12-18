@@ -1,0 +1,125 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "desktop-lockfile-pr-promotion-20261218",
+  "title": "Promote exact-head Desktop Cargo and npm lockfiles from successful PR Gate artifacts",
+  "module": "desktop-supply-chain-lockfiles",
+  "goal": "Add a narrowly scoped trusted workflow that promotes only the exact lockfile artifact produced by a successful same-repository PR Gate run back to that exact PR head branch. Never execute PR code in the privileged writer job, never write to main, and never overwrite existing lockfiles.",
+  "inputs": [
+    "AGENTS.md",
+    ".github/workflows/pr-gate.yml",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "Existing GLAFIRA-Desktop-Dependency-Lock-Baseline artifacts",
+    "GitHub Actions workflow_run security guidance"
+  ],
+  "outputs": [
+    "A default-branch workflow_run handler for successful PR Gate runs",
+    "Exact PR head/branch/SHA and artifact digest validation",
+    "Validated Cargo.lock and package-lock.json promotion to the matching PR branch only",
+    "Idempotent no-diff exit and audit-friendly commit",
+    "Current official Tauri Rust plugin source catalog and regression tests match the exact production manifest, including the approved notification plugin 2.8.1."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-pr-promotion-20261218.json",
+    ".github/workflows/desktop-lockfile-pr-promotion.yml",
+    "scripts/tests/test_tauri_community_catalog_research_only.py",
+    "scripts/tests/test_tauri_plugin_source_selection.py",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/README.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "acceptance_criteria": [
+    "Workflow triggers only after completion of the PR Gate workflow and exits unless conclusion is success.",
+    "Workflow accepts only same-repository, non-fork pull requests with exact head repository, branch, SHA and PR number matching the triggering run.",
+    "Artifact must have exact name GLAFIRA-Desktop-Dependency-Lock-Baseline, belong to the triggering run, be unexpired and have a SHA-256 digest verified before extraction.",
+    "Archive must contain exactly package-lock.json and src-tauri/Cargo.lock in the documented layout; no other file is written.",
+    "Privileged job never checks out or executes PR code; it uses GitHub API and git operations only to write the two validated lockfiles.",
+    "Before commit, workflow rechecks live PR is open, base and head SHAs are unchanged, tested merge commit parents match the recorded base/head, Desktop package.json and Cargo.toml match between the tested merge tree and PR head, and existing lockfiles are unchanged from base or already byte-identical.",
+    "Commit is pushed only to the exact PR head branch using a fine-grained PAT or GitHub App token so DCO and PR Gate run on the promoted SHA; use force-with-lease and include a matching DCO Signed-off-by trailer.",
+    "Workflow is idempotent, serializes per PR, uses least-privilege permissions and pinned third-party actions; no secrets beyond github.token are used.",
+    "Task contract is committed before workflow implementation and only the two required paths are changed.",
+    "The reuse assessment records the existing GLUE_PACK_MVP.md §9.1 capability search and reuses its read-only validation / separate writer boundary.",
+    "The isolated Cargo source catalog and its tests match the exact four direct production Tauri Rust plugin dependencies (updater, store, window-state and notification); no additional production capability or plugin permission is granted."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-pr-promotion-20261218.json",
+    ".github/workflows/desktop-lockfile-pr-promotion.yml",
+    "scripts/tests/test_tauri_community_catalog_research_only.py",
+    "scripts/tests/test_tauri_plugin_source_selection.py",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/README.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "apps/mother-core/**",
+    "apps/android/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR Gate artifact upload named GLAFIRA-Desktop-Dependency-Lock-Baseline",
+    "GitHub Actions workflow_run event",
+    "same-repository PR branches",
+    "Repository secret GLAFIRA_GITHUB_TOKEN backed by a fine-grained PAT or GitHub App installation token with contents:write, actions:read and pull-requests:read; its push must trigger exact-head DCO and PR Gate checks."
+  ],
+  "spec_refs": [
+    "https://docs.github.com/actions/using-workflows/events-that-trigger-workflows#workflow_run",
+    "https://docs.github.com/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions"
+  ],
+  "required_checks": [
+    "PR Gate",
+    "required-ci",
+    "workflow YAML validation",
+    "lockfile artifact integrity validation"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "desktop-lockfile-pr-promotion-20261218-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Existing desktop-lockfile-baseline.yml is a static maintenance-branch promotion workflow bound to a historical run/artifact and cannot promote exact-head artifacts from arbitrary new plugin PRs.",
+      "Current PR Gate produces GLAFIRA-Desktop-Dependency-Lock-Baseline artifacts, but component PRs do not commit generated lockfiles.",
+      "Inspected docs/dependencies/GLUE_PACK_MVP.md §9.1: GitHub Actions native job outputs, event contexts and per-job permissions already document a read-only validation job and a separate writer for lockfile promotion. This workflow reuses that capability and keeps the writer isolated.",
+      "The already-merged official notification plugin 2.8.1 was present in the production Cargo manifest and native Builder but absent from the isolated source catalog and exact-set tests. This PR updates only the catalog and regression expectations so the generated Cargo lockfile includes the complete current approved plugin set.",
+      "The new workflow uses GitHub's built-in workflow_run event to promote exact-head desktop lockfile artifacts; document this platform dependency in GLUE_PACK_MVP during preflight."
+    ],
+    "platform_api_review": [
+      "workflow_run executes from the default branch and can be granted narrowly scoped contents:write; PR code must not be checked out or executed in the privileged job.",
+      "A push made with GITHUB_TOKEN does not trigger follow-up pull_request workflows; use a narrowly scoped repository secret GLAFIRA_GITHUB_TOKEN so the promoted SHA receives the mandatory DCO and PR Gate checks."
+    ],
+    "approved_dependency_review": [
+      "Use GitHub Actions platform APIs and a repository fine-grained PAT or GitHub App installation token stored as GLAFIRA_GITHUB_TOKEN; required permissions are contents:write, actions:read and pull-requests:read. No third-party runtime package is introduced.",
+      "tauri-plugin-notification 2.8.1 is already owner-approved and integrated by PR #1281; this PR only adds its exact-pinned crate to the existing isolated source catalog and tests. No new runtime plugin or permission is introduced."
+    ],
+    "external_candidates": [
+      {
+        "name": "GitHub Actions workflow_run lockfile promotion",
+        "upstream": "https://docs.github.com/actions/using-workflows/events-that-trigger-workflows#workflow_run",
+        "version": "GitHub-hosted workflow_run event; repository workflow revision",
+        "evidence": "The repository PR Gate already publishes exact-head GLAFIRA-Desktop-Dependency-Lock-Baseline artifacts with artifact IDs and SHA-256 digests.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "GitHub Actions platform service; no third-party runtime package is introduced.",
+        "maintenance_security": "The privileged writer receives only the GLAFIRA_GITHUB_TOKEN repository secret; its fine-grained permissions are contents:write, actions:read and pull-requests:read. It validates same-repository PR identity, exact base/head/merge SHA, artifact digest, manifest equality and lockfile ancestry; it never checks out or executes PR code. The token push must trigger required checks on the promoted SHA.",
+        "platform_compatibility": "GitHub-hosted ubuntu-24.04 runner; GitHub Actions workflow_run event.",
+        "resource_impact": "One short-lived runner per successful eligible PR Gate run; only two lockfiles are written.",
+        "architecture_data_boundary_fit": "Does not access Mother Core data or secrets beyond the dedicated repository automation token; cannot write main; pushes only to the exact validated PR head branch.",
+        "integration_effort": "Add one default-branch workflow and task contract; use built-in gh, git, jq, unzip and sha256sum.",
+        "migration_exit": "Disable/remove the workflow; already committed lockfiles remain ordinary version-controlled dependency manifests."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "GitHub Actions exact-head lockfile promotion workflow",
+    "integration_boundary": "Trusted automation validates the exact tested merge tree and promotes only the two generated lockfiles to the matching same-repository PR branch using a scoped repository token that triggers mandatory checks; it does not merge PRs or write main.",
+    "rationale": "Closes the exact dependency graph gap without allowing untrusted PR code to access write credentials. A scoped PAT/App token is required because GITHUB_TOKEN pushes suppress follow-up PR workflows; manifest and base/head checks prevent promoting a lockfile resolved from a different tree.",
+    "reviewed_at": "2026-12-18T20:07:00Z",
+    "reviewed_before_implementation": true
+  }
+}

@@ -185,3 +185,12 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 | Component | Upstream / exact version | License / platform | Boundary and decision |
 |---|---|---|---|
 | tauri-plugin-notification 2.8.1 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/notification) | MIT OR Apache-2.0; Windows, Linux, macOS, Android, iOS. | Selected for native Rust registration in Mother Desktop. No WebView capability is granted in this integration; feature-specific permissions and UI usage require a separate focused PR. |
+
+
+## 15. GitHub Actions workflow_run lockfile promotion
+
+- Uses GitHub's built-in `workflow_run` platform event to promote the exact-head Cargo/npm lockfile artifacts emitted by a successful PR Gate run; no third-party runtime package or service is added.
+- The privileged writer receives only the dedicated `GLAFIRA_GITHUB_TOKEN` repository secret with `contents:write`, `actions:read` and `pull-requests:read`.
+- Before writing, it validates same-repository PR identity, exact base/head/merge SHA, artifact identity and SHA-256 digest, manifest equality and lockfile ancestry. It does not check out or execute PR code.
+- The token push is restricted to the validated PR head branch; the workflow cannot write to `main`. Required checks must run on the promoted SHA.
+- This is CI supply-chain plumbing only; it has no Mother Core, application runtime, user-data or plugin capability access.
