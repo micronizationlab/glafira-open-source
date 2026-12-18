@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools==80.9.0"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,7 +9,7 @@ description = "Local-first Python Core for GLAFIRA Mother"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "argon2-cffi==25.1.0",
-  "cryptography==46.0.5",
+  "cryptography==51.0.1",
   "fastapi==0.165.1",
   "platformdirs==4.14.10",
   "pydantic==2.14.4",

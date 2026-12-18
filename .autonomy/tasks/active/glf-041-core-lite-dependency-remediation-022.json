@@ -1,0 +1,152 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-core-lite-dependency-remediation-022",
+  "title": "Remediate Core Lite cryptography and setuptools OSV findings",
+  "module": "glafira-041-core-lite-security",
+  "goal": "Upgrade the two vulnerable Core Lite pins to fixed upstream releases and update both hash-locked installation sets from published PyPI artifact SHA-256 values without changing application behavior.",
+  "inputs": [
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/packaging-requirements.lock",
+    "OSV findings recorded in PR #1152 and docs/security/OSV_SCANNER_FINDINGS_2026-12-15.md",
+    "PyPI cryptography 51.0.1 release metadata and artifact hashes",
+    "PyPI setuptools 84.2.1 release metadata and artifact hashes"
+  ],
+  "outputs": [
+    "Updated Core Lite build/runtime pins and both hash-locked requirements files",
+    "docs/evidence/glf-041-core-lite-dependency-remediation-2026-12-18.md"
+  ],
+  "required_output_paths": [
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/packaging-requirements.lock",
+    "docs/evidence/glf-041-core-lite-dependency-remediation-2026-12-18.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "docs/licenses/upstream/cryptography-51.0.1-LICENSE-APACHE.txt",
+    "docs/licenses/upstream/cryptography-51.0.1-LICENSE-BSD.txt",
+    "docs/licenses/upstream/setuptools-84.2.1-LICENSE.txt"
+  ],
+  "acceptance_criteria": [
+    "Update cryptography from 46.0.5 to 51.0.1 in pyproject.toml, requirements.lock and packaging-requirements.lock.",
+    "Update setuptools from 80.9.0 to 84.2.1 in pyproject.toml build-system and both hash-locked requirements files.",
+    "Use only SHA-256 hashes published by PyPI for cryptography 51.0.1 source, CPython abi3 Windows x64 wheel and CPython abi3 manylinux x86_64 wheel.",
+    "Use only SHA-256 hashes published by PyPI for setuptools 84.2.1 wheel and source distribution; explicitly record that PyPI reports no provenance for this setuptools release.",
+    "Keep the existing dependency graph unchanged apart from the two intended package version updates.",
+    "Exact-head CI must pass hash-locked installation, pip check, Mother Core unit tests and Core Lite wheel build.",
+    "Windows packaging workflow must validate both the Windows wheel hash and packaging-requirements.lock when that lane is available; do not claim Windows packaging passed if it did not run.",
+    "After merge, refresh Core Lite CycloneDX SBOM and rerun OSV against exact current lockfiles; do not claim OSV clean before that scan.",
+    "No runtime source, API, schema, Android, Desktop, workflow, database or production authority changes.",
+    "Update GLUE_PACK_MVP.md with the selected cryptography 51.0.1 and setuptools 84.2.1 versions, upstream/license evidence and the explicit setuptools provenance limitation.",
+    "Update dependency-ledger.csv to match the new versions and exact SHA-256 sets in both locks.",
+    "Store exact upstream license texts for cryptography 51.0.1 (Apache-2.0 and BSD-3-Clause) and setuptools 84.2.1 (MIT), and reference the stored files from the dependency ledger."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-core-lite-dependency-remediation-022.json",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/packaging-requirements.lock",
+    "docs/evidence/glf-041-core-lite-dependency-remediation-2026-12-18.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "docs/licenses/upstream/cryptography-51.0.1-LICENSE-APACHE.txt",
+    "docs/licenses/upstream/cryptography-51.0.1-LICENSE-BSD.txt",
+    "docs/licenses/upstream/setuptools-84.2.1-LICENSE.txt"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/src/**",
+    "apps/mother-core/tests/**",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "*.db",
+    "*.sqlite*",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #1152 merged OSV remediation plan",
+    "Verified PyPI release metadata and SHA-256 values"
+  ],
+  "spec_refs": [
+    "PR #1152",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/packaging-requirements.lock",
+    "https://pypi.org/project/cryptography/51.0.1/",
+    "https://pypi.org/project/setuptools/84.2.1/"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "Core Lite hash-locked install",
+    "Core Lite unit tests",
+    "Core Lite wheel build"
+  ],
+  "data_classification": "public",
+  "external_egress": "explicitly_approved",
+  "idempotency_key": "glf-041-core-lite-dependency-remediation-022-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "PR #1152 identifies cryptography 46.0.5 and setuptools 80.9.0 as the Core Lite vulnerable pins and records fixed-version direction.",
+      "Both requirements.lock and packaging-requirements.lock pin the same vulnerable versions; pyproject.toml also pins setuptools as build backend and cryptography as runtime dependency.",
+      "No other Python Core Lite lockfile was found in the current main tree.",
+      "Reuse-first preflight requires every selected external component to be entered in docs/dependencies/GLUE_PACK_MVP.md; the existing Core Lite component row will be updated with the new versions and provenance details.",
+      "The strict license validator cross-checks packaging/runtime lock versions and hashes against docs/dependencies/dependency-ledger.csv; the versioned upstream license texts must be stored and referenced in the ledger."
+    ],
+    "platform_api_review": [
+      "No platform API or runtime interface changes."
+    ],
+    "approved_dependency_review": [
+      "cryptography 51.0.1: PyPI release 2026-12-04, Python >=3.9 and full provenance for all 62 release files; selected ABI3 wheels support CPython 3.12.",
+      "setuptools 84.2.1: PyPI release 2026-10-20; exact wheel and sdist SHA-256 values are published, but PyPI reports no provenance."
+    ],
+    "external_candidates": [
+      {
+        "name": "cryptography",
+        "upstream": "https://github.com/pyca/cryptography",
+        "version": "51.0.1",
+        "evidence": "PyPI 51.0.1 release published 2026-12-04; PyPI reports full provenance for all 62 release files. The CPython 3.11 ABI3 Windows x64 and manylinux x86_64 wheels support the CPython 3.12 target; exact artifact SHA-256 values are pinned from PyPI.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "PyPI license expression is Apache-2.0 OR BSD-3-Clause; full PyPI publishing provenance is available for all release files.",
+        "maintenance_security": "Upstream pyca/cryptography maintained release; selected fixed release above the affected 46.x ranges recorded in the OSV evidence.",
+        "platform_compatibility": "Python >=3.9; CPython ABI3 wheels cover Python 3.12 on Windows x64 and Linux x86_64.",
+        "resource_impact": "Existing dependency replaced in place; no additional runtime component or new dependency family.",
+        "architecture_data_boundary_fit": "Cryptographic library remains within the existing Core Lite runtime boundary; no network service or data egress added.",
+        "integration_effort": "Update one direct pin and two lockfiles; validate hash-locked installation, tests and wheel packaging.",
+        "migration_exit": "Pin can be advanced or reverted through the same manifest and lockfile set; no persistent data format migration is introduced."
+      },
+      {
+        "name": "setuptools",
+        "upstream": "https://github.com/pypa/setuptools",
+        "version": "84.2.1",
+        "evidence": "PyPI release published 2026-10-20; PyPI publishes wheel and sdist SHA-256 values. PyPI explicitly reports no provenance for this release; the limitation is recorded.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "MIT license; PyPI reports no artifact provenance for 84.2.1, so only published checksums are asserted.",
+        "maintenance_security": "Upstream PyPA project; selected release is above the fixed-version thresholds in the setuptools OSV advisories recorded in the security evidence.",
+        "platform_compatibility": "Requires Python >=3.10 and is compatible with the project's Python 3.12 target; wheel is py3-none-any.",
+        "resource_impact": "Existing build backend and packaging tool replaced in place; no additional runtime component.",
+        "architecture_data_boundary_fit": "Build/package tooling only; no application data or network capability added to runtime.",
+        "integration_effort": "Update build-system pin and two hash-locked requirement files; validate install and wheel builds.",
+        "migration_exit": "Version pin can be reverted or advanced through the same three files; no runtime data migration."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "cryptography 51.0.1 and setuptools 84.2.1",
+    "integration_boundary": "Two dependency pins and their two hash lockfiles only, plus evidence note.",
+    "rationale": "Both packages have published fixed releases above the affected version ranges. Hashes are taken from the exact PyPI release files; CI will validate installability and compatibility.",
+    "reviewed_at": "2026-12-18T05:28:00Z"
+  }
+}
