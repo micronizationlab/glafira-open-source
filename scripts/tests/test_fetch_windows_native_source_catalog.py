@@ -147,7 +147,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             self.assertEqual(found["license"], [])
             self.assertEqual(stats["metadata_oversize_count"], 1)
             self.assertTrue(stats["license_truncated"])
-            self.assertTrue(stats["metadata_truncated")
+            self.assertTrue(stats["metadata_truncated"])
 
 if __name__ == "__main__":
     unittest.main()
