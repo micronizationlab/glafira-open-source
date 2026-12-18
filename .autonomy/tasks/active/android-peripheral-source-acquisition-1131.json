@@ -31,7 +31,8 @@
     "No Android dependency, Gradle lockfile, capability, permission, manifest or runtime change.",
     "Authenticated GitHub API requests send GITHUB_TOKEN only to the validated api.github.com HTTPS origin; cross-origin redirects are rejected.",
     "Workflow dispatch requires the GLAFIRA_APPROVED_HTTPS_PROXY secret and fails closed when it is absent; pull-request CI runs local regression tests without outbound acquisition.",
-    "Archive path validation rejects POSIX and Windows traversal/drive paths independently of runner operating system."
+    "Archive path validation rejects POSIX and Windows traversal/drive paths independently of runner operating system.",
+    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed, and NO_PROXY/no_proxy bypasses are disabled."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/android-peripheral-source-acquisition-1131.json",
@@ -78,7 +79,8 @@
     "status": "evaluated",
     "reviewed_before_implementation": true,
     "repository_review": [
-      "The cross-stage 54-source portfolio contains general Android/Kotlin libraries; these two peripheral-specific repositories are additional, non-overlapping source candidates."
+      "The cross-stage 54-source portfolio contains general Android/Kotlin libraries; these two peripheral-specific repositories are additional, non-overlapping source candidates.",
+      "Reviewed the existing source-acquisition tooling: the script uses Python standard-library urllib and ZIP metadata inspection; urllib's proxy transport does not provide TLS-to-proxy support, so the approved proxy endpoint must be an HTTP CONNECT URL without embedded credentials or the task must use a separately reviewed transport."
     ],
     "platform_api_review": [
       "No Android platform API or runtime integration is changed."
