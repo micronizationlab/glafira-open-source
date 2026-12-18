@@ -85,10 +85,13 @@
     "reviewed_before_implementation": true,
     "repository_review": [
       "Reuse existing trusted_devices, device_sessions, device challenge signing conventions, IdentityStore transaction discipline and current policy revision checks.",
-      "Do not reinterpret bearer-token renewal as public-key rotation; the current source inventory confirms no in-place public-key replacement path."
+      "Do not reinterpret bearer-token renewal as public-key rotation; the current source inventory confirms no in-place public-key replacement path.",
+      "Reviewed docs/dependencies/GLUE_PACK_MVP.md (Stage 1 Component Register, reviewed 2026-12-14): Core Lite already integrates cryptography 51.0.1 and SQLite stdlib; this task reuses the existing IdentityStore/Ed25519 implementation rather than adding a package or persistence service."
     ],
     "platform_api_review": [
-      "Core Lite Python 3.12 and SQLite only; no Android/Desktop client changes."
+      "Python 3.12 Core Lite uses cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PublicKey for signature verification; preserve its existing InvalidSignature failure behavior and do not introduce a second crypto API.",
+      "SQLite is accessed through the existing Database.connection() context manager; use the existing local transaction boundary only and make no production durability or multi-instance claim.",
+      "Inspected main base commit 799d6e482b7ccfe806fb0094ed7ad565a14a7d7b; exact dependency pin cryptography==51.0.1 is declared in apps/mother-core/pyproject.toml and hash-locked in apps/mother-core/requirements.lock and packaging-requirements.lock."
     ],
     "approved_dependency_review": [
       "No new dependencies; use existing cryptography Ed25519 primitives."
@@ -97,10 +100,10 @@
       {
         "name": "Existing Mother Core IdentityStore and Ed25519 verification primitives",
         "upstream": "https://github.com/micronizationlab/glafira-open-source/tree/main/apps/mother-core/src/glafira_core",
-        "version": "current main",
+        "version": "GLAFIRA main commit 799d6e482b7ccfe806fb0094ed7ad565a14a7d7b; cryptography==51.0.1",
         "evidence": "Existing trusted_devices public keys, Device session/challenge proof verification, policy revision checks and Core Lite SQLite transaction discipline.",
         "fit": "fit",
-        "disposition": "adapt",
+        "disposition": "selected",
         "license_provenance": "In-repository implementation; no third-party source or license obligation.",
         "maintenance_security": "Maintained in GLAFIRA repository; exact runtime behavior is subject to focused security tests.",
         "platform_compatibility": "Core Lite Python 3.12 and SQLite only.",
