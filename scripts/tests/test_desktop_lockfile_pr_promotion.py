@@ -72,7 +72,7 @@ class DesktopLockfilePrPromotionTests(unittest.TestCase):
         for value in (
             "apps/mother-desktop/package-lock.json",
             "apps/mother-desktop/src-tauri/Cargo.lock",
-            "git push --force-with-lease",
+            "push --force-with-lease=",
             "refs/heads/$HEAD_REF",
         ):
             self.assertIn(value, self.writer)
