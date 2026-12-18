@@ -10,7 +10,7 @@ This document defines product and authority boundaries. It does not claim that s
 
 Stage 1 uses one server-hosted **GLAFIRA Mother Core** as the sole authority for shared data, identity, permissions, task lifecycle and accepted operations. Android and GLAFIRA Server Desktop are authenticated clients of that same Core.
 
-- **GLAFIRA Mother Core:** server-hosted Python 3.12 / FastAPI modular monolith. It owns shared domain logic, policy enforcement, identity/session authority, durable task and operation state, audit and accepted receipts.
+- **GLAFIRA Mother Core:** server-hosted Python 3.12 / FastAPI modular monolith. The owner's own computer is the initial physical server node; a rented VPS or paid public-cloud host is not required or selected. The exact server OS, CPU/GPU/RAM/storage and process supervisor remain open for inventory and reproducible capacity tests. Mother Core owns shared domain logic, policy enforcement, identity/session authority, durable task and operation state, audit and accepted receipts.
 - **PostgreSQL:** authoritative durable persistence for Mother Core. No client or Windows harness is a second writer.
 - **GLAFIRA Desktop (Server Desktop):** Windows Tauri 2 + React/TypeScript authenticated client. It provides user experience and approved administration interfaces; it does not host or replace the product Mother Core.
 - **GLAFIRA Android:** native Kotlin authenticated client. It owns only explicitly device-local data, protected local credentials, private notes/drafts, permitted cache and a bounded durable outbox.
@@ -64,7 +64,7 @@ These planes describe responsibility, not mandatory microservices.
 | Core | Server-hosted Mother Core + PostgreSQL | Sole shared authority |
 | Bridge | Authenticated transport, pairing and synchronization | Transports versioned messages; grants no authority |
 | Clients | Android and Server Desktop | Presentation, device-local state and permitted queued operations |
-| Intelligence | Mandatory Model Router and optional approved adapters | Model output is untrusted and cannot authorize side effects |
+| Intelligence | Mandatory Model Router and the three owner-selected server-side autonomous language model runtimes | Model output is untrusted and cannot authorize side effects; exact model revisions, runtime and capacity follow their approved decisions and deployment gates |
 | Commercial Network | Token/VPN/B2B domains | Frozen until v1.0 and explicit scope reopening |
 
 ## Product-to-workstream ownership
@@ -90,7 +90,7 @@ The production server-hosted Mother Core runtime, PostgreSQL persistence integra
 - No silent local-to-server or server-to-local authority failover.
 - No Bridge/API permission authority; Core checks every privileged operation.
 - No separate Stage 1 Mother Console application.
-- No mandatory LLM, Ollama, external model API, Kubernetes or microservices.
+- No model may authorize side effects or become a dependency of deterministic identity, policy or durable-operation authority. The three owner-selected server model profiles are active product scope; arbitrary additional model fleets, unapproved external APIs, Kubernetes and microservices are not authorized by this topology.
 - No automatic activation of frozen WS13–WS16 or RRS functions.
 
 See [ADR index](adr/README.md), [ADR-0010](adr/0010-stage1-authority-model.md), [ADR-0011](adr/0011-core-lite-profile.md), [ADR-0012](adr/0012-offline-sync-protocol.md), [ADR-0013](adr/0013-device-pairing-and-session-model.md), [ADR-0014](adr/0014-model-router-boundary.md), [ADR-0015](adr/0015-temporary-component-policy.md), [ADR-0016](adr/0016-stage1-owner-authentication-cryptography.md), [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md), [Product Scope Freeze](PRODUCT_SCOPE_FREEZE.md), [README](../../README.md) and [Implementation Register](../IMPLEMENTATION_REGISTER.md).
