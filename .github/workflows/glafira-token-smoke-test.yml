@@ -63,7 +63,7 @@ jobs:
           body="GLAFIRA token write-scope smoke test; safe to delete."
           response="$(gh api --method PUT "repos/${GH_REPO}/contents/${path}" \
             -f message="test(ci): verify scoped GLAFIRA token write access" \
-            -f content="${body}" \
+            -f content="$(printf '%s' "${body}" | base64 -w0)" \
             -f branch="${TARGET_BRANCH}")"
           blob_sha="$(printf '%s' "${response}" | jq -r '.content.sha')"
           test -n "${blob_sha}" && test "${blob_sha}" != "null"
