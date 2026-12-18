@@ -28,6 +28,8 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
         self.assertIn("Non-main push/dispatch; source acquisition intentionally skipped.", workflow)
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("push:", workflow)
+        push_trigger = workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0]
+        self.assertIn("branches: [main]", push_trigger)
         self.assertNotIn("pull_request_target", workflow)
         self.assertIn("ref: refs/heads/main", acquisition_job)
         self.assertIn("acquisition-selection.json", workflow)
