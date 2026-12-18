@@ -12,6 +12,7 @@ from scripts.fetch_windows_native_source_catalog import (
     metadata_kind,
     safe_metadata_path,
     verify_gzip_integrity,
+    validate_proxy_url,
 )
 
 
@@ -39,6 +40,12 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         request = urllib.request.Request("https://api.github.com/repos/example/project")
         result = handler.redirect_request(request, None, 302, "Found", {}, "https://api.github.com/repos/new/project")
         self.assertEqual(result.full_url, "https://api.github.com/repos/new/project")
+
+    def test_proxy_validation_rejects_tls_scheme_and_credentials(self):
+        self.assertEqual(validate_proxy_url("http://proxy.internal:3128"), "http://proxy.internal:3128")
+        for invalid in ("https://proxy.internal:3128", "http://user:pass@proxy.internal:3128"):
+            with self.subTest(proxy=invalid), self.assertRaises(ValueError):
+                validate_proxy_url(invalid)
 
     def test_proxy_requirement_fails_closed(self):
         with patch.dict("os.environ", {"GLAFIRA_REQUIRE_APPROVED_PROXY": "1"}, clear=True):
