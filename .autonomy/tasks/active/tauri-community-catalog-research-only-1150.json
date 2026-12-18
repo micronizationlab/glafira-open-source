@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "tauri-community-catalog-research-only-1150",
+  "title": "Keep unused Tauri community plugin candidates research-only",
+  "module": "desktop-plugin-research",
+  "goal": "Prevent the broad 55-entry Tauri community plugin research catalogue from acquiring source archives until a specific community plugin is required by an accepted GLAFIRA runtime function. Preserve the catalogue and its parser tests as research evidence only.",
+  "inputs": [
+    "experiments/tauri-community-plugin-catalog/catalog.json",
+    ".github/workflows/tauri-community-plugin-source-catalog.yml",
+    "scripts/fetch_tauri_community_plugin_sources.py",
+    "scripts/tests/test_fetch_tauri_community_plugin_sources.py",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs"
+  ],
+  "outputs": [
+    "A PR-only, secret-free validation workflow with no source acquisition job or post-merge acquisition trigger.",
+    "A regression test proving the broad community catalogue cannot trigger source downloads.",
+    "Evidence documenting that current Desktop uses only official updater/store/window-state plugins and no community plugin is selected."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/tauri-community-catalog-research-only-1150.json",
+    ".github/workflows/tauri-community-plugin-source-catalog.yml",
+    "scripts/tests/test_tauri_community_catalog_research_only.py",
+    "docs/evidence/tauri-community-catalog-research-only-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "The 55-entry/49-repository community catalogue remains research-only and is not an acquisition input.",
+    "The workflow runs bounded unit tests only on pull_request; it has no pull_request_target, push, workflow_dispatch, acquire job, proxy secret or artifact publication.",
+    "The regression test fails if a future change reintroduces source acquisition, trusted-main downloads or proxy credentials into the research-only workflow.",
+    "The current Desktop production Cargo.toml and Builder register only official updater, store and window-state plugins; no community plugin is a current dependency.",
+    "No community plugin is added to production dependencies, lockfiles, Builder registration, capabilities or permissions.",
+    "No source archive is downloaded or uploaded by this workflow.",
+    "No subproject runtime, Android BLE/USB, Windows App SDK, RRS, Voice, 042 or 047 is included."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/tauri-community-catalog-research-only-1150.json",
+    ".github/workflows/tauri-community-plugin-source-catalog.yml",
+    "scripts/tests/test_tauri_community_catalog_research_only.py",
+    "docs/evidence/tauri-community-catalog-research-only-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Current Desktop uses official Tauri updater/store/window-state only."
+  ],
+  "spec_refs": [
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "experiments/tauri-community-plugin-catalog/catalog.json"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "python -m unittest scripts.tests.test_tauri_community_catalog_research_only -v"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "tauri-community-catalog-research-only-1150-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed the current 55-entry/49-repository Tauri community catalogue and the existing workflow, which can acquire every candidate after a merged catalog PR or manual dispatch.",
+      "Reviewed current production Desktop Cargo.toml and Builder registration; no Tauri community plugin is declared or registered.",
+      "The exact current official plugin source cache is handled separately by the three-plugin source selection task; the broad community catalogue has no current runtime adoption."
+    ],
+    "platform_api_review": [
+      "No OS API or runtime behavior is modified; this change only prevents unselected candidate downloads."
+    ],
+    "approved_dependency_review": [
+      "No new dependency or component is selected. Community candidates remain research-only."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "No new component; retain the 55-entry catalogue as research data only.",
+    "integration_boundary": "Research catalogue and its workflow/tests only; no production runtime, dependency, capability or permission changes.",
+    "rationale": "The current runtime has no community plugin dependencies. Acquiring all 55 candidate repositories would violate the exact-archive selection rule and create unnecessary egress, storage and license-review work.",
+    "reviewed_at": "2026-12-18T13:15:00Z"
+  }
+}
