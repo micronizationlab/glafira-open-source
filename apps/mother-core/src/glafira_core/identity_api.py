@@ -1988,10 +1988,8 @@ def create_identity_router(
             result = await _run_auth(
                 _AUTH_DEVICE_OWNER_EXECUTOR,
                 _store(request).prove_device_key_rotation,
-                rotation_id, body.old_signature, body.new_signature, owner_token,
+                device_id, rotation_id, body.old_signature, body.new_signature, owner_token,
             )
-            if result["device_id"] != device_id:
-                raise HTTPException(status_code=404, detail="Device key rotation not found")
             return result
         except IdentitySessionInvalidError as error:
             raise HTTPException(status_code=401, detail="Owner session is invalid or expired") from error
@@ -2019,10 +2017,8 @@ def create_identity_router(
             result = await _run_auth(
                 _AUTH_DEVICE_OWNER_EXECUTOR,
                 _store(request).commit_device_key_rotation,
-                rotation_id, owner_token,
+                device_id, rotation_id, owner_token,
             )
-            if result["device_id"] != device_id:
-                raise HTTPException(status_code=404, detail="Device key rotation not found")
             return result
         except IdentitySessionInvalidError as error:
             raise HTTPException(status_code=401, detail="Owner session is invalid or expired") from error
