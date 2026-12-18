@@ -15,7 +15,9 @@
     "docs/IMPLEMENTATION_REGISTER.md",
     "docs/architecture/GLAFIRA_MOTHER_DESKTOP.md",
     "docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md",
-    "MASTER_ARCHITECTURE.md"
+    "MASTER_ARCHITECTURE.md",
+    "docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md",
+    "docs/architecture/PRODUCT_SCOPE_FREEZE.md"
   ],
   "outputs": [
     "Canonical Product Topology states the current server-authoritative Mother Core architecture.",
@@ -41,7 +43,12 @@
     "Current Windows Core Lite, SQLite, local model-router, task queue, packaging, supervision and backup code are retained as test-harness evidence, not erased or misrepresented as production server functionality.",
     "Current Android implementation is accurately described: platform SQLiteOpenHelper and JobScheduler are in use; Room and WorkManager are not installed; no unused dependency is added.",
     "No TLS, Android security dependency, production persistence authority, deployment provider, infrastructure, runtime package, API contract or code behavior is changed.",
-    "All stale local-authority statements in the named canonical/current documents are either corrected or explicitly marked historical/harness-only with links to ADR-0010 and ADR-0011."
+    "All stale local-authority statements in the named canonical/current documents are either corrected or explicitly marked historical/harness-only with links to ADR-0010 and ADR-0011.",
+    "The owner's own computer is stated as the accepted initial physical server node; a rented VPS/paid public-cloud host is not required or selected. Exact server OS, hardware and process supervisor remain open.",
+    "The three owner-selected autonomous server model runtimes are stated as active product scope under ADR-0006 and PRODUCT_SCOPE_FREEZE.md; exact model revisions/runtime/capacity/provenance/license gates remain explicit. Arbitrary additional model fleets remain gated.",
+    "PostgreSQL and the three owner-selected server model runtimes appear in the accepted-architecture/not-yet-integrated section of the component register, not under deferred-to-Stage-2.",
+    "Server, Android client, Server Desktop client, shared-contract and recovery work are described as parallel tracks; end-to-end integration checks are acceptance gates, not sequential prerequisites.",
+    "WS08 Data & Backup requires Mother Core/PostgreSQL server backup, retention and server restore drills; Core Lite Windows backup remains harness-only evidence."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/reconcile-server-authoritative-topology-docs-20261218.json",
@@ -76,7 +83,9 @@
     "docs/architecture/adr/0011-core-lite-profile.md",
     "docs/architecture/OWNER_DECISION_QUEUE.md",
     "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md",
-    "docs/architecture/adr/README.md"
+    "docs/architecture/adr/README.md",
+    "docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md",
+    "docs/architecture/PRODUCT_SCOPE_FREEZE.md"
   ],
   "required_checks": [
     "PR Gate",
