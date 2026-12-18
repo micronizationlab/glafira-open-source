@@ -27,7 +27,7 @@
   "acceptance_criteria": [
     "Inspect all seven current Mother Core *_api.py modules and enumerate each route family with method/path, principal and observed guard.",
     "Map every current Owner state-changing action in backup, tasks, owner-memory, identity and Bridge TLS modules to the existing per-action register or explicitly mark it as a missing action candidate.",
-    "Identify POST /model/generate as an Owner-session-protected action currently absent from the Step-up action register; record it as unclassified and OWNER_DECISION_REQUIRED without assigning a tier/factor.",
+    "Identify POST /owner/v1/model/generate as an Owner-session-protected action currently absent from the Step-up action register; record it as unclassified and OWNER_DECISION_REQUIRED without assigning a tier/factor.",
     "Explicitly separate Device-authenticated operation submission, Device session issue/renew/logout, notification polling/acknowledgement, recovery ceremony, Owner login/session lifecycle and internal Bridge process-control protocols from generic Owner step-up.",
     "Identify read-only routes and transport snapshot/read endpoints separately; do not treat POST merely as proof of a state-changing operation.",
     "Record the exact source guard for each included route; do not infer fresh proof from an Owner session or operational preconditions.",
