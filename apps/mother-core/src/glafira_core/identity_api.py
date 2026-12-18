@@ -113,6 +113,7 @@ _AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_READ_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_OWNER_REQUEST_SLOTS = threading.BoundedSemaphore(4)
+_AUTH_DEVICE_GRANT_STEP_UP_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 # Bounded async session preflight runs before owner-only request slots are held.
 _AUTH_DEVICE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(4)
 # Model-generation uploads are authenticated and bounded before body buffering.
@@ -150,6 +151,9 @@ _AUTH_DEVICE_REVOKE_EXECUTOR = ThreadPoolExecutor(
 )
 _AUTH_DEVICE_OWNER_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-owner"
+)
+_AUTH_DEVICE_GRANT_STEP_UP_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-grant-step-up"
 )
 _AUTH_DEVICE_READ_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-read"
@@ -596,7 +600,9 @@ class RequestBodyLimitMiddleware:
         elif (
             path in {"/devices/pairing", "/devices/pairing/cancel", "/auth/recovery-key/rotate"}
             or path.startswith("/bridge/tls/")
-            or (path.startswith("/devices/") and path.endswith(("/approve", "/revoke", "/revoke-proof")))
+            or (path.startswith("/devices/") and path.endswith(
+                ("/approve", "/revoke", "/revoke-proof", "/grant-step-up")
+            ))
         ):
             # Authenticate before reserving owner-only slots or buffering a
             # request body. The lookup is offloaded and separately bounded, so
@@ -686,6 +692,8 @@ class RequestBodyLimitMiddleware:
             send = send_and_reconcile_owner_cache
             if path.startswith("/devices/") and path.endswith(("/revoke", "/revoke-proof")):
                 request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
+            elif path.startswith("/devices/") and path.endswith("/grant-step-up"):
+                request_slots = _AUTH_DEVICE_GRANT_STEP_UP_REQUEST_SLOTS
             else:
                 request_slots = _AUTH_DEVICE_OWNER_REQUEST_SLOTS
         else:
@@ -1349,7 +1357,7 @@ def create_identity_router(
         """Replace the owner-held recovery key after fresh owner authentication."""
         response.headers["Cache-Control"] = "no-store"
         owner_token = await _require_owner_async(
-            request, authorization, executor=_AUTH_DEVICE_REVOKE_EXECUTOR
+            request, authorization, executor=_AUTH_DEVICE_GRANT_STEP_UP_EXECUTOR
         )
         try:
             recovery_key = await _run_auth(
@@ -2078,7 +2086,7 @@ def create_identity_router(
         response.headers["Cache-Control"] = "no-store"
         try:
             proof = await _run_auth(
-                _AUTH_DEVICE_REVOKE_EXECUTOR,
+                _AUTH_DEVICE_GRANT_STEP_UP_EXECUTOR,
                 _store(request).issue_owner_action_proof,
                 device_id, owner_token, body.password, body.action,
             )
