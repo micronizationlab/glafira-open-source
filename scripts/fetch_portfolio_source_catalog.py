@@ -48,6 +48,33 @@ class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def validate_proxy_url(proxy_url: str) -> str:
+    parsed = urllib.parse.urlsplit(proxy_url)
+    if (
+        parsed.scheme != "http" or not parsed.hostname
+        or parsed.username or parsed.password or parsed.query or parsed.fragment
+    ):
+        raise ValueError("approved proxy must be an http:// CONNECT proxy without embedded credentials")
+    return proxy_url
+
+
+def build_source_opener() -> urllib.request.OpenerDirector:
+    proxy_url = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+    if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy_url:
+        raise RuntimeError("approved proxy is required but not configured")
+    handlers: list[Any] = [SameOriginRedirectHandler()]
+    if proxy_url:
+        validate_proxy_url(proxy_url)
+        os.environ["HTTPS_PROXY"] = proxy_url
+        os.environ["https_proxy"] = proxy_url
+        os.environ["HTTP_PROXY"] = proxy_url
+        os.environ["http_proxy"] = proxy_url
+        os.environ["NO_PROXY"] = ""
+        os.environ["no_proxy"] = ""
+        handlers.insert(0, urllib.request.ProxyHandler({"https": proxy_url, "http": proxy_url}))
+    return urllib.request.build_opener(*handlers)
+
+
 def request_bytes(url: str, token: str | None = None, timeout: int = 120) -> bytes:
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https" or parsed.hostname != "api.github.com":
@@ -56,7 +83,7 @@ def request_bytes(url: str, token: str | None = None, timeout: int = 120) -> byt
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)
-    opener = urllib.request.build_opener(SameOriginRedirectHandler())
+    opener = build_source_opener()
     last_error: Exception | None = None
     for attempt in range(4):
         try:
@@ -152,7 +179,7 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
             )
             if urllib.parse.urlsplit(archive_url).hostname != "codeload.github.com":
                 raise ValueError("source archive URL must use codeload.github.com")
-            opener = urllib.request.build_opener(SameOriginRedirectHandler())
+            opener = build_source_opener()
             with opener.open(request, timeout=600) as response, archive_path.open("wb") as stream:
                 while chunk := response.read(1024 * 1024):
                     size += len(chunk)
