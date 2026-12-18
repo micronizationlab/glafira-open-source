@@ -64,28 +64,3 @@ jobs:
           https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           NO_PROXY: ""
           no_proxy: ""
-      - name: Install pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.1
-        env:
-          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          NO_PROXY: ""
-          no_proxy: ""
-      - name: Install pinned Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        env:
-          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          NO_PROXY: ""
-          no_proxy: ""
-        with:
-          node-version: "22.12.0"
-      - name: Install pinned Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        env:
-          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          NO_PROXY: ""
-          no_proxy: ""
-        with:
-          python-version: "3.12.16"
