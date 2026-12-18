@@ -62,7 +62,10 @@ jobs:
         env:
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
         run: |
-          test -n "$GLAFIRA_APPROVED_HTTPS_PROXY"
+          if [[ -z "$GLAFIRA_APPROVED_HTTPS_PROXY" ]]; then
+            echo "::error::Required repository secret GLAFIRA_APPROVED_HTTPS_PROXY is empty; stopping before checkout."
+            exit 1
+          fi
           python - <<'PY'
           import os
           from urllib.parse import urlsplit
