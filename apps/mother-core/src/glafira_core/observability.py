@@ -89,6 +89,11 @@ class LocalMetadataSpanProcessor(SpanProcessor):
         return True
 
 
+def _stderr_logger_factory(*args: Any, **kwargs: Any) -> structlog.PrintLogger:
+    del args, kwargs
+    return structlog.PrintLogger(file=sys.stderr)
+
+
 def configure_observability() -> None:
     """Configure local JSON logging and a metadata-only in-process tracer once."""
     global _CONFIGURED
@@ -105,8 +110,8 @@ def configure_observability() -> None:
                 redact_and_allowlist,
                 structlog.processors.JSONRenderer(),
             ],
-            logger_factory=structlog.PrintLoggerFactory(file=sys.stderr),
-            cache_logger_on_first_use=True,
+            logger_factory=_stderr_logger_factory,
+            cache_logger_on_first_use=False,
         )
         provider = TracerProvider()
         provider.add_span_processor(LocalMetadataSpanProcessor())
