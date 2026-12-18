@@ -41,7 +41,7 @@ The historical run acquired all 7 candidates with no download failures. GitHub S
 
 ## Source integrity, nested licenses and transitive dependency screen (verified 2026-12-18)
 
-Historical source artifact `17178541394` was downloaded and checked: outer ZIP size 53,788,758 bytes; SHA-256 `e3b71e4e55e08d5b4ed05e85d3e3b3bd8e1c2c4aab4f98b3e9f0a8c70e8b` (see inventory for exact per-repository hashes). Outer ZIP CRC passed. All seven embedded TAR/TAR.GZ source archives matched their inventory byte sizes and SHA-256 values and were readable through their complete member tables. The artifact includes both source snapshots and extracted metadata; no code was executed.
+Historical source artifact `17178541394` was downloaded and checked: outer ZIP size 53,788,758 bytes; SHA-256 `7a492e6a573dea0f0a8b554aba88ccbd3adcf6857048b8abb034b2bbe926c341` (see inventory for exact per-repository hashes). Outer ZIP CRC passed. All seven embedded TAR/TAR.GZ source archives matched their inventory byte sizes and SHA-256 values and were readable through their complete member tables. The artifact includes both source snapshots and extracted metadata; no code was executed.
 
 The seven root repository licenses are four Apache-2.0, two MIT and one BSD-3-Clause. Nested Cargo manifests were scanned across all extracted source trees:
 - 71 package manifests declare `Apache-2.0 WITH LLVM-exception`.
