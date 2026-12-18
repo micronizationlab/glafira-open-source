@@ -22,7 +22,6 @@
     "experiments/rust-wasm-source-catalog/README.md",
     ".github/workflows/rust-wasm-source-catalog.yml",
     "docs/evidence/rust-wasm-source-catalog-2026-12-17.md",
-    "docs/dependencies/GLUE_PACK_MVP.md",
     "scripts/fetch_rust_wasm_source_catalog.py",
     "scripts/tests/test_fetch_rust_wasm_source_catalog.py"
   ],
@@ -45,7 +44,6 @@
     "experiments/rust-wasm-source-catalog/**",
     ".github/workflows/rust-wasm-source-catalog.yml",
     "docs/evidence/rust-wasm-source-catalog-2026-12-17.md",
-    "docs/dependencies/GLUE_PACK_MVP.md",
     "scripts/fetch_rust_wasm_source_catalog.py",
     "scripts/tests/test_fetch_rust_wasm_source_catalog.py"
   ],
