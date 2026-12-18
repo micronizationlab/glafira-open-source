@@ -82,7 +82,7 @@ class OperationJournalTests(unittest.TestCase):
             generation = connection.execute(
                 "SELECT feed_generation FROM shared_change_feed_metadata WHERE singleton_id=1"
             ).fetchone()["feed_generation"]
-        self.assertEqual(version, 23)
+        self.assertEqual(version, 24)
         self.assertRegex(generation, r"^[0-9a-f]{32}$")
         self.database.initialize()
         with self.database.connection() as connection:
