@@ -137,6 +137,32 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
                 (device_id,),
             ).fetchone())
 
+    def test_device_grant_step_up_fails_closed_when_monotonic_clock_resets(self) -> None:
+        device_id, _ = self._create_trusted_device("Monotonic reset target")
+        proof = self._issue_grant_step_up_proof(device_id, "device.operations_write")
+        import hashlib
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE device_grant_step_up_proofs SET expires_at=?, monotonic_created_at=?, monotonic_expires_at=? WHERE proof_hash=?",
+                (
+                    "2999-12-31T23:59:59.000000Z",
+                    time.monotonic() + 10.0,
+                    time.monotonic() + 70.0,
+                    hashlib.sha256(proof.encode("utf-8")).hexdigest(),
+                ),
+            )
+        response = self.client.post(
+            f"/devices/{device_id}/operations-write",
+            json={"enabled": True, "proof": proof},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(response.status_code, 403)
+        with self.app.state.database.connection() as connection:
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM device_operation_grants WHERE device_id=?",
+                (device_id,),
+            ).fetchone())
+
     def test_device_grant_step_up_is_action_resource_session_policy_bound_and_one_use(self) -> None:
         device_id, _ = self._create_trusted_device("Step-up target")
         other_device_id, _ = self._create_trusted_device("Step-up other target")
