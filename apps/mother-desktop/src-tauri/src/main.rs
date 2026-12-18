@@ -3128,8 +3128,12 @@ fn owner_device_id_path(device_id: &str, suffix: &str) -> Result<String, String>
     }
     if !matches!(
         suffix,
-        "approve" | "revoke" | "revoke-proof" | "grant-step-up"
-            | "operations-write" | "projects-read"
+        "approve"
+            | "revoke"
+            | "revoke-proof"
+            | "grant-step-up"
+            | "operations-write"
+            | "projects-read"
     ) {
         return Err("Invalid device administration action".to_string());
     }
@@ -5983,12 +5987,12 @@ mod bridge_tls_file_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        cancel_active_model_generation, device_grant_step_up_action, generate_random_secret, owner_device_id_path,
-        owner_device_list_path, parse_cancelled_pairings, parse_model_generation_response,
-        parse_owner_initialized, parse_owner_pairing_challenge, password_request_body,
-        protect_session_token, tray_action, validate_model_generation_request_id,
-        ActiveModelGeneration, CoreHttpResponse, CoreState, ModelGenerationMessage,
-        ModelGenerationRequest, ProtectedSessionToken, Secret, TrayAction,
+        cancel_active_model_generation, device_grant_step_up_action, generate_random_secret,
+        owner_device_id_path, owner_device_list_path, parse_cancelled_pairings,
+        parse_model_generation_response, parse_owner_initialized, parse_owner_pairing_challenge,
+        password_request_body, protect_session_token, tray_action,
+        validate_model_generation_request_id, ActiveModelGeneration, CoreHttpResponse, CoreState,
+        ModelGenerationMessage, ModelGenerationRequest, ProtectedSessionToken, Secret, TrayAction,
     };
     use std::{
         net::SocketAddr,
