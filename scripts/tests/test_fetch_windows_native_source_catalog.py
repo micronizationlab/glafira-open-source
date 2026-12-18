@@ -27,7 +27,8 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         self.assertIn("github.event.pull_request.merged == true", workflow)
         self.assertIn("github.event.pull_request.base.ref == 'main'", workflow)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
-        self.assertIn("ref: refs/heads/main", workflow)
+        self.assertIn("ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}", workflow)
+        self.assertIn("github.ref == 'refs/heads/main'", workflow)
         self.assertIn("if: github.event_name != 'pull_request_target'", workflow)
 
     def test_license_and_manifest_detection(self):
