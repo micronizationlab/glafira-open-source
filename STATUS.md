@@ -15,12 +15,12 @@ Normative sources: [ADR index](docs/architecture/adr/README.md), [ADR-0010 — a
 
 ## Selected product architecture baseline
 
-- **Server-hosted Mother Core:** Python 3.12 / FastAPI modular monolith; sole authority for shared domain logic, owner/device/session identity, permissions, durable tasks/operations, receipts and audit. PostgreSQL is authoritative persistence. Production runtime/deployment integration remains incomplete unless evidenced below.
+- **Server-hosted Mother Core:** Python 3.12 / FastAPI modular monolith; sole authority for shared domain logic, owner/device/session identity, permissions, durable tasks/operations, receipts and audit. The owner's own computer is the accepted initial physical server node; a rented VPS/paid public-cloud host is not required or selected. Exact OS, CPU/GPU/RAM/storage and process supervisor remain open. PostgreSQL is authoritative persistence. Production runtime/deployment integration remains incomplete unless evidenced below.
 - **GLAFIRA Server Desktop:** Tauri 2 + React/TypeScript authenticated Windows client. It does not host or supervise the product Mother Core. Current CoreSupervisor functionality is retained for the separate Core Lite development/test harness only.
 - **GLAFIRA Android:** native Kotlin authenticated client. It owns explicitly device-local data, owner-only credential material, local settings/private notes/drafts and a bounded durable outbox. It never becomes a second shared Core.
 - **Bridge/API:** authenticated transport between clients and Mother Core; it grants no identity, permission or authority. Existing Bridge and TLS code in the repository must be distinguished between harness/client primitives and production server deployment.
 - **Windows Core Lite:** Python 3.12/FastAPI + SQLite development/test harness only. Its local owner/device registry, task APIs, local model adapter, packaging, backup and supervisor are not production authority or fallback.
-- **Model policy:** Model Router is mandatory; zero LLM adapters is a valid default. Optional local/server model adapters require separate resource, license and policy approval; no silent cloud fallback.
+- **Model policy:** Model Router is mandatory. The three owner-selected autonomous language model runtimes are active product scope on the server; exact identities/revisions, runtime, capacity, provenance and license gates follow ADR-0006 and PRODUCT_SCOPE_FREEZE.md. Deterministic identity, policy and durable-operation authority must remain independent of model availability; model output never authorizes side effects. No arbitrary fleet expansion or silent cloud fallback.
 - **Persistence:** PostgreSQL is required for product shared state. Client SQLite is restricted to permitted cache/drafts/outbox. Core Lite SQLite is disposable harness data only. Redis/Valkey may provide ephemeral coordination only.
 - **Frozen scope:** iOS, voice, RRS and WS13–WS16 remain outside active scope until v1.0 and explicit reopening.
 
@@ -52,7 +52,7 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the d
 | WS05 Integration Hub | Active — one scenario | @micronizationlab; GLAFIRA coordinator | Maintain CI policy enforcement and typed integration boundaries | Verify each affected SHA; no bot review/test authority |
 | WS06 Identity & Security | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Complete Android session lifecycle, scoped authorization and end-to-end revocation/reconnect checks | Pairing claim client and protected identity exist; session lifecycle and physical-device verification remain incomplete |
 | WS07 Device Bridge & Network | Active minimal | @micronizationlab; GLAFIRA coordinator | Verify the implemented Android incremental cursor/tombstone reconciliation, paged full-resync consumption and operation-delivery/receipt-ACK path on the pinned emulator and physical device | Core task/project intake, Android signed pairing, operation submission, bounded retry, receipt lookup, durable ACK and Android pull reconciliation code exist; physical-device end-to-end acceptance remains outstanding |
-| WS08 Data & Backup | Mandatory pre-production gate | @micronizationlab; GLAFIRA coordinator | Complete clean-environment Windows owner-PC restore drill and production updater/supervisor rollback integration; measure RPO/RTO | AES-256-GCM backups, DPAPI-protected recovery-key lifecycle/rotation, automatic local scheduling, storage/retention governance and isolated restore-generation staging are implemented; owner-PC restore drill and measured RPO/RTO remain outstanding |
+| WS08 Data & Backup | Mandatory pre-production gate | @micronizationlab; GLAFIRA coordinator | Implement Mother Core/PostgreSQL server backup, retention, clean server restore drills and operational recovery; measure RPO/RTO. Keep Windows Core Lite backup/restore as harness-only evidence. | AES-256-GCM archives, DPAPI-protected recovery-key lifecycle/rotation and isolated restore-generation staging are verified for Core Lite harness only; production PostgreSQL backup, server restore drill and measured RPO/RTO remain outstanding |
 | WS09 Client Applications & UI | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Expand Android local notes/pairing into complete user journeys and connect shared project/task flows; validate the merged Server Desktop Bridge settings UX on the Windows owner PC | Private-notes MVP, pairing claim flow and owner-facing Bridge TLS settings UI (PR #452) exist; full product UI, Android session lifecycle and end-to-end shared sync remain incomplete |
 | WS10 Voice & Multimodal | Parked | @micronizationlab | Preserve requirements for later | Outside Stage 1 |
 | WS11 Observability & Quality | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Keep scope-aware CI and privacy-safe diagnostics; collect real device evidence when product flows exist | No physical-device thermal/battery/performance matrix |
@@ -68,15 +68,17 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the d
 - **Current execution:** GLAFIRA coordinator performs implementation, independent verification, CI analysis and PR lifecycle directly. No bot is claimed as assigned or running.
 - **Authority:** follows `AGENTS.md`; external bot comments are not work instructions or review gates.
 
-## Product implementation order
+## Parallel product implementation tracks
 
-1. Complete the server-hosted Mother Core authority and PostgreSQL persistence path, including identity, policy, durable operation journal, backup and restore evidence.
-2. Complete Android as an authenticated client: device-local journeys, enrollment/session lifecycle, TLS/pinning under Owner security inputs, bounded outbox and end-to-end receipt reconciliation.
-3. Complete GLAFIRA Server Desktop as an authenticated client and approved administration surface; do not make it a Core Lite host.
-4. Verify client outage behavior: local functions remain available, shared mutations stay pending, and no client or Core Lite process becomes an alternate authority.
-5. Run the full Android → authenticated Bridge/API → Mother Core → PostgreSQL commit/receipt → Android durable ACK workflow on pinned emulator and physical device; verify reconnect, lost-ACK and revocation cases.
-6. Complete server deployment, encrypted backup/restore drills, operational recovery and measured RPO/RTO before making recovery guarantees.
-7. Keep Core Lite packaging, SQLite migrations and Tauri supervision as test-harness tooling only.
+Per ADR-0010 and PRODUCT_SCOPE_FREEZE.md, non-frozen workstreams advance in parallel; this is not a sequential delivery dependency.
+
+- **Server Mother Core track:** implement the server runtime, PostgreSQL persistence, identity/policy, durable operation journal, server Bridge/API, three owner-selected model runtimes, backup and deployment.
+- **Android client track:** continue local journeys, enrollment/session lifecycle, TLS/pinning under Owner security inputs, bounded outbox, offline behavior and receipt reconciliation.
+- **Server Desktop client track:** continue authenticated client integration, approved administration UI, Windows OS integration and client release lifecycle; do not make Desktop a Core Lite host.
+- **Shared integration track:** define and validate versioned contracts, operation IDs, idempotency, receipts, revocation and degraded-mode behavior across all three tracks.
+- **Recovery/operations track:** implement PostgreSQL backup/restore, server recovery and measured RPO/RTO; retain Core Lite backup/restore only as harness evidence.
+
+**Integration acceptance gates (not workstream order):** end-to-end Android → authenticated Bridge/API → Mother Core → PostgreSQL commit/receipt → Android durable ACK; server/client outage and reconnect behavior; production server restore and client release acceptance. These gates require integrated environments but do not block independent parallel implementation work.
 
 ## Acceptance gates
 
