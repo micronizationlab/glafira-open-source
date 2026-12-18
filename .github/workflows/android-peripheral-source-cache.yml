@@ -1,0 +1,85 @@
+name: Android peripheral source-cache
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".autonomy/tasks/active/android-peripheral-source-acquisition-1131.json"
+      - "experiments/android-peripheral-source-catalog/**"
+      - "scripts/acquire_android_peripheral_sources.py"
+      - ".github/workflows/android-peripheral-source-cache.yml"
+  pull_request:
+    paths:
+      - ".autonomy/tasks/active/android-peripheral-source-acquisition-1131.json"
+      - "experiments/android-peripheral-source-catalog/**"
+      - "scripts/acquire_android_peripheral_sources.py"
+      - "scripts/tests/test_acquire_android_peripheral_sources.py"
+      - "docs/evidence/android-peripheral-source-acquisition-2026-12-18.md"
+      - ".github/workflows/android-peripheral-source-cache.yml"
+  pull_request_target:
+    types: [closed]
+    paths:
+      - ".autonomy/tasks/active/android-peripheral-source-acquisition-1131.json"
+      - "experiments/android-peripheral-source-catalog/**"
+      - "scripts/acquire_android_peripheral_sources.py"
+      - "scripts/tests/test_acquire_android_peripheral_sources.py"
+      - "docs/evidence/android-peripheral-source-acquisition-2026-12-18.md"
+      - ".github/workflows/android-peripheral-source-cache.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: github.event_name != 'pull_request_target'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Run acquisition unit tests
+        run: python -m unittest scripts/tests/test_acquire_android_peripheral_sources.py
+
+  acquire:
+    if: >-
+      always() &&
+      (
+        (needs.tests.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push'))
+        ||
+        (github.event_name == 'pull_request_target' &&
+          github.event.pull_request.merged == true &&
+          github.event.pull_request.base.ref == 'main' &&
+          github.event.pull_request.head.repo.full_name == github.repository)
+      )
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Acquire pinned source archives through the owner-approved proxy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          NO_PROXY: ""
+          no_proxy: ""
+        run: python scripts/acquire_android_peripheral_sources.py --output-dir out/android-peripheral-source-cache
+      - name: Verify inventory and metadata bundle
+        if: always()
+        run: |
+          test -s out/android-peripheral-source-cache/inventory.json
+      # Extracted upstream metadata and source archives stay ephemeral pending exact license review.
+      - name: Upload inventory only
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Android-Peripheral-Source-Inventory
+          path: |
+            out/android-peripheral-source-cache/inventory.json
+          if-no-files-found: error
+          retention-days: 90
