@@ -22,8 +22,8 @@ from typing import Any
 
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_METADATA_FILE = 1024 * 1024
-MAX_METADATA_FILES = 200
-MAX_LICENSE_FILES = 100
+MAX_METADATA_FILES = 400
+MAX_LICENSE_FILES = 200
 MAX_SCANNED_MEMBERS = 10000
 MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
 COMMAND_TIMEOUT_SECONDS = 600
@@ -35,7 +35,9 @@ MANIFEST_NAMES = {
     "pyproject.toml", "requirements.txt", "setup.py", "setup.cfg",
     "gradle.properties", "settings.gradle", "settings.gradle.kts",
     "build.gradle", "build.gradle.kts", "AndroidManifest.xml",
-    "Package.swift", "go.mod", "go.sum",
+    "Package.swift", "go.mod", "go.sum", "gradle.lockfile", "verification-metadata.xml",
+    "Pipfile.lock", "poetry.lock", "uv.lock", "Gemfile.lock", "composer.lock",
+    "libs.versions.toml", "requirements.lock",
 }
 README_NAMES = {"README", "README.md", "README.MD", "README.rst", "README.txt"}
 
@@ -175,14 +177,39 @@ def github_metadata(remote_url: str, token: str | None) -> dict[str, Any]:
         return {"metadata_provider": "github-api-unavailable", "license_spdx_id": None, "license_name": None, "archived": None, "pushed_at": None}
 
 
-def extract_metadata(archive_path: Path, destination: Path) -> dict[str, list[str]]:
+def metadata_member_priority(member: tarfile.TarInfo) -> tuple[int, int, str]:
+    """Prefer root notices and dependency manifests over deep vendored metadata."""
+    if not member.isfile():
+        return (99, 0, member.name)
+    parts = PurePosixPath(member.name).parts
+    if len(parts) < 2:
+        return (99, 0, member.name)
+    relative = PurePosixPath(*parts[1:])
+    kind = metadata_kind(relative)
+    if not kind:
+        return (99, 0, member.name)
+    depth = len(relative.parts)
+    if kind == "license":
+        priority = 0 if depth == 1 else 3 if depth == 2 else 5
+    elif kind == "manifest":
+        priority = 1 if depth == 1 else 2 if depth == 2 else 4
+    else:
+        priority = 6
+    return (priority, depth, member.name)
+
+
+def extract_metadata(
+    archive_path: Path, destination: Path
+) -> tuple[dict[str, list[str]], dict[str, int | bool]]:
     extracted = {"license": [], "manifest": [], "readme": []}
+    candidates = {"license": 0, "manifest": 0, "readme": 0}
     count = 0
     scanned = 0
     uncompressed_bytes = 0
     destination.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive_path, "r:") as archive:
-        for member in archive:
+        members = archive.getmembers()
+        for member in members:
             scanned += 1
             uncompressed_bytes += max(0, member.size)
             if scanned > MAX_SCANNED_MEMBERS:
@@ -196,11 +223,20 @@ def extract_metadata(archive_path: Path, destination: Path) -> dict[str, list[st
                 continue
             relative = PurePosixPath(*parts[1:])
             kind = metadata_kind(relative)
+            if kind:
+                candidates[kind] += 1
+        members.sort(key=metadata_member_priority)
+        for member in members:
+            if not member.isfile() or member.size > MAX_METADATA_FILE:
+                continue
+            parts = PurePosixPath(member.name).parts
+            if len(parts) < 2 or PurePosixPath(member.name).is_absolute() or ".." in parts or "\\" in member.name:
+                continue
+            relative = PurePosixPath(*parts[1:])
+            kind = metadata_kind(relative)
             if not kind:
                 continue
-            if kind == "license" and (
-                len(extracted["license"]) >= MAX_LICENSE_FILES or len(relative.parts) > 2
-            ):
+            if kind == "license" and len(extracted["license"]) >= MAX_LICENSE_FILES:
                 continue
             if kind != "license" and count >= MAX_METADATA_FILES:
                 continue
@@ -214,7 +250,22 @@ def extract_metadata(archive_path: Path, destination: Path) -> dict[str, list[st
             count += 1
     for values in extracted.values():
         values.sort()
-    return extracted
+    stats: dict[str, int | bool] = {
+        "metadata_file_count": sum(len(values) for values in extracted.values()),
+        "metadata_file_limit": MAX_METADATA_FILES,
+        "license_file_limit": MAX_LICENSE_FILES,
+        "metadata_candidate_count": sum(candidates.values()),
+        "license_candidate_count": candidates["license"],
+        "manifest_candidate_count": candidates["manifest"],
+        "readme_candidate_count": candidates["readme"],
+        "license_truncated": candidates["license"] > MAX_LICENSE_FILES,
+        "manifest_truncated": candidates["manifest"] + candidates["readme"] > MAX_METADATA_FILES,
+        "metadata_truncated": (
+            candidates["license"] > MAX_LICENSE_FILES
+            or candidates["manifest"] + candidates["readme"] > MAX_METADATA_FILES
+        ),
+    }
+    return extracted, stats
 
 
 def validate_package_subpath(subpath: str | None) -> str | None:
@@ -315,7 +366,7 @@ def acquire_repository(
             raise
 
     metadata = github_metadata(remote_url, token)
-    extracted = extract_metadata(archive_path, metadata_path)
+    extracted, metadata_stats = extract_metadata(archive_path, metadata_path)
     spdx_id = metadata.get("license_spdx_id")
     license_state = (
         "spdx_reported_unreviewed"
@@ -333,6 +384,7 @@ def acquire_repository(
         "extracted_license_files": extracted["license"],
         "extracted_manifest_files": extracted["manifest"],
         "extracted_readme_files": extracted["readme"],
+        **metadata_stats,
         "license_status": license_state,
         "verified_package_subpaths": sorted(set(verified_subpaths)),
     }
