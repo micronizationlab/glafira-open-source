@@ -21,8 +21,7 @@
     "scripts/fetch_androidx_source_jars.py",
     "scripts/tests/test_fetch_androidx_source_jars.py",
     ".github/workflows/androidx-source-jars.yml",
-    "docs/evidence/androidx-source-jars-2026-12-18.md",
-    "docs/dependencies/GLUE_PACK_MVP.md"
+    "docs/evidence/androidx-source-jars-2026-12-18.md"
   ],
   "acceptance_criteria": [
     "Acquire exact source JAR and POM for all 15 pinned Google Maven coordinates; record SHA-256 and byte size for both.",
@@ -41,8 +40,7 @@
     "scripts/fetch_androidx_source_jars.py",
     "scripts/tests/test_fetch_androidx_source_jars.py",
     ".github/workflows/androidx-source-jars.yml",
-    "docs/evidence/androidx-source-jars-2026-12-18.md",
-    "docs/dependencies/GLUE_PACK_MVP.md"
+    "docs/evidence/androidx-source-jars-2026-12-18.md"
   ],
   "forbidden_paths": [
     "apps/**",
