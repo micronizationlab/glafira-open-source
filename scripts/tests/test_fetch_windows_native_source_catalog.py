@@ -178,7 +178,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             archive = root / "source.tar.gz"
-            self._write_tar_gz(archive, [("repo/src/unknown.rs", b"\\x81")])
+            self._write_tar_gz(archive, [("repo/src/unknown.rs", bytes([0x81]))])
             _found, stats = extract_metadata(archive, root / "metadata")
             index = stats["source_api_index"]
             self.assertEqual(index["source_scan_undecodable_count"], 1)
