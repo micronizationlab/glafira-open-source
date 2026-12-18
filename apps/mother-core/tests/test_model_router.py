@@ -538,6 +538,26 @@ class OllamaRouterTests(unittest.TestCase):
         self.assertEqual(self.server.paths, ["/api/tags", "/api/chat"])
         self.assertNotIn("/api/pull", self.server.paths)
 
+    def test_all_three_owner_selected_qwen_profiles_route_to_their_pinned_tags(self) -> None:
+        router = OllamaRouter(self.base_url, timeout_seconds=5)
+        for profile, (model_id, digest_prefix) in OLLAMA_APPROVED_PROFILES.items():
+            with self.subTest(profile=profile):
+                self.server.tags_response = json.dumps({
+                    "models": [{"name": model_id, "digest": digest_prefix + ("0" * 52)}]
+                }).encode("utf-8")
+                self.server.chat_response = json.dumps({
+                    "model": model_id,
+                    "done": True,
+                    "message": {"role": "assistant", "content": f"response for {profile}"},
+                    "prompt_eval_count": 2,
+                    "eval_count": 3,
+                }).encode("utf-8")
+                result = asyncio.run(router.generate(self.request(profile)))
+                self.assertEqual(result.profile, profile)
+                self.assertEqual(result.model_id, model_id)
+                self.assertEqual(result.content, f"response for {profile}")
+                self.assertEqual(json.loads(self.server.request_body)["model"], model_id)
+
     def test_rejects_unapproved_profile_and_model_digest(self) -> None:
         router = OllamaRouter(self.base_url, timeout_seconds=5)
         with self.assertRaises(ModelPolicyDenied):
