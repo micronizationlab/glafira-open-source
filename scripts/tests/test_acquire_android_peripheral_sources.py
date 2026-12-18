@@ -12,6 +12,7 @@ from acquire_android_peripheral_sources import (
     license_paths,
     read_limited,
     request_bytes,
+    validate_proxy_url,
     validate_repository,
 )
 
