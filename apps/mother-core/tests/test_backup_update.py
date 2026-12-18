@@ -6,6 +6,7 @@ from contextlib import closing
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -62,6 +63,42 @@ class BackupUpdateTests(unittest.TestCase):
         self.scheduler.stop()
         self.temporary.cleanup()
 
+    def _create_v24_backup(self) -> tuple[str, Path, dict]:
+        with closing(sqlite3.connect(self.database.path)) as connection:
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        legacy_database = self.root / "legacy-v24.sqlite3"
+        shutil.copy2(self.database.path, legacy_database)
+        with closing(sqlite3.connect(legacy_database)) as connection:
+            connection.execute("PRAGMA journal_mode=DELETE")
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute("DROP TABLE device_grant_step_up_proofs")
+            connection.execute(
+                "UPDATE core_metadata SET value='24' WHERE key='schema_version'"
+            )
+            connection.execute("PRAGMA user_version=24")
+            connection.commit()
+
+        backup_id = "a" * 32
+        archive = self.scheduler.primary_destination / f"{backup_id}.glafira"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        encrypted = create_encrypted_backup(legacy_database, archive, self.key)
+        created = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+        manifest = self.scheduler._make_manifest(
+            backup_id,
+            "pre_update",
+            created,
+            created,
+            created[:10],
+            backup_id,
+            archive,
+            encrypted,
+            self.key,
+        )
+        self.scheduler._write_manifest_atomic(
+            archive.with_name(backup_id + ".manifest.json"), manifest
+        )
+        return backup_id, archive, manifest
+
     def test_restore_drill_verifies_current_core_and_preserves_live_database(self) -> None:
         before = self.database.path.read_bytes()
         outcome = self.scheduler.create_pre_update()
@@ -88,12 +125,73 @@ class BackupUpdateTests(unittest.TestCase):
         self.assertEqual(self.database.path.read_bytes(), before)
         self.assertFalse(list(self.data_dir.glob("glafira-restore-drill-*")))
 
-    def test_restore_generation_invalidates_unconsumed_owner_action_proofs(self) -> None:
+
+    def test_restore_drill_migrates_previous_schema_backup_in_isolation(self) -> None:
+        legacy = self.root / "legacy-restore-drill.sqlite3"
+        with closing(sqlite3.connect(self.database.path)) as connection:
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        shutil.copy2(self.database.path, legacy)
+        with closing(sqlite3.connect(legacy)) as connection:
+            connection.execute("PRAGMA journal_mode=DELETE")
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute("DROP TABLE device_grant_step_up_proofs")
+            connection.execute("UPDATE core_metadata SET value='24' WHERE key='schema_version'")
+            connection.execute("PRAGMA user_version=24")
+            connection.commit()
+        archive = self.root / "legacy-v24.glafira"
+        encrypted = create_encrypted_backup(legacy, archive, self.key)
+        self.assertEqual(encrypted.schema_version, 24)
+        created = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+        result = run_restore_drill(
+            archive_path=archive,
+            backup_id="b" * 32,
+            kind="pre_update",
+            created_at=created,
+            recovery_key=self.key,
+            data_dir=self.data_dir,
+        )
+
+        self.assertTrue(result.verified)
+        self.assertEqual(result.schema_version, SCHEMA_VERSION)
+        with closing(sqlite3.connect(legacy)) as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 24)
+            self.assertEqual(
+                connection.execute(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='device_grant_step_up_proofs'"
+                ).fetchone()[0],
+                0,
+            )
+
+    def test_staged_generation_migrates_previous_schema_backup_before_rotation(self) -> None:
+        backup_id, archive, manifest = self._create_v24_backup()
+        self.assertEqual(manifest["schema_version"], 24)
+        result = stage_verified_backup_generation(
+            self.scheduler, backup_id, self.key, self.data_dir
+        )
+        generation = self.data_dir.parent / (self.data_dir.name + "-generations") / result["generation_id"]
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["schema_version"], SCHEMA_VERSION)
+        self.assertEqual(
+            verify_restored_database(generation / "mother-core.sqlite3")["schema_version"],
+            SCHEMA_VERSION,
+        )
+        self.assertTrue((generation / "backups" / f"{backup_id}.glafira").is_file())
+        self.assertEqual(self.database.path.exists(), True)
+
+    def test_restore_generation_invalidates_all_unconsumed_owner_step_up_proofs(self) -> None:
         staged_database = self.root / "staged-proof-restore.sqlite3"
         shutil.copy2(self.database.path, staged_database)
         created_at = "2026-12-13T00:00:00.000Z"
         connection = sqlite3.connect(staged_database)
         try:
+            device_id = "device_0123456789abcdef"
+            connection.execute(
+                """INSERT INTO trusted_devices(
+                       device_id, device_name, public_key, key_fingerprint, status, created_at
+                   ) VALUES (?, 'Restore test Device', ?, ?, 'trusted', ?)""",
+                (device_id, "c" * 44, "d" * 64, created_at),
+            )
             connection.execute(
                 """INSERT INTO owner_action_proofs(
                        proof_hash, owner_session_token_hash, action, resource_id,
@@ -102,7 +200,20 @@ class BackupUpdateTests(unittest.TestCase):
                 (
                     "a" * 64,
                     "b" * 64,
-                    "android_0123456789",
+                    device_id,
+                    created_at,
+                    "2026-12-13T00:01:00.000Z",
+                ),
+            )
+            connection.execute(
+                """INSERT INTO device_grant_step_up_proofs(
+                       proof_hash, owner_session_token_hash, action, device_id,
+                       policy_revision, created_at, expires_at, consumed_at
+                   ) VALUES (?, ?, 'device.operations_write', ?, 1, ?, ?, NULL)""",
+                (
+                    "e" * 64,
+                    "f" * 64,
+                    device_id,
                     created_at,
                     "2026-12-13T00:01:00.000Z",
                 ),
@@ -119,6 +230,12 @@ class BackupUpdateTests(unittest.TestCase):
                 connection.execute("SELECT COUNT(*) FROM owner_action_proofs").fetchone()[0],
                 0,
             )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT COUNT(*) FROM device_grant_step_up_proofs"
+                ).fetchone()[0],
+                0,
+            )
         finally:
             connection.close()
 
@@ -133,6 +250,17 @@ class BackupUpdateTests(unittest.TestCase):
 
         with self.assertRaisesRegex(BackupUpdateError, "required_core_tables_missing"):
             verify_restored_database(missing_table)
+
+    def test_restore_verification_requires_device_grant_step_up_proof_table(self) -> None:
+        missing_table = self.root / "missing-device-grant-step-up-proofs.sqlite3"
+        shutil.copy2(self.database.path, missing_table)
+        with closing(sqlite3.connect(missing_table)) as connection:
+            with connection:
+                connection.execute("DROP TABLE device_grant_step_up_proofs")
+
+        with self.assertRaises(BackupUpdateError) as missing:
+            verify_restored_database(missing_table)
+        self.assertEqual(missing.exception.code, "required_core_tables_missing")
 
     def test_restore_verification_requires_consistent_bridge_change_feed(self) -> None:
         missing_table = self.root / "missing-change-feed.sqlite3"
