@@ -78,7 +78,7 @@ def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments:
         reader = threading.Thread(target=drain_stdout, args=(process.stdout,), daemon=True)
         reader.start()
         try:
-            process.stdin.write(payload + b"\\n")
+            process.stdin.write(payload + b"\n")
             process.stdin.close()
             return_code = process.wait(timeout=WORKER_TIMEOUT_SECONDS)
         except (BrokenPipeError, OSError) as error:
