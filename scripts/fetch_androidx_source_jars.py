@@ -52,8 +52,10 @@ def validate_coordinate(group: str, artifact: str, version: str) -> tuple[str, s
     pattern = re.compile(r"^[A-Za-z0-9_.-]+$")
     if not all(pattern.fullmatch(value) for value in (group, artifact, version)):
         raise ValueError("invalid Maven coordinate")
-    if version.startswith(".") or ".." in version:
-        raise ValueError("invalid Maven version")
+    if any(part in {"", ".", ".."} for part in group.split(".")):
+        raise ValueError("invalid Maven group path")
+    if artifact in {".", ".."} or version in {".", ".."} or version.startswith(".") or ".." in version:
+        raise ValueError("invalid Maven artifact or version")
     return group, artifact, version
 
 
