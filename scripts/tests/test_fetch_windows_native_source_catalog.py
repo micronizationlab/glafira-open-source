@@ -48,6 +48,8 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         self.assertIn("github.event_name == 'push'", workflow)
         self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("guard-non-main-push", workflow)
+        self.assertIn("Non-main push/dispatch; source acquisition intentionally skipped.", workflow)
         self.assertIn("ref: refs/heads/main", workflow)
         self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 2)
         tests_job = workflow.split("  tests:", 1)[1].split("  acquire:", 1)[0]
