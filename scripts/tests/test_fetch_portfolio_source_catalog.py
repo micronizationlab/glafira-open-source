@@ -21,6 +21,7 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
         workflow = Path('.github/workflows/portfolio-source-catalog.yml').read_text(encoding='utf-8')
         acquisition_job = workflow.split('  acquire:', 1)[1].splitlines()
         self.assertIn("if: github.event_name != 'pull_request'", acquisition_job[1])
+        self.assertIn("needs: validate-catalog", acquisition_job[2])
 
     def test_authenticated_api_redirect_rejects_cross_origin(self) -> None:
         handler = source_catalog.SameOriginRedirectHandler()
