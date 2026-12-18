@@ -1,6 +1,6 @@
 # GLAFIRA isolated Python MCP plugin host
 
-**Status:** v1 implementation candidate, separately deployable. It is not a Mother Core runtime dependency and is not connected to Mother Core, Desktop, Android, Bridge, identity storage or user data.
+**Status:** v1 standalone runtime, exercised end-to-end by the isolated Python plugin testbed. It is separately deployable and is not a Mother Core runtime dependency. It is not connected to Mother Core, Desktop, Android, Bridge, identity storage or user data.
 
 ## What it does
 
@@ -16,7 +16,7 @@
 From the repository root:
 
     uv sync --project apps/plugin-host --extra test
-    uv run --project apps/plugin-host pytest apps/plugin-host/tests -q
+    uv run --project apps/plugin-host python -m pytest apps/plugin-host/tests -q
     uv run --project apps/plugin-host glafira-plugin-host --plugins ./plugin-data --trust-store ./trust-store.json --grants ./grants.json
 
 The host uses stdio. Do not expose it through a network transport or connect it to Mother Core. Trust store and grants are operator-controlled local files; protect them with OS file permissions.
@@ -41,6 +41,10 @@ It writes exactly one JSON object to stdout:
     {"result":{"status":"ok"}}
 
 Diagnostics must go to stderr. Workers must not write additional stdout lines.
+
+## End-to-end testbed
+
+The repository includes `experiments/python_plugin_testbed/smoke.py`, which generates an ephemeral signed sample plugin, launches this host as a separate process over MCP stdio, discovers the tool through the SDK client and invokes it. The test is included in `apps/plugin-host/tests` and runs in PR Gate. See `docs/evidence/python-plugin-host-testbed-integration-2026-12-17.md`.
 
 ## Security boundary and limitations
 
