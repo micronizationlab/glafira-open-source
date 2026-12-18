@@ -1,0 +1,100 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-residual-reconciliation-014",
+  "title": "GLAFIRA 041 — reconcile Device grant classification and Android TLS input gates",
+  "module": "glafira-041-evidence",
+  "goal": "Publish a controlling status delta after the accepted lost-key Option A decision, merged source-verified Device grant inventory, and merged Android TLS Owner-input gate. Separate accepted policy, unaccepted classification proposals, existing Core Lite evidence, and remaining implementation/production blockers.",
+  "inputs": [
+    "Issue #1101 Owner acceptance of Device lost-key Option A",
+    "Merged PR #1127 Android TLS Owner-input gate",
+    "Merged PR #1128 Device grant classification source inventory",
+    "PR #1142 Option A decision packet update",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-step-up-owner-acceptance-013.md",
+    "docs/evidence/glf-041-device-critical-grant-map-1128.md"
+  ],
+  "outputs": [
+    "Dated controlling residual reconciliation delta 014",
+    "Residual OQ/OD assessment updated with exact current Device scope inventory, pending Owner classification, and Android TLS input gate"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-residual-reconciliation-014.json",
+    "docs/evidence/glf-041-residual-reconciliation-014.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "acceptance_criteria": [
+    "Record Option A as Owner-accepted for lost/inaccessible/compromised old Device key: abort rotation, revoke under unchanged device.revoke proof, enroll new Device ID, transfer no sessions or grants automatically.",
+    "Record source-verified Device scopes: device:session:self baseline; device:operations:write Owner-managed state-changing grant; device:projects:read Owner-managed read-only grant.",
+    "Record the proposed classification device:operations:write CRITICAL and device:projects:read NON-CRITICAL as NOT_OWNER_ACCEPTED until an explicit Owner decision; unknown/future scopes fail closed.",
+    "Keep planned same-identity rotation policy separate: stable Device ID, old+new-key proof, 24-hour transition, old key active until commit, session revocation at commit, critical-grant reapproval.",
+    "Record Android TLS selected component OkHttp CertificatePinner and SPKI SHA-256 current+backup direction, while exact canonical hostname, authenticated current/backup pin values, overlap, config provenance and permitted no-build validation path remain OWNER_INPUT_REQUIRED.",
+    "Record current Android implementation still uses HttpsURLConnection/custom X509TrustManager leaf DER pinning; no OkHttp runtime migration or Android build is authorized by missing TLS inputs.",
+    "Keep risk model C accepted but per-action step-up tiers/factors/freshness/TTL/binding/replay/failure mapping unaccepted.",
+    "Keep Core Lite Audit/Notification implementation boundaries distinct from production durability and delivery; production authority/persistence/database/transaction/fencing/epoch/multi-instance decisions remain unselected.",
+    "DeepSeek remains NOT_PERFORMED; GLAFIRA 041 remains INCOMPLETE; 047 and 042 remain paused; do not select PostgreSQL."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-residual-reconciliation-014.json",
+    "docs/evidence/glf-041-residual-reconciliation-014.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1101",
+    "Merged PR #1127",
+    "Merged PR #1128",
+    "Accepted Owner policies from Issue #1090"
+  ],
+  "spec_refs": [
+    "Issue #1101",
+    "PR #1127",
+    "PR #1128",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-residual-reconciliation-014-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Section 34 already records the lost-key Option A Owner decision; preserve that decision and add the new grant/TLS evidence without rewriting historical deltas.",
+      "Merged PR #1128 contains the exact source inventory and explicitly marks the critical/non-critical mapping as a proposal, not an Owner decision.",
+      "Merged PR #1127 explicitly blocks OkHttp integration and Android build until authenticated pin material and a permitted source-only validation path are supplied."
+    ],
+    "platform_api_review": [
+      "Documentation only; no Android, Tauri, Core Lite or server API changes."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes; OkHttp remains selected but not integrated."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Controlling evidence reconciliation only; no runtime, API, schema, authority, persistence or dependency changes.",
+    "rationale": "The controlling residual assessment needs to distinguish the already accepted lost-key policy from the still-unaccepted grant classification and the missing Android TLS trust inputs.",
+    "reviewed_at": "2026-12-18T01:41:00Z",
+    "reviewed_before_implementation": true
+  }
+}

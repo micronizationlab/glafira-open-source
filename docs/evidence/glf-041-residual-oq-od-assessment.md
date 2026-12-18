@@ -932,3 +932,15 @@ Production Audit/Notifications durability and delivery, Android TLS pin/hostname
 - No API, schema, recovery factor, secret, persistence mechanism, authority topology, database, epoch, fencing or multi-instance decision is authorized. Do not choose PostgreSQL.
 
 **Current effect:** OQ-041-010 Owner choice = RESOLVED_BY_OWNER (A); Device rotation implementation = OPEN; GLAFIRA 041 = INCOMPLETE; DeepSeek review = NOT_PERFORMED; 047 and 042 remain paused.
+
+## 35. Controlling residual reconciliation — delta 014 (2026-12-18)
+
+See `docs/evidence/glf-041-residual-reconciliation-014.md`.
+
+- Lost-old-key Option A is Owner-accepted: abort rotation without old-key proof, revoke the old Device under the unchanged `device.revoke` proof, and re-enroll a new Device ID with no automatic session/grant transfer.
+- PR #1128 verifies the current Device scope allowlist: baseline `device:session:self`; Owner-managed `device:operations:write`; Owner-managed `device:projects:read`. The proposal to classify operations-write as CRITICAL and projects-read as NON-CRITICAL is **not Owner-accepted**. Unknown/future scopes fail closed. Do not implement grant carry-forward pending acceptance.
+- PR #1127 confirms OkHttp CertificatePinner and current/backup SPKI direction, but canonical hostname, authenticated pins, overlap, configuration provenance and source-only validator permission are still absent. Existing Android code remains HttpsURLConnection/custom leaf-DER pinning; no runtime migration or Android build is authorized.
+- Step-up risk model C remains accepted; per-action factor/freshness/binding/replay matrix remains unaccepted.
+- Audit/Notifications Core Lite slices remain distinct from production durability/delivery. Production authority, persistence, database, transaction, epoch, fencing and multi-instance semantics remain unselected. Do not choose PostgreSQL.
+
+**Current disposition:** GLAFIRA 041 INCOMPLETE; DeepSeek NOT_PERFORMED; 047 and 042 paused.
