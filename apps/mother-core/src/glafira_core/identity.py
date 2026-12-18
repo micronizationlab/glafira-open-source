@@ -3618,7 +3618,7 @@ class IdentityStore:
             """UPDATE device_grant_step_up_proofs SET consumed_at=?
                WHERE proof_hash=? AND owner_session_token_hash=? AND action=?
                  AND device_id=? AND policy_revision=? AND consumed_at IS NULL
-                 AND expires_at > ?""",
+                 AND expires_at > ? AND monotonic_expires_at > ?""",
             (
                 occurred_at, _token_hash(proof), _token_hash(owner_session_token),
                 action, device_id, int(policy["revision"]), occurred_at, time.monotonic(),
