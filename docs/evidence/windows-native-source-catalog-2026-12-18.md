@@ -23,3 +23,5 @@ Microsoft's Windows App SDK documentation describes desktop APIs such as lifecyc
 ## No runtime adoption
 
 No Tauri Builder plugin, Cargo dependency, native command, Windows capability, permission, Mother Core authority, Bridge, identity/session, database or user data is changed. Windows App SDK, Win32 samples and CsWin32 are reference candidates, not an instruction to replace the current Tauri 2/Rust host.
+
+- Proxy transport accepts only an owner-approved http:// CONNECT endpoint without embedded credentials; TLS-to-proxy URLs fail closed because urllib does not support that transport, and NO_PROXY bypasses are cleared.
