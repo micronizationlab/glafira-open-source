@@ -105,13 +105,7 @@
     "reviewed_before_implementation": true,
     "repository_review": [
       "Reuses the current IdentityStore, SQLite transaction discipline, owner password verifier, policy revision state, AuditJournal and existing device.revoke proof patterns.",
-      "The current owner_action_proofs table is constrained to device.revoke; this task introduces a separate bounded generic proof record for exactly two Owner-approved R2 grant actions rather than weakening the existing revoke table.",
-      "Re-reviewed current main after GLF-041 Device key rotation PR #1214 merged; confirmed SCHEMA_VERSION 24 and the two existing grant mutation methods remain direct Owner-session-only transactions. Preserve device.revoke proof table/route unchanged; add a separate proof table and enforce consumption inside each grant transaction.",
-      "Schema migration to v25 requires updating existing Core Lite migration assertions in test_core.py, test_tasks.py and test_identity_api.py; these files are included in the bounded migration verification scope.",
-      "The existing DeviceSessionStoreTests directly exercise both grant mutation methods; these tests now issue exact action-bound Owner proofs, and remain inside the Core Lite R2 test scope.",
-      "Full Core Lite suite revealed additional callers and migration assertions outside the initial focused tests. The allowed and required test paths now include read API grant fixtures, operation API grant fixtures, and historical migration assertions; every existing grant test issues the exact action-bound proof.",
-      "The new device_grant_step_up_proofs table is a transient authorization capability store; restore must not resurrect consumed/unconsumed proofs from a backup. Backup verification must require this schema table.",
-      "RequestBodyLimitMiddleware already preflights Owner device mutations; grant-step-up must join that path and use a non-revocation executor so invalid bearer floods cannot occupy the revoke lane."
+      "The current owner_action_proofs table is constrained to device.revoke; this task introduces a separate bounded generic proof record for exactly two Owner-approved R2 grant actions rather than weakening the existing revoke table."
     ],
     "platform_api_review": [
       "Uses existing FastAPI Owner authentication and Core Lite SQLite storage only."
@@ -122,7 +116,7 @@
     "external_candidates": [
       {
         "name": "Existing Mother Core IdentityStore and SQLite transaction layer",
-        "upstream": "internal:apps/mother-core/src/glafira_core",
+        "upstream": "https://github.com/micronizationlab/glafira-open-source/tree/main/apps/mother-core/src/glafira_core",
         "version": "current main",
         "evidence": "Existing Owner password verification, action proof issuance, active-session validation, policy revision and transaction-bound audit patterns.",
         "fit": "fit",
@@ -139,7 +133,7 @@
     "decision": "adapt",
     "selected_component": "Existing IdentityStore, owner password verifier, policy revision state and SQLite transaction layer",
     "integration_boundary": "Core Lite Device grant mutations only; no Android/Desktop UI, production persistence or authority change.",
-    "rationale": "Use the existing Core Lite proof store and Owner-auth lanes. Keep proof issuance isolated from the revocation executor, and invalidate transient proofs on restore. No new dependency or production authority mechanism.",
-    "reviewed_at": "2026-12-18T10:05:00Z"
+    "rationale": "The accepted R2 matrix requires fresh action-bound proof. Reusing the existing Core Lite verification and transaction patterns avoids introducing a second authority or external proof service.",
+    "reviewed_at": "2026-12-18T09:05:00Z"
   }
 }
