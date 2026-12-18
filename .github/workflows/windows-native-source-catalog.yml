@@ -63,7 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: refs/heads/main
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
@@ -78,20 +78,34 @@ jobs:
             --catalog experiments/windows-native-source-catalog/catalog.json \
             --output "$RUNNER_TEMP/windows-native-source-catalog" \
             --workers 3
-      - name: Verify inventory and metadata bundle
+      - name: Verify inventory, metadata and source API index
         if: always()
         run: |
           test -s "$RUNNER_TEMP/windows-native-source-catalog/inventory.json"
           test -d "$RUNNER_TEMP/windows-native-source-catalog/metadata"
-          find "$RUNNER_TEMP/windows-native-source-catalog/metadata" -type f -print -quit | grep -q .
-      - name: Publish inventory and metadata-only bundle
+          ROOT="$RUNNER_TEMP/windows-native-source-catalog" python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          root = Path(os.environ["ROOT"])
+          inventory = json.loads((root / "inventory.json").read_text(encoding="utf-8"))
+          expected = sum(int(item.get("metadata_file_count", 0)) for item in inventory["sources"])
+          actual = sum(1 for path in (root / "metadata").rglob("*") if path.is_file())
+          assert actual == expected, f"metadata file count mismatch: expected {expected}, found {actual}"
+          print(f"verified {actual} metadata files (zero is valid)")
+          PY
+          test -s "$RUNNER_TEMP/windows-native-source-catalog/source-api-index.json"
+          test -s "$RUNNER_TEMP/windows-native-source-catalog/source-api-index.md"
+      - name: Publish inventory, metadata and API index only (no source archives)
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: GLAFIRA-Windows-Native-Source-Inventory
+          name: GLAFIRA-Windows-Native-Source-Inventory-and-API-Index
           path: |
             ${{ runner.temp }}/windows-native-source-catalog/inventory.json
             ${{ runner.temp }}/windows-native-source-catalog/metadata/
+            ${{ runner.temp }}/windows-native-source-catalog/source-api-index.json
+            ${{ runner.temp }}/windows-native-source-catalog/source-api-index.md
           if-no-files-found: warn
           include-hidden-files: true
           retention-days: 90

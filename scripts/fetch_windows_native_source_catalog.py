@@ -25,8 +25,12 @@ MAX_API_BYTES = 2 * 1024 * 1024
 MAX_METADATA_FILE_BYTES = 2 * 1024 * 1024
 MAX_METADATA_FILES = 400
 MAX_LICENSE_FILES = 200
-MAX_SCANNED_MEMBERS = 20000
-MAX_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
+MAX_SCANNED_MEMBERS = 100000
+MAX_UNCOMPRESSED_BYTES = 4 * 1024 * 1024 * 1024
+MAX_SOURCE_FILES = 10000
+MAX_SOURCE_FILE_BYTES = 4 * 1024 * 1024
+MAX_SOURCE_SCAN_BYTES = 256 * 1024 * 1024
+MAX_SOURCE_PATHS_PER_CAPABILITY = 50
 LICENSE_PREFIXES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "PATENTS")
 MANIFEST_NAMES = {
     "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json",
@@ -35,6 +39,62 @@ MANIFEST_NAMES = {
     "CMakeLists.txt", "Makefile", "packages.lock.json", "NuGet.Config",
     "Directory.Build.targets", "CMakePresets.json", "global.json",
 }
+
+SOURCE_SUFFIXES = {
+    ".c", ".cc", ".cpp", ".h", ".hpp", ".idl", ".rs", ".cs",
+    ".json", ".xml", ".props", ".targets", ".toml", ".def",
+    ".manifest", ".csproj", ".vcxproj",
+}
+CAPABILITY_SYMBOLS = {
+    "dpapi": ("CryptProtectData", "CryptUnprotectData", "CryptProtectMemory", "CryptUnprotectMemory"),
+    "credential-manager": ("CredWriteW", "CredReadW", "CredDeleteW", "CredEnumerateW"),
+    "cng": ("BCryptGenRandom", "BCryptOpenAlgorithmProvider", "NCryptProtectSecret", "NCryptUnprotectSecret", "NCryptCreatePersistedKey"),
+    "job-objects": ("CreateJobObjectW", "SetInformationJobObject", "AssignProcessToJobObject", "TerminateJobObject", "JOBOBJECT_EXTENDED_LIMIT_INFORMATION"),
+    "notifications": ("AppNotificationManager", "ToastNotification", "ToastNotificationManager", "CreateToastNotifier", "Windows.UI.Notifications"),
+    "autostart": ("StartupTask", "IStartupTask", "Windows.ApplicationModel.StartupTask", "RunOnce"),
+    "window-state": ("GetWindowPlacement", "SetWindowPlacement", "SetWindowPos", "MonitorFromWindow", "GetDpiForWindow", "AppWindow"),
+    "file-pickers": ("FileOpenPicker", "FileSavePicker", "IFileOpenDialog", "IFileSaveDialog", "GetOpenFileNameW", "IStorageFile"),
+    "webview2": ("ICoreWebView2", "CoreWebView2", "WebView2Loader.dll"),
+    "service-management": ("CreateServiceW", "StartServiceW", "OpenSCManagerW", "RegisterServiceCtrlHandlerExW"),
+    "device-ble-usb": (
+        "BluetoothLEAdvertisementWatcher", "BluetoothLEDevice", "GattDeviceService",
+        "GattCharacteristic", "SerialDevice", "DeviceInformation",
+        "Windows.Devices.Bluetooth", "Windows.Devices.SerialCommunication",
+        "Windows.Devices.Usb", "UsbDevice", "WinUsb_Initialize", "WinUsb_ReadPipe",
+        "WinUsb_WritePipe", "WinUsb_QueryPipe", "SetupDiGetClassDevsW",
+        "SetupDiEnumDeviceInterfaces", "SetupDiGetDeviceInterfaceDetailW",
+        "HidD_GetAttributes", "HidD_GetFeature", "HidD_SetFeature",
+    ),
+    "tls-certificates": ("AcquireCredentialsHandle", "CertGetCertificateChain", "CertVerifyCertificateChainPolicy", "SCHANNEL_CRED", "WinHttpOpen", "InternetOpenW"),
+    "com-winrt": ("RoInitialize", "CoInitializeEx", "Windows::Foundation"),
+}
+
+
+CAPABILITY_PATTERNS = {
+    capability: tuple(
+        (symbol, re.compile(rf"(?<![A-Za-z0-9_]){re.escape(symbol)}(?![A-Za-z0-9_])", re.IGNORECASE))
+        for symbol in symbols
+    )
+    for capability, symbols in CAPABILITY_SYMBOLS.items()
+}
+
+
+def decode_source_text(payload: bytes) -> str | None:
+    """Decode text source files without silently dropping UTF-16 Windows source."""
+    for encoding in ("utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "cp1252"):
+        try:
+            decoded = payload.decode(encoding, errors="strict")
+        except UnicodeDecodeError:
+            continue
+        if encoding == "cp1252" and any(
+            (ord(character) < 32 and character not in "\t\n\r\f")
+            or 0x7F <= ord(character) <= 0x9F
+            for character in decoded
+        ):
+            continue
+        return decoded
+    return None
+
 
 
 class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -161,17 +221,25 @@ def metadata_member_priority(member: tarfile.TarInfo) -> tuple[int, int, str]:
 
 def extract_metadata(
     archive_path: Path, destination: Path
-) -> tuple[dict[str, list[str]], dict[str, int | bool]]:
-    """Scan TAR headers with hard bounds, then extract only selected metadata atomically."""
+) -> tuple[dict[str, list[str]], dict[str, Any]]:
+    """Scan bounded metadata and Windows API symbols; publish no source-code excerpts."""
     candidates: list[tuple[tuple[int, int, str], int, str, str, PurePosixPath, int]] = []
     counts = {"license": 0, "manifest": 0, "readme": 0}
     oversize_count = 0
     oversize_by_kind = {"license": 0, "manifest": 0, "readme": 0}
     scanned = 0
     declared_uncompressed = 0
+    source_file_candidates = 0
+    source_files_scanned = 0
+    source_scan_bytes = 0
+    source_scan_oversize_count = 0
+    source_scan_undecodable_count = 0
+    source_scan_rejected_path_count = 0
+    source_scan_truncated = False
+    capability_hits: dict[str, dict[str, Any]] = {}
 
-    # Streaming mode prevents tarfile.getmembers() from eagerly retaining an
-    # unbounded archive index. The first pass consumes the gzip stream to EOF.
+    # Streaming mode prevents tarfile.getmembers() from retaining an unbounded
+    # archive index. This pass also indexes API symbol names and paths only.
     with tarfile.open(archive_path, "r|gz") as archive:
         for member in archive:
             scanned += 1
@@ -184,23 +252,70 @@ def extract_metadata(
                 continue
             relative = safe_metadata_path(member.name)
             if relative is None:
+                candidate_suffix = PurePosixPath(member.name.replace("\\", "/")).suffix.lower()
+                if candidate_suffix in SOURCE_SUFFIXES:
+                    source_scan_rejected_path_count += 1
+                    source_scan_truncated = True
                 continue
+
             kind = metadata_kind(relative)
-            if not kind:
+            if kind:
+                counts[kind] += 1
+                if member.size > MAX_METADATA_FILE_BYTES:
+                    oversize_count += 1
+                    oversize_by_kind[kind] += 1
+                else:
+                    candidates.append((
+                        metadata_member_priority(member),
+                        member.offset,
+                        member.name,
+                        kind,
+                        relative,
+                        member.size,
+                    ))
+
+            if relative.suffix.lower() not in SOURCE_SUFFIXES:
                 continue
-            counts[kind] += 1
-            if member.size > MAX_METADATA_FILE_BYTES:
-                oversize_count += 1
-                oversize_by_kind[kind] += 1
+            source_file_candidates += 1
+            if source_file_candidates > MAX_SOURCE_FILES:
+                source_scan_truncated = True
                 continue
-            candidates.append((
-                metadata_member_priority(member),
-                member.offset,
-                member.name,
-                kind,
-                relative,
-                member.size,
-            ))
+            if member.size > MAX_SOURCE_FILE_BYTES:
+                source_scan_oversize_count += 1
+                source_scan_truncated = True
+                continue
+            if source_scan_bytes + member.size > MAX_SOURCE_SCAN_BYTES:
+                source_scan_truncated = True
+                continue
+            source = archive.extractfile(member)
+            if source is None:
+                raise ValueError("selected source member could not be read")
+            payload = source.read(MAX_SOURCE_FILE_BYTES + 1)
+            if len(payload) > MAX_SOURCE_FILE_BYTES or len(payload) != member.size:
+                raise ValueError("source member exceeds its declared bounded size")
+            source_scan_bytes += len(payload)
+            source_text = decode_source_text(payload)
+            if source_text is None:
+                source_scan_undecodable_count += 1
+                source_scan_truncated = True
+                continue
+            source_files_scanned += 1
+            for capability, patterns in CAPABILITY_PATTERNS.items():
+                hits = [symbol for symbol, pattern in patterns if pattern.search(source_text)]
+                if not hits:
+                    continue
+                record = capability_hits.setdefault(
+                    capability,
+                    {"symbols": set(), "paths": [], "path_count": 0, "paths_truncated": False},
+                )
+                record["symbols"].update(hits)
+                record["path_count"] += 1
+                path_value = relative.as_posix()
+                if path_value not in record["paths"]:
+                    if len(record["paths"]) < MAX_SOURCE_PATHS_PER_CAPABILITY:
+                        record["paths"].append(path_value)
+                    else:
+                        record["paths_truncated"] = True
 
     selected: dict[int, tuple[str, PurePosixPath, int]] = {}
     license_count = 0
@@ -262,7 +377,25 @@ def extract_metadata(
         shutil.rmtree(staging, ignore_errors=True)
         raise
 
-    stats: dict[str, int | bool] = {
+    source_api_index = {
+        "source_file_candidates": source_file_candidates,
+        "source_files_scanned": source_files_scanned,
+        "source_scan_bytes": source_scan_bytes,
+        "source_scan_oversize_count": source_scan_oversize_count,
+        "source_scan_undecodable_count": source_scan_undecodable_count,
+        "source_scan_rejected_path_count": source_scan_rejected_path_count,
+        "source_scan_truncated": source_scan_truncated,
+        "capabilities": {
+            capability: {
+                "symbols": sorted(record["symbols"]),
+                "paths": sorted(record["paths"]),
+                "path_count": record["path_count"],
+                "paths_truncated": record["paths_truncated"],
+            }
+            for capability, record in sorted(capability_hits.items())
+        },
+    }
+    stats: dict[str, Any] = {
         "metadata_file_count": sum(len(values) for values in found.values()),
         "metadata_file_limit": MAX_METADATA_FILES,
         "license_file_limit": MAX_LICENSE_FILES,
@@ -280,8 +413,141 @@ def extract_metadata(
             or counts["manifest"] + counts["readme"] > MAX_METADATA_FILES
             or oversize_count > 0
         ),
+        "source_api_index": source_api_index,
     }
     return found, stats
+
+
+def write_source_api_index(output: Path, results: list[dict[str, Any]], errors: list[str]) -> None:
+    """Publish capability names and source paths only; never publish source text or archives."""
+    repositories: list[dict[str, Any]] = []
+    aggregate: dict[str, dict[str, Any]] = {}
+    for result in sorted(results, key=lambda item: item["repository"].lower()):
+        scan = result.get("source_api_index", {})
+        repositories.append({
+            "repository": result["repository"],
+            "commit_sha": result["commit_sha"],
+            "archive_sha256": result["archive_sha256"],
+            "source_file_candidates": scan.get("source_file_candidates", 0),
+            "source_files_scanned": scan.get("source_files_scanned", 0),
+            "source_scan_bytes": scan.get("source_scan_bytes", 0),
+            "source_scan_oversize_count": scan.get("source_scan_oversize_count", 0),
+            "source_scan_undecodable_count": scan.get("source_scan_undecodable_count", 0),
+            "source_scan_rejected_path_count": scan.get("source_scan_rejected_path_count", 0),
+            "source_scan_truncated": scan.get("source_scan_truncated", True),
+            "metadata_truncated": result.get("metadata_truncated", True),
+            "license_truncated": result.get("license_truncated", True),
+            "manifest_truncated": result.get("manifest_truncated", True),
+            "capabilities": scan.get("capabilities", {}),
+        })
+        for capability, hit in scan.get("capabilities", {}).items():
+            record = aggregate.setdefault(
+                capability,
+                {"repositories": [], "symbols": set(), "paths": [], "path_count": 0, "paths_truncated": False},
+            )
+            record["repositories"].append(result["repository"])
+            record["symbols"].update(hit.get("symbols", []))
+            record["path_count"] += hit.get("path_count", len(hit.get("paths", [])))
+            record["paths_truncated"] = (
+                record["paths_truncated"] or hit.get("paths_truncated", False)
+            )
+            for path_value in hit.get("paths", []):
+                if len(record["paths"]) < 100:
+                    record["paths"].append({
+                        "repository": result["repository"],
+                        "path": path_value,
+                    })
+                else:
+                    record["paths_truncated"] = True
+
+    analysis_complete = (
+        not errors
+        and all(
+            not result.get("metadata_truncated", True)
+            and not result.get("source_api_index", {}).get("source_scan_truncated", True)
+            and all(
+                not hit.get("paths_truncated", True)
+                for hit in result.get("source_api_index", {}).get("capabilities", {}).values()
+            )
+            for result in results
+        )
+        and all(record["path_count"] <= 100 for record in aggregate.values())
+    )
+    report = {
+        "schema_version": 1,
+        "analysis_kind": "bounded_windows_api_symbol_and_path_index",
+        "analysis_complete": analysis_complete,
+        "source_code_excerpts_published": False,
+        "source_archives_published": False,
+        "catalog_source_count": len(results) + len(errors),
+        "analyzed_source_count": len(results),
+        "failed_source_count": len(errors),
+        "scan_limits": {
+            "max_archive_uncompressed_bytes": MAX_UNCOMPRESSED_BYTES,
+            "max_archive_members": MAX_SCANNED_MEMBERS,
+            "max_source_files": MAX_SOURCE_FILES,
+            "max_source_file_bytes": MAX_SOURCE_FILE_BYTES,
+            "max_source_scan_bytes_per_repository": MAX_SOURCE_SCAN_BYTES,
+            "max_paths_per_capability_per_repository": MAX_SOURCE_PATHS_PER_CAPABILITY,
+        },
+        "repositories": repositories,
+        "capabilities": [
+            {
+                "capability": capability,
+                "repositories": sorted(record["repositories"]),
+                "symbols": sorted(record["symbols"]),
+                "paths": record["paths"],
+                "path_count": record["path_count"],
+                "paths_truncated": record["paths_truncated"],
+            }
+            for capability, record in sorted(aggregate.items())
+        ],
+        "errors": sorted(errors),
+        "interpretation": (
+            "Symbol/path matches are source-discovery evidence only. They do not prove "
+            "runtime behavior, security suitability, license approval or GLAFIRA integration."
+        ),
+    }
+    json_path = output / "source-api-index.json"
+    json_temp = output / ".source-api-index.json.tmp"
+    json_temp.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(json_temp, json_path)
+
+    lines = [
+        "# Windows-native API source index",
+        "",
+        "This is a bounded symbol/path scan of ephemeral source archives. It contains no source-code excerpts or archive bytes.",
+        "Matches are discovery evidence only, not proof of behavior, suitability, license approval or integration.",
+        "",
+        f"- Repositories analyzed: {len(results)}",
+        f"- Acquisition failures: {len(errors)}",
+        f"- Analysis complete: {str(analysis_complete).lower()}",
+        "",
+        "| Capability | Repositories with matches | Symbols |",
+        "|---|---:|---|",
+    ]
+    for capability in report["capabilities"]:
+        lines.append(
+            f"| {capability['capability']} | {len(capability['repositories'])} | "
+            f"{', '.join(capability['symbols'])} |"
+        )
+    for repository in repositories:
+        lines.extend(["", f"## {repository['repository']}@{repository['commit_sha'][:12]}"])
+        lines.append(
+            f"Scanned {repository['source_files_scanned']}/{repository['source_file_candidates']} "
+            f"source files; {repository['source_scan_bytes']} bytes; "
+            f"source_scan_truncated={str(repository['source_scan_truncated']).lower()}, "
+            f"metadata_truncated={str(repository['metadata_truncated']).lower()}."
+        )
+        for capability, hit in sorted(repository["capabilities"].items()):
+            lines.append(
+                f"- **{capability}** — symbols: {', '.join(hit['symbols'])}; "
+                f"paths: {', '.join(hit['paths'])}"
+            )
+    md_path = output / "source-api-index.md"
+    md_temp = output / ".source-api-index.md.tmp"
+    md_temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.replace(md_temp, md_path)
 
 
 def acquire_one(candidate: dict[str, Any], output: Path, token: str) -> dict[str, Any]:
@@ -367,9 +633,10 @@ def main() -> int:
     os.environ["no_proxy"] = ""
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
     candidates = catalog.get("sources", [])
-    if len(candidates) != 6:
-        raise SystemExit(f"catalog must contain exactly six sources; found {len(candidates)}")
     identities = [item["repository"].lower() for item in candidates]
+    expected = {"microsoft/windows-rs", "microsoft/win32metadata"}
+    if len(identities) != 2 or set(identities) != expected:
+        raise SystemExit("catalog must contain exactly microsoft/windows-rs and microsoft/win32metadata")
     if len(set(identities)) != len(identities):
         raise SystemExit("catalog contains duplicate repositories")
     args.output.mkdir(parents=True, exist_ok=True)
@@ -408,8 +675,9 @@ def main() -> int:
         json.dumps(inventory, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     os.replace(temporary_inventory, inventory_path)
+    write_source_api_index(args.output, results, errors)
     if errors:
-        raise SystemExit(f"{len(errors)} source acquisitions failed; see inventory.json")
+        raise SystemExit(f"{len(errors)} source acquisitions failed; see inventory.json and source-api-index.md")
     return 0
 
 
