@@ -21,7 +21,8 @@
     ".autonomy/tasks/active/tauri-community-catalog-research-only-1150.json",
     ".github/workflows/tauri-community-plugin-source-catalog.yml",
     "scripts/tests/test_tauri_community_catalog_research_only.py",
-    "docs/evidence/tauri-community-catalog-research-only-2026-12-18.md"
+    "docs/evidence/tauri-community-catalog-research-only-2026-12-18.md",
+    "scripts/tests/test_fetch_tauri_community_plugin_sources.py"
   ],
   "acceptance_criteria": [
     "The 55-entry/49-repository community catalogue remains research-only and is not an acquisition input.",
@@ -36,7 +37,8 @@
     ".autonomy/tasks/active/tauri-community-catalog-research-only-1150.json",
     ".github/workflows/tauri-community-plugin-source-catalog.yml",
     "scripts/tests/test_tauri_community_catalog_research_only.py",
-    "docs/evidence/tauri-community-catalog-research-only-2026-12-18.md"
+    "docs/evidence/tauri-community-catalog-research-only-2026-12-18.md",
+    "scripts/tests/test_fetch_tauri_community_plugin_sources.py"
   ],
   "forbidden_paths": [
     "apps/**",
