@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-current-residual-reconciliation-027",
+  "title": "Reconcile GLAFIRA 041 controlling residual status after 18 December merges",
+  "module": "identity-and-device-security-evidence",
+  "goal": "Publish a current evidence delta reconciling the 041 residual OQ/OD assessment after the planned Device key rotation, end-to-end R2 Device Step-up and R3 memory-purge fail-closed changes merged on 2026-12-18. Preserve all unresolved Owner and production architecture gates; do not claim 041 complete.",
+  "inputs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/041-r2-device-grants-step-up-2026-12-18.md",
+    "docs/evidence/041-r3-owner-memory-purge-fail-closed-2026-12-18.md",
+    "docs/architecture/contracts/glf-041-step-up-action-matrix-v0.2.md",
+    "docs/architecture/contracts/glf-041-device-key-rotation-v0.2.md"
+  ],
+  "outputs": [
+    "A dated controlling residual delta mapping the merged PRs to the exact OQ-041 status changes.",
+    "An explicit list of remaining blockers and non-claims, including Android TLS Owner inputs, independent R1/R3 mechanisms, production authority/persistence, production audit/notification guarantees and DeepSeek review.",
+    "A link from the long residual assessment to the new controlling delta without rewriting historical evidence."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-current-residual-reconciliation-027.json",
+    "docs/evidence/glf-041-residual-reconciliation-016.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "acceptance_criteria": [
+    "Record PR #1214 as merged planned Device public-key rotation implementation in Core Lite, limited to the accepted old/new key proof and 24-hour same-identity contract; retain the production authority/persistence limitation.",
+    "Record PR #1239 as merged end-to-end R2 Step-up for exactly device.operations_write and device.shared_read, including the Windows Desktop password confirmation path and isolated v24-to-v25 restore migration.",
+    "Preserve the Owner decision that owner.model.generate remains under active Owner-session authentication only and is outside mandatory Step-up.",
+    "Record PR #1240 as merged fail-closed R3 memory purge: HTTP 403 R3_SECOND_FACTOR_UNAVAILABLE, no destructive mutation, no content disclosure and no version-history deletion.",
+    "Do not infer that R1 Security Auditor co-authorization or an independent R3 second-factor provider is implemented; those actions remain fail-closed.",
+    "Keep Android TLS runtime integration blocked pending the exact canonical hostname, authenticated current/backup SPKI pins, overlap conditions and provenance supplied by the Owner.",
+    "Keep production authority/persistence, database selection, epoch/fencing, multi-instance transactions, production audit/notification guarantees and 042/047 decisions outside scope.",
+    "Record DeepSeek control review as NOT_PERFORMED unless new verifiable evidence exists.",
+    "State explicitly that GLAFIRA 041 remains INCOMPLETE and that this PR is an evidence reconciliation only, with no runtime/code/schema/dependency changes.",
+    "Each PR remains independent; no stacked or dependent PR is created."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-current-residual-reconciliation-027.json",
+    "docs/evidence/glf-041-residual-reconciliation-016.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/server/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Merged PR #1214: planned Device key rotation in Core Lite.",
+    "Merged PR #1239: R2 Device Step-up end-to-end.",
+    "Merged PR #1240: R3 memory purge fail-closed."
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/architecture/contracts/glf-041-step-up-action-matrix-v0.2.md",
+    "docs/architecture/contracts/glf-041-device-key-rotation-v0.2.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-current-residual-reconciliation-027-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed the current long-form 041 residual assessment and the accepted R0-R3 action matrix.",
+      "Reviewed the merged Device key rotation, R2 Step-up and R3 fail-closed evidence records; this task reconciles their exact effects rather than duplicating implementation.",
+      "No additional component, dependency or runtime mechanism is needed for an evidence-only status reconciliation."
+    ],
+    "platform_api_review": [
+      "No API or runtime is modified. The reconciliation records only already merged Core Lite and Desktop evidence."
+    ],
+    "approved_dependency_review": [
+      "No external candidate or new dependency is selected. Existing first-party evidence is the source of truth."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "No new code or external component; reuse the existing controlling 041 contracts, merged PR evidence and residual assessment.",
+    "integration_boundary": "Documentation-only evidence update under docs/evidence; no runtime, schema, dependency, production authority or subproject changes.",
+    "rationale": "The residual assessment predates the three merged implementation slices and still contains stale OPEN statements for them. A dated controlling delta is needed to reconcile status without rewriting historical sections or overstating production guarantees.",
+    "reviewed_at": "2026-12-18T12:50:00Z"
+  }
+}
