@@ -57,6 +57,16 @@ class DeviceSessionStoreTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.directory.cleanup()
 
+    def _grant_proof(self, action: str, device_id: str | None = None) -> str:
+        proof = self.store.issue_owner_action_proof(
+            device_id or self.device_id,
+            self.owner_token,
+            "a sufficiently long owner password",
+            action,
+        )
+        self.assertIsNotNone(proof)
+        return str(proof)
+
     def _issue(self) -> dict[str, object]:
         challenge = self.store.start_device_session_challenge(self.device_id)
         signature = base64.b64encode(
@@ -122,14 +132,14 @@ class DeviceSessionStoreTests(unittest.TestCase):
         self.assertFalse(page[0]["operations_write_enabled"])
         self.assertFalse(page[0]["shared_read_enabled"])
 
-        self.store.set_device_operations_write(self.device_id, True, self.owner_token)
-        self.store.set_device_shared_read(self.device_id, True, self.owner_token)
+        self.store.set_device_operations_write(self.device_id, True, self.owner_token, self._grant_proof("device.operations_write"))
+        self.store.set_device_shared_read(self.device_id, True, self.owner_token, self._grant_proof("device.shared_read"))
         page = self.store.list_devices(self.owner_token)
         self.assertTrue(page[0]["operations_write_enabled"])
         self.assertTrue(page[0]["shared_read_enabled"])
 
-        self.store.set_device_operations_write(self.device_id, False, self.owner_token)
-        self.store.set_device_shared_read(self.device_id, False, self.owner_token)
+        self.store.set_device_operations_write(self.device_id, False, self.owner_token, self._grant_proof("device.operations_write"))
+        self.store.set_device_shared_read(self.device_id, False, self.owner_token, self._grant_proof("device.shared_read"))
         page = self.store.list_devices(self.owner_token)
         self.assertFalse(page[0]["operations_write_enabled"])
         self.assertFalse(page[0]["shared_read_enabled"])
@@ -373,7 +383,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
         ))
 
         granted = self.store.set_device_operations_write(
-            self.device_id, True, self.owner_token
+            self.device_id, True, self.owner_token, self._grant_proof("device.operations_write")
         )
         self.assertTrue(granted["enabled"])
         self.assertTrue(granted["sessions_invalidated"])
@@ -392,14 +402,14 @@ class DeviceSessionStoreTests(unittest.TestCase):
             granted_token, "device:operations:write"
         ))
         unchanged = self.store.set_device_operations_write(
-            self.device_id, True, self.owner_token
+            self.device_id, True, self.owner_token, self._grant_proof("device.operations_write")
         )
         self.assertTrue(unchanged["enabled"])
         self.assertFalse(unchanged["sessions_invalidated"])
         self.assertIsNotNone(self.store.get_device_session(granted_token))
 
         revoked = self.store.set_device_operations_write(
-            self.device_id, False, self.owner_token
+            self.device_id, False, self.owner_token, self._grant_proof("device.operations_write")
         )
         self.assertFalse(revoked["enabled"])
         self.assertTrue(revoked["sessions_invalidated"])
@@ -495,8 +505,8 @@ class DeviceSessionStoreTests(unittest.TestCase):
             self.store.start_device_session_renewal_challenge(token)
 
     def test_device_revocation_invalidates_sessions_and_both_permission_grants(self) -> None:
-        self.store.set_device_operations_write(self.device_id, True, self.owner_token)
-        self.store.set_device_shared_read(self.device_id, True, self.owner_token)
+        self.store.set_device_operations_write(self.device_id, True, self.owner_token, self._grant_proof("device.operations_write"))
+        self.store.set_device_shared_read(self.device_id, True, self.owner_token, self._grant_proof("device.shared_read"))
         first = self._issue()
         second = self._issue()
         first_token = str(first["access_token"])
@@ -801,11 +811,11 @@ class DeviceSessionStoreTests(unittest.TestCase):
 
         self.database.initialize()
 
-        self.assertEqual(SCHEMA_VERSION, 24)
+        self.assertEqual(SCHEMA_VERSION, 25)
         self.assertTrue(self.store.owner_exists())
         with self.database.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 24
+                connection.execute("PRAGMA user_version").fetchone()[0], 25
             )
             device = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?",
@@ -833,7 +843,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
         )
 
         grant = self.store.set_device_shared_read(
-            self.device_id, True, self.owner_token
+            self.device_id, True, self.owner_token, self._grant_proof("device.shared_read")
         )
         self.assertTrue(grant["enabled"])
         self.assertTrue(grant["sessions_invalidated"])
@@ -858,7 +868,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
         )
 
         revoked = self.store.set_device_shared_read(
-            self.device_id, False, self.owner_token
+            self.device_id, False, self.owner_token, self._grant_proof("device.shared_read")
         )
         self.assertFalse(revoked["enabled"])
         self.assertTrue(revoked["sessions_invalidated"])
