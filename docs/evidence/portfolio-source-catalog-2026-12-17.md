@@ -71,3 +71,8 @@ The inventory's current schema does not emit a normalized `license_status` or pa
 
 The 54 repositories are discovery candidates across 25 categories, not a set of 54 approved runtime dependencies. No candidate is integrated into GLAFIRA by this source-only catalog.
 
+
+
+## Metadata bundle for nested review
+
+The acquisition script now retains up to 160 metadata files per repository, prioritizing root LICENSE/NOTICE files and root/first-level dependency manifests before deep vendored notices. It reports `metadata_file_limit` and `metadata_truncated` per source. The trusted workflow publishes the inventory and extracted `metadata/` tree (license/NOTICE and build/lock manifests) as a metadata-only artifact; complete third-party source archives remain ephemeral. This makes exact nested license and dependency review possible without distributing the 1.79-GB source cache. The new CI run must confirm the metadata artifact and its truncation flags before this output is considered complete.
