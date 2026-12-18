@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-device-key-rotation-core-lite-018",
+  "title": "Implement Owner-approved planned Device public-key rotation in Core Lite",
+  "module": "glafira-041-device-rotation",
+  "goal": "Implement the Owner-approved planned rotation path for an already trusted Device in Core Lite only. Preserve the stable Device ID, require proof of possession by both old and proposed new Ed25519 keys, enforce a 24-hour transition window, and commit only after the new public key is persisted. Lost or compromised old-key paths remain fail-closed.",
+  "inputs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/architecture/contracts/glf-041-step-up-action-matrix-v0.2.md",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_e2e.py"
+  ],
+  "outputs": [
+    "Core Lite rotation state and bounded API for planned trusted-device key rotation",
+    "Old-key and new-key Ed25519 proof verification bound to stable Device ID and exact rotation challenge",
+    "24-hour transition with existing trusted-device allowlist and no bypass when old key is unavailable",
+    "Commit-time new-key persistence, session revocation and critical-grant reapproval behavior",
+    "Regression and failure-injection tests for replay, wrong key, wrong device, expiry, cancellation and commit rollback"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-device-key-rotation-core-lite-018.json",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_e2e.py"
+  ],
+  "acceptance_criteria": [
+    "Only an already trusted Device ID can begin planned rotation; no new identity or Device ID is created.",
+    "Rotation is bound to the exact Device ID, old-key fingerprint, proposed new-key fingerprint, Owner session and current Core Lite policy revision.",
+    "Both old and proposed new Ed25519 keys must prove possession over a server-issued, one-use challenge; never accept client-supplied identity or caller-selected transition state as proof.",
+    "Use the Owner-approved 24-hour transition window and existing trusted-device allowlist; pending rotation cannot widen the allowlist or alter other devices.",
+    "Commit is permitted only after the new public key is durably written in the same Core Lite transaction that finalizes rotation; preserve the old key until that commit succeeds.",
+    "At commit, revoke sessions bound to the old key and require reapproval of critical grants; preserve other existing grants as specified by the Owner policy.",
+    "Missing, expired, replayed, misbound or invalid proof produces no state effect and no success receipt.",
+    "Lost or compromised old-key path remains fail-closed; no recovery-key, email, support or alternate-device bypass is invented.",
+    "Use SQLite only as the existing Core Lite dev/test harness candidate; do not claim production persistence, cross-instance atomicity, authority epoch, fencing or transaction guarantees.",
+    "No PostgreSQL, production authority, Android/Desktop UI, Android TLS, Android Ed25519 anomaly, workflow, branch protection, required-ci, P0/P1/P2, CANDIDATE, GAP_CODE, RRS, Voice, Android/Windows build or 047/042 changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-device-key-rotation-core-lite-018.json",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_e2e.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-desktop/**",
+    "apps/android/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Owner-approved planned rotation policy: stable Device ID; old-key plus new-key proof; 24-hour transition; revoke sessions at commit; preserve grants except critical grants require reapproval.",
+    "Owner-approved Option A: existing trusted devices only in the rotation allowlist; commit boundary only after new key is persisted."
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/architecture/contracts/glf-041-step-up-action-matrix-v0.2.md"
+  ],
+  "required_checks": [
+    "python -m unittest apps.mother-core.tests.test_identity_e2e",
+    "Mother Core unit tests",
+    "PR Gate",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-device-key-rotation-core-lite-018-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reuse existing trusted_devices, device_sessions, device challenge signing conventions, IdentityStore transaction discipline and current policy revision checks.",
+      "Do not reinterpret bearer-token renewal as public-key rotation; the current source inventory confirms no in-place public-key replacement path."
+    ],
+    "platform_api_review": [
+      "Core Lite Python 3.12 and SQLite only; no Android/Desktop client changes."
+    ],
+    "approved_dependency_review": [
+      "No new dependencies; use existing cryptography Ed25519 primitives."
+    ],
+    "external_candidates": [],
+    "decision": "adapt",
+    "selected_component": "Existing Core Lite IdentityStore and Ed25519 verification primitives",
+    "integration_boundary": "One trusted Device identity in Core Lite only; no production authority or cross-instance guarantee.",
+    "rationale": "Implement only the Owner-approved planned old-key/new-key rotation path. The missing-old-key case remains fail-closed, and the runtime commit boundary is limited to the existing local SQLite harness.",
+    "migration_exit": "The migration and rotation state/API can be reverted in a Core Lite dev/test database; no production data migration is claimed."
+  }
+}
