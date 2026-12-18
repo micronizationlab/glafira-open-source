@@ -89,6 +89,6 @@
     "selected_component": "Existing IdentityStore revoke, pairing, approval and device-session issuance paths",
     "integration_boundary": "Test-only addition in apps/mother-core/tests/test_identity_api.py; no runtime source changes.",
     "rationale": "The Owner-selected Option A policy uses existing revoke and normal enrollment flows. A focused regression test can prove the no-transfer boundary without adding a new identity mechanism or changing the unresolved planned-rotation grant classification.",
-    "reviewed_at": "2026-12-18T02:05:00Z"
+    "reviewed_at": "2026-12-18T01:42:00Z"
   }
 }
