@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-transition-contract-suite-v02-017",
+  "title": "Update GLAFIRA 041 identity transition contract with accepted Owner decisions",
+  "module": "glafira-041-identity-transition-contract",
+  "goal": "Prepare a documentation-only v0.2 of the 47-transition identity contract, incorporating Owner-accepted key-rotation, lost-key recovery and critical-grant policy decisions while preserving all unresolved mechanism and authority boundaries.",
+  "inputs": [
+    "Accepted Step 2 identity table/function mapping; commit 8bb2f2853df9822ac91500f7465d692ab7ee7aa9",
+    "v0.1 identity transition contract draft on docs/identity-transition-suite-v0.1",
+    "PR #1128 Owner-accepted critical Device grant classification",
+    "PR #1142 Owner-accepted lost-old-key Option A",
+    "Accepted Device key-rotation policy evidence"
+  ],
+  "outputs": [
+    "Identity transition contract suite v0.2 draft with owner decisions, open questions and DeepSeek gate reconciled"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-transition-contract-suite-v02-017.json",
+    "docs/architecture/contracts/identity-transition-contract-suite-v0.2.md"
+  ],
+  "acceptance_criteria": [
+    "Preserve the 47 existing stable transition IDs and the full authorization, evidence, transaction, race, failure, audit, invariant and validation matrices; do not invent runtime mechanisms.",
+    "Record Owner-accepted planned same-identity Device key rotation policy: stable Device ID, old-key and new-key proof, 24-hour transition, old key remains active until commit, sessions revoked at commit, eligible grants preserved and critical grants reapproved.",
+    "Record Owner-accepted lost-old-key Option A: abort planned rotation, use existing Device revoke proof unchanged, then normal pairing and Owner approval for a new Device ID; no session or grant transfer.",
+    "Record Owner-accepted grant classification from PR #1128: device:operations:write CRITICAL; device:projects:read NON-CRITICAL read-only; device:session:self BASELINE; unknown/future scopes fail closed.",
+    "Distinguish the accepted 24-hour key-rotation transition from the separate 24-hour Owner recovery-delay candidate; the 7-day absolute Session expiry remains a candidate pending Owner confirmation.",
+    "Update OQ-041-010 to show accepted policy but unresolved implementation mechanisms; preserve all remaining UNKNOWN / NEEDS_OWNER_DECISION items.",
+    "Keep ADR-049 versus ADR-0049 mismatch unresolved and explicit.",
+    "DeepSeek control review remains NOT_PERFORMED and is explicitly deferred until all source downloads, nested dependency/license checks, component integrations, duplicate checks and Android/Desktop/Tauri/Mother Core compatibility checks are complete.",
+    "No PR or implementation approval is implied by this draft.",
+    "Documentation-only: no code, tests, migrations, API, schema, adapter, persistence, database, PostgreSQL, authority epoch, fencing, dependency, CI or GLUE_PACK changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-transition-contract-suite-v02-017.json",
+    "docs/architecture/contracts/identity-transition-contract-suite-v0.2.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "migrations/**",
+    "schemas/**",
+    ".github/workflows/**",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "*.lock",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Step 2 mapping accepted; documentation-only boundary",
+    "PR #1128 merged: critical grant classification accepted",
+    "PR #1142 merged: lost-old-key Option A accepted",
+    "Accepted planned Device key-rotation policy"
+  ],
+  "spec_refs": [
+    "docs/architecture/contracts/identity-transition-contract-suite-v0.1.md",
+    "Issue #1101",
+    "PR #1128",
+    "PR #1142",
+    "docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-transition-contract-suite-v02-017-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reuses the existing v0.1 transition contract and accepted Step 2 table/function mapping.",
+      "Incorporates already merged Owner decisions; no new permission model or recovery mechanism is selected."
+    ],
+    "platform_api_review": [
+      "No platform API changes."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Documentation-only architecture contract; no implementation or PR until DeepSeek review after source integration is complete.",
+    "rationale": "The task reconciles contract text with accepted Owner decisions while preserving unknown persistence, authority, clock, notification, challenge and proof mechanisms.",
+    "reviewed_at": "2026-12-18T00:00:00Z"
+  }
+}
