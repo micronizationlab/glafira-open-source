@@ -1,5 +1,4 @@
 name: Tauri current plugin source-cache acquisition
-
 on:
   pull_request:
     branches: [main]
@@ -20,14 +19,29 @@ permissions:
   contents: read
 
 concurrency:
-  group: tauri-current-plugin-source-cache-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  workflow-entrypoint:
+    name: workflow-entrypoint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm workflow is executable
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          test -n "$EVENT_NAME"
+          test -n "$REF"
+          echo "WORKFLOW_ENTRYPOINT_OK"
+
   tests:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     name: current-plugin-selection-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -37,7 +51,7 @@ jobs:
         run: python -m unittest scripts.tests.test_tauri_plugin_source_selection -v
 
   acquire:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     name: acquire-three-current-official-tauri-plugins
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -48,7 +62,10 @@ jobs:
         env:
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
         run: |
-          test -n "$GLAFIRA_APPROVED_HTTPS_PROXY"
+          if [[ -z "$GLAFIRA_APPROVED_HTTPS_PROXY" ]]; then
+            echo "::error::Required repository secret GLAFIRA_APPROVED_HTTPS_PROXY is empty; stopping before checkout."
+            exit 1
+          fi
           python - <<'PY'
           import os
           from urllib.parse import urlsplit
@@ -57,35 +74,27 @@ jobs:
           PY
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ github.sha }}
+          ref: "${{ github.sha }}"
         env:
           HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           NO_PROXY: ""
-          no_proxy: ""
       - name: Install pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.100.1
         env:
           HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           NO_PROXY: ""
-          no_proxy: ""
       - name: Install pinned Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         env:
           HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           NO_PROXY: ""
-          no_proxy: ""
         with:
           node-version: "22.12.0"
       - name: Install pinned Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         env:
           HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           NO_PROXY: ""
-          no_proxy: ""
         with:
           python-version: "3.12.16"
       - name: Resolve and download only the three selected Cargo plugin sources
@@ -93,9 +102,7 @@ jobs:
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
           HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           NO_PROXY: ""
-          no_proxy: ""
         working-directory: experiments/tauri-plugin-catalog
         shell: bash
         run: |
@@ -109,9 +116,7 @@ jobs:
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
           HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           NO_PROXY: ""
-          no_proxy: ""
         working-directory: experiments/tauri-plugin-catalog
         shell: bash
         run: |

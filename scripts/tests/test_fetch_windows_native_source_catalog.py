@@ -213,12 +213,12 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
     def test_acquisition_runs_only_on_trusted_main_push_or_manual_dispatch(self):
         workflow = Path(".github/workflows/windows-native-source-catalog.yml").read_text(encoding="utf-8")
         self.assertNotIn("pull_request_target", workflow)
-        self.assertIn("if: github.event_name == 'pull_request'", workflow)
-        self.assertIn("github.event_name == 'push'", workflow)
+        self.assertIn("if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'", workflow)
+        self.assertIn("branches: [main]", workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0])
         self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
         self.assertIn("ref: refs/heads/main", workflow)
-        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 2)
+        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 3)
         tests_job = workflow.split("  tests:", 1)[1].split("  acquire:", 1)[0]
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         acquire_job = workflow.split("  acquire:", 1)[1]

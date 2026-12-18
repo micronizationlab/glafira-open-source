@@ -175,6 +175,8 @@ GLAFIRA самостоятельно сливает PR, когда одновр�
 
 ## Stage 1 CI policy
 
+- Within any single workflow/job/step `env:` mapping, environment-variable names must be unique case-insensitively. Never declare pairs such as `HTTPS_PROXY`/`https_proxy`, `HTTP_PROXY`/`http_proxy`, `NO_PROXY`/`no_proxy`, or `ALL_PROXY`/`all_proxy` in the same mapping; choose one spelling consistently.
+
 - Pull requests use `.github/workflows/pr-gate.yml` and first classify the exact changed paths with `scripts/classify_ci_scope.py`. The classifier is fail-closed: an empty diff, unknown path, classification error, or unrecognized shared change selects the complete Fast CI matrix. A failed classifier fails `required-ci`; it must never silently skip checks.
 - Documentation-only changes (Markdown and `docs/**`) do not run Android, Core Lite, or Windows Desktop builds. They run `git diff --check`; architecture documentation runs the architecture-contract validator; design-token/asset documentation runs the relevant design or provenance validator. Root governance documents such as `AGENTS.md` do not trigger application builds.
 - Component routing is mandatory:
