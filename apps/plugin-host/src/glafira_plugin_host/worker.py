@@ -90,10 +90,12 @@ def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments:
             process.wait()
             raise WorkerError("plugin worker timed out") from error
         finally:
-            reader.join(timeout=1.0)
+            # On POSIX, always kill the process group: the direct worker may
+            # have exited successfully while a descendant is still running.
+            _kill_worker_tree(process)
             if process.poll() is None:
-                _kill_worker_tree(process)
                 process.wait()
+            reader.join(timeout=1.0)
         if overflow.is_set():
             raise WorkerError("plugin worker response exceeds the size limit")
         if reader.is_alive():
