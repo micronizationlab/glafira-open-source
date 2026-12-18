@@ -1,0 +1,11 @@
+name: 00-canary
+on:
+  pull_request:
+    branches: [main]
+  push:
+  workflow_dispatch:
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo CANARY_OK
