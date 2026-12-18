@@ -11,7 +11,6 @@ on:
       - "docs/evidence/androidx-source-jars-2026-12-18.md"
       - ".github/workflows/androidx-source-jars.yml"
   push:
-    branches: [main]
     paths:
       - ".autonomy/tasks/active/androidx-current-source-jars-1143.json"
       - "experiments/androidx-source-jars/**"
