@@ -218,15 +218,18 @@ class OwnerMemoryApiTests(unittest.TestCase):
             headers=self.headers(self.owner_token),
             json={"expected_version": 4, "confirmation": "PERMANENTLY PURGE"},
         )
-        self.assertEqual(purged.status_code, 200, purged.text)
-        self.assertEqual(purged.json()["status"], "permanently_purged")
+        self.assertEqual(purged.status_code, 403, purged.text)
         self.assertEqual(
-            self.client.get(
-                f"/owner/v1/memory/{memory_id}/versions",
-                headers=self.headers(self.owner_token),
-            ).status_code,
-            404,
+            purged.json()["detail"],
+            {"code": "R3_SECOND_FACTOR_UNAVAILABLE"},
         )
+        self.assertEqual(purged.headers["cache-control"], "no-store")
+        versions_after_denied_purge = self.client.get(
+            f"/owner/v1/memory/{memory_id}/versions",
+            headers=self.headers(self.owner_token),
+        )
+        self.assertEqual(versions_after_denied_purge.status_code, 200)
+        self.assertTrue(versions_after_denied_purge.json()["items"])
 
     def test_stale_version_unknown_fields_and_bounds_are_rejected(self) -> None:
         created = self.create(token=self.owner_token)
