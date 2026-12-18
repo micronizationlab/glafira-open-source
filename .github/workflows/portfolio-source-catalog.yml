@@ -6,6 +6,12 @@ on:
       - "experiments/portfolio-source-catalog/**"
       - "scripts/fetch_portfolio_source_catalog.py"
       - ".github/workflows/portfolio-source-catalog.yml"
+  push:
+    branches: [main]
+    paths:
+      - "experiments/portfolio-source-catalog/**"
+      - "scripts/fetch_portfolio_source_catalog.py"
+      - ".github/workflows/portfolio-source-catalog.yml"
   workflow_dispatch:
 
 permissions:
