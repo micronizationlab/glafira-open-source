@@ -763,7 +763,6 @@ def acquire_one(candidate: dict[str, Any], output: Path, token: str) -> dict[str
                 license_expression = parse_cargo_license_expression(manifest_text)
             except ValueError as error:
                 raise ValueError(f"{source_id}: {error}") from error
-            license_expression = match.group(1)
             license_data = {"spdx_id": None, "name": license_expression}
     except Exception:
         archive_path.unlink(missing_ok=True)
