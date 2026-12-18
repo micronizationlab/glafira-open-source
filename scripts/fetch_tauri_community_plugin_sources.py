@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -22,6 +23,9 @@ from typing import Any
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_METADATA_FILE = 1024 * 1024
 MAX_METADATA_FILES = 200
+MAX_LICENSE_FILES = 100
+MAX_SCANNED_MEMBERS = 10000
+MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
 COMMAND_TIMEOUT_SECONDS = 600
 USER_AGENT = "GLAFIRA-source-acquisition/1.0"
 LICENSE_PREFIXES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "PATENTS")
@@ -97,6 +101,29 @@ def metadata_kind(path: PurePosixPath) -> str | None:
     return None
 
 
+class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Reject redirects that could forward an authenticated API request off-origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        old_origin = (old.scheme.lower(), (old.hostname or "").lower(), old.port or 443)
+        new_origin = (new.scheme.lower(), (new.hostname or "").lower(), new.port or 443)
+        if old_origin != new_origin:
+            raise urllib.error.HTTPError(newurl, code, "cross-origin redirect rejected", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def build_source_opener() -> urllib.request.OpenerDirector:
+    proxy_url = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+    if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy_url:
+        raise RuntimeError("approved HTTPS proxy is required but not configured")
+    handlers: list[Any] = [SameOriginRedirectHandler()]
+    if proxy_url:
+        handlers.insert(0, urllib.request.ProxyHandler({"https": proxy_url}))
+    return urllib.request.build_opener(*handlers)
+
+
 def _run_git(args: list[str], cwd: Path | None, env: dict[str, str]) -> str:
     result = subprocess.run(
         ["git", *args], cwd=cwd, env=env, check=True,
@@ -118,7 +145,7 @@ def github_metadata(remote_url: str, token: str | None) -> dict[str, Any]:
         headers={"Accept": "application/vnd.github+json", "User-Agent": USER_AGENT, **({"Authorization": f"Bearer {token}"} if token else {})},
     )
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with build_source_opener().open(request, timeout=30) as response:
             payload = json.load(response)
         license_data = payload.get("license") or {}
         return {
@@ -137,19 +164,29 @@ def github_metadata(remote_url: str, token: str | None) -> dict[str, Any]:
 def extract_metadata(archive_path: Path, destination: Path) -> dict[str, list[str]]:
     extracted = {"license": [], "manifest": [], "readme": []}
     count = 0
+    scanned = 0
+    uncompressed_bytes = 0
     destination.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive_path, "r:") as archive:
         for member in archive:
+            scanned += 1
+            uncompressed_bytes += max(0, member.size)
+            if scanned > MAX_SCANNED_MEMBERS:
+                raise ValueError("archive exceeds metadata member scan limit")
+            if uncompressed_bytes > MAX_UNCOMPRESSED_BYTES:
+                raise ValueError("archive exceeds metadata decompression scan limit")
             if not member.isfile() or member.size > MAX_METADATA_FILE:
                 continue
             parts = PurePosixPath(member.name).parts
-            if len(parts) < 2:
+            if len(parts) < 2 or PurePosixPath(member.name).is_absolute() or ".." in parts or "\\" in member.name:
                 continue
             relative = PurePosixPath(*parts[1:])
-            if relative.is_absolute() or ".." in relative.parts:
-                continue
             kind = metadata_kind(relative)
-            if not kind or count >= MAX_METADATA_FILES:
+            if not kind:
+                continue
+            if kind == "license" and len(extracted["license"]) >= MAX_LICENSE_FILES:
+                continue
+            if kind != "license" and count >= MAX_METADATA_FILES:
                 continue
             source = archive.extractfile(member)
             if source is None:
@@ -196,39 +233,55 @@ def acquire_repository(remote_url: str, output: Path, token: str | None) -> dict
             commit_sha = _run_git(["rev-parse", "FETCH_HEAD^{commit}"], git_dir, env).strip().lower()
             if commit_sha != advertised_sha:
                 raise RuntimeError("default branch moved during acquisition; exact advertised commit could not be fetched")
-        proc = subprocess.Popen(
-            ["git", "archive", "--format=tar", "--prefix=repository/", commit_sha],
-            cwd=git_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        )
-        digest = hashlib.sha256()
-        total = 0
+        # git archive applies export-ignore/export-subst from tracked .gitattributes.
+        # Refuse such trees rather than recording a digest for a non-exact snapshot.
+        tracked_paths = _run_git(["ls-tree", "-r", "--name-only", commit_sha], git_dir, env).splitlines()
+        for tracked_path in tracked_paths:
+            if PurePosixPath(tracked_path).name == ".gitattributes":
+                attributes = _run_git(["show", f"{commit_sha}:{tracked_path}"], git_dir, env)
+                if re.search(r"(?m)^\s*[^#\n]*\bexport-(?:ignore|subst)\b", attributes):
+                    raise RuntimeError(
+                        f"refusing non-exact git archive: {tracked_path} contains export-ignore/export-subst"
+                    )
+
         try:
             with archive_path.open("wb") as target:
-                assert proc.stdout is not None
-                while True:
-                    chunk = proc.stdout.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    total += len(chunk)
-                    if total > MAX_ARCHIVE_BYTES:
+                proc = subprocess.Popen(
+                    ["git", "archive", "--format=tar", "--prefix=repository/", commit_sha],
+                    cwd=git_dir, env=env, stdout=target, stderr=subprocess.DEVNULL,
+                )
+                deadline = time.monotonic() + COMMAND_TIMEOUT_SECONDS
+                while proc.poll() is None:
+                    if archive_path.stat().st_size > MAX_ARCHIVE_BYTES:
                         proc.kill()
+                        proc.wait()
                         raise RuntimeError(f"archive exceeds {MAX_ARCHIVE_BYTES} byte safety cap")
+                    if time.monotonic() >= deadline:
+                        proc.kill()
+                        proc.wait()
+                        raise TimeoutError("git archive exceeded command timeout")
+                    time.sleep(0.1)
+                if proc.returncode != 0:
+                    raise RuntimeError(f"git archive failed with exit code {proc.returncode}")
+            total = archive_path.stat().st_size
+            if total > MAX_ARCHIVE_BYTES:
+                raise RuntimeError(f"archive exceeds {MAX_ARCHIVE_BYTES} byte safety cap")
+            digest = hashlib.sha256()
+            with archive_path.open("rb") as source:
+                while chunk := source.read(1024 * 1024):
                     digest.update(chunk)
-                    target.write(chunk)
-            stderr = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
-            code = proc.wait(timeout=COMMAND_TIMEOUT_SECONDS)
-            if code != 0:
-                raise RuntimeError(f"git archive failed: {stderr[-500:]}")
         except Exception:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
             archive_path.unlink(missing_ok=True)
             raise
 
     metadata = github_metadata(remote_url, token)
     extracted = extract_metadata(archive_path, metadata_path)
-    license_status = "identified" if metadata.get("license_spdx_id") or extracted["license"] else "UNKNOWN"
+    spdx_id = metadata.get("license_spdx_id")
+    license_state = (
+        "spdx_reported_unreviewed"
+        if isinstance(spdx_id, str) and spdx_id.strip() and spdx_id.upper() != "NOASSERTION"
+        else "license_file_present_unreviewed" if extracted["license"] else "UNKNOWN"
+    )
     return {
         "repository_url": remote_url.removesuffix(".git"),
         "default_branch": default_branch,
@@ -240,7 +293,7 @@ def acquire_repository(remote_url: str, output: Path, token: str | None) -> dict
         "extracted_license_files": extracted["license"],
         "extracted_manifest_files": extracted["manifest"],
         "extracted_readme_files": extracted["readme"],
-        "license_status": license_status,
+        "license_status": license_state,
     }
 
 
@@ -251,6 +304,14 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     token = os.environ.get("GITHUB_TOKEN")
+    proxy_url = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+    if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy_url:
+        raise SystemExit("GLAFIRA_APPROVED_HTTPS_PROXY is required for this task")
+    if proxy_url:
+        os.environ["HTTPS_PROXY"] = proxy_url
+        os.environ["https_proxy"] = proxy_url
+        os.environ["NO_PROXY"] = ""
+        os.environ["no_proxy"] = ""
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
     entries = catalog.get("entries", [])
     if len(entries) != 51:
