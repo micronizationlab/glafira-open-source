@@ -33,7 +33,7 @@ jobs:
         run: python -m unittest scripts/tests/test_fetch_windows_native_source_catalog.py -v
 
   acquire:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    if: ${{ github.ref == 'refs/heads/main' }}
     needs: tests
     runs-on: ubuntu-24.04
     timeout-minutes: 120
