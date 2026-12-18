@@ -2,6 +2,11 @@ name: 00-Debug Tauri Acquisition
 on:
   pull_request:
     branches: [main]
+    paths:
+      - "experiments/tauri-plugin-catalog/**"
+      - "scripts/audit_tauri_plugin_catalog.py"
+      - "scripts/tests/test_tauri_plugin_source_selection.py"
+      - ".github/workflows/tauri-plugin-source-cache.yml"
   workflow_dispatch:
 
 permissions:

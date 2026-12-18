@@ -3,6 +3,14 @@ name: 00-Debug Windows Native Acquisition
 on:
   pull_request:
     branches: [main]
+    paths:
+      - ".autonomy/tasks/active/windows-native-source-catalog-1132.json"
+      - ".autonomy/tasks/active/windows-source-workflow-execution-1135.json"
+      - "experiments/windows-native-source-catalog/**"
+      - "scripts/fetch_windows_native_source_catalog.py"
+      - "scripts/tests/test_fetch_windows_native_source_catalog.py"
+      - "docs/evidence/windows-native-source-catalog-2026-12-18.md"
+      - ".github/workflows/windows-native-source-catalog.yml"
   push:
     branches: [main]
     paths:

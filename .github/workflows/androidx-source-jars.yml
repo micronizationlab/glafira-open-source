@@ -3,6 +3,13 @@ name: 00-Debug AndroidX Acquisition
 on:
   pull_request:
     branches: [main]
+    paths:
+      - ".autonomy/tasks/active/androidx-current-source-jars-1143.json"
+      - "experiments/androidx-source-jars/**"
+      - "scripts/fetch_androidx_source_jars.py"
+      - "scripts/tests/test_fetch_androidx_source_jars.py"
+      - "docs/evidence/androidx-source-jars-2026-12-18.md"
+      - ".github/workflows/androidx-source-jars.yml"
   push:
     branches: [main]
     paths:
