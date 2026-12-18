@@ -66,3 +66,11 @@ jobs:
           path: ${{ runner.temp }}/glafira-oss-sources/
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish compact provenance inventory separately
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-OSS-Source-Portfolio-Inventory
+          path: ${{ runner.temp }}/glafira-oss-sources/inventory.json
+          if-no-files-found: error
+          retention-days: 90
