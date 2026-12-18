@@ -3,12 +3,6 @@ name: Selected OSS runtime source acquisition
 on:
   pull_request:
     branches: [main]
-    paths:
-      - ".autonomy/tasks/active/selected-oss-source-acquisition-1202.json"
-      - "experiments/portfolio-source-catalog/**"
-      - "scripts/fetch_portfolio_source_catalog.py"
-      - "scripts/tests/test_fetch_portfolio_source_catalog.py"
-      - ".github/workflows/portfolio-source-catalog.yml"
   push:
     branches: [main]
     paths:
