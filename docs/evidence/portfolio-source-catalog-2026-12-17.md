@@ -75,7 +75,7 @@ The 54 repositories are discovery candidates across 25 categories, not a set of 
 
 ## Metadata bundle for nested review
 
-The acquisition script now retains up to 160 metadata files per repository, prioritizing root LICENSE/NOTICE files and root/first-level dependency manifests before deep vendored notices. It reports `metadata_file_limit` and `metadata_truncated` per source. The trusted workflow publishes the inventory and extracted `metadata/` tree (license/NOTICE and build/lock manifests) as a metadata-only artifact; complete third-party source archives remain ephemeral. This makes exact nested license and dependency review possible without distributing the 1.79-GB source cache. The new CI run must confirm the metadata artifact and its truncation flags before this output is considered complete.
+The acquisition script now retains up to 400 metadata files per repository, prioritizing root LICENSE/NOTICE files and root/first-level dependency manifests before deep vendored notices. It reports `metadata_file_limit` and `metadata_truncated` per source. The trusted workflow publishes the inventory and extracted `metadata/` tree (license/NOTICE and build/lock manifests) as a metadata-only artifact; complete third-party source archives remain ephemeral. This makes exact nested license and dependency review possible without distributing the 1.79-GB source cache. The new CI run must confirm the metadata artifact and its truncation flags before this output is considered complete.
 
 ## Nested license and dependency scan of metadata artifact 17183877689
 
@@ -99,5 +99,4 @@ Nested license findings:
 
 The nested package-manifest scan also found 166 MIT, 154 Apache-2.0, 30 ISC, 107 n8n Sustainable Use License references, and several package-specific `SEE LICENSE` declarations. A root SPDX value is not enough to approve a monorepo.
 
-Seven repositories hit the initial 160-file metadata cap: JetBrains/koog, androidx/androidx, k2-fsa/sherpa-onnx, n8n-io/n8n, rabbitmq/rabbitmq-server, TanStack/table and ktorio/ktor. The dependency counts above are therefore incomplete for those repositories. The extraction cap is being increased and candidate counts will be recorded before declaring metadata coverage complete.
-
+Seven repositories hit the initial 400-file metadata cap: JetBrains/koog, androidx/androidx, k2-fsa/sherpa-onnx, n8n-io/n8n, rabbitmq/rabbitmq-server, TanStack/table and ktorio/ktor. The dependency counts above are therefore incomplete for those repositories. The extraction cap is being increased and candidate counts will be recorded before declaring metadata coverage complete.
