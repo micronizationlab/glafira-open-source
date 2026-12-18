@@ -390,20 +390,41 @@ def write_source_api_index(output: Path, results: list[dict[str, Any]], errors: 
         })
         for capability, hit in scan.get("capabilities", {}).items():
             record = aggregate.setdefault(
-                capability, {"repositories": [], "symbols": set(), "paths": []}
+                capability,
+                {"repositories": [], "symbols": set(), "paths": [], "path_count": 0, "paths_truncated": False},
             )
             record["repositories"].append(result["repository"])
             record["symbols"].update(hit.get("symbols", []))
+            record["path_count"] += hit.get("path_count", len(hit.get("paths", [])))
+            record["paths_truncated"] = (
+                record["paths_truncated"] or hit.get("paths_truncated", False)
+            )
             for path_value in hit.get("paths", []):
                 if len(record["paths"]) < 100:
                     record["paths"].append({
                         "repository": result["repository"],
                         "path": path_value,
                     })
+                else:
+                    record["paths_truncated"] = True
 
+    analysis_complete = (
+        not errors
+        and all(
+            not result.get("metadata_truncated", True)
+            and not result.get("source_api_index", {}).get("source_scan_truncated", True)
+            and all(
+                not hit.get("paths_truncated", True)
+                for hit in result.get("source_api_index", {}).get("capabilities", {}).values()
+            )
+            for result in results
+        )
+        and len(results) == len(results) + len(errors)
+    )
     report = {
         "schema_version": 1,
         "analysis_kind": "bounded_windows_api_symbol_and_path_index",
+        "analysis_complete": analysis_complete,
         "source_code_excerpts_published": False,
         "source_archives_published": False,
         "catalog_source_count": len(results) + len(errors),
@@ -424,6 +445,8 @@ def write_source_api_index(output: Path, results: list[dict[str, Any]], errors: 
                 "repositories": sorted(record["repositories"]),
                 "symbols": sorted(record["symbols"]),
                 "paths": record["paths"],
+                "path_count": record["path_count"],
+                "paths_truncated": record["paths_truncated"],
             }
             for capability, record in sorted(aggregate.items())
         ],
@@ -446,6 +469,7 @@ def write_source_api_index(output: Path, results: list[dict[str, Any]], errors: 
         "",
         f"- Repositories analyzed: {len(results)}",
         f"- Acquisition failures: {len(errors)}",
+        f"- Analysis complete: {str(analysis_complete).lower()}",
         "",
         "| Capability | Repositories with matches | Symbols |",
         "|---|---:|---|",
