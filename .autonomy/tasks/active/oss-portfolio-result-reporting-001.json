@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "oss-portfolio-result-reporting-001",
+  "title": "OSS portfolio — report per-repository acquisition outcomes in workflow logs",
+  "module": "oss-source-acquisition",
+  "goal": "Make the existing source-portfolio acquisition workflow expose the exact repository names and bounded error/status for sources that were not downloaded, without changing download behavior, catalog contents, limits, proxy policy or artifact format.",
+  "inputs": [
+    "Merged PR #1196 and successful Actions run 50252768595",
+    "Actions artifact GLAFIRA-OSS-Source-Portfolio, artifact ID 17206959375",
+    "Current scripts/acquire_oss_source_portfolio.py and .github/workflows/oss-source-portfolio.yml"
+  ],
+  "outputs": [
+    "A final bounded JSON summary in the acquisition job log that includes source_count, downloaded_count, total_downloaded_bytes and exact not_downloaded repository/status/error records."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/oss-portfolio-result-reporting-001.json",
+    "scripts/acquire_oss_source_portfolio.py"
+  ],
+  "acceptance_criteria": [
+    "The acquisition loop emits one final machine-readable JSON summary containing the exact repositories whose status is not downloaded, their status and bounded error text.",
+    "The summary does not contain GITHUB_TOKEN, proxy URLs, credentials or other secret values.",
+    "The inventory.json artifact schema and source archive bytes are unchanged.",
+    "No download behavior, catalog entries, archive limits, total cap, timeouts or proxy policy changes.",
+    "Script syntax and existing catalog validation pass.",
+    "No source is built, installed, executed or integrated."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/oss-portfolio-result-reporting-001.json",
+    "scripts/acquire_oss_source_portfolio.py"
+  ],
+  "forbidden_paths": [
+    ".github/workflows/**",
+    "experiments/**",
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**",
+    "RRS/**",
+    "Voice/**",
+    "docs/sbom/**",
+    "docs/licenses/**",
+    "docs/dependencies/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "dependencies": [
+    "PR #1196"
+  ],
+  "spec_refs": [
+    "PR #1196",
+    "scripts/acquire_oss_source_portfolio.py",
+    ".github/workflows/oss-source-portfolio.yml"
+  ],
+  "required_checks": [
+    "python -m py_compile scripts/acquire_oss_source_portfolio.py",
+    "OSS source portfolio acquisition workflow validation",
+    "PR Gate",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "oss-portfolio-result-reporting-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "The existing inventory.json already stores per-repository status/error details; the successful run log prints only aggregate counts.",
+      "Downloading the 2.6 GB artifact through the available connector failed, so the one failed/oversized repository cannot currently be identified from the artifact contents.",
+      "A final bounded JSON log summary reuses the existing in-memory results and does not change acquisition or artifact contents."
+    ],
+    "platform_api_review": [
+      "Only local stdout reporting changes; no API endpoint or workflow trigger changes."
+    ],
+    "approved_dependency_review": [
+      "No dependency or lockfile changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing acquisition results and inventory rows",
+    "integration_boundary": "One script output statement and its active task contract; no catalog, workflow or runtime integration changes.",
+    "rationale": "Expose already-collected per-source failures in Actions logs so the Owner can identify and resolve the one missing archive without downloading or parsing the full multi-gigabyte artifact.",
+    "reviewed_at": "2026-12-18T08:18:00Z"
+  }
+}
