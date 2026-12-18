@@ -37,7 +37,6 @@ class ObservabilityRedactionTests(unittest.TestCase):
         self.assertNotIn("custom_unknown", result)
 
     def test_request_span_logs_only_allowlisted_metadata_locally(self) -> None:
-        configure_observability()
         sent: list[dict[str, Any]] = []
         scope = {
             "type": "http",
@@ -63,6 +62,7 @@ class ObservabilityRedactionTests(unittest.TestCase):
 
         stderr = io.StringIO()
         with redirect_stderr(stderr):
+            configure_observability()
             asyncio.run(RequestContextMiddleware(downstream)(scope, None, capture))
 
         self.assertEqual(len(sent), 2)
@@ -86,7 +86,6 @@ class ObservabilityRedactionTests(unittest.TestCase):
             self.assertNotIn(forbidden, output[0])
 
     def test_non_http_scope_does_not_create_a_request_span(self) -> None:
-        configure_observability()
         observed: list[str] = []
 
         async def downstream(scope, receive, send) -> None:
