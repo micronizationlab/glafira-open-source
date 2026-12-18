@@ -43,4 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: "${{ github.sha }}"
+          ref: refs/heads/main
+        env:
+          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          NO_PROXY: ""
+          no_proxy: ""
