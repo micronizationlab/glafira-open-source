@@ -218,8 +218,8 @@ jobs:
             apps/android/gradle/dependency-metadata.sha256 \
             apps/android/gradle/verification-metadata.xml
           expected="apps/android/app/gradle.lockfile
-apps/android/gradle/dependency-metadata.sha256
-apps/android/gradle/verification-metadata.xml"
+          apps/android/gradle/dependency-metadata.sha256
+          apps/android/gradle/verification-metadata.xml"
           actual="$(git diff --cached --name-only | sort)"
           test "$actual" = "$expected"
           if git diff --cached --quiet; then
