@@ -65,3 +65,8 @@ This is a **first wave**, not an exhaustive candidate census. Workstreams 00–1
 - [Cedar](https://github.com/cedar-policy/cedar) · [OpenFGA](https://github.com/openfga/openfga)
 - [Electric](https://github.com/electric-sql/electric) · [PowerSync Service license](https://github.com/powersync-ja/powersync-service/blob/main/service/LICENSE)
 - [Apache Tika](https://github.com/apache/tika) · [Moonshine Voice](https://github.com/moonshine-ai/moonshine) · [TigerBeetle](https://github.com/tigerbeetle/tigerbeetle)
+
+
+## Trusted-main acquisition scheduling correction
+
+PR #1235 merged the four exact pinned source selections. Its first post-merge workflow run (#50294048366) failed with zero jobs; therefore no source archive was acquired. A separate workflow-only correction now uses an explicit GitHub expression for main pushes and manual dispatch on main. PRs remain test-only and receive no proxy secret. Archive acquisition is still unverified until a successful trusted-main run and inventory artifact are inspected.
