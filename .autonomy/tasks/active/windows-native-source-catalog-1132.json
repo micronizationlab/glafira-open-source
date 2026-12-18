@@ -21,8 +21,7 @@
     "scripts/fetch_windows_native_source_catalog.py",
     "scripts/tests/test_fetch_windows_native_source_catalog.py",
     ".github/workflows/windows-native-source-catalog.yml",
-    "docs/evidence/windows-native-source-catalog-2026-12-18.md",
-    "docs/dependencies/GLUE_PACK_MVP.md"
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md"
   ],
   "acceptance_criteria": [
     "Resolve the default branch and exact commit SHA for all six public repositories.",
@@ -42,8 +41,7 @@
     "scripts/fetch_windows_native_source_catalog.py",
     "scripts/tests/test_fetch_windows_native_source_catalog.py",
     ".github/workflows/windows-native-source-catalog.yml",
-    "docs/evidence/windows-native-source-catalog-2026-12-18.md",
-    "docs/dependencies/GLUE_PACK_MVP.md"
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md"
   ],
   "forbidden_paths": [
     "apps/**",
