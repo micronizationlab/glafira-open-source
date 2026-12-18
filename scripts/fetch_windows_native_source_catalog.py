@@ -370,6 +370,11 @@ def main() -> int:
     if len(set(identities)) != len(identities):
         raise SystemExit("catalog contains duplicate repositories")
     args.output.mkdir(parents=True, exist_ok=True)
+    # A rerun must never publish leftovers from an earlier partial acquisition.
+    for stale in (args.output / "sources", args.output / "metadata"):
+        if stale.exists():
+            shutil.rmtree(stale)
+    (args.output / "inventory.json").unlink(missing_ok=True)
     results: list[dict[str, Any]] = []
     errors: list[str] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(args.workers, 3))) as pool:
@@ -394,9 +399,12 @@ def main() -> int:
         "errors": sorted(errors),
         "license_policy": "SPDX metadata and license files are unreviewed evidence, not approval.",
     }
-    (args.output / "inventory.json").write_text(
+    inventory_path = args.output / "inventory.json"
+    temporary_inventory = args.output / ".inventory.json.tmp"
+    temporary_inventory.write_text(
         json.dumps(inventory, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
+    os.replace(temporary_inventory, inventory_path)
     if errors:
         raise SystemExit(f"{len(errors)} source acquisitions failed; see inventory.json")
     return 0
