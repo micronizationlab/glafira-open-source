@@ -1,0 +1,115 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "desktop-tauri-single-instance-plugin-20261218",
+  "title": "Integrate official Tauri single-instance native plugin",
+  "module": "desktop-tauri-native-plugin",
+  "goal": "Integrate the official Tauri v2 single-instance plugin into Mother Desktop at its immutable upstream release version. Register only the native Rust plugin; do not enable WebView capabilities or deep-link handling. Preserve the authenticated server-authoritative Mother Core and Bridge boundary.",
+  "inputs": [
+    "AGENTS.md",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/src-tauri/capabilities/default.json",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "Official Tauri plugins-workspace release single-instance-v2.5.5 at commit 128190689dbe59b59d344e01bf07b00862aa3791"
+  ],
+  "outputs": [
+    "Exact-pinned tauri-plugin-single-instance 2.5.5 Cargo dependency",
+    "Native Tauri Builder registration with inert callback; no argv/cwd forwarding",
+    "Source catalog selection and focused regression tests",
+    "Upstream license and provenance record"
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-tauri-single-instance-plugin-20261218.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/README.md",
+    "scripts/tests/test_tauri_plugin_source_selection.py",
+    "scripts/tests/test_tauri_community_catalog_research_only.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-desktop/src-tauri/capabilities/**",
+    "apps/mother-desktop/src/**",
+    "apps/mother-core/**",
+    "apps/android/**",
+    "docs/ws17/**",
+    "docs/products/micronization/**",
+    ".github/workflows/**",
+    "Cargo.lock"
+  ],
+  "acceptance_criteria": [
+    "Cargo dependency is pinned exactly to =2.5.5.",
+    "The plugin is registered in the native Tauri Builder with a no-op callback.",
+    "No capability or permission is added.",
+    "Source selection tests include the exact new dependency and registration.",
+    "License metadata is recorded with upstream release and immutable commit.",
+    "Required CI, DCO, policy and native Tauri build pass."
+  ],
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Reviewed existing Mother Desktop native Builder registration and exact-pinned Tauri plugin dependencies.",
+      "Reviewed existing Windows semaphore process-supervision code; it does not provide a cross-platform application-instance guard."
+    ],
+    "platform_api_review": [
+      "Reviewed official Tauri v2 single-instance plugin release metadata and manifest at immutable commit 128190689dbe59b59d344e01bf07b00862aa3791.",
+      "Plugin supports Windows, Linux and macOS; optional deep-link integration is not enabled."
+    ],
+    "approved_dependency_review": [
+      "Reviewed current selected Tauri plugin dependencies and source catalog; no selected runtime dependency provides equivalent application-instance guarding."
+    ],
+    "external_candidates": [
+      {
+        "name": "tauri-plugin-single-instance",
+        "upstream": "https://github.com/tauri-apps/plugins-workspace/tree/128190689dbe59b59d344e01bf07b00862aa3791/plugins/single-instance",
+        "version": "2.5.5",
+        "evidence": "Official release tag single-instance-v2.5.5 resolves to immutable commit 128190689dbe59b59d344e01bf07b00862aa3791; upstream Cargo manifest confirms package name and version.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Upstream Cargo workspace metadata declares MIT OR Apache-2.0; shared pinned workspace license texts are already archived in docs/licenses/upstream.",
+        "maintenance_security": "Official tauri-apps/plugins-workspace release; optional deep-link and semver features remain disabled.",
+        "platform_compatibility": "Upstream manifest declares full support for Windows, Linux and macOS; no Android or iOS support.",
+        "resource_impact": "Small native process-instance guard; no external service or model runtime.",
+        "architecture_data_boundary_fit": "Native Builder registration only; callback ignores argv and cwd; no WebView capability or Mother Core access.",
+        "integration_effort": "One exact-pinned Cargo dependency, one native registration, source catalog and focused regression tests.",
+        "migration_exit": "Remove the exact dependency and Builder registration; no persisted data format or protocol migration."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "tauri-plugin-single-instance 2.5.5",
+    "integration_boundary": "Mother Desktop native Tauri Builder only; no WebView commands or capabilities, no command-line forwarding, no deep-link support.",
+    "rationale": "The existing Windows semaphore protects Core supervisor lifecycle but does not provide a cross-platform single-instance guard for the Tauri application. The official plugin closes that narrow gap without changing Mother Core authority or exposing additional UI permissions.",
+    "reviewed_at": "2026-12-18T21:18:00Z",
+    "reviewed_before_implementation": true
+  },
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-tauri-single-instance-plugin-20261218.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/README.md",
+    "scripts/tests/test_tauri_plugin_source_selection.py",
+    "scripts/tests/test_tauri_community_catalog_research_only.py"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "priority": "P1",
+  "owner": "GLAFIRA",
+  "data_classification": "public",
+  "external_egress": "denied",
+  "required_checks": [
+    "PR Gate",
+    "DCO Check",
+    "Contract Compatibility",
+    "Tauri native build"
+  ],
+  "spec_refs": [
+    "AGENTS.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ]
+}

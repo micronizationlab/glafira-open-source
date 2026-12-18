@@ -195,6 +195,12 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - The token push is restricted to the validated PR head branch; the workflow cannot write to `main`. Required checks must run on the promoted SHA.
 - This is CI supply-chain plumbing only; it has no Mother Core, application runtime, user-data or plugin capability access.
 
+## 14.2 Official Tauri single-instance native plugin
+
+| Component | Upstream / exact version | License / platform | Boundary and decision |
+|---|---|---|---|
+| tauri-plugin-single-instance 2.5.5 | [Immutable upstream release](https://github.com/tauri-apps/plugins-workspace/tree/128190689dbe59b59d344e01bf07b00862aa3791/plugins/single-instance) | MIT OR Apache-2.0; Windows, Linux, macOS. | Selected for native process-instance guarding. Callback intentionally ignores command-line arguments and working directory; optional deep-link support is disabled; no WebView capability is granted. |
+
 ## 14.3 Official Tauri opener native plugin
 
 | Component | Upstream / exact version | License / platform | Boundary and decision |
