@@ -932,3 +932,58 @@ Production Audit/Notifications durability and delivery, Android TLS pin/hostname
 - No API, schema, recovery factor, secret, persistence mechanism, authority topology, database, epoch, fencing or multi-instance decision is authorized. Do not choose PostgreSQL.
 
 **Current effect:** OQ-041-010 Owner choice = RESOLVED_BY_OWNER (A); Device rotation implementation = OPEN; GLAFIRA 041 = INCOMPLETE; DeepSeek review = NOT_PERFORMED; 047 and 042 remain paused.
+
+
+## 35. Controlling evidence delta — after PRs #1118, #1126, #1129 and #1140 (2026-12-18)
+
+This section reconciles the latest merged evidence and current open decision packets. It does not promote a proposal into an Owner decision or a Core Lite result into production approval.
+
+### 35.1 Confirmed merged work
+
+- **PR #1118 — lost-old-key Option A:** the Owner policy choice is accepted. If the old key is lost, inaccessible or suspected compromised, abort planned rotation; use the unchanged `device.revoke` proof if revocation is authorized; then use normal pairing and Owner approval to create a new Device ID. No sessions, grants or aliases transfer automatically. This closes the lost-key exception policy choice only, not the runtime revoke/enrollment or planned-rotation implementation.
+- **PR #1126 — Step-up proposal:** merged evidence file `glf-041-step-up-owner-acceptance-013.md` explicitly states `PROPOSAL ONLY — not accepted by Owner` and `NOT_AUTHORIZED`. Its merged PR title must not be treated as acceptance. No generic step-up implementation is authorized by this packet.
+- **PR #1129 — production authority/persistence options:** merged neutral decision packet. ADR-0010 is recorded there as the Stage 1 PostgreSQL architectural baseline, but the production writer topology, transaction/commit model, fencing/epoch behavior, migration and operational evidence remain open. This packet does not authorize production implementation or a departure from ADR-0010.
+- **PR #1140 — Desktop Store / Window State:** merged at `7b7f4ce207cc27a0df06f612d0bebae5b179a402`. It adds allowlisted non-sensitive navigation persistence and position/size/maximized window state; it excludes VISIBLE and sensitive identity/authority material. This is Desktop UI integration only and does not close Mother Core identity, session, policy, persistence or production authority OQs. Exact-head required-ci, DCO, Contract Compatibility and Soft CI succeeded. The separate repository-wide OSV scan failed and reported 197 vulnerability records; this is not a green security scan and requires independent triage. The required-ci success does not waive those findings.
+- **PR #1142 — Option A evidence refresh:** open at this snapshot; it repeats the already accepted Option A decision in the evidence/task records. Do not count it as a second policy decision or as runtime evidence.
+
+### 35.2 Device rotation — current exact boundary
+
+- Option A for lost/inaccessible/compromised old keys is **RESOLVED_BY_OWNER** by #1118.
+- The proposed classification in #1128 remains **NOT ACCEPTED**: `device:operations:write` is proposed CRITICAL; `device:projects:read` is proposed NON-CRITICAL; `device:session:self` is baseline. Unknown/future grants are proposed fail-closed. Source inventory is evidence, not Owner acceptance.
+- Planned same-Device-ID key rotation, 24-hour transition, old/new-key proof, session revocation at commit and critical-grant reapproval remain **IMPLEMENTATION_OPEN**. Do not transfer grant state based only on the proposal.
+- The separate lost-key Option A path creates a new Device ID and transfers no grants, regardless of the proposed planned-rotation classification.
+
+### 35.3 Android TLS — current exact boundary
+
+Issue/PR #1127 still lacks the Owner-provided canonical production Bridge hostname, current and backup SPKI SHA-256 pins, overlap duration, key-loss recovery/revocation behavior and approved no-build source-validation path. Do not invent any hostname, pin, certificate, key, overlap period or runtime fallback. No Android pinning implementation change is authorized until those inputs and validation method are supplied.
+
+### 35.4 Other implementation evidence retained
+
+- Concurrent recovery starts are **CLOSED FOR CORE LITE** by #903: first accepted Recovery ID wins, same-ID retry is idempotent, distinct ID conflicts; deterministic competing-start coverage exists. This is not production/multi-instance proof.
+- Core Lite policy revision commit-time enforcement is **CLOSED FOR CORE LITE** by #921; session-family absolute expiry is **CLOSED FOR CORE LITE** by #925. Neither establishes production transaction or cross-instance behavior.
+- Core Lite audit and notification slices recorded in delta 011 remain Core Lite-only. They do not establish production durability, production access enforcement or production delivery infrastructure.
+- Core Lite loopback-only executable isolation remains closed only within its documented boundary by #919/#922.
+- Bridge TLS saga #1058 remains Core Lite filesystem/SQLite evidence only.
+
+### 35.5 Current 041 completion gates
+
+| Gate | Current disposition | What is still needed |
+|---|---|---|
+| Lost-old-key exception | RESOLVED_BY_OWNER | Runtime evidence for existing revoke + normal new-Device enrollment |
+| Planned Device key rotation | IMPLEMENTATION_OPEN | Accepted grant classification, Core Lite implementation and failure/race tests |
+| Critical-grant classification | OWNER_DECISION_REQUIRED | Explicit Owner acceptance/amendment of #1128; source inventory alone is insufficient |
+| Generic Step-up | NOT_AUTHORIZED | Explicit Owner acceptance/amendment of per-action proposal #1126, then separately scoped runtime implementation and tests |
+| Android TLS pinning | OWNER_INPUT_REQUIRED | Canonical hostname, authenticated current/backup SPKI pins, overlap/recovery policy and approved source-validation path |
+| Audit / Notifications | CORE_LITE_IMPLEMENTED / PRODUCTION OPEN | Production authority/persistence and deployment decisions; no production durability claim |
+| Production authority / persistence | OWNER_DECISION_REQUIRED | Confirm ADR-0010 baseline implementation boundary; select writer topology, commit model, and if applicable fencing/epoch and restore/migration guarantees |
+| DeepSeek review | NOT_PERFORMED | No DeepSeek verdict exists; Owner accepted alternate review only |
+| Overall GLAFIRA 041 | **INCOMPLETE** | All applicable OQ/OD gates and evidence must close; no blanket completion claim |
+
+### 35.6 Explicit non-claims
+
+- No PostgreSQL implementation, production database migration, writer topology, epoch, fencing, multi-instance or production transaction model is selected by this delta.
+- No generic Step-up runtime or Device rotation runtime is authorized by the unaccepted #1126/#1128 proposals.
+- No Android pin values or production hostname are inferred.
+- No production durability is inferred from Core Lite tests.
+- PR #899 remains Draft/frozen; 047 and 042 remain paused.
+- GLAFIRA 041 remains **INCOMPLETE**; DeepSeek control review remains **NOT_PERFORMED**.
