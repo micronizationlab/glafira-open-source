@@ -64,12 +64,12 @@ The tiers below are proposals only. A candidate R0/R1 does not waive existing au
 - No generic authority transfer, production fencing, database migration or PostgreSQL choice is included.
 - No Android TLS pin update or Device key rotation implementation is included; their Owner decision packets retain separate gates.
 - No new action is invented for generic permission escalation, policy administration or multi-person approval where no current route exists.
-- `owner.model.generate` is a current Owner-session-protected route and is listed as UNCLASSIFIED pending explicit Owner disposition; no R0–R3 tier or proof factor is assigned.
+- `owner.model.generate` is explicitly OUT OF STEP-UP SCOPE by Owner decision: retain existing Owner-session authentication only; no R0–R3 tier or proof factor is assigned. See §6.
 - Session login, renewal, logout and notification acknowledgement remain their own authentication/session contracts; they are not automatically assigned a generic step-up proof.
 
 ## 5. Owner decision requested
 
-Please accept, reject or amend the proposed tier for each listed action, specify the proof factor and TTL for every R2/R3 action, and explicitly decide whether `owner.model.generate` is in scope for Step-up. Until that action register is accepted, the table remains a planning draft and generic step-up implementation remains blocked.
+Please accept, reject or amend the proposed tier for each remaining listed action and specify the proof factor and TTL for every R2/R3 action. The `owner.model.generate` route is already decided as Owner-session-only and is not part of the pending decision request. Until the remaining action register is accepted, the table remains a planning draft and generic step-up implementation remains blocked.
 
 **Current disposition:** risk model C accepted; action register not accepted; generic step-up runtime NOT_AUTHORIZED; GLAFIRA 041 remains INCOMPLETE.
 
