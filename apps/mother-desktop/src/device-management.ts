@@ -9,6 +9,23 @@ export type Device = {
   shared_read_enabled: boolean;
 };
 
+export type DeviceGrantScope =
+  | "device:projects:read"
+  | "device:operations:write";
+
+export type DeviceGrantStepUpAction =
+  | "device.shared_read"
+  | "device.operations_write";
+
+export function deviceGrantStepUpAction(scope: DeviceGrantScope): DeviceGrantStepUpAction {
+  switch (scope) {
+    case "device:projects:read":
+      return "device.shared_read";
+    case "device:operations:write":
+      return "device.operations_write";
+  }
+}
+
 export type DevicePage = {
   devices: Device[];
   next_cursor?: string | null;
