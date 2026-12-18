@@ -3374,7 +3374,7 @@ class IdentityStore:
         }
 
     def prove_device_key_rotation(
-        self, rotation_id: str, old_signature: str, new_signature: str,
+        self, device_id: str, rotation_id: str, old_signature: str, new_signature: str,
         owner_session_token: str,
     ) -> dict[str, Any]:
         """Consume the server-issued challenge only after both keys prove possession."""
@@ -3390,7 +3390,8 @@ class IdentityStore:
                 (rotation_id,),
             ).fetchone()
             if (
-                rotation is None or rotation["status"] != "pending"
+                rotation is None or rotation["device_id"] != device_id
+                or rotation["status"] != "pending"
                 or rotation["expires_at"] <= now_stamp
                 or rotation["owner_session_token_hash"] != owner_session_hash
             ):
@@ -3425,7 +3426,7 @@ class IdentityStore:
         return {"rotation_id": rotation_id, "device_id": str(rotation["device_id"]), "status": "proofed"}
 
     def commit_device_key_rotation(
-        self, rotation_id: str, owner_session_token: str
+        self, device_id: str, rotation_id: str, owner_session_token: str
     ) -> dict[str, Any]:
         """Atomically persist the new key, revoke old-key sessions and require critical-grant reapproval."""
         if not isinstance(rotation_id, str) or not _DEVICE_CHALLENGE_ID_RE.fullmatch(rotation_id):
@@ -3440,7 +3441,8 @@ class IdentityStore:
                 (rotation_id,),
             ).fetchone()
             if (
-                rotation is None or rotation["status"] != "proofed"
+                rotation is None or rotation["device_id"] != device_id
+                or rotation["status"] != "proofed"
                 or rotation["expires_at"] <= now_stamp
                 or rotation["owner_session_token_hash"] != owner_session_hash
             ):
