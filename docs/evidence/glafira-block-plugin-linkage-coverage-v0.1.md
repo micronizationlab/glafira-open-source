@@ -33,7 +33,7 @@ Catalog counts overlap. In particular, the seven Rust/Wasm candidates may also b
 
 | Component | State | Boundary |
 |---|---|---|
-| Tauri Store / Window State / Updater | Integration work in PR #1100 | Store limited to non-sensitive navigation preference; Window State excludes visibility; workflow changes and exact-head gates still pending. |
+| Tauri Store / Window State / Updater | **Integrated on current main**: Store `2.5.1`, Window State `2.5.1`, Updater `2.14.1`; exact pins in Desktop Cargo manifest/lock and native Builder registration in `main.rs` | Store is limited to the allowlisted active-page preference; Window State persists position/size/maximized only; Updater requires signed versions in `tauri.conf.json`. This is runtime linkage, not proof of release-key provisioning or complete Core Lite updater rollout. |
 | Python MCP host v1 | MERGED (#1056) | Separate process; no Mother Core authority connection. OS sandbox gap remains. |
 | Tauri official/community source caches | Acquisition PRs #1112 and official catalog evidence | Source only; no package installed or capability granted. |
 | Rust/Wasm source candidates | PR #1119 | Source only; no candidate selected. |
