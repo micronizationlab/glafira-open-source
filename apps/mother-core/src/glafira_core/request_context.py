@@ -11,6 +11,7 @@ from typing import Any
 from uuid import uuid4
 
 from structlog.contextvars import bind_contextvars, reset_contextvars
+from opentelemetry.trace import get_current_span
 
 from .observability import get_tracer
 
@@ -42,8 +43,6 @@ class RequestContextMiddleware:
             if message.get("type") == "http.response.start":
                 status_code = message.get("status")
                 if isinstance(status_code, int):
-                    get_tracer().start_as_current_span
-                    from opentelemetry.trace import get_current_span
                     get_current_span().set_attribute("http.response.status_code", status_code)
                 headers = [
                     (name, value)
