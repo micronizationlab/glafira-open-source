@@ -944,4 +944,3 @@ See `docs/evidence/glf-041-residual-reconciliation-014.md`.
 - Audit/Notifications Core Lite slices remain distinct from production durability/delivery. Production authority, persistence, database, transaction, epoch, fencing and multi-instance semantics remain unselected. Do not choose PostgreSQL.
 
 **Current disposition:** GLAFIRA 041 INCOMPLETE; DeepSeek NOT_PERFORMED; 047 and 042 paused.
-
