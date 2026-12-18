@@ -90,7 +90,23 @@
     "approved_dependency_review": [
       "No dependency changes; OkHttp remains selected but not integrated."
     ],
-    "external_candidates": [],
+    "external_candidates": [
+      {
+        "name": "Existing GLAFIRA 041 source and Owner-decision evidence (no external dependency)",
+        "upstream": "https://github.com/micronizationlab/glafira-open-source/tree/main/docs/evidence",
+        "version": "current main snapshot 3fc33e4f",
+        "evidence": "PR #1155 records Owner acceptance of the grant classification; PR #1127 and #1128 provide the underlying TLS and Device grant source evidence.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "No third-party package or source is introduced; this is repository-owned evidence.",
+        "maintenance_security": "Maintained in the GLAFIRA repository; no external code or network service is added.",
+        "platform_compatibility": "Documentation-only; no platform runtime is affected.",
+        "resource_impact": "No runtime resources or persistent data are changed.",
+        "architecture_data_boundary_fit": "No data egress, authority, persistence or permission change.",
+        "integration_effort": "Evidence reconciliation only; reuse existing merged source and decision records.",
+        "migration_exit": "Revert the evidence-only update; no runtime migration is required."
+      }
+    ],
     "decision": "no_new_code",
     "selected_component": "none",
     "integration_boundary": "Controlling evidence reconciliation only; no runtime, API, schema, authority, persistence or dependency changes.",
