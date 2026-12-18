@@ -151,10 +151,13 @@ def is_metadata_file(relative: PurePosixPath) -> tuple[bool, str]:
     return False, ""
 
 
-def download_repository(candidate: dict[str, str], output: Path, token: str) -> dict[str, Any]:
-    repository = candidate["repository"]
-    slug = repository.replace("/", "__")
-    repo_data = request_json(f"https://api.github.com/repos/{repository}", token)
+def resolve_source_revision(
+    repository: str,
+    candidate: dict[str, str],
+    repo_data: dict[str, Any],
+    token: str,
+) -> tuple[str | None, str, str, dict[str, Any]]:
+    """Resolve a selected immutable ref and reject tag movement."""
     default_branch = repo_data.get("default_branch")
     requested_ref = candidate.get("ref")
     expected_sha = candidate.get("commit_sha")
@@ -178,6 +181,17 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
             f"{repository}@{requested_ref}: immutable SHA mismatch "
             f"(expected {expected_sha}, received {commit_sha})"
         )
+    return default_branch, requested_ref, commit_sha, commit_data
+
+
+def download_repository(candidate: dict[str, str], output: Path, token: str) -> dict[str, Any]:
+    repository = candidate["repository"]
+    slug = repository.replace("/", "__")
+    repo_data = request_json(f"https://api.github.com/repos/{repository}", token)
+    default_branch, requested_ref, commit_sha, commit_data = resolve_source_revision(
+        repository, candidate, repo_data, token
+    )
+    expected_sha = candidate["commit_sha"]
 
     archive_url = f"https://codeload.github.com/{repository}/tar.gz/{commit_sha}"
     archive_path = output / "sources" / f"{slug}-{commit_sha[:12]}.tar.gz"
