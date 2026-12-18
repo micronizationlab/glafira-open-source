@@ -154,3 +154,20 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - The test starts the separately packaged Python plugin host as a subprocess, uses MCP stdio transport, and invokes a signed ephemeral plugin through the SDK client.
 - No TCP listener, Mother Core, Core Lite API, Bridge, Android/Desktop authority or user-data access is introduced.
 - This is an isolated E2E validation harness, not a production sandbox or a new plugin runtime authority boundary.
+
+
+## 13. Desktop native plugin integration — GLAFIRA_041 / 2026-12-17
+
+- Tauri Store 2.5.1 persists only the non-sensitive active_page navigation preference through two typed Rust commands. The WebView receives no store:default permission and no generic key/value bridge.
+- Tauri Window State 2.5.1 persists POSITION, SIZE and MAXIMIZED only; VISIBLE is excluded to preserve close-to-tray behavior.
+- Tauri Updater is upgraded to 2.14.1; the existing signed-update flow remains unchanged.
+- Tauri core/build/CLI are exact-pinned to 2.13.1 / 2.8.1 / 2.13.1. Rust compiler remains 1.100.1 and package MSRV is 1.94.
+- Store is never used for Owner credentials, sessions, recovery material, device secrets, policy or authority state. No shell, HTTP, filesystem, SQL, WebSocket, Stronghold or notification plugin is added in this task.
+
+
+### Lockfile line-ending normalization (verified)
+
+- Source artifact 17140884919 remains byte-identical and is verified by SHA-256 `sha256:259b71887491c69e0b33cbb502f42d2978c194bf4831caaf3d74d19d8f3fd124` before extraction.
+- Its package-lock.json is CRLF (source-file SHA-256 `19b2876a35442a47e9371061fb6eed7b2557f802462fa10ada030854d5ac878b`). After artifact verification, CRLF is normalized to LF only; parsed JSON is semantically identical. The committed LF file SHA-256 is `3dfc917189d15a680416bc10e5be14f9457949916c69ff2618436421b4adf991`.
+- Cargo.lock is already LF and remains byte-identical to the source artifact.
+- The promotion workflow now performs the same deterministic npm line-ending normalization after verifying the artifact digest and before writing the lockfiles.
