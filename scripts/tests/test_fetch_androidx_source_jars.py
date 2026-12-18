@@ -32,9 +32,9 @@ class AndroidXSourceJarTests(unittest.TestCase):
         self.assertNotIn('find "$RUNNER_TEMP/androidx-source-jars/metadata" -type f -print -quit | grep -q .', workflow)
 
     def test_coordinate_url_is_exact_google_maven_path(self):
-        source, pom = artifact_urls("androidx.biometric", "biometric", "1.4.0")
-        self.assertEqual(source, "https://dl.google.com/dl/android/maven2/androidx/biometric/biometric/1.4.0/biometric-1.4.0-sources.jar")
-        self.assertTrue(pom.endswith("biometric-1.4.0.pom"))
+        source, pom = artifact_urls("androidx.activity", "activity-compose", "1.10.1")
+        self.assertEqual(source, "https://dl.google.com/dl/android/maven2/androidx/activity/activity-compose/1.10.1/activity-compose-1.10.1-sources.jar")
+        self.assertTrue(pom.endswith("activity-compose-1.10.1.pom"))
 
     def test_invalid_coordinate_is_rejected(self):
         with self.assertRaises(ValueError):
