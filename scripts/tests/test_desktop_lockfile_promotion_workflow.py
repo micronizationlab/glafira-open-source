@@ -29,11 +29,11 @@ class DesktopLockfilePromotionWorkflowTests(unittest.TestCase):
 
     def test_dispatch_pins_the_exact_reviewed_source_candidate(self):
         for value in (
-            'default: "49458677017"',
-            'default: "16841801290"',
-            'default: "sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c"',
-            'default: "0678c17a35dd1b8cd4861c89b30048c6322c0fee"',
-            'default: "fix/desktop-workflow-input-context-2026-12-15"',
+            'default: "50110337649"',
+            'default: "17140884919"',
+            'default: "sha256:259b71887491c69e0b33cbb502f42d2978c194bf4831caaf3d74d19d8f3fd124"',
+            'default: "b0f1cd9e3547013fce943cdd22a903a816c60ffb"',
+            'default: "maintenance/desktop-lockfiles-513"',
             "GLAFIRA-Desktop-Dependency-Lock-Baseline",
         ):
             self.assertIn(value, self.workflow)
@@ -92,9 +92,9 @@ class DesktopLockfilePromotionWorkflowTests(unittest.TestCase):
 
     def test_push_writer_uses_pinned_source_inputs_without_dispatch_context(self):
         for value in (
-            "ARTIFACT_ID: ${{ inputs.artifact_id || '16841801290' }}",
-            "ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c' }}",
-            "SOURCE_SHA: ${{ inputs.source_sha || '0678c17a35dd1b8cd4861c89b30048c6322c0fee' }}",
+            "ARTIFACT_ID: ${{ inputs.artifact_id || '17140884919' }}",
+            "ARTIFACT_DIGEST: ${{ inputs.artifact_digest || 'sha256:259b71887491c69e0b33cbb502f42d2978c194bf4831caaf3d74d19d8f3fd124' }}",
+            "SOURCE_SHA: ${{ inputs.source_sha || 'b0f1cd9e3547013fce943cdd22a903a816c60ffb' }}",
         ):
             self.assertIn(value, self.writer)
 

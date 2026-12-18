@@ -1,5 +1,6 @@
 mod core_supervisor;
 mod model_router_settings;
+mod ui_preferences;
 
 use std::{
     env,
@@ -5619,8 +5620,28 @@ fn wait_for_shutdown_worker(worker: &mut Option<JoinHandle<()>>, timeout: Durati
     }
 }
 
+#[tauri::command]
+fn get_active_navigation_page(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    ui_preferences::get_active_navigation_page(&app)
+}
+
+#[tauri::command]
+fn set_active_navigation_page(app: tauri::AppHandle, page_id: String) -> Result<(), String> {
+    ui_preferences::set_active_navigation_page(&app, page_id)
+}
+
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                )
+                .build(),
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::new(CoreState::default()))
         .setup(|app| {
@@ -5737,6 +5758,8 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            get_active_navigation_page,
+            set_active_navigation_page,
             core_status,
             owner_setup_status,
             owner_setup,
