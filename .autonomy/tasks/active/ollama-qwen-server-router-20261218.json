@@ -56,7 +56,23 @@
     "approved_dependency_review": [
       "Ollama is already selected by ADR-0001 and GLF-BLK-026–028; no new Python package is introduced. Model tags and partial digest prefixes are recorded in ADR-0001; full immutable digests remain a deployment gate."
     ],
-    "external_candidates": [],
+    "external_candidates": [
+      {
+        "name": "Ollama official local HTTP API",
+        "upstream": "https://github.com/ollama/ollama",
+        "version": "Exact runtime release not pinned in ADR-0001",
+        "evidence": "ADR-0001 selects Ollama as the self-hosted server inference runtime and identifies the /api/tags and /api/chat contract as the runtime integration boundary.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Ollama project metadata identifies MIT; exact release and binary digest remain a deployment pinning gate.",
+        "maintenance_security": "Official self-hosted runtime. The adapter restricts to IPv4 loopback, rejects redirects, does not use a proxy and never invokes model pull/download.",
+        "platform_compatibility": "Windows/Linux server profile; exact owner-PC OS and runtime release remain to be inventoried and tested.",
+        "resource_impact": "Qwen2.5-14B Q4_K_M is estimated around 9 GB; concurrent model workloads are limited to two pending hardware capacity tests.",
+        "architecture_data_boundary_fit": "Server-side inference only behind Mother Core ModelRouter; model output remains untrusted and cannot authorize tools or side effects.",
+        "integration_effort": "Adapter implemented in this PR; actual Ollama runtime installation, full model digest pinning and hardware benchmark remain separate deployment tasks.",
+        "migration_exit": "Disable GLAFIRA_OLLAMA_URL to restore the deterministic disabled router; no domain state or model data migration."
+      }
+    ],
     "decision": "adapt",
     "selected_component": "Existing owner-selected Ollama runtime behind the ModelRouter interface",
     "integration_boundary": "Mother Core model adapter only; no model downloads, external providers or tool authorization",
