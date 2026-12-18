@@ -187,6 +187,12 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 | tauri-plugin-notification 2.8.1 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/notification) | MIT OR Apache-2.0; Windows, Linux, macOS, Android, iOS. | Selected for native Rust registration in Mother Desktop. No WebView capability is granted in this integration; feature-specific permissions and UI usage require a separate focused PR. |
 
 
+## 14.4 Official Tauri dialog native plugin
+
+| Component | Upstream / exact version | License / platform | Boundary and decision |
+|---|---|---|---|
+| tauri-plugin-dialog 2.9.0 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/dialog) | MIT OR Apache-2.0; Windows, Linux, macOS, Android, iOS. | Selected for native Rust registration. No WebView dialog or filesystem capability is granted; the existing Windows rfd usage remains unchanged. |
+
 ## 15. GitHub Actions workflow_run lockfile promotion
 
 - Uses GitHub's built-in `workflow_run` platform event to promote the exact-head Cargo/npm lockfile artifacts emitted by a successful PR Gate run; no third-party runtime package or service is added.

@@ -1,0 +1,113 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "desktop-tauri-dialog-plugin-20261218",
+  "title": "Integrate official Tauri dialog native plugin",
+  "module": "desktop-tauri-native-plugin",
+  "goal": "Add the official Tauri v2 dialog plugin at an exact version and register it in the native Builder. Keep renderer capabilities disabled until a separate least-privilege feature task. Preserve the existing Mother Core and Bridge authority boundaries.",
+  "inputs": [
+    "AGENTS.md",
+    "Current Mother Desktop Cargo manifest and Builder",
+    "Current Tauri capabilities",
+    "GLUE_PACK_MVP and dependency ledger",
+    "Official Tauri v2 dialog source and release metadata"
+  ],
+  "outputs": [
+    "Exact-pinned tauri-plugin-dialog 2.9.0 dependency",
+    "Native Builder registration",
+    "License and provenance ledger evidence",
+    "CI-generated exact-head Cargo lockfile artifact"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-tauri-dialog-plugin-20261218.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv"
+  ],
+  "acceptance_criteria": [
+    "Cargo.toml pins tauri-plugin-dialog exactly to 2.9.0.",
+    "main.rs registers tauri_plugin_dialog::init().",
+    "No dialog or filesystem WebView capability is granted in this PR.",
+    "No credential, session, recovery material, authority state or generic filesystem access is exposed.",
+    "MIT OR Apache-2.0 license provenance is recorded with exact upstream license texts.",
+    "Windows Tauri CI resolves and compiles the dependency; lockfile artifact is retained for promotion before merge.",
+    "This PR contains only the dialog plugin integration."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-tauri-dialog-plugin-20261218.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/android/**",
+    "apps/plugin-host/**",
+    "apps/plugin-host-rs/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "apps/mother-desktop/src-tauri/capabilities/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Official Tauri v2 plugin source catalog"
+  ],
+  "spec_refs": [
+    "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/dialog",
+    "https://docs.rs/tauri-plugin-dialog/2.9.0"
+  ],
+  "required_checks": [
+    "PR Gate",
+    "required-ci",
+    "Fast CI Windows Tauri native build",
+    "Cargo dependency/license audit",
+    "Exact-head Cargo lockfile artifact"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "desktop-tauri-dialog-plugin-20261218-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The dialog plugin is not currently a direct dependency or registered native plugin.",
+      "Windows currently has a lower-level rfd dependency; this PR does not remove or replace it, so overlap remains explicitly tracked for a later usage migration."
+    ],
+    "platform_api_review": [
+      "Official Tauri v2 dialog supports Windows, Linux, macOS, Android and iOS.",
+      "Native registration adds no renderer capability or filesystem authority."
+    ],
+    "approved_dependency_review": [
+      "Exact package version 2.9.0 is pinned in the official Tauri v2 source catalog.",
+      "Transitive dependency and license checks run in CI."
+    ],
+    "external_candidates": [
+      {
+        "name": "Tauri dialog plugin",
+        "upstream": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/dialog",
+        "version": "2.9.0",
+        "evidence": "Official Tauri v2 plugin catalog and docs.rs crate metadata for tauri-plugin-dialog 2.9.0.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Official Tauri plugin source declares MIT OR Apache-2.0; exact upstream license texts are retained in docs/licenses/upstream/.",
+        "maintenance_security": "Official maintained Tauri v2 plugin; exact pin; no renderer permission granted.",
+        "platform_compatibility": "Windows, Linux, macOS, Android and iOS; Windows is the current desktop target.",
+        "resource_impact": "Small native plugin; uses OS dialog surfaces on demand; no persistent background service.",
+        "architecture_data_boundary_fit": "No WebView dialog or filesystem permission is granted; no Mother Core authority or direct data access.",
+        "integration_effort": "Add exact Cargo pin, native Builder registration, lockfile evidence and license ledger row.",
+        "migration_exit": "Remove the Cargo dependency and Builder registration; existing rfd adapter remains available."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "tauri-plugin-dialog 2.9.0",
+    "integration_boundary": "Native plugin registration only; dialog invocation and file access remain unavailable to renderer until a separate scoped feature PR.",
+    "rationale": "The official dialog plugin is a reusable cross-platform native OS capability. The existing rfd path is retained for now; adding the official plugin as a native-only dependency acquires the supported source without widening renderer filesystem access.",
+    "reviewed_at": "2026-12-18T17:15:00Z",
+    "reviewed_before_implementation": true
+  }
+}
