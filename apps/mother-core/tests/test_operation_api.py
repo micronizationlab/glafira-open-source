@@ -57,6 +57,24 @@ class SharedOperationApiTests(unittest.TestCase):
         self.client.__exit__(None, None, None)
         self.directory.cleanup()
 
+    def _grant_step_up_proof(self, action: str) -> str:
+        proof = self.store.issue_owner_action_proof(
+            self.device_id, self.owner_token,
+            "a sufficiently long owner password", action,
+        )
+        self.assertIsNotNone(proof)
+        return str(proof)
+
+    def _grant_operations_write(self, enabled: bool) -> dict:
+        proof = self._grant_step_up_proof("device.operations_write")
+        response = self.client.post(
+            f"/devices/{self.device_id}/operations-write",
+            json={"enabled": enabled, "proof": proof},
+            headers={"Authorization": f"Bearer {self.owner_token}"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
     def issue_session(self) -> str:
         challenge = self.store.start_device_session_challenge(self.device_id)
         signature = base64.b64encode(
@@ -121,14 +139,9 @@ class SharedOperationApiTests(unittest.TestCase):
         )
         self.assertEqual(malformed_grant.status_code, 422)
 
-        grant = self.client.post(
-            f"/devices/{self.device_id}/operations-write",
-            json={"enabled": True},
-            headers={"Authorization": f"Bearer {self.owner_token}"},
-        )
-        self.assertEqual(grant.status_code, 200)
-        self.assertTrue(grant.json()["enabled"])
-        self.assertTrue(grant.json()["sessions_invalidated"])
+        grant = self._grant_operations_write(True)
+        self.assertTrue(grant["enabled"])
+        self.assertTrue(grant["sessions_invalidated"])
 
         token = self.issue_session()
         headers = {"Authorization": f"Bearer {token}"}
@@ -301,7 +314,7 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_pending_operation_replay_survives_device_session_renewal(self) -> None:
-        self.store.set_device_operations_write(self.device_id, True, self.owner_token)
+        self.store.set_device_operations_write(self.device_id, True, self.owner_token, self._grant_step_up_proof("device.operations_write"))
         old_token = self.issue_session()
         operation = {
             "operation_id": "renewal-replay-operation",
@@ -353,7 +366,7 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(response.json()["operation_id"], pending.operation_id)
 
     def test_revoked_grant_is_rechecked_inside_atomic_apply_transaction(self) -> None:
-        self.store.set_device_operations_write(self.device_id, True, self.owner_token)
+        self.store.set_device_operations_write(self.device_id, True, self.owner_token, self._grant_step_up_proof("device.operations_write"))
         token = self.issue_session()
         journal = OperationJournal(self.app.state.database)
         operation = journal.record(
@@ -371,7 +384,10 @@ class SharedOperationApiTests(unittest.TestCase):
             device_sequence=1,
             require_device_write_grant=True,
         )
-        self.store.set_device_operations_write(self.device_id, False, self.owner_token)
+        self.store.set_device_operations_write(
+            self.device_id, False, self.owner_token,
+            self._grant_step_up_proof("device.operations_write"),
+        )
         result = journal.apply(
             operation.operation_id,
             apply_shared_entity_operation,
@@ -387,11 +403,7 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertIsNone(entity)
 
     def test_stale_version_is_quarantined_and_private_notes_are_not_accepted(self) -> None:
-        self.client.post(
-            f"/devices/{self.device_id}/operations-write",
-            json={"enabled": True},
-            headers={"Authorization": f"Bearer {self.owner_token}"},
-        )
+        self._grant_operations_write(True)
         token = self.issue_session()
         headers = {"Authorization": f"Bearer {token}"}
         create = {

@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import sqlite3
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -79,6 +80,222 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         result["_signature"] = signature
         return result
 
+    def _issue_grant_step_up_proof(self, device_id: str, action: str) -> str:
+        response = self.client.post(
+            f"/devices/{device_id}/grant-step-up",
+            json={"action": action, "password": self.password},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["action"], action)
+        self.assertEqual(response.json()["expires_in_seconds"], 60)
+        return response.json()["proof"]
+
+    def _create_trusted_device(self, name: str) -> tuple[str, Ed25519PrivateKey]:
+        key = Ed25519PrivateKey.generate()
+        pairing = self.client.post("/devices/pairing", headers=self.owner_headers)
+        self.assertEqual(pairing.status_code, 201, pairing.text)
+        claim = self.client.post(
+            "/devices/claim",
+            json={
+                "pairing_code": pairing.json()["pairing_code"],
+                "device_name": name,
+                "public_key": base64.b64encode(self._public_key(key)).decode("ascii"),
+                "signature": self._signature(key, pairing.json()["challenge"]),
+            },
+        )
+        self.assertEqual(claim.status_code, 202, claim.text)
+        device_id = claim.json()["device_id"]
+        approved = self.client.post(
+            f"/devices/{device_id}/approve", headers=self.owner_headers
+        )
+        self.assertEqual(approved.status_code, 200, approved.text)
+        return device_id, key
+
+    def test_device_grant_step_up_fails_closed_after_monotonic_deadline(self) -> None:
+        device_id, _ = self._create_trusted_device("Monotonic expiry target")
+        proof = self._issue_grant_step_up_proof(device_id, "device.operations_write")
+        import hashlib
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE device_grant_step_up_proofs SET expires_at=?, monotonic_expires_at=? WHERE proof_hash=?",
+                (
+                    "2999-12-31T23:59:59.000000Z",
+                    time.monotonic() - 1.0,
+                    hashlib.sha256(proof.encode("utf-8")).hexdigest(),
+                ),
+            )
+        response = self.client.post(
+            f"/devices/{device_id}/operations-write",
+            json={"enabled": True, "proof": proof},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(response.status_code, 403)
+        with self.app.state.database.connection() as connection:
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM device_operation_grants WHERE device_id=?",
+                (device_id,),
+            ).fetchone())
+
+    def test_device_grant_step_up_fails_closed_when_monotonic_clock_resets(self) -> None:
+        device_id, _ = self._create_trusted_device("Monotonic reset target")
+        proof = self._issue_grant_step_up_proof(device_id, "device.operations_write")
+        import hashlib
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE device_grant_step_up_proofs SET expires_at=?, monotonic_created_at=?, monotonic_expires_at=? WHERE proof_hash=?",
+                (
+                    "2999-12-31T23:59:59.000000Z",
+                    time.monotonic() + 10.0,
+                    time.monotonic() + 70.0,
+                    hashlib.sha256(proof.encode("utf-8")).hexdigest(),
+                ),
+            )
+        response = self.client.post(
+            f"/devices/{device_id}/operations-write",
+            json={"enabled": True, "proof": proof},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(response.status_code, 403)
+        with self.app.state.database.connection() as connection:
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM device_operation_grants WHERE device_id=?",
+                (device_id,),
+            ).fetchone())
+
+    def test_device_grant_step_up_is_action_resource_session_policy_bound_and_one_use(self) -> None:
+        device_id, _ = self._create_trusted_device("Step-up target")
+        other_device_id, _ = self._create_trusted_device("Step-up other target")
+
+        missing = self.client.post(
+            f"/devices/{device_id}/operations-write",
+            json={"enabled": True},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(missing.status_code, 403)
+        with self.app.state.database.connection() as connection:
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM device_operation_grants WHERE device_id=?",
+                (device_id,),
+            ).fetchone())
+
+        wrong_action_proof = self._issue_grant_step_up_proof(
+            device_id, "device.shared_read"
+        )
+        wrong_action = self.client.post(
+            f"/devices/{device_id}/operations-write",
+            json={"enabled": True, "proof": wrong_action_proof},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(wrong_action.status_code, 403)
+
+        wrong_device_proof = self._issue_grant_step_up_proof(
+            device_id, "device.operations_write"
+        )
+        wrong_device = self.client.post(
+            f"/devices/{other_device_id}/operations-write",
+            json={"enabled": True, "proof": wrong_device_proof},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(wrong_device.status_code, 403)
+
+        expired_proof = self._issue_grant_step_up_proof(
+            device_id, "device.operations_write"
+        )
+        import hashlib
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE device_grant_step_up_proofs SET created_at=?, expires_at=? WHERE proof_hash=?",
+                ("2000-01-01T00:00:00.000000Z", "2000-01-01T00:01:00.000000Z", hashlib.sha256(expired_proof.encode()).hexdigest()),
+            )
+        expired = self.client.post(
+            f"/devices/{device_id}/operations-write",
+            json={"enabled": True, "proof": expired_proof},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(expired.status_code, 403)
+
+        stale_revision_proof = self._issue_grant_step_up_proof(
+            device_id, "device.operations_write"
+        )
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE policy_revision_state SET revision=revision+1 WHERE singleton_id=1"
+            )
+        stale_revision = self.client.post(
+            f"/devices/{device_id}/operations-write",
+            json={"enabled": True, "proof": stale_revision_proof},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(stale_revision.status_code, 403)
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE policy_revision_state SET revision=revision-1 WHERE singleton_id=1"
+            )
+
+        session_bound_proof = self._issue_grant_step_up_proof(
+            device_id, "device.operations_write"
+        )
+        logout = self.client.post("/auth/logout", headers=self.owner_headers)
+        self.assertEqual(logout.status_code, 204, logout.text)
+        relogin = self.client.post("/auth/login", json={"password": self.password})
+        self.assertEqual(relogin.status_code, 200, relogin.text)
+        self.owner_token = relogin.json()["access_token"]
+        self.owner_headers = {"Authorization": f"Bearer {self.owner_token}"}
+        wrong_session = self.client.post(
+            f"/devices/{device_id}/operations-write",
+            json={"enabled": True, "proof": session_bound_proof},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(wrong_session.status_code, 403)
+
+        with self.app.state.database.connection() as connection:
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM device_operation_grants WHERE device_id=?",
+                (device_id,),
+            ).fetchone())
+            self.assertEqual(
+                connection.execute(
+                    "SELECT COUNT(*) FROM audit_events WHERE event_type LIKE 'device.operations_write.%'"
+                ).fetchone()[0],
+                0,
+            )
+
+        valid_proof = self._issue_grant_step_up_proof(
+            device_id, "device.operations_write"
+        )
+        valid = self.client.post(
+            f"/devices/{device_id}/operations-write",
+            json={"enabled": True, "proof": valid_proof},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(valid.status_code, 200, valid.text)
+        self.assertTrue(valid.json()["enabled"])
+
+        replay = self.client.post(
+            f"/devices/{device_id}/operations-write",
+            json={"enabled": False, "proof": valid_proof},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(replay.status_code, 403)
+        with self.app.state.database.connection() as connection:
+            grant = connection.execute(
+                "SELECT revoked_at FROM device_operation_grants WHERE device_id=?",
+                (device_id,),
+            ).fetchone()
+            events = connection.execute(
+                "SELECT COUNT(*) FROM device_operation_grant_events WHERE device_id=?",
+                (device_id,),
+            ).fetchone()[0]
+        self.assertIsNotNone(grant)
+        self.assertIsNone(grant["revoked_at"])
+        self.assertEqual(events, 1)
+        with self.app.state.database.connection() as connection:
+            audit_events = connection.execute(
+                "SELECT COUNT(*) FROM audit_events WHERE event_type LIKE 'device.operations_write.%'"
+            ).fetchone()[0]
+        self.assertEqual(audit_events, 1)
+
     def test_owner_device_session_permission_and_revocation_end_to_end(self) -> None:
         device_key = Ed25519PrivateKey.generate()
         pairing = self.client.post("/devices/pairing", headers=self.owner_headers)
@@ -149,7 +366,10 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
 
         grant = self.client.post(
             f"/devices/{device_id}/operations-write",
-            json={"enabled": True},
+            json={
+                "enabled": True,
+                "proof": self._issue_grant_step_up_proof(device_id, "device.operations_write"),
+            },
             headers=self.owner_headers,
         )
         self.assertEqual(grant.status_code, 200, grant.text)
@@ -162,7 +382,10 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
 
         revoke_grant = self.client.post(
             f"/devices/{device_id}/operations-write",
-            json={"enabled": False},
+            json={
+                "enabled": False,
+                "proof": self._issue_grant_step_up_proof(device_id, "device.operations_write"),
+            },
             headers=self.owner_headers,
         )
         self.assertEqual(revoke_grant.status_code, 200, revoke_grant.text)
@@ -218,9 +441,13 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         self.assertEqual(approved.status_code, 200, approved.text)
 
         for route in ("operations-write", "projects-read"):
+            action = "device.operations_write" if route == "operations-write" else "device.shared_read"
             grant = self.client.post(
                 f"/devices/{old_device_id}/{route}",
-                json={"enabled": True},
+                json={
+                    "enabled": True,
+                    "proof": self._issue_grant_step_up_proof(old_device_id, action),
+                },
                 headers=self.owner_headers,
             )
             self.assertEqual(grant.status_code, 200, grant.text)
@@ -301,12 +528,18 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         self.assertEqual(approved.status_code, 200, approved.text)
         operations = self.client.post(
             f"/devices/{device_id}/operations-write",
-            json={"enabled": True}, headers=self.owner_headers,
+            json={
+                "enabled": True,
+                "proof": self._issue_grant_step_up_proof(device_id, "device.operations_write"),
+            }, headers=self.owner_headers,
         )
         self.assertEqual(operations.status_code, 200, operations.text)
         shared_read = self.client.post(
             f"/devices/{device_id}/projects-read",
-            json={"enabled": True}, headers=self.owner_headers,
+            json={
+                "enabled": True,
+                "proof": self._issue_grant_step_up_proof(device_id, "device.shared_read"),
+            }, headers=self.owner_headers,
         )
         self.assertEqual(shared_read.status_code, 200, shared_read.text)
         # Grant changes invalidate existing sessions; create the session after grants.
@@ -421,7 +654,10 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         other_device_id = create_trusted_device(other_key, "Different trusted device")
         grant = self.client.post(
             f"/devices/{device_id}/operations-write",
-            json={"enabled": True}, headers=self.owner_headers,
+            json={
+                "enabled": True,
+                "proof": self._issue_grant_step_up_proof(device_id, "device.operations_write"),
+            }, headers=self.owner_headers,
         )
         self.assertEqual(grant.status_code, 200, grant.text)
         # Grant changes invalidate existing sessions; create the session afterward.
