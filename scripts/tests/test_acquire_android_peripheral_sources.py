@@ -100,7 +100,7 @@ class AndroidPeripheralSourceAcquisitionTests(unittest.TestCase):
 
     def test_proxy_validation_requires_explicit_port_and_rejects_credentials(self):
         self.assertEqual(validate_proxy_url("http://proxy.internal:3128"), "http://proxy.internal:3128")
-        for invalid in ("https://proxy.internal:3128", "http://user:pass@proxy.internal:3128", "http://proxy.internal"):
+        for invalid in ("https://proxy.internal:3128", "http://user:pass@proxy.internal:3128", "http://proxy.internal", "http://proxy.internal:3128/path"):
             with self.subTest(proxy=invalid), self.assertRaises(ValueError):
                 validate_proxy_url(invalid)
 
@@ -138,6 +138,20 @@ class AndroidPeripheralSourceAcquisitionTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(RuntimeError, "GLAFIRA_APPROVED_HTTPS_PROXY is required"):
                 request_bytes("https://api.github.com/repos/owner/repo", 10)
+
+    def test_metadata_extraction_rejects_symlink_escape(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            destination = root / "metadata"
+            destination.mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            (destination / "escape").symlink_to(outside, target_is_directory=True)
+            archive = root / "source.tar.gz"
+            self._write_tar_gz(archive, [("repo/escape/LICENSE", b"not written")])
+            with self.assertRaisesRegex(ValueError, "escapes destination"):
+                extract_metadata(archive, destination)
+            self.assertFalse((outside / "LICENSE").exists())
 
     def test_metadata_path_rejects_windows_drive_components(self):
         for unsafe in ("repo/D:/LICENSE", "repo/C:\\LICENSE", "repo/..\\LICENSE", "repo/sub\\LICENSE"):
