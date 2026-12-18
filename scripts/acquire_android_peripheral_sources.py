@@ -15,7 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import BinaryIO
 
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
@@ -34,15 +34,42 @@ def read_limited(stream: BinaryIO, limit: int) -> bytes:
             raise ValueError("download exceeds configured size limit")
     return bytes(chunks)
 
+class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Reject redirects that could forward an authenticated request off-origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        old_origin = (old.scheme.lower(), (old.hostname or "").lower(), old.port or 443)
+        new_origin = (new.scheme.lower(), (new.hostname or "").lower(), new.port or 443)
+        if old_origin != new_origin:
+            raise urllib.error.HTTPError(
+                newurl, code, "cross-origin redirect rejected", headers, fp
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def request_bytes(url: str, limit: int, token: str | None = None) -> bytes:
+    parsed = urllib.parse.urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or host not in {"api.github.com", "codeload.github.com"}:
+        raise ValueError("source URL must use an approved GitHub HTTPS origin")
     headers = {"User-Agent": USER_AGENT}
-    if "api.github.com/" in url:
+    if host == "api.github.com":
         headers["Accept"] = "application/vnd.github+json"
-    if token and "api.github.com/" in url:
+    if token and host == "api.github.com":
         headers["Authorization"] = "Bearer " + token
     request = urllib.request.Request(url, headers=headers)
+
+    proxy_url = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+    if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy_url:
+        raise RuntimeError("approved HTTPS proxy is required but not configured")
+    handlers = [SameOriginRedirectHandler()]
+    if proxy_url:
+        handlers.insert(0, urllib.request.ProxyHandler({"https": proxy_url}))
+    opener = urllib.request.build_opener(*handlers)
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
             length = response.headers.get("Content-Length")
             if length and int(length) > limit:
                 raise ValueError("declared download size exceeds configured limit")
@@ -72,9 +99,18 @@ def license_paths(archive: bytes) -> list[str]:
     with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
         for info in bundle.infolist():
             path = info.filename
-            parts = Path(path).parts
-            if path.startswith("/") or ".." in parts:
+            posix_parts = PurePosixPath(path).parts
+            windows_path = PureWindowsPath(path)
+            if (
+                not path
+                or path.startswith(("/", "\\"))
+                or "\\" in path
+                or windows_path.drive
+                or ".." in posix_parts
+                or ".." in windows_path.parts
+            ):
                 raise ValueError("unsafe archive path detected")
+            parts = posix_parts
             basename = parts[-1].lower() if parts else ""
             if basename.startswith(("license", "copying", "notice")):
                 found.append(path)
