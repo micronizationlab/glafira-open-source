@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from platformdirs import PlatformDirs
 
-from .model_router import validate_llama_cpp_url
+from .model_router import validate_llama_cpp_url, validate_ollama_url
 
 
 DEFAULT_ALLOWED_ORIGINS = (
@@ -35,6 +35,8 @@ class Settings:
     llama_cpp_url: str | None = None
     llama_cpp_model: str = "local-model"
     llama_cpp_timeout_seconds: int = 120
+    ollama_url: str | None = None
+    ollama_timeout_seconds: int = 120
 
     @property
     def database_path(self) -> Path:
@@ -168,6 +170,25 @@ def load_settings() -> Settings:
             if not 1 <= llama_cpp_timeout_seconds <= 600:
                 raise ValueError("GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS must be between 1 and 600")
 
+    raw_ollama_url = os.getenv("GLAFIRA_OLLAMA_URL")
+    raw_ollama_timeout = os.getenv("GLAFIRA_OLLAMA_TIMEOUT_SECONDS")
+    ollama_url: str | None = None
+    ollama_timeout_seconds = 120
+    if raw_ollama_url is None or not raw_ollama_url.strip():
+        if raw_ollama_timeout is not None:
+            raise ValueError("GLAFIRA_OLLAMA_TIMEOUT_SECONDS requires GLAFIRA_OLLAMA_URL")
+    else:
+        ollama_url = validate_ollama_url(raw_ollama_url.strip())
+        if raw_ollama_timeout is not None:
+            try:
+                ollama_timeout_seconds = int(raw_ollama_timeout)
+            except ValueError as exc:
+                raise ValueError("GLAFIRA_OLLAMA_TIMEOUT_SECONDS must be an integer") from exc
+            if not 1 <= ollama_timeout_seconds <= 600:
+                raise ValueError("GLAFIRA_OLLAMA_TIMEOUT_SECONDS must be between 1 and 600")
+    if ollama_url is not None and llama_cpp_url is not None:
+        raise ValueError("Configure only one Mother Core model runtime; Ollama and llama.cpp cannot share this router")
+
     try:
         port = int(os.getenv("GLAFIRA_CORE_PORT", "0"))
     except ValueError as exc:
@@ -190,4 +211,6 @@ def load_settings() -> Settings:
         llama_cpp_url=llama_cpp_url,
         llama_cpp_model=llama_cpp_model,
         llama_cpp_timeout_seconds=llama_cpp_timeout_seconds,
+        ollama_url=ollama_url,
+        ollama_timeout_seconds=ollama_timeout_seconds,
     )
