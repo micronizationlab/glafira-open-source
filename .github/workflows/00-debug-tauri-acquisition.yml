@@ -2,12 +2,6 @@ name: 00-Debug Tauri Acquisition
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
-    paths:
-      - "experiments/tauri-plugin-catalog/**"
-      - "scripts/audit_tauri_plugin_catalog.py"
-      - ".github/workflows/00-debug-tauri-acquisition.yml"
   workflow_dispatch:
 
 permissions:
