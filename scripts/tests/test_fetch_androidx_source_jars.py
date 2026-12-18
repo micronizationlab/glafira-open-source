@@ -2,7 +2,7 @@ import io
 import unittest
 import tempfile
 import zipfile
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from unittest.mock import patch
 
 from scripts.fetch_androidx_source_jars import (
