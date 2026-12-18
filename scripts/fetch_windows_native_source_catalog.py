@@ -234,6 +234,7 @@ def extract_metadata(
     source_scan_bytes = 0
     source_scan_oversize_count = 0
     source_scan_undecodable_count = 0
+    source_scan_rejected_path_count = 0
     source_scan_truncated = False
     capability_hits: dict[str, dict[str, Any]] = {}
 
@@ -251,6 +252,10 @@ def extract_metadata(
                 continue
             relative = safe_metadata_path(member.name)
             if relative is None:
+                candidate_suffix = PurePosixPath(member.name.replace("\\\\", "/")).suffix.lower()
+                if candidate_suffix in SOURCE_SUFFIXES:
+                    source_scan_rejected_path_count += 1
+                    source_scan_truncated = True
                 continue
 
             kind = metadata_kind(relative)
@@ -378,6 +383,7 @@ def extract_metadata(
         "source_scan_bytes": source_scan_bytes,
         "source_scan_oversize_count": source_scan_oversize_count,
         "source_scan_undecodable_count": source_scan_undecodable_count,
+        "source_scan_rejected_path_count": source_scan_rejected_path_count,
         "source_scan_truncated": source_scan_truncated,
         "capabilities": {
             capability: {
@@ -427,6 +433,7 @@ def write_source_api_index(output: Path, results: list[dict[str, Any]], errors: 
             "source_scan_bytes": scan.get("source_scan_bytes", 0),
             "source_scan_oversize_count": scan.get("source_scan_oversize_count", 0),
             "source_scan_undecodable_count": scan.get("source_scan_undecodable_count", 0),
+            "source_scan_rejected_path_count": scan.get("source_scan_rejected_path_count", 0),
             "source_scan_truncated": scan.get("source_scan_truncated", True),
             "metadata_truncated": result.get("metadata_truncated", True),
             "license_truncated": result.get("license_truncated", True),
@@ -626,9 +633,10 @@ def main() -> int:
     os.environ["no_proxy"] = ""
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
     candidates = catalog.get("sources", [])
-    if len(candidates) != 6:
-        raise SystemExit(f"catalog must contain exactly six sources; found {len(candidates)}")
     identities = [item["repository"].lower() for item in candidates]
+    expected = {"microsoft/windows-rs", "microsoft/win32metadata"}
+    if len(identities) != 2 or set(identities) != expected:
+        raise SystemExit("catalog must contain exactly microsoft/windows-rs and microsoft/win32metadata")
     if len(set(identities)) != len(identities):
         raise SystemExit("catalog contains duplicate repositories")
     args.output.mkdir(parents=True, exist_ok=True)
