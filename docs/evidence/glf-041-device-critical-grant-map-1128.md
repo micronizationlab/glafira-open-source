@@ -43,8 +43,9 @@ The allowlist is defined by `_DEVICE_SESSION_DEFAULT_SCOPES` and `_DEVICE_SESSIO
 - Require explicit Owner reapproval for `device:operations:write` and any future critical grant.
 - Reissue Device sessions under the accepted policy; no stale proof or scope may cross the commit boundary.
 
-### Lost or compromised old key — Owner Option A accepted
+### Lost or compromised old key — Owner Option A selected
 
+- Owner decision: Option A was explicitly selected by the Owner on 2026-12-18 for the lost-key recovery case.
 - Abort rotation and revoke the existing Device.
 - Re-enroll as a new Device ID.
 - Transfer **no grants automatically**, including read-only grants.
@@ -56,5 +57,5 @@ The allowlist is defined by `_DEVICE_SESSION_DEFAULT_SCOPES` and `_DEVICE_SESSIO
 - The classification above is a proposal pending Owner acceptance.
 - No new grant ID, API, schema, table, migration or runtime state machine is introduced.
 - No production persistence, database, authority, epoch, fencing or multi-instance semantics are selected.
-- No change to the accepted old-key Option A decision.
+- The selected lost-key Option A decision is distinct from the still-proposed grant classification above.
 - GLAFIRA 041 remains INCOMPLETE until the classification is accepted, implementation and runtime tests close, and other independent gates are resolved.
