@@ -49,3 +49,5 @@ These are peripheral-specific Android candidates beyond the general 54-repositor
 - Archive path checks are platform-independent and reject POSIX traversal, Windows traversal, backslashes and drive-qualified paths.
 - New manual acquisition requires the owner-approved proxy secret and fails closed without it. Pull-request CI does not perform external acquisition.
 - Future workflow runs publish the inventory only; source archive bytes are not redistributed until the exact license and intended distribution review is recorded.
+
+- Proxy transport is explicit: urllib accepts only an owner-approved http:// CONNECT proxy endpoint without embedded credentials. It rejects https:// proxy URLs because this standard-library transport does not provide TLS-to-proxy, and workflow/runtime NO_PROXY bypasses are cleared.
