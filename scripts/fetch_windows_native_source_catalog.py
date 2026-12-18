@@ -252,7 +252,7 @@ def extract_metadata(
                 continue
             relative = safe_metadata_path(member.name)
             if relative is None:
-                candidate_suffix = PurePosixPath(member.name.replace("\\\\", "/")).suffix.lower()
+                candidate_suffix = PurePosixPath(member.name.replace("\\", "/")).suffix.lower()
                 if candidate_suffix in SOURCE_SUFFIXES:
                     source_scan_rejected_path_count += 1
                     source_scan_truncated = True
