@@ -57,7 +57,7 @@
     "No new third-party dependency or plugin capability is added."
   ],
   "risk_level": "high",
-  "requires_human_approval": false,
+  "requires_human_approval": true,
   "owner": "@micronizationlab",
   "priority": "P1",
   "data_classification": "internal",
