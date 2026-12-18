@@ -33,7 +33,8 @@
     "Authenticated GitHub API requests attach GITHUB_TOKEN only to api.github.com and reject cross-origin redirects.",
     "Archive metadata scanning enforces compressed-size, member-count, decompressed-byte and metadata-file limits; unsafe POSIX and Windows paths are rejected.",
     "No source is compiled, installed, executed or added to a GLAFIRA runtime dependency.",
-    "No Tauri Builder, Windows capability, permission, Mother Core authority, Bridge, identity/session, database or user-data path is changed."
+    "No Tauri Builder, Windows capability, permission, Mother Core authority, Bridge, identity/session, database or user-data path is changed.",
+    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
@@ -79,7 +80,8 @@
     "repository_review": [
       "Reviewed docs/dependencies/GLUE_PACK_MVP.md: the current Desktop uses Tauri 2 and Rust; existing register entries cover Tauri shell/plugins and do not contain a dedicated Windows API bindings/Win32 metadata source catalog.",
       "Reviewed the 54-repository portfolio catalog: it contains Microsoft agent frameworks but no microsoft/windows-rs, microsoft/win32metadata or Windows App SDK source snapshots.",
-      "The existing Tauri official/community plugin catalogs cover plugin repositories, not Microsoft's Windows SDK projection and Win32 metadata sources."
+      "The existing Tauri official/community plugin catalogs cover plugin repositories, not Microsoft's Windows SDK projection and Win32 metadata sources.",
+      "Reviewed acquisition tooling: urllib in this workflow does not provide TLS-to-proxy support; the approved proxy secret must contain an owner-approved HTTP CONNECT endpoint without embedded credentials."
     ],
     "platform_api_review": [
       "Windows App SDK is a native Windows desktop API family; this task only snapshots its source and samples for later compatibility comparison.",
