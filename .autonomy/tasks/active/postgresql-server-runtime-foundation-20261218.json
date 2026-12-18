@@ -1,0 +1,131 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "postgresql-server-runtime-foundation-20261218",
+  "title": "Install asyncpg and implement the first PostgreSQL server-runtime pool and migration bootstrap",
+  "module": "mother-core-postgresql-runtime",
+  "goal": "Add the selected PostgreSQL driver and a real, loopback-only async connection pool plus versioned SQL migration runner and server readiness app. Keep the existing SQLite Core Lite harness untouched. This is a foundation only; do not claim that all domain repositories have migrated to PostgreSQL.",
+  "inputs": [
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "docs/architecture/adr/0010-server-authoritative-mother-core-and-postgresql.md",
+    "docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/governance/BLOCK_REGISTRY.md"
+  ],
+  "outputs": [
+    "asyncpg 0.32.0 is pinned as the direct PostgreSQL driver with Windows x64 and Linux x86_64 wheel hashes plus the sdist hash.",
+    "A PostgreSQL runtime validates loopback-only connection settings, opens/closes a bounded asyncpg pool and exposes a safe SELECT 1 readiness check.",
+    "A versioned SQL migration runner records SHA-256 checksums and refuses to silently reapply changed migration contents.",
+    "A separate server app lifespan connects to PostgreSQL and applies migrations before readiness; the existing Core Lite app and SQLite database remain unchanged.",
+    "The initial migration creates only the server schema/migration ledger and system metadata table; no claim is made that domain persistence has been migrated.",
+    "Tests use a fake asyncpg pool and do not require a live database; live PostgreSQL integration testing remains a deployment acceptance gate."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/postgresql-server-runtime-foundation-20261218.json",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/src/glafira_core/postgres_runtime.py",
+    "apps/mother-core/src/glafira_core/server_app.py",
+    "apps/mother-core/src/glafira_core/migrations/postgresql/0001_server_runtime.sql",
+    "apps/mother-core/tests/test_postgres_runtime.py"
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/postgresql-server-runtime-foundation-20261218.json",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/src/glafira_core/postgres_runtime.py",
+    "apps/mother-core/src/glafira_core/server_app.py",
+    "apps/mother-core/src/glafira_core/migrations/postgresql/0001_server_runtime.sql",
+    "apps/mother-core/tests/test_postgres_runtime.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/plugin-host/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "acceptance_criteria": [
+    "asyncpg 0.32.0 is a direct Mother Core dependency; lock file includes hashes for the sdist, CPython 3.12 Windows x64 wheel and Linux x86_64 wheel.",
+    "The dependency license is Apache-2.0 and the selected release's PyPI Trusted Publishing provenance is documented in the task assessment.",
+    "PostgreSQL connection settings require explicit database, user and password; host must be IPv4/IPv6 loopback; port and pool sizes are bounded.",
+    "Connection errors never include or log the password or full DSN.",
+    "PostgresRuntime.start opens a bounded asyncpg pool and executes SELECT 1; close is idempotent; health checks fail closed.",
+    "Migration runner uses sorted, versioned SQL files, stores SHA-256 checksums and rejects checksum drift for an already-applied version.",
+    "The initial migration is additive and limited to schema_migrations and system_metadata; no domain table is invented in this task.",
+    "Server app is a separate factory/profile and does not reuse or silently fall back to the SQLite Core Lite Database.",
+    "Server app readiness is false until PostgreSQL connection and migration bootstrap complete; live health remains independent of database readiness.",
+    "Core Lite app, existing SQLite schema, Android clients and TLS settings are unchanged.",
+    "Unit tests cover loopback validation, pool startup/shutdown, health, migration checksum drift and app readiness with a fake pool.",
+    "Mother Core tests, dependency lock policy, PR Gate, Contract Compatibility and DCO Check pass."
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "postgresql-server-runtime-foundation-20261218-v1",
+  "dependencies": [
+    "ADR-0010 selects PostgreSQL as the authoritative production persistence engine; this PR is the first server-runtime foundation only."
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0010-server-authoritative-mother-core-and-postgresql.md",
+    "docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "required_checks": [
+    "python -m pytest apps/mother-core/tests/test_postgres_runtime.py -q",
+    "python -m pytest apps/mother-core/tests -q",
+    "PR Gate",
+    "Contract Compatibility",
+    "DCO Check"
+  ],
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "The existing apps/mother-core/src/glafira_core/database.py is a SQLite-only Core Lite harness database and uses synchronous sqlite3 semantics.",
+      "No production PostgreSQL pool, migration runner or separate server app exists in main.",
+      "ADR-0010 and ADR-0006 select PostgreSQL as authoritative persistence; GLUE_PACK_MVP.md requires exact-version, license, provenance and security review for the driver.",
+      "The existing project-owned migration boundary is reused; no SQLAlchemy/Alembic dependency is introduced."
+    ],
+    "platform_api_review": [
+      "asyncpg is an asyncio-native PostgreSQL driver and supports Python 3.12, Windows and POSIX platforms.",
+      "Connection host is restricted to loopback because the database is colocated on the owner's initial server node; remote database connections are rejected.",
+      "No Windows DPAPI, CNG, Android TLS or Bridge transport behavior is changed."
+    ],
+    "approved_dependency_review": [
+      "asyncpg 0.32.0 is Apache-2.0, has no mandatory third-party runtime dependencies and PyPI reports Trusted Publishing provenance for all release files.",
+      "Exact sdist and platform wheel SHA-256 hashes are included in requirements.lock.",
+      "No ORM or migration framework is introduced; project-owned versioned SQL migration runner is reused."
+    ],
+    "external_candidates": [
+      {
+        "name": "asyncpg",
+        "upstream": "https://github.com/MagicStack/asyncpg",
+        "version": "0.32.0",
+        "evidence": "PyPI release metadata dated 2026-10-06; all 82 files have Trusted Publishing provenance; Python >=3.9; PostgreSQL 9.5–19 support.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Apache-2.0 according to PyPI project metadata; source release and selected Windows/Linux wheel SHA-256 hashes are pinned.",
+        "maintenance_security": "Maintained by MagicStack; direct PostgreSQL protocol implementation; no mandatory runtime dependencies.",
+        "platform_compatibility": "CPython 3.12 Windows x64 and Linux x86_64 wheels are available and hash-pinned.",
+        "resource_impact": "Async connection pool; pool bounds are explicit and default to a small bounded size.",
+        "architecture_data_boundary_fit": "Database remains loopback-only on the owner's server node; no direct client DB access.",
+        "integration_effort": "Direct package dependency, connection pool, safe health check and project-owned migration bootstrap.",
+        "migration_exit": "Remove the server-only PostgreSQL runtime and dependency if rejected before production rollout; Core Lite SQLite remains independent."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "asyncpg 0.32.0 as the direct PostgreSQL asyncio driver; project-owned SQL migration runner.",
+    "integration_boundary": "Server PostgreSQL connection/bootstrap layer only; existing Core Lite SQLite repositories and all client contracts remain untouched.",
+    "rationale": "asyncpg is a maintained Apache-2.0 async driver with full release provenance, no mandatory dependencies and Windows/Linux Python 3.12 wheels. It avoids adding an ORM or a second migration framework.",
+    "reviewed_at": "2026-12-18T15:20:00Z"
+  }
+}
