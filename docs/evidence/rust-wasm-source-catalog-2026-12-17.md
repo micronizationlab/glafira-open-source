@@ -66,4 +66,3 @@ Component roles and non-duplication:
 - wasmCloud: distributed actor/platform stack; its large workspace is not a Stage 1 runtime dependency and remains deferred (no Kubernetes/microservices expansion).
   
 This is a source/dependency/license screen, not runtime integration approval. Any selected runtime must be isolated behind the Owner → Device → Session → Permission → Operation chain, with bounded fuel/memory, no ambient filesystem/network authority, explicit capability grants, audit-before-success and kill/revocation semantics.
-
