@@ -75,3 +75,6 @@ This delta supersedes only earlier statements that the Option A policy choice or
 - PR #1175 completes source-route coverage inventory across seven Mother Core API modules. `owner.model.generate` is explicitly unclassified pending Owner disposition; no Step-up tier or factor is inferred.
 - PR #1174 records the Owner-confirmed Device grant mapping. Lost-key Option A remains no-transfer to a newly enrolled Device ID.
 - Android TLS trust inputs and production authority/persistence boundaries remain Owner-input or architecture decisions; no hostname, pin, database, writer topology, transaction or fencing choice is invented.
+
+
+- Owner decision (2026-12-18): `owner.model.generate` remains under existing Owner-session authentication only; mandatory Step-up is out of scope for this route. No tier or proof factor is assigned. Existing session validity/expiry/revocation and bounded request/Model Router controls remain.
