@@ -1,6 +1,6 @@
 # Tauri community plugin catalogue — research only
 
-**Date:** 2026-12-18  
+**Date:** 2026-12-18
 **Disposition:** do not acquire source archives.
 
 The 55-entry / 49-repository community catalogue remains a discovery inventory only. The current Mother Desktop application declares and registers only the official Tauri updater, store and window-state plugins. No community plugin is part of the current production dependency graph.
