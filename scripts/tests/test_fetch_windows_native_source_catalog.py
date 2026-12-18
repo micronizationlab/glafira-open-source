@@ -1,0 +1,60 @@
+import gzip
+import tempfile
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path, PurePosixPath
+from unittest.mock import patch
+
+from scripts.fetch_windows_native_source_catalog import (
+    SameOriginRedirectHandler,
+    build_opener,
+    metadata_kind,
+    safe_metadata_path,
+    verify_gzip_integrity,
+)
+
+
+class WindowsNativeSourceCatalogTests(unittest.TestCase):
+    def test_license_and_manifest_detection(self):
+        self.assertEqual(metadata_kind(PurePosixPath("LICENSE-MIT")), "license")
+        self.assertEqual(metadata_kind(PurePosixPath("NOTICE.txt")), "license")
+        self.assertEqual(metadata_kind(PurePosixPath("Cargo.toml")), "manifest")
+        self.assertEqual(metadata_kind(PurePosixPath("README.md")), "readme")
+
+    def test_paths_reject_posix_and_windows_traversal(self):
+        self.assertEqual(safe_metadata_path("repo/LICENSE"), PurePosixPath("LICENSE"))
+        for unsafe in ("repo/../../etc/passwd", "/absolute/LICENSE", r"repo/..\escape\LICENSE", r"C:\repo\LICENSE"):
+            with self.subTest(path=unsafe):
+                self.assertIsNone(safe_metadata_path(unsafe))
+
+    def test_cross_origin_redirect_is_rejected(self):
+        handler = SameOriginRedirectHandler()
+        request = urllib.request.Request("https://api.github.com/repos/example/project")
+        with self.assertRaises(urllib.error.HTTPError):
+            handler.redirect_request(request, None, 302, "Found", {}, "https://attacker.example/collect")
+
+    def test_same_origin_redirect_is_allowed(self):
+        handler = SameOriginRedirectHandler()
+        request = urllib.request.Request("https://api.github.com/repos/example/project")
+        result = handler.redirect_request(request, None, 302, "Found", {}, "https://api.github.com/repos/new/project")
+        self.assertEqual(result.full_url, "https://api.github.com/repos/new/project")
+
+    def test_proxy_requirement_fails_closed(self):
+        with patch.dict("os.environ", {"GLAFIRA_REQUIRE_APPROVED_PROXY": "1"}, clear=True):
+            with self.assertRaises(RuntimeError):
+                build_opener()
+
+    def test_gzip_integrity_rejects_truncated_stream(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "archive.tar.gz"
+            with gzip.open(path, "wb") as stream:
+                stream.write(b"GLAFIRA test archive")
+            verify_gzip_integrity(path)
+            path.write_bytes(path.read_bytes()[:-5])
+            with self.assertRaises((EOFError, OSError)):
+                verify_gzip_integrity(path)
+
+
+if __name__ == "__main__":
+    unittest.main()
