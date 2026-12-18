@@ -930,7 +930,8 @@ class Database:
                 status TEXT NOT NULL CHECK (status IN
                     ('pending', 'proofed', 'committed', 'cancelled', 'expired')),
                 proofed_at TEXT,
-                committed_at TEXT
+                committed_at TEXT,
+                cancelled_at TEXT
             )"""
         )
         connection.execute(
