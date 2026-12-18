@@ -12,7 +12,7 @@ Candidates:
 
 ## Acquisition
 
-Manual workflow dispatch resolves exact default-branch commit SHAs through the owner-approved HTTPS proxy, downloads bounded codeload archives, validates gzip integrity, records SHA-256/size and extracts bounded root/first-level license/notice and build metadata. Pull-request CI runs local tests only. The workflow publishes inventory metadata only; source archive bytes remain ephemeral pending exact license and redistribution review.
+Trusted push to main after merge, or manual workflow dispatch, resolves exact default-branch commit SHAs through the owner-approved HTTPS proxy, downloads bounded codeload archives, validates gzip integrity, records SHA-256/size and extracts bounded root/first-level license/notice and build metadata. Pull-request CI runs local tests only. The workflow publishes inventory metadata only; source archive bytes remain ephemeral pending exact license and redistribution review.
 
 No package manager, build script, sample, binary or downloaded source is executed. A GitHub SPDX value or a LICENSE path is evidence, not approval.
 
