@@ -1,9 +1,9 @@
 {
   "schema_version": "1.3.0",
   "task_id": "glf-041-device-critical-grant-map-1128",
-  "title": "Map current Device session scopes and propose critical grant classification for rotation",
+  "title": "Record Owner-accepted critical Device grant classification",
   "module": "glafira-041-evidence",
-  "goal": "Verify the exact current Device scope allowlist and grant tables from source, then present a bounded Owner classification proposal for planned rotation.",
+  "goal": "Verify the exact current Device scope allowlist and grant persistence tables, and record the Owner's acceptance of the proposed per-grant classification through merge of PR #1128.",
   "inputs": [
     "Issue #1128",
     "PR #1102",
@@ -13,7 +13,7 @@
     "apps/mother-core/src/glafira_core/operation_api.py"
   ],
   "outputs": [
-    "Device grant classification evidence 1128"
+    "Owner-accepted Device grant classification evidence 1128"
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/glf-041-device-critical-grant-map-1128.json",
@@ -22,8 +22,9 @@
   "acceptance_criteria": [
     "Verify exact current Device session scopes and grant persistence tables against main source.",
     "Distinguish default device:session:self from Owner-managed grants.",
-    "Propose critical classification for device:operations:write and non-critical classification for device:projects:read.",
-    "State that unknown/future scopes fail closed pending classification.",
+    "Record device:operations:write as CRITICAL and device:projects:read as NON-CRITICAL, accepted by Owner merge of PR #1128 on 2026-12-18.",
+    "Record device:session:self as BASELINE, not an Owner-managed grant.",
+    "Unknown/future scopes fail closed pending explicit classification.",
     "Distinguish planned same-identity rotation from lost-key Option A new-Device re-enrollment with no grant transfer.",
     "No runtime, schema, migration or production authority/persistence changes."
   ],
@@ -50,10 +51,13 @@
   "priority": "P1",
   "dependencies": [
     "Issue #1128",
-    "Merged PR #1102"
+    "PR #1102",
+    "PR #1097",
+    "PR #1128 merged by @micronizationlab on 2026-12-18T01:40:26Z"
   ],
   "spec_refs": [
     "Issue #1128",
+    "PR #1128 merge commit 2f71251b00a07b9a80cfd2310460ec807bde09e1",
     "PR #1102",
     "PR #1097"
   ],
@@ -80,7 +84,7 @@
     "decision": "no_new_code",
     "selected_component": "none",
     "integration_boundary": "Documentation-only classification proposal.",
-    "rationale": "Make the existing grant set explicit so planned Device rotation cannot preserve critical authority silently.",
+    "rationale": "The Owner accepted the exact classification by merging PR #1128. This follow-up only reconciles the task and evidence status; it introduces no new permission model or runtime behavior.",
     "reviewed_at": "2026-12-18T00:00:00Z",
     "reviewed_before_implementation": true
   }
