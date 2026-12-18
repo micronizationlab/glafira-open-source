@@ -36,7 +36,7 @@
     "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled.",
     "Publish extracted LICENSE/NOTICE and build/lock metadata as a metadata-only artifact; do not publish full source archives.",
     "Record metadata candidate counts and truncation flags; extract up to 200 license files and 400 manifest/readme files per repository.",
-    "Trigger the trusted acquisition after a merged same-repository PR closes against main using pull_request_target; explicitly checkout refs/heads/main and never execute PR head code with proxy secrets.",
+    "Trigger the trusted acquisition after a merged same-repository PR closes against main using pull_request_target; checkout github.event.pull_request.merge_commit_sha (or github.sha for push/manual dispatch), never a moving branch reference.",
     "Keep pull_request_target acquisition guarded by merged == true, base.ref == main and head.repo.full_name == github.repository; unmerged and fork PRs must not acquire sources.",
     "Unit tests assert the trusted post-merge event guard and trusted main checkout."
   ],
@@ -85,7 +85,8 @@
       "Reviewed the 54-repository portfolio catalog: it contains Microsoft agent frameworks but no microsoft/windows-rs, microsoft/win32metadata or Windows App SDK source snapshots.",
       "The existing Tauri official/community plugin catalogs cover plugin repositories, not Microsoft's Windows SDK projection and Win32 metadata sources.",
       "Reviewed acquisition tooling: urllib in this workflow does not provide TLS-to-proxy support; the approved proxy secret must contain an owner-approved HTTP CONNECT endpoint without embedded credentials.",
-      "Rebased post-merge acquisition trigger on the current main after PR #1215; the acquire job must run only for successful main push/manual dispatch or a merged same-repository pull_request_target event, with checkout pinned to main."
+      "Rebased post-merge acquisition trigger on the current main after PR #1215; the acquire job must run only for successful main push/manual dispatch or a merged same-repository pull_request_target event, with checkout pinned to main.",
+      "The first post-merge push run after PR #1181 completed with zero jobs; reviewed the trigger and pinned the acquisition checkout to the immutable PR merge SHA (or github.sha for trusted main push/manual dispatch) so the exact triggering revision is acquired."
     ],
     "platform_api_review": [
       "Windows App SDK is a native Windows desktop API family; this task only snapshots its source and samples for later compatibility comparison.",
@@ -190,7 +191,7 @@
     "selected_component": "none — Windows-native source discovery only",
     "integration_boundary": "experiments/windows-native-source-catalog only; no runtime dependency, native command, permission or capability is added.",
     "rationale": "Extend discovery beyond Tauri plugin lists to Microsoft's Windows API projections, metadata and feature samples so later integration decisions are based on pinned source evidence.",
-    "reviewed_at": "2026-12-18T12:45:00Z",
+    "reviewed_at": "2026-12-18T10:20:00Z",
     "reviewed_before_implementation": true
   }
 }
