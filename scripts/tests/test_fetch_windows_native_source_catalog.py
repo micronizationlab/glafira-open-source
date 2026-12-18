@@ -58,6 +58,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         self.assertIn("source-api-index.md", workflow)
         acquire_job = workflow.split("  acquire:", 1)[1]
         self.assertIn("if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}", acquire_job)
+        self.assertIn("name: acquire-five-selected-windows-source-archives", acquire_job)
         self.assertIn("ref: refs/heads/main", acquire_job)
         self.assertIn('inventory["sources"]', workflow)
         self.assertIn("metadata_file_count", workflow)
