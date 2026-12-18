@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "scope": "source-only Android peripheral integration candidates; no runtime adoption",
+  "sources": [
+    {
+      "repository": "nordicsemi/Android-BLE-Library",
+      "purpose": "Android BLE GATT client integration",
+      "expected_license_spdx": "BSD-3-Clause",
+      "expected_license_path": "LICENSE"
+    },
+    {
+      "repository": "mik3y/usb-serial-for-android",
+      "purpose": "Android USB host serial integration",
+      "expected_license_spdx": "MIT",
+      "expected_license_path": "LICENSE.txt"
+    }
+  ]
+}
