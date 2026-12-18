@@ -48,6 +48,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-Portfolio-Reusable-Block-Inventory
-          path: ${{ runner.temp }}/portfolio-source-catalog/inventory.json
+          path: |
+            ${{ runner.temp }}/portfolio-source-catalog/inventory.json
+            ${{ runner.temp }}/portfolio-source-catalog/metadata/
           if-no-files-found: error
           retention-days: 90
