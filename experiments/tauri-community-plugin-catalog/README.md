@@ -1,10 +1,10 @@
 # Tauri community plugin source catalogue
 
-This catalogue mirrors the **51 Community Plugins** entries in the Tauri v2 Features & Recipes page, excluding the Official Plugins workspace and two legacy window-vibrancy/window-shadows entries.
+This catalogue mirrors the **51 Community Plugins** entries in the Tauri v2 Features & Recipes page and adds four entries for the official v2 plugins workspace (Store, Window State, Updater and the full workspace discovery root). Two legacy window-vibrancy/window-shadows entries remain excluded.
 
-Source list is pinned to the Awesome Tauri README commit `2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2`. There are 48 unique public repository roots for 51 plugin entries. Monorepo package subpaths are retained for each plugin entry.
+Source list is pinned to the Awesome Tauri README commit `2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2`. There are 55 total entries across 49 unique public repository roots (48 community roots plus the official plugins-workspace monorepo). Monorepo package subpaths are retained for each plugin entry.
 
-Manual acquisition uses HTTPS-only Git metadata/archive operations through the owner-approved proxy. It requires the GLAFIRA_APPROVED_HTTPS_PROXY secret and fails closed without it. Pull-request CI runs local tests only. It resolves exact default branches and commit SHAs, archives repository trees without initializing submodules, records SHA-256 and size, and extracts bounded license/notice/build metadata. GitHub SPDX metadata is captured where available; non-GitHub sources remain UNKNOWN unless license files are found. Only the inventory is published; source archive bytes remain ephemeral pending exact license review.
+Manual acquisition uses HTTPS-only Git metadata/archive operations through the owner-approved proxy. It requires the GLAFIRA_APPROVED_HTTPS_PROXY secret and fails closed without it. Pull-request CI runs local tests only. A trusted push to main after merge or manual dispatch resolves exact default branches and commit SHAs, archives repository trees without initializing submodules, records SHA-256 and size, and extracts bounded license/notice/build metadata. GitHub SPDX metadata is captured where available; non-GitHub sources remain UNKNOWN unless license files are found. The workflow publishes inventory plus extracted metadata-only files (license/NOTICE and build/lock manifests); full source archive bytes remain ephemeral pending exact license review.
 
 No package manager, build script, container, binary or plugin code is executed. No plugin is installed or linked to GLAFIRA runtime.
 
