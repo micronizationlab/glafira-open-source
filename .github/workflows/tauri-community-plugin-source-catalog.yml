@@ -63,7 +63,10 @@ jobs:
             --workers 4
       - name: Verify acquisition output directory
         if: always()
-        run: test -s tauri-community-plugin-cache/inventory.json
+        run: |
+          test -s tauri-community-plugin-cache/inventory.json
+          test -d tauri-community-plugin-cache/metadata
+          find tauri-community-plugin-cache/metadata -type f -print -quit | grep -q .
 
       # Source archives remain ephemeral until exact license terms and intended
       # redistribution have been reviewed and recorded for each pinned revision.
