@@ -96,7 +96,38 @@
       "cryptography 51.0.1: PyPI release 2026-12-04, Python >=3.9 and full provenance for all 62 release files; selected ABI3 wheels support CPython 3.12.",
       "setuptools 84.2.1: PyPI release 2026-10-20; exact wheel and sdist SHA-256 values are published, but PyPI reports no provenance."
     ],
-    "external_candidates": [],
+    "external_candidates": [
+      {
+        "name": "cryptography",
+        "upstream": "https://github.com/pyca/cryptography",
+        "version": "51.0.1",
+        "evidence": "PyPI 51.0.1 release published 2026-12-04; PyPI reports full provenance for all 62 release files. The CPython 3.11 ABI3 Windows x64 and manylinux x86_64 wheels support the CPython 3.12 target; exact artifact SHA-256 values are pinned from PyPI.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "PyPI license expression is Apache-2.0 OR BSD-3-Clause; full PyPI publishing provenance is available for all release files.",
+        "maintenance_security": "Upstream pyca/cryptography maintained release; selected fixed release above the affected 46.x ranges recorded in the OSV evidence.",
+        "platform_compatibility": "Python >=3.9; CPython ABI3 wheels cover Python 3.12 on Windows x64 and Linux x86_64.",
+        "resource_impact": "Existing dependency replaced in place; no additional runtime component or new dependency family.",
+        "architecture_data_boundary_fit": "Cryptographic library remains within the existing Core Lite runtime boundary; no network service or data egress added.",
+        "integration_effort": "Update one direct pin and two lockfiles; validate hash-locked installation, tests and wheel packaging.",
+        "migration_exit": "Pin can be advanced or reverted through the same manifest and lockfile set; no persistent data format migration is introduced."
+      },
+      {
+        "name": "setuptools",
+        "upstream": "https://github.com/pypa/setuptools",
+        "version": "84.2.1",
+        "evidence": "PyPI release published 2026-10-20; PyPI publishes wheel and sdist SHA-256 values. PyPI explicitly reports no provenance for this release; the limitation is recorded.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "MIT license; PyPI reports no artifact provenance for 84.2.1, so only published checksums are asserted.",
+        "maintenance_security": "Upstream PyPA project; selected release is above the fixed-version thresholds in the setuptools OSV advisories recorded in the security evidence.",
+        "platform_compatibility": "Requires Python >=3.10 and is compatible with the project's Python 3.12 target; wheel is py3-none-any.",
+        "resource_impact": "Existing build backend and packaging tool replaced in place; no additional runtime component.",
+        "architecture_data_boundary_fit": "Build/package tooling only; no application data or network capability added to runtime.",
+        "integration_effort": "Update build-system pin and two hash-locked requirement files; validate install and wheel builds.",
+        "migration_exit": "Version pin can be reverted or advanced through the same three files; no runtime data migration."
+      }
+    ],
     "decision": "adapt",
     "selected_component": "cryptography 51.0.1 and setuptools 84.2.1",
     "integration_boundary": "Two dependency pins and their two hash lockfiles only, plus evidence note.",
