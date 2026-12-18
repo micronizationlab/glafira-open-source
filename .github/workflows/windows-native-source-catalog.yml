@@ -1,0 +1,74 @@
+name: Windows-native source catalog
+
+on:
+  pull_request:
+    paths:
+      - ".autonomy/tasks/active/windows-native-source-catalog-1132.json"
+      - "experiments/windows-native-source-catalog/**"
+      - "scripts/fetch_windows_native_source_catalog.py"
+      - "scripts/tests/test_fetch_windows_native_source_catalog.py"
+      - "docs/evidence/windows-native-source-catalog-2026-12-18.md"
+      - ".github/workflows/windows-native-source-catalog.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".autonomy/tasks/active/windows-native-source-catalog-1132.json"
+      - "experiments/windows-native-source-catalog/**"
+      - "scripts/fetch_windows_native_source_catalog.py"
+      - ".github/workflows/windows-native-source-catalog.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12.16"
+      - name: Run bounded acquisition tests
+        run: python -m unittest scripts/tests/test_fetch_windows_native_source_catalog.py -v
+
+  acquire:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12.16"
+      - name: Acquire pinned sources through the owner-approved proxy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          NO_PROXY: ""
+          no_proxy: ""
+        run: |
+          python scripts/fetch_windows_native_source_catalog.py \
+            --catalog experiments/windows-native-source-catalog/catalog.json \
+            --output "$RUNNER_TEMP/windows-native-source-catalog" \
+            --workers 3
+      - name: Verify inventory and metadata bundle
+        if: always()
+        run: |
+          test -s "$RUNNER_TEMP/windows-native-source-catalog/inventory.json"
+          test -d "$RUNNER_TEMP/windows-native-source-catalog/metadata"
+          find "$RUNNER_TEMP/windows-native-source-catalog/metadata" -type f -print -quit | grep -q .
+      - name: Publish inventory and metadata-only bundle
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Windows-Native-Source-Inventory
+          path: |
+            ${{ runner.temp }}/windows-native-source-catalog/inventory.json
+            ${{ runner.temp }}/windows-native-source-catalog/metadata/
+          if-no-files-found: warn
+          retention-days: 90
