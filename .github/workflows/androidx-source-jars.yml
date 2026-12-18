@@ -18,6 +18,24 @@ on:
       - "scripts/tests/test_fetch_androidx_source_jars.py"
       - "docs/evidence/androidx-source-jars-2026-12-18.md"
       - ".github/workflows/androidx-source-jars.yml"
+  pull_request_target:
+    types: [closed]
+    paths:
+      - ".autonomy/tasks/active/androidx-source-jars-1133.json"
+      - "experiments/androidx-source-jars/**"
+      - "scripts/fetch_androidx_source_jars.py"
+      - "scripts/tests/test_fetch_androidx_source_jars.py"
+      - "docs/evidence/androidx-source-jars-2026-12-18.md"
+      - ".github/workflows/androidx-source-jars.yml"
+  pull_request_target:
+    types: [closed]
+    paths:
+      - ".autonomy/tasks/active/androidx-source-jars-1133.json"
+      - "experiments/androidx-source-jars/**"
+      - "scripts/fetch_androidx_source_jars.py"
+      - "scripts/tests/test_fetch_androidx_source_jars.py"
+      - "docs/evidence/androidx-source-jars-2026-12-18.md"
+      - ".github/workflows/androidx-source-jars.yml"
   push:
     branches: [main]
     paths:
