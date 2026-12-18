@@ -1,6 +1,6 @@
 # Current official Tauri v2 plugin source catalog
 
-This isolated catalog contains **only official Tauri plugin packages selected for the current GLAFIRA Mother Desktop runtime**. It is not an application package and does not add dependencies to production manifests.
+This isolated catalog contains **only official Tauri plugin packages already used by the current GLAFIRA Mother Desktop runtime**. It is not an application package and does not add dependencies to production manifests.
 
 ## Exact direct selections
 
