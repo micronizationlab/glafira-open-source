@@ -62,6 +62,12 @@ class DesktopLockfilePrPromotionTests(unittest.TestCase):
         self.assertIn("if: ${{ steps.validate.outputs.skip != 'true' }}", self.download)
         self.assertIn("if: ${{ steps.validate.outputs.skip != 'true' }}", self.writer)
 
+    def test_already_promoted_lockfiles_do_not_create_a_noop_commit(self):
+        self.assertIn('head_tree="$(git rev-parse "$HEAD_SHA^{tree}")"', self.writer)
+        self.assertIn('if [[ "$tree" == "$head_tree" ]]', self.writer)
+        self.assertIn("already promoted on the PR head", self.writer)
+        self.assertIn("exit 0", self.writer)
+
     def test_only_exact_lockfiles_are_pushed_to_the_validated_pr_branch(self):
         for value in (
             "apps/mother-desktop/package-lock.json",
