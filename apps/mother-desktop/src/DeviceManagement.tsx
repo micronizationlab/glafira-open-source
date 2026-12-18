@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
+import { validateOwnerPassword } from "./auth";
 import {
   fetchAllDevices,
   deviceIdDisplay,
@@ -136,14 +137,13 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
                 <input
                   type="password"
                   autoComplete="current-password"
-                  minLength={12}
                   required
                   value={scopePassword}
                   onChange={event => setScopePassword(event.target.value)}
                 />
               </label>
               <div className="device-actions">
-                <button type="submit" className="auth-primary-button" disabled={scopePassword.length < 12 || isBusy}>Подтвердить изменение прав</button>
+                <button type="submit" className="auth-primary-button" disabled={validateOwnerPassword(scopePassword) !== null || isBusy}>Подтвердить изменение прав</button>
                 <button type="button" className="device-pairing-cancel" onClick={() => {
                   setScopeTarget(null);
                   setScopePassword("");
