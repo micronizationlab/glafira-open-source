@@ -6,6 +6,8 @@ import gzip
 import sys
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -13,6 +15,18 @@ import fetch_portfolio_source_catalog as source_catalog
 
 
 class PortfolioSourceCatalogTests(unittest.TestCase):
+    def test_authenticated_api_redirect_rejects_cross_origin(self) -> None:
+        handler = source_catalog.SameOriginRedirectHandler()
+        request = urllib.request.Request("https://api.github.com/repos/example/project")
+        with self.assertRaises(urllib.error.HTTPError):
+            handler.redirect_request(
+                request, None, 302, "Found", {}, "https://attacker.example/collect"
+            )
+
+    def test_authenticated_api_request_rejects_non_api_origin_before_network(self) -> None:
+        with self.assertRaises(ValueError):
+            source_catalog.request_bytes("https://attacker.example/collect", token="test-token")
+
     def test_notice_variants_are_license_metadata(self) -> None:
         for name in ("NOTICE", "NOTICE.txt", "NOTICE-THIRD-PARTY", "COPYING.LESSER", "LICENSE-MIT"):
             with self.subTest(name=name):
