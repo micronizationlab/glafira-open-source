@@ -111,6 +111,8 @@ A package appearing in a lockfile, SBOM or ADR is not proof that its runtime int
 
 ## 9.1 Selected CI capability — Desktop lockfile promotion
 
+**Workflow-run repository identity:** the nested `pull_requests[].head.repo` payload exposes repository `id`, `name` and `url`, but not `full_name`. Validate its numeric `id` against the workflow-run's top-level `head_repository.id`; continue checking top-level `head_repository.full_name` against `github.repository`. This preserves the same-repository/fork boundary while avoiding a nonexistent payload field.
+
 | Capability | Upstream / version | License / provenance | Boundary and decision |
 |---|---|---|---|
 | SBOM generation | OWASP cdxgen 13.7.0 | [cdxgen](https://github.com/CycloneDX/cdxgen), Apache-2.0 tool; CI-only installation, exact tool and transitive tool licenses remain subject to dependency/notices audit. | Selected for Stage 1 Python, Node.js, Rust and Android Gradle lockfile-derived CycloneDX JSON. Runs with dependency installation disabled; Gradle uses `gradle-prefer-lockfile`. Desktop npm/Cargo inputs are accepted only from the verified immutable lockfile artifact. No runtime dependency is added. |
