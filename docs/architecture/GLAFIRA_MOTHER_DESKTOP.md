@@ -10,8 +10,8 @@
 >
 > Windows Core Lite + SQLite is retained only as a development/test harness. Its current packaging, process supervision and local persistence are not product authority or production fallback. This specification does not claim production server implementation.
 
-**Date:** 2026-12-18  
-**Status:** owner-approved product specification; implementation must be verified separately  
+**Date:** 2026-12-18
+**Status:** owner-approved product specification; implementation must be verified separately
 **Implementation status:** production Mother Core/PostgreSQL and Server Desktop client integration are not claimed complete by this document
 
 ## 1. Purpose and product boundary
