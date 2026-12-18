@@ -16,7 +16,7 @@ Issue #1101 records the Owner's explicit acceptance of **Option A**:
 
 This closes the lost-old-key policy choice only. It does not implement planned rotation or prove production authority/persistence.
 
-## 2. Device grant inventory — source verified; classification pending Owner acceptance
+## 2. Device grant inventory — source verified; classification Owner-accepted
 
 Merged PR #1128 verified the current source allowlist and grant persistence:
 
@@ -60,7 +60,7 @@ Until these inputs are supplied, do not invent pins or hostnames, migrate the ru
 ## 5. Current disposition
 
 - Lost-old-key Owner policy choice: **RESOLVED — Option A**.
-- Device grant classification: **SOURCE INVENTORY VERIFIED; OWNER ACCEPTANCE PENDING**.
+- Device grant classification: **OWNER-ACCEPTED via PR #1155**.
 - Android TLS component: **SELECTED — OkHttp CertificatePinner**; exact trust inputs and source-only validation permission absent.
 - Core Lite Audit/Notification slices: implemented within their recorded local boundaries; production durability/delivery remains open.
 - GLAFIRA 041: **INCOMPLETE**.
