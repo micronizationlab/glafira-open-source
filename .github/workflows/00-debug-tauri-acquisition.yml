@@ -36,3 +36,11 @@ jobs:
           proxy = urlsplit(os.environ["GLAFIRA_APPROVED_HTTPS_PROXY"])
           assert proxy.scheme == "http" and proxy.hostname and not proxy.username and not proxy.password
           PY
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+        env:
+          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          NO_PROXY: ""
+          no_proxy: ""
