@@ -1,57 +1,58 @@
 # GLAFIRA Product Topology
 
-**Status:** canonical product boundaries governed by owner-accepted ADR-0010–ADR-0016 (2026-12-06).
-**Active delivery scope:** WS00–WS12. **WS13–WS16 remain frozen until v1.0.**
-**Stage 1 user-facing applications:** GLAFIRA Android and GLAFIRA Server Desktop.
+**Status:** canonical product and authority boundaries governed by owner-accepted ADR-0010–ADR-0016.
+**Current topology:** server-hosted Mother Core; Android and GLAFIRA Server Desktop are authenticated clients.
+**Active delivery scope:** WS00–WS12. WS13–WS16 remain frozen until v1.0.
 
 This document defines product and authority boundaries. It does not claim that specified components are implemented.
 
-## Stage 1 topology — Windows Core Lite + Android client
+## Stage 1 topology — server-authoritative Mother Core
 
-Stage 1 is a local Windows-hosted integration test build. It does **not** require a separate server, rented infrastructure, PostgreSQL, Redis, Docker, Ollama or an LLM.
+Stage 1 uses one server-hosted **GLAFIRA Mother Core** as the sole authority for shared data, identity, permissions, task lifecycle and accepted operations. Android and GLAFIRA Server Desktop are authenticated clients of that same Core.
 
-- **GLAFIRA Server Desktop:** Windows application built with Tauri 2 + React/TypeScript. It provides the UI, navigation, narrow OS integration and lifecycle supervision for Core Lite.
-- **Windows Core Lite:** separate Python 3.12 / FastAPI process hosted on the same Windows computer. It owns shared business logic, policy checks, durable task/operation state and SQLite persistence. It is the sole Stage 1 shared-data authority.
-- **SQLite:** durable store owned exclusively by Core Lite. Neither the renderer nor Android accesses the database directly.
-- **GLAFIRA Android:** authenticated client. It owns only explicitly device-local data and a bounded durable outbox; queued work does not become authoritative until Core Lite validates and commits it.
-- **Bridge:** authenticated Android-to-Core Lite transport boundary. The Core Lite listener remains loopback-only until the ADR-0013 pairing, TLS/pinning, authorization and LAN exposure requirements are implemented and verified.
+- **GLAFIRA Mother Core:** server-hosted Python 3.12 / FastAPI modular monolith. The owner's own computer is the initial physical server node; a rented VPS or paid public-cloud host is not required or selected. The exact server OS, CPU/GPU/RAM/storage and process supervisor remain open for inventory and reproducible capacity tests. Mother Core owns shared domain logic, policy enforcement, identity/session authority, durable task and operation state, audit and accepted receipts.
+- **PostgreSQL:** authoritative durable persistence for Mother Core. No client or Windows harness is a second writer.
+- **GLAFIRA Desktop (Server Desktop):** Windows Tauri 2 + React/TypeScript authenticated client. It provides user experience and approved administration interfaces; it does not host or replace the product Mother Core.
+- **GLAFIRA Android:** native Kotlin authenticated client. It owns only explicitly device-local data, protected local credentials, private notes/drafts, permitted cache and a bounded durable outbox.
+- **Bridge/API:** authenticated, versioned transport between clients and Mother Core. It transports requests and receipts but does not grant identity, permissions or authority.
+- **Redis/Valkey:** optional transient coordination only where justified; never the durable source of truth.
+- **Windows Core Lite:** isolated development/test harness only. Its Python/FastAPI and SQLite implementation may exercise selected contracts but is not a product authority, production fallback, Android server or alternate writer.
 
-The Core Lite profile is temporary. Stage 2 replaces its persistence/identity/transport adapters with full Mother Core and PostgreSQL without changing domain semantics.
-
-## Stage 2 target
-
-After Stage 1 acceptance, the full **GLAFIRA Mother Core** becomes the shared authority with PostgreSQL as durable source of truth. Redis/Valkey may provide ephemeral coordination only. Ollama and approved Qwen server models are Stage 2 capabilities behind the mandatory Model Router. This target does not create a third user-facing application.
+Stage labels classify architecture and deployment capabilities; they do not prescribe a migration from Windows Core Lite. Core Lite is not the predecessor of the production authority.
 
 ## Authority and outage behavior
 
-- Core Lite owns shared projects, shared memory, task lifecycle, device enrollment, permissions, accepted operations and durable receipts in Stage 1.
-- Android owns its owner-only local credential vault, local settings, private notes/drafts and explicitly device-local state.
-- Android's bounded outbox retains unacknowledged operations until a per-operation durable ACK is verified. The configured aggregate outbox budget is 1 MiB; queue-full behavior is explicit. A transport response alone is not a durable ACK.
-- When Windows/Core Lite is unavailable, Android may continue device-local functions and optional explicitly local inference. Shared mutations remain pending; the phone does not become a second shared Core.
-- Server Desktop and Core Lite are on the same Windows host. If Core Lite is unavailable, the shell may show diagnostics but must not claim shared operations completed.
-- Reconnect uses stable operation IDs/idempotency keys, authorization revalidation, durable ACKs, tombstones and domain-specific conflict rules. No generic last-write-wins.
+- Mother Core owns shared projects, shared memory, global task lifecycle, owner/device enrollment, sessions, permissions, accepted operations, idempotency outcomes, durable receipts and tombstones.
+- PostgreSQL is the durable source of truth for shared product state.
+- Android owns its owner-only local credential vault, local settings, private notes/drafts and explicitly device-local state. Its SQLite stores, where used, are local-only.
+- Server Desktop owns only permitted UI preferences, presentation cache and local UI state. It cannot commit shared business state without Mother Core.
+- Client SQLite is restricted to permitted cache, drafts and bounded outbox state. Core Lite SQLite contains disposable development/test data only.
+- When Mother Core is unreachable, clients may continue permitted device-local functions and retain eligible operations in their bounded outboxes. Shared mutations remain pending; no client or Core Lite process becomes a second authority.
+- Reconnect uses stable operation IDs/idempotency keys, server-side authorization revalidation, durable receipts, tombstones and domain-specific conflict rules. No generic last-write-wins and no silent authority failover.
+- A transport response alone is not proof of durable server commit.
 
 ## Product groups
 
 The product family has five logical groups; this does not imply five independently deployed services or five Stage 1 applications.
 
-| Product group | Form / Stage 1 status | Primary responsibility | Does not own |
+| Product group | Form / current status | Primary responsibility | Does not own |
 |---|---|---|---|
-| GLAFIRA Mobile | Android Stage 1; iOS later/frozen | Mobile interaction, owner-only local vault, OS-authorized phone operations, device settings, permitted cache/drafts, bounded outbox and authenticated Core Lite requests | Shared-data authority, global task truth, policy authority or Agent host privileges |
-| GLAFIRA Desktop | Windows client codebase; Stage 1 ships as Server Desktop | Desktop user experience, navigation and permitted OS integration; Server Desktop additionally hosts/supervises Core Lite and exposes its approved local administration UI | A second business Core in Rust/React or a separate server authority |
-| GLAFIRA Mother | Stage 2 full Core target | Successor to Core Lite: shared orchestration, durable task lifecycle, identity/policy and authoritative domain services backed by PostgreSQL | Stage 1 runtime dependency |
-| GLAFIRA Mother Console | Not a separate Stage 1 application | Historical concept; approved administration functions are integrated into Server Desktop for Stage 1 | Separate app identity, signing identity, credential store or update channel |
+| GLAFIRA Mobile | Android authenticated client | Mobile interaction, owner-only local vault, OS-authorized phone operations, device settings, permitted cache/drafts, bounded outbox and authenticated Mother Core requests | Shared-data authority, global task truth, policy authority or Agent host privileges |
+| GLAFIRA Server Desktop | Windows authenticated client | Desktop experience, navigation, approved OS integration and privileged administration UI for the server-hosted Mother Core | A local business Core, shared-data authority or silent local failover |
+| GLAFIRA Mother | Server-hosted product Core | Shared orchestration, durable task lifecycle, identity/policy and authoritative domain services backed by PostgreSQL | Client presentation or local device-only state |
+| GLAFIRA Mother Console | Administration capabilities integrated into Server Desktop | Owner-approved administration of the server-hosted Core | Separate Stage 1 app identity, signing identity, credential store or update channel |
 | GLAFIRA Agent | Conditional/future runtime | Scoped, expiring and policy-approved work in isolated workspaces after its own gates | Identity authority, policy issuance, global task truth or self-granted privileges |
 
 ## Identity and trust model
 
 Use **Owner → Device → Session → Permission → Operation**.
 
-- Owner setup is local to Core Lite in Stage 1; no mandatory email/phone identity provider is required.
-- Android installation identity uses a random installation ID and Ed25519 key pair; private key stays in Android Keystore.
-- Pairing is owner-initiated in Server Desktop using a short-lived QR challenge and proof of possession.
-- LAN presence never grants trust. Authenticated TLS with pairing-time certificate/key pinning is required before LAN Bridge exposure.
-- Sessions are short-lived, revocable and bound to owner/device/scopes. Permissions are default-deny and rechecked by Core Lite when an operation is applied.
+- Mother Core owns and validates owner/device enrollment, session issuance, revocation and permission decisions.
+- Android installation identity uses a random installation ID and Ed25519 key pair; the private key remains in Android Keystore.
+- Server Desktop authenticates to Mother Core through its approved client identity/session boundary; privileged administration actions are checked by Core.
+- Pairing is owner-initiated and binds the intended device to the server-side identity record using proof of possession.
+- Authenticated TLS and the owner-approved certificate/key pinning lifecycle are required for remote Bridge/API exposure. LAN presence never grants trust.
+- Sessions are short-lived, revocable and bound to owner/device/scopes. Permissions are default-deny and rechecked by Mother Core when an operation is applied.
 - Revocation blocks future server-authoritative operations; queued offline operations are reauthorized on reconnect.
 
 ## Five logical planes
@@ -60,34 +61,36 @@ These planes describe responsibility, not mandatory microservices.
 
 | Plane | Responsibility | Boundary |
 |---|---|---|
-| Core | Stage 1: Python Core Lite + SQLite; Stage 2: Mother Core + PostgreSQL | Sole shared authority for the active stage |
+| Core | Server-hosted Mother Core + PostgreSQL | Sole shared authority |
 | Bridge | Authenticated transport, pairing and synchronization | Transports versioned messages; grants no authority |
 | Clients | Android and Server Desktop | Presentation, device-local state and permitted queued operations |
-| Intelligence | Mandatory Model Router and optional approved adapters | Model output is untrusted and cannot authorize side effects |
-| Commercial Network | Token/VPN/B2B domains | Frozen until explicit v1.0 scope reopening |
+| Intelligence | Mandatory Model Router and the three owner-selected server-side autonomous language model runtimes | Model output is untrusted and cannot authorize side effects; exact model revisions, runtime and capacity follow their approved decisions and deployment gates |
+| Commercial Network | Token/VPN/B2B domains | Frozen until v1.0 and explicit scope reopening |
 
 ## Product-to-workstream ownership
 
 | Product / boundary | Primary WS responsibilities |
 |---|---|
 | Android client | WS02 optional local inference, WS03 device-local data, WS04 durable client outbox, WS06 device identity/key storage, WS07 Bridge client, WS08 encrypted local backup/export, WS09 Android UI, WS11 client diagnostics, WS12 Android release |
-| Server Desktop + Core Lite | WS01 domain/application Core, WS03 shared SQLite data, WS04 durable task/operation lifecycle, WS05 typed integrations, WS06 owner/device/session authority, WS07 authenticated Bridge, WS08 Core Lite backup/restore, WS09 desktop UI, WS11 diagnostics, WS12 Windows packaging/supervision |
-| Stage 2 Mother Core | PostgreSQL authority, server inference/runtime, multi-node execution and server deployment after Stage 1 acceptance |
+| Server Desktop client | WS05 typed administration/integration interfaces, WS06 client identity/session, WS07 Bridge/API client, WS09 desktop UI, WS11 diagnostics, WS12 Windows packaging and client lifecycle |
+| Server-hosted Mother Core | WS01 domain/application Core, WS03 shared PostgreSQL data, WS04 durable task/operation lifecycle, WS05 typed integrations, WS06 owner/device/session authority, WS07 authenticated Bridge/API, WS08 server backup/restore, WS11 diagnostics, WS12 server deployment/operations |
+| Windows Core Lite harness | Development/test fixtures and adapter/contract tests only; no product authority or production credentials |
 | Agent runtime | Conditional scoped execution only after identity, sandbox, resource, revocation and lifecycle gates |
 
 ## Implementation status and open boundaries
 
-The accepted architecture is not proof of implementation. Current Core Lite is loopback-only. Android LAN pairing, TLS pinning, device-issued sessions, Android Bridge client, durable Android outbox, full synchronization, QR UX and end-to-end reconnect remain unimplemented until evidenced in the Implementation Register.
+The accepted architecture is not proof of implementation. The current repository contains a Windows Core Lite + SQLite codebase and Tauri supervision path that are retained as development/test harness evidence. They must not be represented as the production Mother Core, a production Bridge server or a fallback authority.
 
-The Stage 1 Core Lite process must start without PostgreSQL, Redis/Valkey, Docker, a model runtime or external APIs. Keep domain logic independent of SQLite and local identity adapters so Stage 2 migration is testable. Do not add dependencies or expose LAN endpoints outside the accepted security boundary.
+The production server-hosted Mother Core runtime, PostgreSQL persistence integration, server deployment profile, operational backup/restore and production client-to-server acceptance remain separate implementation work unless verified in the current Implementation Register. Existing Android identity, outbox and Bridge client code is evidence of client-side primitives, not proof of complete production connectivity or owner-device acceptance. Android TLS/certificate changes remain gated by the required Owner security inputs.
 
-## Non-goals
+## Explicit non-goals and invariants
 
-- No server-hosted Mother Core/PostgreSQL/Ollama dependency in Stage 1.
+- No authoritative Core Lite or SQLite shared-data store in production.
 - No independent authoritative Core on Android or inside the Tauri renderer.
-- No local-to-server silent authority failover.
+- No silent local-to-server or server-to-local authority failover.
+- No Bridge/API permission authority; Core checks every privileged operation.
 - No separate Stage 1 Mother Console application.
-- No microservice split without measured need and an ADR.
-- No WS13–WS16 implementation before v1.0 and explicit reopening.
+- No model may authorize side effects or become a dependency of deterministic identity, policy or durable-operation authority. The three owner-selected server model profiles are active product scope; arbitrary additional model fleets, unapproved external APIs, Kubernetes and microservices are not authorized by this topology.
+- No automatic activation of frozen WS13–WS16 or RRS functions.
 
-See [ADR index](adr/README.md), [ADR-0010](adr/0010-stage1-authority-model.md), [ADR-0011](adr/0011-core-lite-profile.md), [ADR-0012](adr/0012-offline-sync-protocol.md), [ADR-0013](adr/0013-device-pairing-and-session-model.md), [ADR-0014](adr/0014-model-router-boundary.md), [ADR-0015](adr/0015-temporary-component-policy.md), [ADR-0016](adr/0016-stage1-owner-authentication-cryptography.md), [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md) and [Product Scope Freeze](PRODUCT_SCOPE_FREEZE.md).
+See [ADR index](adr/README.md), [ADR-0010](adr/0010-stage1-authority-model.md), [ADR-0011](adr/0011-core-lite-profile.md), [ADR-0012](adr/0012-offline-sync-protocol.md), [ADR-0013](adr/0013-device-pairing-and-session-model.md), [ADR-0014](adr/0014-model-router-boundary.md), [ADR-0015](adr/0015-temporary-component-policy.md), [ADR-0016](adr/0016-stage1-owner-authentication-cryptography.md), [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md), [Product Scope Freeze](PRODUCT_SCOPE_FREEZE.md), [README](../../README.md) and [Implementation Register](../IMPLEMENTATION_REGISTER.md).

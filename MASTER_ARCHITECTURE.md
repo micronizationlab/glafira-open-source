@@ -1,22 +1,12 @@
-# Master Architecture Proposal
+# Master Architecture Proposal — Historical Reference
 
-**Status:** long-term target architecture and historical proposal. The current Stage 1 implementation baseline is governed by owner-accepted ADR-0010–ADR-0016 (2026-12-06): Windows Server Desktop hosts Python Core Lite + SQLite; Android is its authenticated client. Earlier server-hosted Mother/PostgreSQL Stage 1 passages in this document are historical and superseded. Full Mother Core/PostgreSQL is Stage 2.
+**Status:** historical/long-term proposal, not the current implementation baseline.
+**Current product topology:** owner-approved server-hosted Mother Core + PostgreSQL as sole shared authority; the owner's own computer is the initial physical server node; three owner-selected autonomous model runtimes are active product scope subject to capacity/provenance/license gates; Android and GLAFIRA Desktop (Server Desktop) are authenticated clients; Bridge/API is transport only; Windows Core Lite + SQLite is development/test harness only.
+**Normative sources:** [ADR-0010](docs/architecture/adr/0010-stage1-authority-model.md), [ADR-0011](docs/architecture/adr/0011-core-lite-profile.md), [Product Topology](docs/architecture/PRODUCT_TOPOLOGY.md), [Status Register](STATUS.md) and [Implementation Register](docs/IMPLEMENTATION_REGISTER.md).
 
-## Current Stage 1 architecture baseline — ADR-0010–ADR-0016
+> The legacy local Windows Core Lite + SQLite Stage 1 passages retained below are historical design material. They are superseded wherever they describe Core Lite as product authority, PostgreSQL as a later migration, or Server Desktop as a production Core host. Do not use those passages to guide current implementation or dependency selection. Core Lite remains a development/test harness; no production Mother Core/PostgreSQL implementation is claimed complete by this proposal.
 
-Stage 1 is a local Windows + Android integration test build, not a server-hosted deployment:
-
-- **Windows Server Desktop:** Tauri 2 + React/TypeScript UI shell and Core Lite process supervisor.
-- **Windows Core Lite:** separate Python 3.12/FastAPI process; owns shared business logic, policy, task/operation state and SQLite.
-- **SQLite:** the sole Stage 1 shared-data authority, accessed only by Core Lite.
-- **Android:** authenticated client with device-local vault/settings/drafts and a bounded durable outbox.
-- **Bridge:** authenticated Android-to-Core Lite boundary; LAN exposure stays disabled until pairing, TLS/pinning and authorization are implemented and verified.
-
-No PostgreSQL, Redis/Valkey, Docker, Ollama, LLM, rented server or paid cloud is required for Stage 1. The Model Router is mandatory, but zero model adapters is a valid Stage 1 configuration. Optional local inference is separately gated and disabled by default.
-
-Stage 2 replaces temporary Core Lite/SQLite/local identity and transport adapters with full Mother Core/PostgreSQL and central identity. Redis/Valkey remains optional ephemeral coordination only; approved Qwen/Ollama server inference belongs to Stage 2. Tauri remains a client shell.
-
-Normative sources: [ADR index](docs/architecture/adr/README.md), [ADR-0010](docs/architecture/adr/0010-stage1-authority-model.md) through [ADR-0016](docs/architecture/adr/0016-stage1-owner-authentication-cryptography.md), [Product Topology](docs/architecture/PRODUCT_TOPOLOGY.md), [Phone + Windows Core Lite Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md).
+> **Legacy-content boundary:** every architecture section below this notice is retained as historical proposal material. Any Windows Core Lite + SQLite Stage 1 authority, PostgreSQL Stage 2 migration, or local Core hosting statement is superseded by ADR-0010/0011. Use the current Product Topology and Implementation Register for implementation and dependency decisions.
 
 ## Logical layers
 1. **Clients:** Android, Windows Desktop Hub, Windows Agent and iOS.
