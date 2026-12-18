@@ -85,7 +85,7 @@ def artifact_urls(group: str, artifact: str, version: str) -> tuple[str, str]:
 
 
 def safe_zip_path(name: str) -> PurePosixPath | None:
-    if not isinstance(name, str) or not name or "\\x00" in name:
+    if not isinstance(name, str) or not name or "\x00" in name:
         return None
     trimmed = name.rstrip("/")
     raw_parts = trimmed.split("/")
