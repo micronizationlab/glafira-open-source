@@ -16,10 +16,19 @@
 
 ## Acquisition evidence
 
-The CI workflow resolves each repository's current default branch to an exact commit SHA, downloads the codeload archive, computes SHA-256 and size, records GitHub SPDX metadata, and extracts license/notice/build manifests. The complete source cache and the small inventory JSON are published as separate 90-day artifacts.
+The manual acquisition workflow resolves each repository's current default branch to an exact commit SHA through the owner-approved HTTPS proxy, downloads and validates the codeload archive, computes SHA-256 and size, records GitHub SPDX metadata, and extracts bounded license/notice/build metadata. Pull-request CI runs local tests only. Only the inventory JSON is published; source archives remain ephemeral pending exact license and redistribution review.
 
 ## Audit boundary
 
 This task does not build, execute, install or link any candidate. It does not select a runtime, component model, host ABI, capability scheme or production sandbox. It does not connect to Mother Core, Core Lite, Bridge, identity, sessions, permissions or user data.
 
 The later audit must compare sandbox maturity, component-model support, capability isolation, host-call surface, maintenance/security history, Windows/Linux/Android support, memory/CPU costs, license compatibility and migration/exit path.
+
+## Security and provenance corrections
+
+- GitHub API and codeload URLs are restricted to their exact HTTPS origins; bearer credentials are attached only to api.github.com and cross-origin redirects are rejected.
+- Manual acquisition requires the GLAFIRA_APPROVED_HTTPS_PROXY secret and fails closed without it.
+- Canonical repository identities are case-normalized and duplicates are rejected before concurrent downloads.
+- GitHub NOASSERTION and a mere license/NOTICE file path are not treated as license approval; inventory statuses remain explicitly unreviewed.
+- Archive inspection has compressed-size, scanned-member, decompressed-byte and metadata-file bounds, and validates gzip integrity through EOF.
+- Source archive bytes are not redistributed until the exact license and intended distribution review is recorded.
