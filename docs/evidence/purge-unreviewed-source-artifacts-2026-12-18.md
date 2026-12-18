@@ -1,0 +1,30 @@
+# Purge historical unreviewed source archive artifacts
+
+**Date:** 2026-12-18
+**Issue:** #1134
+**Status:** owner approval required for the narrowly scoped actions:write workflow.
+
+## Exact targets
+
+The following artifacts contain complete third-party source archives and were created before the source-license publication gate was corrected:
+
+| PR | Artifact ID | Contents |
+|---|---:|---|
+| #1119 | 17178541394 | Seven Rust/Wasm source archives (53,788,758 bytes) |
+| #1120 | 17179105466 | Tauri community plugin source cache (106,782,541 bytes) |
+| #1121 | 17177963184 | 54-repository portfolio source cache (1,794,523,510 bytes) |
+| #1131 | 17179206025 | Android BLE and USB serial source archives (1,938,621 bytes) |
+
+## Cleanup behavior
+
+- The workflow deletes only the four hard-coded artifact IDs above.
+- It preserves the corresponding inventory-only artifacts and all other workflow artifacts.
+- It uses the repository-scoped GITHUB_TOKEN with actions:write only for the cleanup job.
+- A 404 is treated as already absent; any other API error fails the job.
+- The automatic trigger runs only on the push to main that introduces this workflow; workflow_dispatch is available for a controlled retry.
+
+## Why this is required
+
+The historical source artifacts were uploaded before exact license/NOTICE review. They include candidates with UNKNOWN/NOASSERTION, AGPL, GPL, MPL, CC-BY and custom source-available terms. The source workflows have since been changed to publish inventory metadata only. The old archive artifacts should not remain in Actions retention.
+
+No inventory-only artifact is deleted. No source code, application runtime, dependency manifest, permission, capability, Mother Core authority or user data is modified.
