@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -17,6 +19,22 @@ WORKER_TIMEOUT_SECONDS = 5.0
 
 class WorkerError(RuntimeError):
     """Worker failed, timed out or violated the protocol."""
+
+
+def _kill_worker_tree(process: subprocess.Popen[bytes]) -> None:
+    """Kill the worker and its descendants where the OS primitive permits.
+
+    POSIX workers are started in a fresh session, so the process group can be
+    terminated even when the direct child has already exited. Windows still
+    needs a Job Object launcher; Popen.kill() only stops the direct process.
+    """
+    if os.name == "posix":
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    elif process.poll() is None:
+        process.kill()
 
 
 def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments: dict[str, Any]) -> Any:
@@ -36,11 +54,7 @@ def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments:
             output_size += len(chunk)
             if output_size > MAX_OUTPUT_BYTES:
                 overflow.set()
-                if process.poll() is None:
-                    try:
-                        process.kill()
-                    except ProcessLookupError:
-                        pass
+                _kill_worker_tree(process)
                 return
             stdout_chunks.append(chunk)
 
@@ -57,6 +71,7 @@ def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments:
                 cwd=working_dir,
                 env=env,
                 close_fds=True,
+                start_new_session=(os.name == "posix"),
             )
         except OSError as error:
             raise WorkerError("plugin worker could not be started") from error
@@ -67,18 +82,20 @@ def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments:
             process.stdin.close()
             return_code = process.wait(timeout=WORKER_TIMEOUT_SECONDS)
         except (BrokenPipeError, OSError) as error:
-            process.kill()
+            _kill_worker_tree(process)
             process.wait()
             raise WorkerError("plugin worker input channel failed") from error
         except subprocess.TimeoutExpired as error:
-            process.kill()
+            _kill_worker_tree(process)
             process.wait()
             raise WorkerError("plugin worker timed out") from error
         finally:
-            reader.join(timeout=1.0)
+            # On POSIX, always kill the process group: the direct worker may
+            # have exited successfully while a descendant is still running.
+            _kill_worker_tree(process)
             if process.poll() is None:
-                process.kill()
                 process.wait()
+            reader.join(timeout=1.0)
         if overflow.is_set():
             raise WorkerError("plugin worker response exceeds the size limit")
         if reader.is_alive():
