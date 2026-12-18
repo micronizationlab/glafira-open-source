@@ -33,3 +33,11 @@ These are peripheral-specific Android candidates beyond the general 54-repositor
 3. Audit maintenance cadence, security advisories, Android API/minSdk compatibility and hardware support.
 4. Define the least-privilege runtime feature and user-consent model before any integration.
 5. Keep deferred if the product does not require peripheral connectivity.
+
+## Successful source acquisition evidence
+
+- Workflow run: `50189436753`.
+- Source archive artifact: `17178148077`, 1,938,621 bytes, SHA-256 `94c5722e6bac6562f30ef1eb1b3b75163c14d56ada90bb024e7b5877bcb99343`.
+- Separate inventory artifact: `17177754007`, 877 bytes, SHA-256 `df65088203b70eb14fcdf625c50f1e7c5c1397b22b8a684d12af371de5133e29`.
+- The inventory artifact contains the exact default branches, commit SHAs, archive names, sizes, digests and license/notice paths for both repositories.
+- The archive and inventory were produced by the source-only workflow; no source was built, extracted or executed.
