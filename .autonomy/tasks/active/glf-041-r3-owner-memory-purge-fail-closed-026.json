@@ -96,38 +96,7 @@
       "No third-party dependency is selected. The existing Core-owned OwnerMemoryRepository remains the only memory store.",
       "No new purge provider is approved; R3 remains unavailable until a separate owner-approved design and proof."
     ],
-    "external_candidates": [
-      {
-        "name": "Existing GLAFIRA Owner Memory API authorization and rate-limit controls",
-        "upstream": "internal:apps/mother-core/src/glafira_core/owner_memory_api.py",
-        "version": "current-main",
-        "evidence": "Existing Owner memory endpoints already use active Owner session authorization, strict bounded request bodies, shared rate limiting, no-store headers and generic errors. This is an internal reuse pattern, not a newly selected external component; no new component is added to GLUE_PACK.",
-        "fit": "partial",
-        "disposition": "deferred",
-        "license_provenance": "First-party GLAFIRA code; no external license or dependency.",
-        "maintenance_security": "Maintained in the Core Lite repository with existing Owner memory API tests.",
-        "platform_compatibility": "FastAPI Core Lite API.",
-        "resource_impact": "No additional runtime cost or service; fail-closed route does not mutate storage.",
-        "architecture_data_boundary_fit": "Owner-only API; memory content remains in Core and is never included in the denial response.",
-        "integration_effort": "Adapt the existing owner-memory API guards and response conventions.",
-        "migration_exit": "Remove the fail-closed route if R3 purge is redesigned; no schema or data migration required."
-      },
-      {
-        "name": "Existing action-bound Device proof provider",
-        "upstream": "internal:apps/mother-core/src/glafira_core/identity.py",
-        "version": "current-main",
-        "evidence": "The device.revoke and R2 Device grant proofs are scoped to distinct actions, resources and Owner-session state; they do not provide an approved independent R3 factor for irreversible memory purge.",
-        "fit": "no_fit",
-        "disposition": "deferred",
-        "license_provenance": "First-party GLAFIRA code; no third-party license.",
-        "maintenance_security": "Existing proof logic remains maintained for its original Device actions only.",
-        "platform_compatibility": "Core Lite Owner identity store.",
-        "resource_impact": "No new resource cost because the provider is not reused for R3.",
-        "architecture_data_boundary_fit": "Rebinding a lower-risk Device proof to irreversible memory purge would weaken action separation and is explicitly rejected.",
-        "integration_effort": "No integration; a separate R3 provider design and approval is required.",
-        "migration_exit": "Keep existing Device proof storage and endpoints unchanged."
-      }
-    ],
+    "external_candidates": [],
     "decision": "adapt",
     "selected_component": "Existing Owner memory API authorization, rate limiter, strict request validation and no-store error response patterns.",
     "integration_boundary": "Core Lite Owner-only HTTP API; no destructive repository method or client UI change.",
