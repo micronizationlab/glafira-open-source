@@ -21,3 +21,9 @@ No package is installed, compiled or executed. No Tauri application, Android cli
 
 - Every non-empty monorepo package_subpath is checked against the exact pinned Git tree using git cat-file; missing or unsafe paths fail acquisition.
 - Proxy transport accepts only an owner-approved http:// CONNECT endpoint without embedded credentials. urllib cannot provide TLS-to-proxy in this implementation, so https:// proxy URLs are rejected and NO_PROXY bypasses are cleared.
+
+## Initial inventory license distribution (unreviewed)
+
+The historical first acquisition covered 51 catalog entries across 48 unique repositories, with no download failures. GitHub API metadata reported: 27 MIT, 9 Apache-2.0, 1 AGPL-3.0, 2 NOASSERTION and 9 UNKNOWN (no SPDX/no license file detected by that initial run). The AGPL-3.0 candidate is DraviaVemal/tauri-remote-ui. The NOASSERTION candidates are cyberlife-coder/VelesDB and deid84/tauri-plugin-serialport. The UNKNOWN set includes tauri-plugin-js, tauri-plugin-libsql, tauri-plugin-tracing, tauri-plugin-mqtt, tauri-plugin-tcp, tauri-plugin-udp, tauri-plugin-drpc, sentry-tauri and keep-screen-on.
+
+These are discovery classifications, not legal approvals. Even MIT/Apache entries still require exact revision license/NOTICE review. AGPL and UNKNOWN/NOASSERTION entries are not runtime candidates until an explicit license decision is recorded. The initial source-cache artifact remains historical; future workflow runs publish inventory only.
