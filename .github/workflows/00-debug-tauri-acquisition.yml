@@ -39,18 +39,6 @@ jobs:
 
   acquire:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    name: acquire-three-current-official-tauri-plugins
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    permissions:
-      contents: read
     steps:
-
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ github.sha }}
-        env:
-          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          NO_PROXY: ""
-          no_proxy: ""
