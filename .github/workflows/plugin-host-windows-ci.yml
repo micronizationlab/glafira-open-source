@@ -1,0 +1,48 @@
+name: Plugin Host Windows
+
+on:
+  pull_request:
+    paths:
+      - "apps/plugin-host/**"
+      - ".github/workflows/plugin-host-windows-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/plugin-host/**"
+      - ".github/workflows/plugin-host-windows-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-host-windows-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  windows-python-312:
+    name: windows-plugin-host-python-312
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact candidate without persisting credentials
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python 3.12.10
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12.10"
+
+      - name: Install isolated Plugin Host and test dependency
+        run: python -m pip install --disable-pip-version-check -e "apps/plugin-host[test]"
+
+      - name: Verify dependency consistency
+        run: python -m pip check
+
+      - name: Run all Plugin Host tests including Windows Job Object containment
+        run: python -m pytest apps/plugin-host/tests -q
+
+      - name: Compile Plugin Host source and tests
+        run: python -m compileall -q apps/plugin-host/src apps/plugin-host/tests
