@@ -51,3 +51,21 @@ def test_timeout_kills_worker_descendants(tmp_path, monkeypatch):
 
     time.sleep(1.0)
     assert not marker.exists()
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX process groups are not available on Windows")
+def test_worker_exit_kills_detached_lifetime_descendants(tmp_path):
+    marker = tmp_path / "descendant-survived"
+    child_code = (
+        "import time; from pathlib import Path; time.sleep(0.8); "
+        f"Path({str(marker)!r}).write_text('survived')"
+    )
+    worker = tmp_path / "exiting-spawner.py"
+    worker.write_text(
+        "import subprocess,sys\\n"
+        f"subprocess.Popen([sys.executable, '-c', {child_code!r}])\\n"
+        "print('{\"result\": true}')\\n"
+    )
+
+    assert invoke_worker(worker, tmp_path, "spawn", {}) is True
+    time.sleep(1.0)
+    assert not marker.exists()
