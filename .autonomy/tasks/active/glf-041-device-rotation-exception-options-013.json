@@ -11,7 +11,7 @@
   ],
   "outputs": [
     "Owner decision packet updated to Option A accepted",
-    "Owner decision evidence updated; prior decision task marked accepted"
+    "Owner decision evidence updated; this existing task record captures the accepted decision"
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/glf-041-device-rotation-exception-options-013.json",
