@@ -37,3 +37,19 @@ The historical archive also contained the exact root license texts for selected 
 - `tauri-remote-ui` is AGPL-3.0. It is not an integration candidate under the current project licensing direction without an explicit owner/legal decision and source-disclosure analysis.
 
 The 9 UNKNOWN and 2 NOASSERTION candidates remain blocked from bundling until exact terms are identified. GitHub's NOASSERTION value is not itself a license; in some cases the source tree contains a license file that must be inspected (for example, serialport's dual-license files and VelesDB's custom license).
+
+## Source archive completeness and duplicate analysis (verified 2026-12-18)
+
+The retained historical source-cache artifact `17179105466` was downloaded for structural verification. Its outer ZIP SHA-256 is `d990955bdc15e797e4d4067091813a341237f66ab976946032e1da019970980d` and size is 106,782,541 bytes. The outer ZIP CRC passed. The embedded inventory records 48 unique repositories, zero acquisition errors and 48 downloaded snapshots. For all 48 repository TAR files, the actual byte length and SHA-256 matched the inventory; every TAR was readable through its complete member table. The cache contains 955 metadata files, including 90 extracted license/NOTICE paths and 629 manifest/build-lock paths. This verifies archive completeness and integrity, not legal approval or runtime suitability.
+
+The 51 catalogue entries correctly resolve to 48 unique repository roots:
+- `inKibra/tauri-plugins` supplies three distinct package subpaths: auth, IAP and OTA.
+- `ferreira-tb/tauri-store` supplies two distinct package subpaths: Pinia and Svelte store adapters.
+- These are separate packages in monorepos, not duplicate source archives.
+
+The catalogue also contains two different implementations named `tauri-plugin-iap`:
+- `Choochmeque/tauri-plugin-iap`: MIT; its catalogue description claims Android, macOS, iOS and Windows support.
+- `inKibra/tauri-plugins/packages/tauri-plugin-iap`: Apache-2.0 at repository metadata level; described as iOS-only.
+
+These are alternative implementations, not interchangeable packages. Neither is adopted: in-app purchases are not an authorized Stage 1 requirement, and the broader candidate still needs exact package-level license/NOTICE, Android billing API, platform build, security and maintenance review before any future use.
+
