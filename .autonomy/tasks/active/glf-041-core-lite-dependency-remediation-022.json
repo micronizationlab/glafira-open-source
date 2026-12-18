@@ -53,7 +53,7 @@
     "secrets/**",
     ".env*"
   ],
-  "risk_level": "moderate",
+  "risk_level": "medium",
   "requires_human_approval": false,
   "owner": "@micronizationlab",
   "priority": "P1",
@@ -97,7 +97,7 @@
       "setuptools 84.2.1: PyPI release 2026-10-20; exact wheel and sdist SHA-256 values are published, but PyPI reports no provenance."
     ],
     "external_candidates": [],
-    "decision": "upgrade_existing_dependencies",
+    "decision": "adapt",
     "selected_component": "cryptography 51.0.1 and setuptools 84.2.1",
     "integration_boundary": "Two dependency pins and their two hash lockfiles only, plus evidence note.",
     "rationale": "Both packages have published fixed releases above the affected version ranges. Hashes are taken from the exact PyPI release files; CI will validate installability and compatibility.",
