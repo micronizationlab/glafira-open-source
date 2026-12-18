@@ -6,7 +6,10 @@ publish = false
 description = "Isolated source acquisition catalog for the official Tauri v2 plugins currently used by GLAFIRA Desktop"
 
 [dependencies]
+tauri-plugin-dialog = "=2.9.0"
+tauri-plugin-notification = "=2.8.1"
+tauri-plugin-opener = "=2.7.3"
+tauri-plugin-single-instance = "=2.5.5"
 tauri-plugin-store = "=2.5.1"
 tauri-plugin-updater = "=2.14.1"
 tauri-plugin-window-state = "=2.5.1"
-tauri-plugin-notification = "=2.8.1"

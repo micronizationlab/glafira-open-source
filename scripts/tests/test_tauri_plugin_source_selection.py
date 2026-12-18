@@ -12,11 +12,13 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         catalog = tomllib.loads(
             Path("experiments/tauri-plugin-catalog/Cargo.toml").read_text(encoding="utf-8")
         )
-        expected = {
+        expected_core = {
             "tauri-plugin-store": "=2.5.1",
             "tauri-plugin-updater": "=2.14.1",
             "tauri-plugin-window-state": "=2.5.1",
             "tauri-plugin-notification": "=2.8.1",
+            "tauri-plugin-dialog": "=2.9.0",
+            "tauri-plugin-opener": "=2.7.3",
         }
         def pinned_version(value):
             return value["version"] if isinstance(value, dict) else value
@@ -30,8 +32,9 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
             name: pinned_version(value)
             for name, value in catalog["dependencies"].items()
         }
-        self.assertTrue(set(expected).issubset(actual), f"selected catalog dependencies missing from production: {set(expected) - set(actual)}")
-        self.assertEqual(selected, expected)
+        for name, version in expected_core.items():
+            self.assertEqual(actual.get(name), version)
+        self.assertEqual(selected, actual)
 
     def test_npm_catalog_contains_only_the_current_updater_wrapper(self):
         production = json.loads(
@@ -55,6 +58,9 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertIn("tauri_plugin_window_state::Builder::default()", source)
         self.assertIn("tauri_plugin_updater::Builder::new().build()", source)
         self.assertIn("tauri_plugin_notification::init()", source)
+        self.assertIn("tauri_plugin_dialog::init()", source)
+        self.assertIn("tauri_plugin_opener::init()", source)
+        self.assertIn("tauri_plugin_single_instance::init(|_app, _argv, _cwd| {})", source)
 
     def test_workflow_acquires_only_on_trusted_main_and_keeps_pr_secret_free(self):
         workflow = Path(".github/workflows/tauri-plugin-source-cache.yml").read_text(encoding="utf-8")
