@@ -101,10 +101,11 @@ jobs:
           test -s "$RUNNER_TEMP/portfolio-source-catalog/inventory.json"
           test -d "$RUNNER_TEMP/portfolio-source-catalog/sources"
           test -d "$RUNNER_TEMP/portfolio-source-catalog/metadata"
-          python - <<'PY'
+          ROOT="$RUNNER_TEMP/portfolio-source-catalog" python - <<'PY'
           import json
+          import os
           from pathlib import Path
-          root = Path("$RUNNER_TEMP/portfolio-source-catalog")
+          root = Path(os.environ["ROOT"])
           inventory = json.loads((root / "inventory.json").read_text())
           assert inventory["downloaded_count"] == 4, inventory
           assert inventory["failed_count"] == 0, inventory
