@@ -7,4 +7,51 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - run: echo PROBE_OK
+      - run: echo PROBE_OK  acquire:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the owner-approved HTTPS proxy
+        env:
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+        run: |
+          test -n "$GLAFIRA_APPROVED_HTTPS_PROXY"
+          python - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+          proxy = urlsplit(os.environ["GLAFIRA_APPROVED_HTTPS_PROXY"])
+          assert proxy.scheme == "http" and proxy.hostname and not proxy.username and not proxy.password
+          PY
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+        env:
+          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          NO_PROXY: ""
+          no_proxy: ""
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100.1
+        env:
+          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          NO_PROXY: ""
+          no_proxy: ""
+      - name: Install pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        env:
+          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          NO_PROXY: ""
+          no_proxy: ""
+        with:
+          node-version: "22.12.0"
+      - name: Install pinned Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        env:
+          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          NO_PROXY: ""
+          no_proxy: ""
+        with:
+          python-version: "3.12.16"
