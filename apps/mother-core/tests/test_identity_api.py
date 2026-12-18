@@ -4267,6 +4267,136 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     ).fetchone()["consumed_at"]
                 )
 
+    def test_lost_old_key_option_a_reenrolls_new_device_without_session_or_grant_transfer(self) -> None:
+        password = "a sufficiently long owner password"
+        with self.client() as client:
+            store = IdentityStore(client.app.state.database)
+            owner_token = self._owner_session(store)
+            owner_headers = {"Authorization": f"Bearer {owner_token}"}
+
+            def enroll_device(name: str):
+                pairing = store.start_pairing(owner_token)
+                private_key = Ed25519PrivateKey.generate()
+                public_key = private_key.public_key().public_bytes(
+                    encoding=serialization.Encoding.Raw,
+                    format=serialization.PublicFormat.Raw,
+                )
+                claim = store.claim_pairing(
+                    pairing_code=pairing["pairing_code"],
+                    device_name=name,
+                    public_key=base64.b64encode(public_key).decode("ascii"),
+                    signature=base64.b64encode(
+                        private_key.sign(pairing["challenge"].encode("utf-8"))
+                    ).decode("ascii"),
+                )
+                store.approve_device(claim["device_id"], owner_token)
+                return claim["device_id"], private_key
+
+            old_device_id, old_private_key = enroll_device("Lost-key old Device")
+            store.set_device_operations_write(old_device_id, True, owner_token)
+            store.set_device_shared_read(old_device_id, True, owner_token)
+
+            old_challenge = store.start_device_session_challenge(old_device_id)
+            old_session = store.issue_device_session(
+                old_challenge["challenge_id"],
+                base64.b64encode(
+                    old_private_key.sign(old_challenge["signing_message"].encode("utf-8"))
+                ).decode("ascii"),
+            )
+            self.assertIn("device:operations:write", old_session["scopes"])
+            self.assertIn("device:projects:read", old_session["scopes"])
+            self.assertIsNotNone(store.get_device_session(old_session["access_token"]))
+
+            # The old private key is unavailable for rotation. Option A uses the
+            # existing Owner revoke proof, not a replacement-key bypass.
+            proof = self._device_revoke_proof(
+                client, old_device_id, owner_headers, password
+            )
+            revoked = client.post(
+                f"/devices/{old_device_id}/revoke",
+                json={"proof": proof},
+                headers=owner_headers,
+            )
+            self.assertEqual(revoked.status_code, 200)
+            self.assertEqual(revoked.json()["status"], "revoked")
+            self.assertIsNone(store.get_device_session(old_session["access_token"]))
+
+            with client.app.state.database.connection() as connection:
+                old_operation_grant = connection.execute(
+                    "SELECT revoked_at FROM device_operation_grants WHERE device_id=?",
+                    (old_device_id,),
+                ).fetchone()
+                old_read_grant = connection.execute(
+                    "SELECT revoked_at FROM device_shared_read_grants WHERE device_id=?",
+                    (old_device_id,),
+                ).fetchone()
+                old_session_row = connection.execute(
+                    "SELECT revoked_at FROM device_sessions WHERE device_id=?",
+                    (old_device_id,),
+                ).fetchone()
+            self.assertIsNotNone(old_operation_grant["revoked_at"])
+            self.assertIsNotNone(old_read_grant["revoked_at"])
+            self.assertIsNotNone(old_session_row["revoked_at"])
+
+            new_device_id, new_private_key = enroll_device("Replacement Device")
+            self.assertNotEqual(new_device_id, old_device_id)
+            self.assertNotEqual(
+                old_private_key.public_key().public_bytes(
+                    encoding=serialization.Encoding.Raw,
+                    format=serialization.PublicFormat.Raw,
+                ),
+                new_private_key.public_key().public_bytes(
+                    encoding=serialization.Encoding.Raw,
+                    format=serialization.PublicFormat.Raw,
+                ),
+            )
+
+            new_challenge = store.start_device_session_challenge(new_device_id)
+            new_session = store.issue_device_session(
+                new_challenge["challenge_id"],
+                base64.b64encode(
+                    new_private_key.sign(new_challenge["signing_message"].encode("utf-8"))
+                ).decode("ascii"),
+            )
+            self.assertEqual(set(new_session["scopes"]), {"device:session:self"})
+            self.assertFalse(
+                store.device_session_has_scope(
+                    new_session["access_token"], "device:operations:write"
+                )
+            )
+            self.assertFalse(
+                store.device_session_has_scope(
+                    new_session["access_token"], "device:projects:read"
+                )
+            )
+
+            with client.app.state.database.connection() as connection:
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT COUNT(*) FROM device_operation_grants WHERE device_id=?",
+                        (new_device_id,),
+                    ).fetchone()[0],
+                    0,
+                )
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT COUNT(*) FROM device_shared_read_grants WHERE device_id=?",
+                        (new_device_id,),
+                    ).fetchone()[0],
+                    0,
+                )
+
+            old_events = client.get(
+                f"/devices/{old_device_id}/events", headers=owner_headers
+            ).json()["events"]
+            new_events = client.get(
+                f"/devices/{new_device_id}/events", headers=owner_headers
+            ).json()["events"]
+            self.assertIn("device_revoked", [event["event_type"] for event in old_events])
+            self.assertIn("device_claimed", [event["event_type"] for event in new_events])
+            self.assertIn("device_approved", [event["event_type"] for event in new_events])
+            self.assertNotIn("device_revoked", [event["event_type"] for event in new_events])
+
     def test_device_claim_rejects_bad_proof_and_redacts_validation_input(self) -> None:
         secret = "e" * 48
         password = "a sufficiently long owner password"
