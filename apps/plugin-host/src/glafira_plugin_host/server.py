@@ -13,7 +13,7 @@ from mcp.server.mcpserver import MCPServer
 
 from .audit import AuditSink
 from .registry import PluginRegistry, RegistryError
-from .worker import WorkerError, invoke_worker
+from .worker import WorkerError, install_worker_shutdown_handlers, invoke_worker
 
 def validate_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> None:
     if not isinstance(arguments, dict) or set(arguments) != set(schema["properties"]):
@@ -90,6 +90,7 @@ def build_server(registry: PluginRegistry, audit: AuditSink | None = None) -> MC
 
 
 def main() -> None:
+    install_worker_shutdown_handlers()
     parser = argparse.ArgumentParser(description="Run the isolated GLAFIRA Python MCP plugin host")
     parser.add_argument("--plugins", type=Path, required=True, help="directory containing signed plugin folders")
     parser.add_argument("--trust-store", type=Path, required=True, help="JSON mapping publisher IDs to base64 Ed25519 public keys")

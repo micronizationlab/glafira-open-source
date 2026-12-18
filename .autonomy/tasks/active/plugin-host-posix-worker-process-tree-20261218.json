@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "plugin-host-posix-worker-process-tree-20261218",
+  "title": "Terminate POSIX plugin worker process groups safely across exit, timeout and host shutdown",
+  "module": "isolated-plugin-host-process-lifecycle",
+  "goal": "Harden POSIX worker process-tree cleanup in the isolated Python Plugin Host without claiming a full OS sandbox or Windows Job Object support.",
+  "inputs": [
+    "apps/plugin-host/src/glafira_plugin_host/worker.py",
+    "apps/plugin-host/src/glafira_plugin_host/server.py",
+    "apps/plugin-host/tests/test_worker.py",
+    "apps/plugin-host/README.md"
+  ],
+  "outputs": [
+    "POSIX workers start in a dedicated session and are terminated as a process group on timeout, output overflow, input failure, normal exit and host SIGTERM when waitid(WNOWAIT) is available.",
+    "The implementation never sends killpg after the process-group leader PID has been reaped.",
+    "Output overflow terminates the active worker group immediately, even if the parent is blocked writing a large request.",
+    "Host SIGTERM terminates active worker groups and coordinates in-flight launches.",
+    "Platforms without waitid(WNOWAIT) and Windows are documented with their narrower direct-child cleanup boundary; no full sandbox claim is made."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/plugin-host-posix-worker-process-tree-20261218.json",
+    "apps/plugin-host/src/glafira_plugin_host/worker.py",
+    "apps/plugin-host/src/glafira_plugin_host/server.py",
+    "apps/plugin-host/tests/test_worker.py",
+    "apps/plugin-host/README.md"
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/plugin-host-posix-worker-process-tree-20261218.json",
+    "apps/plugin-host/src/glafira_plugin_host/worker.py",
+    "apps/plugin-host/src/glafira_plugin_host/server.py",
+    "apps/plugin-host/tests/test_worker.py",
+    "apps/plugin-host/README.md"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "acceptance_criteria": [
+    "On POSIX hosts exposing waitid(WNOWAIT), worker groups are terminated before the leader PID is reaped.",
+    "Timeout, output-overflow, input-failure, normal-exit and host-SIGTERM cleanup terminate descendants on waitid(WNOWAIT)-capable POSIX hosts.",
+    "Output overflow kills the active process group immediately from the reader thread so a blocked stdin write cannot hang.",
+    "The host SIGTERM handler terminates registered groups and coordinates in-flight launches.",
+    "No killpg is sent after leader reaping on platforms without waitid(WNOWAIT).",
+    "Windows remains accurately documented as direct-child termination only; no Job Object or OS sandbox claim is made.",
+    "Existing request framing, timeout behavior, output limits and response validation remain unchanged.",
+    "The plugin-host test suite, PR Gate, Contract Compatibility and DCO Check pass."
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "plugin-host-posix-worker-process-tree-20261218-v1",
+  "dependencies": [
+    "No new third-party dependency. Reuses Python standard-library subprocess, os, signal and POSIX waitid/process-group APIs."
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "docs/governance/BLOCK_REGISTRY.md"
+  ],
+  "required_checks": [
+    "python -m pytest apps/plugin-host/tests -q",
+    "PR Gate",
+    "Contract Compatibility",
+    "DCO Check"
+  ],
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "The existing worker starts one subprocess, bounds execution time and output, but timeout/overflow cleanup only terminates the immediate child.",
+      "The host previously had no coordinated SIGTERM cleanup for active worker process groups.",
+      "No new package is needed; the change uses the Python standard library and preserves the existing worker request/response protocol."
+    ],
+    "platform_api_review": [
+      "POSIX start_new_session plus killpg and waitid(WNOWAIT) are used where supported to avoid signaling a reaped/reused group-leader PID.",
+      "The output reader uses os.read to drain available bytes without buffered-read stalls.",
+      "Windows remains direct-child-only in this task; race-free Job Object assignment requires a separate Windows-specific launcher and Windows CI proof."
+    ],
+    "approved_dependency_review": [
+      "No third-party dependency is added or changed. Python standard-library APIs are the selected implementation boundary."
+    ],
+    "external_candidates": [
+      {
+        "name": "Python standard-library POSIX process lifecycle APIs",
+        "upstream": "internal:python-stdlib",
+        "version": "Python 3.12",
+        "evidence": "Python 3.12 subprocess, os, signal and waitid documentation; current plugin-host runtime is Python 3.12.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Python Software Foundation License; part of the existing interpreter runtime.",
+        "maintenance_security": "Standard library; no added package or third-party code.",
+        "platform_compatibility": "POSIX process-group and waitid behavior is gated by platform feature detection; Windows fallback is documented.",
+        "resource_impact": "No new service or runtime dependency.",
+        "architecture_data_boundary_fit": "Only the isolated Plugin Host worker process lifecycle is changed; Mother Core remains separate.",
+        "integration_effort": "Changes existing worker, server shutdown coordination, tests and documentation.",
+        "migration_exit": "Revert worker/server lifecycle changes; plugin manifests and persisted state are unaffected."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Python standard-library POSIX process lifecycle APIs.",
+    "integration_boundary": "Isolated Plugin Host worker process cleanup only; no plugin capability or authority change.",
+    "rationale": "Use the existing standard-library process boundary and close descendant-cleanup gaps without claiming an OS sandbox or Windows containment.",
+    "reviewed_at": "2026-12-18T15:20:00Z"
+  }
+}
