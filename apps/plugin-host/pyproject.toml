@@ -9,7 +9,7 @@ description = "Separately deployable, deny-by-default MCP plugin host for the GL
 requires-python = ">=3.12,<3.15"
 dependencies = [
   "mcp==2.3.0",
-  "cryptography==46.0.5",
+  "cryptography==51.0.1",
 ]
 
 [project.optional-dependencies]
