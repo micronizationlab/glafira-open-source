@@ -38,7 +38,9 @@
     "Git archive creation enforces a wall-clock timeout and size cap without blocking on stderr; repositories using export-ignore/export-subst are rejected rather than producing a non-exact snapshot.",
     "Metadata scanning enforces member-count, decompressed-byte and metadata-file quotas; NOASSERTION and license-file presence remain unreviewed rather than approved.",
     "Each non-empty package_subpath is validated as a safe relative path and verified as a tree/blob at the exact pinned commit; missing paths fail acquisition.",
-    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled."
+    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled.",
+    "Publish inventory plus extracted license/NOTICE and build/lock metadata as a metadata-only artifact; do not publish unreviewed full source archives.",
+    "Record eligible metadata candidate counts and truncation flags; cap at 200 license/NOTICE files and 400 manifests/readmes per repository, prioritizing root/first-level manifests."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/tauri-community-plugin-source-catalog-1093.json",
