@@ -54,6 +54,6 @@
     "None"
   ],
   "data_classification": "internal",
-  "external_egress": "public_github_sources_only",
+  "external_egress": "explicitly_approved",
   "idempotency_key": "oss-complete-source-portfolio-intake-001-v1"
 }
