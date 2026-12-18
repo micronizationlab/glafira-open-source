@@ -18,10 +18,11 @@ from pathlib import Path
 from typing import Any
 
 from .backup import SQLiteSnapshot
-from .database import SCHEMA_VERSION
+from .database import Database, SCHEMA_VERSION
 from .encrypted_backup import restore_encrypted_backup
 
 _METRICS_VERSION = 1
+_SUPPORTED_BACKUP_SCHEMA_VERSIONS = frozenset({SCHEMA_VERSION - 1, SCHEMA_VERSION})
 _MAX_METRICS_BYTES = 64 * 1024
 _MAX_METRICS_RECORDS = 20
 _BACKUP_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
@@ -365,7 +366,11 @@ def _stage_verified_backup_generation_locked(
     manifest, archive = find_verified_backup(scheduler, backup_id)
     if manifest.get("kind") != "pre_update" or manifest.get("verified") is not True:
         raise BackupUpdateError("pre_update_snapshot_not_verified")
-    if manifest.get("schema_version") != SCHEMA_VERSION:
+    manifest_schema_version = manifest.get("schema_version")
+    if (
+        type(manifest_schema_version) is not int
+        or manifest_schema_version not in _SUPPORTED_BACKUP_SCHEMA_VERSIONS
+    ):
         raise BackupUpdateError("schema_version_mismatch")
 
     root = Path(data_dir)
@@ -469,12 +474,20 @@ def _stage_verified_backup_generation_locked(
             snapshot = restore_encrypted_backup(staged_archive, restored_database, recovery_key)
         except Exception as error:
             raise BackupUpdateError("staged_restore_archive_invalid") from error
+        if snapshot.schema_version not in _SUPPORTED_BACKUP_SCHEMA_VERSIONS:
+            raise BackupUpdateError("schema_version_mismatch")
+        if snapshot.schema_version != manifest_schema_version:
+            raise BackupUpdateError("backup_schema_manifest_mismatch")
+        try:
+            # Migrate only the isolated staged copy. The authenticated archive and
+            # active Core database remain unchanged.
+            Database(restored_database).initialize()
+        except Exception as error:
+            raise BackupUpdateError("staged_restore_migration_failed") from error
         # Rotate before this staged database can be activated; sequence numbers
         # may be reused by the restored backup and old Bridge cursors must fail closed.
         _rotate_staged_change_feed_generation(restored_database)
         invariants = verify_restored_database(restored_database)
-        if snapshot.schema_version != SCHEMA_VERSION:
-            raise BackupUpdateError("schema_version_mismatch")
         if snapshot.size_bytes != plaintext_size:
             raise BackupUpdateError("restore_size_mismatch")
 
@@ -650,9 +663,13 @@ def run_restore_drill(
             snapshot: SQLiteSnapshot = restore_encrypted_backup(
                 archive, restored_path, recovery_key
             )
-            invariants = verify_restored_database(restored_path)
-            if snapshot.schema_version != SCHEMA_VERSION:
+            if snapshot.schema_version not in _SUPPORTED_BACKUP_SCHEMA_VERSIONS:
                 raise BackupUpdateError("schema_version_mismatch")
+            try:
+                Database(restored_path).initialize()
+            except Exception as error:
+                raise BackupUpdateError("restore_migration_failed") from error
+            invariants = verify_restored_database(restored_path)
     except BackupUpdateError:
         raise
     except (OSError, ValueError, sqlite3.Error) as error:
