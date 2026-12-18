@@ -983,3 +983,51 @@ Merged PR #1152 records the Core Lite OSV findings and a remediation sequence. I
 ### 36.5 Step-up disposition — `owner.model.generate` OWNER-DECIDED
 
 The Owner explicitly chose to keep `POST /owner/v1/model/generate` under the existing Owner-session authentication only. Mandatory Step-up is **not required** for this route. No R0–R3 tier, fresh proof factor or action-bound Step-up token is assigned. Existing session validity/expiry/revocation checks, bounded request handling and Model Router controls remain in force. This route-specific decision does not accept the remaining Step-up action matrix or authorize a generic Step-up runtime.
+
+## 37. Controlling evidence delta — after PRs #1184, #1188, #1195 and #1198 (2026-12-18)
+
+This section supersedes earlier status statements only where explicitly stated below. Historical evidence remains intact.
+
+### 37.1 Owner decisions reconciled
+
+- **PR #1184 merged:** the Owner decision for `POST /owner/v1/model/generate` is existing Owner-session authentication only; mandatory Step-up is OUT OF STEP-UP SCOPE for this route. Do not assign it an R0–R3 tier, fresh proof factor or action-bound Step-up token. Existing session validity/expiry/revocation, bounded request handling and Model Router controls remain.
+- **PR #1188 merged:** stale pending-decision wording was removed from the residual assessment and reconciliation. This is an evidence correction, not acceptance of the remaining per-action Step-up register.
+- The remaining protected actions still require explicit per-action Owner acceptance of tier, proof factor, freshness, TTL, target binding, replay/consumption and failure behavior. Generic Step-up runtime remains NOT_AUTHORIZED.
+- The Owner-confirmed Device grant mapping and lost-old-key Option A remain as recorded in §36 and delta 014. Planned same-identity Device public-key rotation is still not implemented.
+
+### 37.2 Core Lite dependency-security remediation
+
+- **PR #1195 merged:** Core Lite `cryptography` is pinned to 51.0.1 and `setuptools` to 84.2.1. The corresponding `pyproject.toml`, `requirements.lock` and `packaging-requirements.lock` were updated with exact hashes.
+- Exact upstream license texts were added for cryptography Apache-2.0/BSD-3-Clause and setuptools MIT. PyPI provenance is available for all 62 cryptography 51.0.1 release files; PyPI reports no provenance for setuptools 84.2.1. Do not describe checksum pinning as build provenance.
+- PR #1195's exact-head PR Gate, Full CI and Contract Compatibility passed. Its post-merge OSV scan initially still saw the old cryptography version in the stale Core Lite SBOM; that scan is superseded for the Core Lite component by the refreshed SBOM in #1198.
+- **PR #1198 merged:** the four CycloneDX 1.7 inventories (Core Lite Python, Desktop Node, Desktop Rust and Android Gradle) were regenerated from committed lockfile inputs and validated. The SBOM generator did not install dependencies or run application builds.
+- The exact-head OSV scan associated with #1198 still fails: its emitted report contains 149 Maven advisory matches across 15 Android Gradle package coordinates. The emitted findings do not list the remediated Core Lite `cryptography` or `setuptools` versions. This is not a repository-wide OSV-clean result. Android dependency remediation is outside this task and no Android build or source change is authorized here.
+
+### 37.3 Current residual OQ/OD disposition
+
+| Area | Current status |
+|---|---|
+| OQ-041-001 production authority / persistence / fencing | OPEN / OWNER ARCHITECTURE DECISION REQUIRED. No database, writer topology, epoch, fencing, multi-instance or production transaction model is selected. |
+| OQ-041-004 Core Lite policy revision | CLOSED FOR CORE LITE by #921 only; no production/multi-instance guarantee. |
+| OQ-041-005 Audit | Core Lite writer, source integrations, access/export, legal-hold/purge and recorded failure evidence remain bounded to the existing local harness. Production durability, authority coupling and cross-instance guarantees remain open. |
+| OQ-041-006 Notifications | Core Lite outbox, polling/ACK, recipient snapshots and recorded source integrations remain bounded to the existing local harness. Production delivery/durability guarantees remain open. |
+| OQ-041-008 session absolute expiry | CLOSED FOR CORE LITE by #925 and protected-write follow-up #1009 only. |
+| OQ-041-009 generic Step-up | Risk model C accepted; `owner.model.generate` excluded by Owner decision; remaining per-action matrix NOT ACCEPTED; generic runtime NOT_AUTHORIZED. |
+| OQ-041-010 Device public-key rotation | Owner policy resolved, including lost-old-key Option A and grant classification; runtime transition allowlist, tests and commit-boundary implementation remain OPEN. |
+| OQ-041-011 Android Ed25519 anomaly | Existing scoped Owner decision; protected and untouched. |
+| OQ-041-012 Android TLS | OkHttp CertificatePinner/SPKI direction accepted; canonical hostname, authenticated current/backup pins, overlap/provenance and permitted source-only validation remain OWNER_INPUT_REQUIRED. No Android source migration/build. |
+| OQ-041-013 backup/restore | Deferred; #899 remains Draft and frozen. |
+| OQ-041-014 local identity migration | Deferred; 042 remains paused. |
+| OQ-041-015 Core Lite isolation | CLOSED FOR THE CORE LITE EXECUTABLE LOOPBACK-ONLY BOUNDARY by #919/#922 only; no production deployment or Android rollout claim. |
+| OSS/SBOM security | #1195 Core Lite dependency pins/licenses remediated; #1198 SBOMs refreshed. Repository-wide OSV still reports Android Gradle Maven findings; no global clean claim. |
+
+### 37.4 Remaining work and boundaries
+
+1. Continue only the permitted Core Lite/evidence work for Device rotation, Audit/Notifications reconciliation and the remaining accepted-policy proof gaps. Do not invent missing commit or authority guarantees.
+2. Keep Android TLS blocked until the Owner supplies the canonical production hostname, authenticated current and backup SPKI values, overlap conditions and provenance, plus a permitted no-build validation route.
+3. Keep generic Step-up blocked until the Owner accepts the remaining per-action matrix. The `owner.model.generate` exclusion is settled and must not be reopened by stale documents.
+4. Preserve the Android Gradle OSV findings as a separate recorded risk. Do not change Android source/dependencies or run Android/Windows builds under this task.
+5. Do not begin 047 or 042. Keep PR #899 Draft and do not merge it without explicit Owner approval.
+6. Do not choose PostgreSQL, production persistence, authority epoch, fencing, multi-instance or production transaction semantics.
+
+**GLAFIRA 041 remains INCOMPLETE.** DeepSeek control review remains NOT_PERFORMED. SQLite remains a Core Lite candidate only. All owner-specified protected paths and build boundaries remain untouched.

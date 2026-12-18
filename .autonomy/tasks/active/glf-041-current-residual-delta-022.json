@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-current-residual-delta-022",
+  "title": "GLAFIRA 041 — reconcile current Owner decisions and dependency-security evidence",
+  "module": "glafira-041-evidence",
+  "goal": "Append one controlling evidence delta to the 041 residual assessment and reconcile the existing delta 014 after merged PRs #1184, #1188, #1195 and #1198. Preserve the distinction between accepted Owner policy, Core Lite implementation evidence, repository-wide OSV findings and unresolved architecture/input gates. Do not declare 041 complete.",
+  "inputs": [
+    "Merged PR #1184: Owner decision for owner.model.generate remains Owner-session-only and OUT OF STEP-UP SCOPE; Device grant policy and remaining action-matrix status.",
+    "Merged PR #1188: residual Step-up wording corrected; remaining per-action Step-up matrix remains unaccepted and generic runtime unauthorized.",
+    "Merged PR #1195: Core Lite cryptography/setuptools pin, lockfile, hash and license remediation; setuptools provenance unavailable; fresh OSV/SBOM follow-up required.",
+    "Merged PR #1198: four lockfile-derived CycloneDX 1.7 SBOMs promoted; exact-head OSV scan still reports Android Gradle Maven findings.",
+    "Current docs/evidence/glf-041-residual-oq-od-assessment.md and docs/evidence/glf-041-residual-reconciliation-014.md."
+  ],
+  "outputs": [
+    "A dated controlling 041 evidence delta reflecting the merged Owner decisions, current Core Lite dependency remediation, refreshed SBOMs, and remaining OSV findings.",
+    "Reconciled delta 014 that points to the current residual status without changing the accepted TLS, Device rotation, Step-up or production authority decisions."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-current-residual-delta-022.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md"
+  ],
+  "acceptance_criteria": [
+    "Record owner.model.generate as Owner-session-only and OUT OF STEP-UP SCOPE, with no tier or proof factor; do not generalize this exclusion to other actions.",
+    "Record that the remaining per-action Step-up action matrix is still unaccepted and generic Step-up runtime remains unauthorized.",
+    "Record the Owner-confirmed Device grant classification and lost-old-key Option A accurately without claiming planned key-rotation runtime exists.",
+    "Record cryptography 51.0.1 and setuptools 84.2.1 pins, updated lockfiles, exact hash/license evidence, and the explicit absence of setuptools PyPI provenance.",
+    "Record PR #1198 as merged and four CycloneDX 1.7 SBOM inventories refreshed from lockfile inputs; state that dependency installation and application builds were not run by the generator.",
+    "Record the exact-head OSV result as still failing on 149 Android Gradle Maven advisory matches across 15 package coordinates; do not claim repository-wide OSV clean or remediate Android dependencies in this task.",
+    "Preserve all remaining Owner-input TLS gates, Device rotation implementation gates, Audit/Notifications production boundaries, DeepSeek NOT_PERFORMED and production authority/persistence/fencing non-decisions.",
+    "Keep GLAFIRA 041 INCOMPLETE, PR #899 Draft and frozen, and 047/042 deferred.",
+    "No runtime, API, schema, dependency, lockfile, CI/workflow, branch protection, required-ci, Android/Windows build, Android anomaly, RRS, Voice, P0/P1/P2, CANDIDATE or GAP_CODE changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-current-residual-delta-022.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**",
+    "docs/sbom/**",
+    "docs/licenses/**",
+    "docs/dependencies/**",
+    "docs/products/**",
+    "RRS/**",
+    "Voice/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "dependencies": [
+    "PR #1184",
+    "PR #1188",
+    "PR #1195",
+    "PR #1198"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md",
+    "PR #1184",
+    "PR #1188",
+    "PR #1195",
+    "PR #1198"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-current-residual-delta-022-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reuse the current controlling residual assessment and delta 014; append one dated evidence delta instead of rewriting historical sections.",
+      "PR #1184 and #1188 already record the route-specific Owner decision and Step-up wording correction; this task reconciles the top-level status only.",
+      "PR #1195 contains the Core Lite dependency and license remediation; PR #1198 contains the refreshed SBOM outputs. No dependency or SBOM regeneration is needed in this documentation task."
+    ],
+    "platform_api_review": [
+      "Documentation-only. No runtime, API, Android or Desktop source change and no application build."
+    ],
+    "approved_dependency_review": [
+      "No dependency, lockfile, license text or SBOM change."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing GLAFIRA 041 residual evidence documents",
+    "integration_boundary": "One new active task contract and two existing evidence documents only.",
+    "rationale": "The merged Owner decisions and dependency/SBOM remediation are newer than the current controlling residual snapshot. A dated reconciliation is needed to remove stale statements while preserving unresolved implementation and owner-input gates.",
+    "reviewed_at": "2026-12-18T08:16:00Z"
+  }
+}

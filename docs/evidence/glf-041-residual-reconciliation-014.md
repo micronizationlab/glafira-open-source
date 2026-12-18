@@ -78,3 +78,17 @@ This delta supersedes only earlier statements that the Option A policy choice or
 
 
 - Owner decision (2026-12-18): `owner.model.generate` remains under existing Owner-session authentication only; mandatory Step-up is out of scope for this route. No tier or proof factor is assigned. Existing session validity/expiry/revocation and bounded request/Model Router controls remain.
+
+## 7. Current controlling evidence reconciliation — after PRs #1184, #1188, #1195 and #1198 (2026-12-18)
+
+- PR #1184 records the Owner decision that `owner.model.generate` remains Owner-session-only and OUT OF STEP-UP SCOPE. PR #1188 reconciles the stale pending-decision wording. The remaining per-action Step-up matrix is still unaccepted; no generic Step-up runtime is authorized.
+- PR #1195 updates Core Lite `cryptography` to 51.0.1 and `setuptools` to 84.2.1 in the package metadata and lockfiles, with exact hashes and upstream license texts. PyPI provenance exists for cryptography 51.0.1; setuptools 84.2.1 has no PyPI provenance. Do not conflate hashes with provenance.
+- PR #1198 refreshes and validates the four CycloneDX 1.7 SBOMs from the committed lockfile inputs. The generator did not install dependencies or run application builds.
+- The exact-head OSV scan for the refreshed SBOM still fails on 149 Maven advisory matches across 15 Android Gradle package coordinates. The emitted findings do not list the remediated Core Lite cryptography/setuptools versions. This is not a repository-wide OSV-clean result; Android dependency remediation and Android builds remain outside this task.
+- The Owner-confirmed Device grant mapping and lost-old-key Option A remain unchanged. Planned Device public-key rotation runtime remains open.
+- Android TLS remains blocked on the canonical hostname, authenticated current/backup SPKI values, overlap/provenance and permitted no-build validation. No pins or hostname are invented.
+- Audit/Notifications implementation evidence remains Core Lite-only; production durability, delivery, authority, persistence and transaction guarantees remain open and unselected.
+- Production database, authority epoch, fencing and multi-instance decisions remain unselected. Do not choose PostgreSQL.
+- PR #899 remains Draft and frozen. 047 and 042 remain paused.
+
+**Current disposition:** GLAFIRA 041 remains INCOMPLETE; DeepSeek control review NOT_PERFORMED. This delta is evidence reconciliation only; no runtime, dependency, Android/Windows build, workflow or architecture mechanism is changed.
