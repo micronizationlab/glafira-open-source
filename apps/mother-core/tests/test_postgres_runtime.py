@@ -100,6 +100,14 @@ class PostgresSettingsTests(unittest.TestCase):
                 min_pool_size=1,
                 max_pool_size=21,
             )
+        with self.assertRaisesRegex(ValueError, "literal loopback"):
+            PostgresSettings(
+                host="localhost",
+                port=5432,
+                database="glafira",
+                user="glafira",
+                password="secret",
+            )
 
     def test_password_is_required_and_bounded(self) -> None:
         with patch.dict("os.environ", {
