@@ -11,4 +11,7 @@ A trusted push to main after merge or manual workflow dispatch requires the owne
 Only the inventory is published. Source JAR bytes remain ephemeral pending exact license and intended redistribution review. No Gradle dependency, lockfile, annotation processor, Android permission, runtime capability or user data is changed.
 
 The owner-approved proxy secret must be an http:// CONNECT proxy URL without embedded credentials; unsupported https:// proxy URLs fail closed in the standard-library transport.
-\n\nAfter a catalog PR merges into main, the workflow acquires sources from trusted main via a guarded pull_request_target closed event. PR-head code is never executed with the approved proxy secret.\n
+
+
+After a catalog PR merges into main, the workflow acquires sources from trusted main via a guarded pull_request_target closed event. PR-head code is never executed with the approved proxy secret.
+
