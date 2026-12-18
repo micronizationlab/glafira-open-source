@@ -11,6 +11,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+import unicodedata
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import datetime, timezone
@@ -96,7 +97,7 @@ def safe_zip_path(name: str) -> PurePosixPath | None:
     }
     if (
         not trimmed
-        or name.startswith(("/", "\\\\"))
+        or name.startswith(("/", "\\"))
         or posix.is_absolute()
         or windows.drive
         or "\\\\" in name
