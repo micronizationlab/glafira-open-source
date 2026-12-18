@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import gzip
 import hashlib
 import json
 import os
@@ -12,12 +13,15 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_METADATA_BYTES = 1024 * 1024
 MAX_METADATA_FILES = 200
+MAX_LICENSE_FILES = 100
+MAX_SCANNED_MEMBERS = 10000
+MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
 LICENSE_PREFIXES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "PATENTS")
 MANIFEST_NAMES = {
     "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json",
@@ -39,8 +43,17 @@ def parse_github_repository(repository: str) -> tuple[str, str]:
 
 
 def safe_metadata_path(name: str) -> PurePosixPath | None:
-    parts = PurePosixPath(name).parts
-    if len(parts) < 2 or PurePosixPath(name).is_absolute() or ".." in parts:
+    posix = PurePosixPath(name)
+    windows = PureWindowsPath(name)
+    parts = posix.parts
+    if (
+        len(parts) < 2
+        or posix.is_absolute()
+        or windows.drive
+        or "\\" in name
+        or ".." in parts
+        or ".." in windows.parts
+    ):
         return None
     return PurePosixPath(*parts[1:])
 
@@ -63,48 +76,111 @@ def metadata_kind(path: PurePosixPath) -> str | None:
     return None
 
 
+class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Reject redirects that could forward authenticated GitHub requests off-origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        old_origin = (old.scheme.lower(), (old.hostname or "").lower(), old.port or 443)
+        new_origin = (new.scheme.lower(), (new.hostname or "").lower(), new.port or 443)
+        if old_origin != new_origin:
+            raise urllib.error.HTTPError(newurl, code, "cross-origin redirect rejected", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def build_source_opener() -> urllib.request.OpenerDirector:
+    proxy_url = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+    if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy_url:
+        raise RuntimeError("approved HTTPS proxy is required but not configured")
+    handlers: list[Any] = [SameOriginRedirectHandler()]
+    if proxy_url:
+        handlers.insert(0, urllib.request.ProxyHandler({"https": proxy_url}))
+    return urllib.request.build_opener(*handlers)
+
+
 def request_json(url: str, token: str | None) -> dict[str, Any]:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or parsed.hostname != "api.github.com":
+        raise ValueError("GitHub API request must use the exact HTTPS api.github.com origin")
     headers = {"Accept": "application/vnd.github+json", "User-Agent": USER_AGENT}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.load(response)
+    with build_source_opener().open(request, timeout=30) as response:
+        payload = response.read(MAX_METADATA_BYTES + 1)
+    if len(payload) > MAX_METADATA_BYTES:
+        raise ValueError("GitHub API response exceeds metadata size limit")
+    return json.loads(payload.decode("utf-8"))
 
 
 def download_archive(url: str, destination: Path, token: str | None) -> tuple[int, str]:
-    headers = {"User-Agent": USER_AGENT}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(url, headers=headers)
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or parsed.hostname != "codeload.github.com":
+        raise ValueError("source archive must use the exact HTTPS codeload.github.com origin")
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     digest = hashlib.sha256()
     total = 0
-    with urllib.request.urlopen(request, timeout=60) as response, destination.open("wb") as target:
-        while True:
-            chunk = response.read(1024 * 1024)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > MAX_ARCHIVE_BYTES:
-                raise ValueError(f"archive exceeds {MAX_ARCHIVE_BYTES} byte safety cap")
-            digest.update(chunk)
-            target.write(chunk)
+    try:
+        with build_source_opener().open(request, timeout=60) as response, destination.open("wb") as target:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_ARCHIVE_BYTES:
+                    raise ValueError(f"archive exceeds {MAX_ARCHIVE_BYTES} byte safety cap")
+                digest.update(chunk)
+                target.write(chunk)
+        verify_gzip_integrity(destination)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
     return total, digest.hexdigest()
+
+
+def verify_gzip_integrity(path: Path) -> None:
+    """Read the entire gzip stream so truncated trailers and CRC errors fail."""
+    import gzip
+
+    with gzip.open(path, "rb") as stream:
+        while stream.read(1024 * 1024):
+            pass
+
+
+def license_status(spdx_id: str | None, license_files: list[str]) -> str:
+    if isinstance(spdx_id, str) and spdx_id.strip() and spdx_id.upper() != "NOASSERTION":
+        return "spdx_reported_unreviewed"
+    if license_files:
+        return "license_file_present_unreviewed"
+    return "UNKNOWN"
 
 
 def extract_metadata(archive_path: Path, destination: Path) -> dict[str, list[str]]:
     found = {"license": [], "manifest": [], "readme": []}
     count = 0
     destination.mkdir(parents=True, exist_ok=True)
+    scanned = 0
+    uncompressed_bytes = 0
     with tarfile.open(archive_path, "r:gz") as archive:
         for member in archive:
+            scanned += 1
+            uncompressed_bytes += max(0, member.size)
+            if scanned > MAX_SCANNED_MEMBERS:
+                raise ValueError("archive exceeds metadata member scan limit")
+            if uncompressed_bytes > MAX_UNCOMPRESSED_BYTES:
+                raise ValueError("archive exceeds metadata decompression scan limit")
             if not member.isfile() or member.size > MAX_METADATA_BYTES:
                 continue
             relative = safe_metadata_path(member.name)
             if relative is None:
                 continue
             kind = metadata_kind(relative)
-            if not kind or count >= MAX_METADATA_FILES:
+            if not kind:
+                continue
+            if kind == "license" and len(found["license"]) >= MAX_LICENSE_FILES:
+                continue
+            if kind != "license" and count >= MAX_METADATA_FILES:
                 continue
             source = archive.extractfile(member)
             if source is None:
@@ -140,7 +216,7 @@ def acquire(candidate: dict[str, Any], output: Path, token: str | None) -> dict[
     metadata_path = output / "metadata" / f"{slug}-{commit_sha[:12]}"
     extracted = extract_metadata(archive_path, metadata_path)
     license_data = metadata.get("license") or {}
-    license_status = "identified" if license_data.get("spdx_id") or extracted["license"] else "UNKNOWN"
+    license_state = license_status(license_data.get("spdx_id"), extracted["license"])
     return {
         "repository": candidate["repository"],
         "category": candidate.get("category"),
@@ -152,7 +228,7 @@ def acquire(candidate: dict[str, Any], output: Path, token: str | None) -> dict[
         "pushed_at": metadata.get("pushed_at"),
         "license_spdx_id": license_data.get("spdx_id"),
         "license_name": license_data.get("name"),
-        "license_status": license_status,
+        "license_status": license_state,
         "archive_url": archive_url,
         "archive_file": str(archive_path.relative_to(output)),
         "archive_size_bytes": size,
@@ -174,6 +250,9 @@ def main() -> int:
     candidates = catalog.get("sources", [])
     if len(candidates) != 7:
         raise SystemExit(f"catalog must contain exactly seven candidates; found {len(candidates)}")
+    identities = [parse_github_repository(item["repository"]) for item in candidates]
+    if len(set(identities)) != len(identities):
+        raise SystemExit("catalog contains duplicate canonical GitHub repositories")
     args.output.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
     errors: list[str] = []
