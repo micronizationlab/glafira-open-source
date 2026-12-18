@@ -1,0 +1,100 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-current-evidence-reconciliation-015",
+  "title": "Reconcile GLAFIRA 041 evidence after current Owner decisions and Desktop plugin merge",
+  "module": "glafira-041-evidence",
+  "goal": "Update the controlling residual OQ/OD assessment with the latest merged evidence and exact remaining gates. Distinguish Owner policy choices from runtime implementation, preserve unresolved decisions, and keep 041 INCOMPLETE. Documentation only.",
+  "inputs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "PR #1118 accepted Device lost-key Option A",
+    "PR #1126 Step-up proposal document (explicitly PROPOSAL ONLY, not Owner accepted)",
+    "PR #1129 production authority/persistence options packet",
+    "PR #1140 merged Desktop Store/Window State integration",
+    "PR #1128 unaccepted critical-grant classification proposal",
+    "PR #1127 Android TLS Owner-input request",
+    "PR #1142 Option A evidence reconciliation candidate"
+  ],
+  "outputs": [
+    "One dated controlling evidence delta appended to the residual OQ/OD assessment",
+    "Exact current-state table for merged work, open implementation, Owner decisions and non-claims"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-current-evidence-reconciliation-015.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "acceptance_criteria": [
+    "Record PR #1140 merged and distinguish Desktop UI preference/window geometry integration from identity, session, authority or server persistence behavior.",
+    "Record PR #1118 Option A as accepted policy only; preserve runtime revoke/enrollment and planned key-rotation implementation as open until source evidence closes them.",
+    "Record PR #1126 Step-up mapping as PROPOSAL ONLY because its merged evidence document explicitly says it is not accepted by Owner; do not describe generic step-up as authorized.",
+    "Record PR #1128 critical-grant classification as PROPOSED, NOT ACCEPTED; preserve exact persisted grant scope evidence separately from policy acceptance.",
+    "Record PR #1127 Android TLS hostname, SPKI pins, overlap and source-validation inputs as missing; do not invent values or alter Android code.",
+    "Record PR #1129 production authority/persistence packet: ADR-0010 baseline noted, but production topology, commit model, fencing and operational approval remain open; do not select or change a database.",
+    "Keep DeepSeek control review NOT_PERFORMED, GLAFIRA 041 INCOMPLETE, PR #899 frozen, and 047/042 paused.",
+    "No source code, schemas, APIs, dependencies, CI, workflows, runtime settings or architecture decisions changed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-current-evidence-reconciliation-015.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #1118",
+    "PR #1126",
+    "PR #1127",
+    "PR #1128",
+    "PR #1129",
+    "PR #1140"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-step-up-owner-acceptance-013.md",
+    "docs/evidence/glf-041-device-critical-grant-map-1128.md",
+    "docs/evidence/glf-041-production-authority-persistence-decision-1129.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-current-evidence-reconciliation-015-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Existing residual assessment already contains the historical evidence deltas and is the controlling document; append one dated delta rather than creating a competing status document.",
+      "PR #1118 records Option A accepted; PR #1126 document explicitly says Step-up proposal only; PR #1128 explicitly says critical-grant proposal not accepted.",
+      "PR #1129 contains the current neutral production authority/persistence options packet.",
+      "PR #1140 is merged with required-ci, DCO, Contract Compatibility and Soft CI success."
+    ],
+    "platform_api_review": [
+      "No platform API or runtime changes; this is evidence reconciliation only."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Append a dated evidence-only section to docs/evidence/glf-041-residual-oq-od-assessment.md.",
+    "rationale": "The repository already has a controlling evidence matrix. The required work is to reconcile newer merged decisions and PR states without changing accepted contracts or inventing unresolved Owner inputs.",
+    "reviewed_at": "2026-12-18T02:00:00Z"
+  }
+}
