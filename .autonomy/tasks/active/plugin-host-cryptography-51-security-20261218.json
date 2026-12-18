@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "plugin-host-cryptography-51-security-20261218",
+  "title": "Upgrade isolated Python Plugin Host cryptography to the current patched release",
+  "module": "python-plugin-host-dependency-security",
+  "goal": "Align the isolated Plugin Host's cryptography dependency with the already-approved 51.0.1 version used by Mother Core, and update the component/dependency registers in the preflight phase. No cryptographic API, key format, signature contract or TLS behavior changes.",
+  "inputs": [
+    "apps/plugin-host/pyproject.toml",
+    "apps/plugin-host/src/glafira_plugin_host",
+    "apps/plugin-host/tests",
+    "apps/mother-core/pyproject.toml",
+    "docs/dependencies/dependency-ledger.csv",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "OSS_COMPONENT_CATALOG.md",
+    "COMPONENT_SELECTION.md",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md"
+  ],
+  "outputs": [
+    "The isolated Plugin Host uses the same exact cryptography 51.0.1 release already approved and pinned by Mother Core.",
+    "GLUE_PACK_MVP.md and dependency-ledger.csv record the Plugin Host scope, version and license in the preflight phase.",
+    "The manifest Ed25519 verification contract and MCP SDK version remain unchanged.",
+    "No OSV scan result is claimed for pyproject.toml; Plugin Host resolved-lockfile and scanner coverage remain a separate follow-up."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/plugin-host-cryptography-51-security-20261218.json",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "apps/plugin-host/pyproject.toml"
+  ],
+  "acceptance_criteria": [
+    "apps/plugin-host/pyproject.toml pins cryptography==51.0.1, matching the already-approved Mother Core version.",
+    "MCP Python SDK remains pinned to 2.3.0; Python support range and all plugin-host APIs remain unchanged.",
+    "GLUE_PACK_MVP.md records cryptography 51.0.1 for both Mother Core and the isolated Plugin Host, and identifies the Plugin Host's pyproject version pin.",
+    "dependency-ledger.csv records Plugin Host usage under the existing cryptography 51.0.1 component and states that the Plugin Host has no resolved lockfile/artifact hash pin yet.",
+    "Ed25519 manifest signature verification behavior, trusted publisher key format and signature contract are unchanged.",
+    "No new package, runtime service, source archive or product permission is introduced.",
+    "Do not claim OSV-Scanner scanned this pyproject.toml pin; the current scanner consumes checked-in lockfiles/SBOMs and Plugin Host lockfile coverage is a separate task.",
+    "Plugin Host unit tests, PR Gate, Contract Compatibility and DCO Check pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/plugin-host-cryptography-51-security-20261218.json",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "apps/plugin-host/pyproject.toml"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/android/**",
+    "apps/server/**",
+    "apps/plugin-host/src/**",
+    "apps/plugin-host/tests/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Mother Core already uses cryptography 51.0.1 in its runtime and packaging lockfiles; this PR aligns the isolated Plugin Host to that accepted version."
+  ],
+  "spec_refs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "apps/plugin-host/pyproject.toml",
+    "apps/mother-core/pyproject.toml",
+    "docs/dependencies/dependency-ledger.csv",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "OSS_COMPONENT_CATALOG.md",
+    "COMPONENT_SELECTION.md",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md"
+  ],
+  "required_checks": [
+    "python -m pytest apps/plugin-host/tests -q",
+    "PR Gate",
+    "Contract Compatibility",
+    "DCO Check",
+    "Soft CI"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "plugin-host-cryptography-51-security-20261218-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed apps/plugin-host/pyproject.toml: the isolated Plugin Host currently pins cryptography 46.0.5 and uses it only for Ed25519 signed plugin-manifest verification in manifest.py.",
+      "Reviewed apps/mother-core/pyproject.toml, requirements.lock and packaging-requirements.lock: Mother Core already uses cryptography 51.0.1 with exact artifact hashes and recorded provenance.",
+      "Reviewed docs/dependencies/GLUE_PACK_MVP.md and docs/dependencies/dependency-ledger.csv: cryptography 51.0.1 is already an approved project dependency; the Plugin Host scope/version must be added to the same records in the preflight phase.",
+      "Reviewed OSS_COMPONENT_CATALOG.md, COMPONENT_SELECTION.md and docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md; no alternate cryptographic provider is selected and no new dependency family is required.",
+      "Reviewed the OSV-Scanner workflow: it scans checked-in lockfiles/SBOMs, not pyproject.toml directly. The Plugin Host has no resolved lockfile in main, so this task must not claim an OSV scan result."
+    ],
+    "platform_api_review": [
+      "cryptography 51.0.1 retains the Ed25519PublicKey.from_public_bytes and verify API used by manifest.py; no platform API, signature format or key encoding changes.",
+      "No Android TLS, Windows DPAPI, CNG or Bridge certificate behavior is touched."
+    ],
+    "approved_dependency_review": [
+      "pyca/cryptography 51.0.1 is already approved and license/provenance-reviewed in Mother Core; PyPI release provenance and Apache-2.0 OR BSD-3-Clause license evidence are already recorded.",
+      "This change reuses the existing approved version and adds no third-party dependency; the Plugin Host pyproject remains an exact-version pin until a resolved lockfile is created."
+    ],
+    "external_candidates": [
+      {
+        "name": "pyca/cryptography",
+        "version": "51.0.1",
+        "license": "Apache-2.0 OR BSD-3-Clause",
+        "status": "selected",
+        "fit": "fit",
+        "rationale": "Existing approved project dependency already used by Mother Core; compatible Ed25519 verification API; no new provider or dependency family."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing pyca/cryptography 51.0.1 dependency, reused in the isolated Plugin Host.",
+    "integration_boundary": "One exact-version Python dependency pin plus dependency/component register updates; no source/API/security contract changes.",
+    "rationale": "The Plugin Host's 46.0.5 pin is older than the already-approved Mother Core 51.0.1 release. Aligning to the existing approved version reduces version divergence without adding a package. Scanner coverage for pyproject.toml is explicitly not claimed.",
+    "reviewed_at": "2026-12-18T14:58:00Z"
+  }
+}
