@@ -1,31 +1,33 @@
 # Реестр фактической реализации GLAFIRA Open Source
 
-**Актуальный срез:** `main` — `92f25f0fbacf3d64298e837b9ff7e05e81866b58`, 2026-12-13.
+**Актуальный срез:** 2026-12-18; reconciled against owner-accepted ADR-0010/0011 and current main evidence.
 
 **Правило учёта:** архитектурное решение, ADR, интерфейс или тестовая заглушка сами по себе не считаются реализованной продуктовой функцией. Реализация подтверждается исполняемым кодом и относящимися к нему проверками. У каждого пункта ниже отдельно указано, что именно доказано и что ещё не реализовано.
 
-## 1. Принятая Stage 1 архитектура
+## 1. Принятая архитектура и граница реализации
 
-Stage 1 — получение работающей связки **Android + Windows Desktop** на имеющемся оборудовании. Отдельный мощный сервер, PostgreSQL, Redis/Valkey, GPU и LLM не являются prerequisites этого этапа.
+Stage 1 product topology is **server-hosted Mother Core + PostgreSQL**, with Android and GLAFIRA Server Desktop as authenticated clients. The Bridge/API is transport only. Windows Core Lite + SQLite is a development/test harness, not the product authority or a production fallback.
 
-- **Windows Desktop:** Tauri 2 + React/TypeScript — UI, навигация и узкая интеграция с ОС.
-- **Windows Core Lite:** отдельный процесс Python 3.12 / FastAPI; единственное бизнес-ядро Stage 1 и владелец локальной SQLite.
-- **Android:** клиент Windows Core Lite; собственные локальные данные остаются под authority устройства. Android не становится вторым общим бизнес-ядром.
-- **Stage 2:** полный Mother Core, PostgreSQL и централизованные identity/Bridge/API; Tauri остаётся клиентской оболочкой. Переход должен сохранять доменные интерфейсы и семантику операций, меняя адаптеры хранения, identity и транспорта.
+- **Mother Core:** server-hosted Python 3.12 / FastAPI modular monolith; owns shared domain logic, identity/session authority, permissions, durable tasks/operations and receipts. PostgreSQL is authoritative persistence.
+- **Server Desktop:** Tauri 2 + React/TypeScript authenticated Windows client and approved administration surface; it does not host the product Core.
+- **Android:** native Kotlin authenticated client; owns only device-local credentials, settings, private notes/drafts, permitted cache and bounded outbox.
+- **Bridge/API:** authenticated transport only; Mother Core validates every privileged operation and commits shared state.
+- **Core Lite:** current Python/FastAPI + SQLite code, packaging and Tauri process supervision are retained as isolated development/test harness evidence only.
+- **Implementation status:** production Mother Core/PostgreSQL runtime, server deployment, operational backup/restore and full client acceptance are not claimed complete by this register.
 
-Нормативные решения: [ADR-0010](architecture/adr/0010-stage1-authority-model.md) — authority; [ADR-0011](architecture/adr/0011-core-lite-profile.md) — Core Lite; [ADR-0012](architecture/adr/0012-offline-sync-protocol.md) — offline sync; [ADR-0013](architecture/adr/0013-device-pairing-and-session-model.md) — pairing/security; [ADR-0014](architecture/adr/0014-model-router-boundary.md) — Model Router; [ADR-0015](architecture/adr/0015-temporary-component-policy.md) — временные компоненты и Android lifecycle.
+Нормативные решения: [ADR-0010](architecture/adr/0010-stage1-authority-model.md) — server authority; [ADR-0011](architecture/adr/0011-core-lite-profile.md) — Core Lite harness boundary; [ADR-0012](architecture/adr/0012-offline-sync-protocol.md) — offline sync; [ADR-0013](architecture/adr/0013-device-pairing-and-session-model.md) — pairing/security; [ADR-0014](architecture/adr/0014-model-router-boundary.md) — Model Router; [ADR-0015](architecture/adr/0015-temporary-component-policy.md) — temporary component policy; [ADR-0016](architecture/adr/0016-stage1-owner-authentication-cryptography.md) — authentication cryptography.
 
 ## 2. Реализовано в текущем main
 
 | Область | Код / доказательство | Фактический статус и границы |
 |---|---|---|
-| Core Lite runtime | `apps/mother-core` | Python 3.12 / FastAPI запускается как отдельный процесс; использует SQLite в локальном каталоге владельца. Имеются health/readiness endpoints, миграции и тесты Windows-процесса. HTTP listener пока loopback-only. |
-| Durable task foundation | `apps/mother-core/src/glafira_core` и tests | SQLite-backed task/effect persistence, guarded state transitions, lease/retry metadata и effect journal. Это хранилище и доменная основа, а не полноценный dispatcher или агентный executor. |
+| Core Lite harness runtime | `apps/mother-core` | Python 3.12 / FastAPI process with SQLite, health/readiness, migrations and Windows process tests. This is isolated development/test harness code, not the production Mother Core or product shared-data authority. |
+| Durable task foundation (harness) | `apps/mother-core/src/glafira_core` и tests | SQLite-backed task/effect persistence, guarded state transitions, lease/retry metadata and effect journal are verified in the Core Lite harness only. Production Mother Core/PostgreSQL task authority and full dispatcher/agent executor remain incomplete. |
 | Operation journal and Bridge intake | Core operation storage/API and tests; PRs #153, #262 and #315 | Стабильные operation/idempotency IDs, payload fingerprint, causal metadata, durable pending/terminal receipts, tombstones, quarantine и 90-дневное окно. Core принимает только allowlisted shared project/task operations через owner-authorized per-device write grants. PR #315 adds field-specific journal validation for URL-safe `device_id` and `session_id` values generated by `token_urlsafe`, without relaxing operation, aggregate or idempotency identifiers. Android реализует Bridge submit/receipt lookup, bounded retry, reconciliation of uncertain outcomes и durable ACK only after receipt verification; Core Lite implements immutable, disk-backed paginated full-resync snapshots (PR #435); Android incremental cursor/tombstone reconciliation and paged full-resynchronization consumption are implemented by `SharedReadClient` and `BridgeSyncReconciler`; emulator and physical-device end-to-end acceptance remain outstanding. |
-| Windows Core Lite package | `apps/mother-core/scripts/package_windows.ps1`, `packaging-requirements.lock`, frozen entry point и smoke test; PR #157 | PyInstaller onedir x64 executable с включённым Python runtime. CI проверяет loopback bind и `/health/ready`; упаковочные зависимости зафиксированы хешами и внесены в dependency/license ledger. |
-| Windows Desktop shell | `apps/mother-desktop` | Tauri 2 + React/TypeScript; формирует Windows Server Desktop installer. |
+| Windows Core Lite harness package | `apps/mother-core/scripts/package_windows.ps1`, `packaging-requirements.lock`, frozen entry point and smoke test; PR #157 | PyInstaller onedir x64 executable verified in CI as a development/test harness package only; it is not the product Mother Core server deployment. |
+| Windows Server Desktop client shell | `apps/mother-desktop` | Tauri 2 + React/TypeScript Windows client shell; current installer build evidence does not establish production authenticated-client integration or server administration acceptance. |
 | Core Lite process supervision | `apps/mother-desktop/src-tauri/src/core_supervisor.rs`, `src-tauri/src/main.rs`; PRs #160, #236, #258 and #272 | Tauri запускает поставляемый Core Lite executable с минимальным environment, проверяет startup record/readiness, сохраняет ограниченный stderr log, отслеживает и завершает/reaps процесс. Supervisor явно передаёт только четыре opt-in Bridge TLS settings, координирует controlled restart/readiness для certificate lifecycle и выполняет одну ограниченную попытку восстановления после неожиданного завершения Core Lite с повторной readiness-проверкой. Bridge remains default-off. Windows process ownership uses Job Object with kill-on-close. Recovery is CI-tested, not yet accepted on the owner PC. |
-| Windows Desktop installer | PR #160, Windows workflow run [47647036641](https://github.com/micronizationlab/glafira-open-source/actions/runs/47647036641) | Windows CI успешно выполнил Core tests/build, packaged Core smoke test, Rust supervisor tests и NSIS/MSI installer build. Артефакты Core Lite и Desktop installer были загружены в Actions; срок хранения — 7 дней от сборки. Успех на CI runner не заменяет тест на физическом компьютере владельца и не гарантирует каждую конфигурацию Windows 10. |
+| Windows harness/client packaging | PR #160, Windows workflow run [47647036641](https://github.com/micronizationlab/glafira-open-source/actions/runs/47647036641) | CI verified the Core Lite harness package and Desktop installer build. This proves build/package mechanics only; it does not prove production Server Desktop ↔ Mother Core connectivity, server deployment or owner-PC acceptance. |
 | Model Router boundary | `apps/mother-core/src/glafira_core/model_router.py`, tests; PR #162 | Типизированный provider-independent interface и нормализованные ошибки; работает с нулём подключённых adapters. Default-off. Не означает наличия llama.cpp/Ollama adapter или работающего inference. |
 | Android lifecycle/build shell | `apps/android`, `.github/workflows/fast-ci.yml`, `.github/workflows/android-build.yml`; PR #252 | Native Kotlin client includes device-local private notes, signed QR pairing, Bridge session issuance and scoped outbox delivery. Fast CI builds the debug APK and assembles the AndroidTest target; Full CI additionally publishes the instrumentation-test APK. Instrumentation APK is compiled but the scoped emulator lane is not yet accepted; physical-device testing remains outstanding. |
 | Core identity, TLS Bridge and Android pairing | Core identity/Bridge modules and tests; PRs #235, #236, #253, #256, #258, #264 | Core implements owner-approved pairing, Ed25519 proof-bound device sessions and a restricted optional TLS listener. Desktop forwards only explicit Bridge settings; owner-controlled certificate provision/rotation/disable is implemented and Windows EFS protects managed TLS private keys at rest. Core Lite validates the active certificate/key pair and exposes only its SHA-256 fingerprint and UTC validity interval through owner-authenticated status (#438); Tauri forwards the validated non-secret metadata in PR #444. The owner-facing Desktop TLS settings UI is implemented and merged in PR #452; Windows owner-PC operational acceptance remains outstanding. Android has a Keystore-backed Ed25519 installation identity, signed QR pairing-claim client and proof-bound session issuance. Full owner-facing session renewal/revocation UX and physical-device acceptance remain outstanding. |
@@ -53,15 +55,15 @@ PR #160 создал в Actions run `47647036641` следующие артеф�
 | Android product client | ADR-0010–0013 | A device-local private-notes MVP and signed QR pairing-claim client exist. The complete chat, projects, memory, task UI, attachments, session lifecycle and integrated shared-state workflow remain incomplete. Android claim returns a pending-owner-approval state; the Bridge remains default-off until explicitly configured. |
 | Model inference | ADR-0014 | Нет подключённого Stage 1 model adapter и подтверждённого inference flow. llama.cpp может быть добавлен отдельно и только после проверки ресурсов. |
 | Agent execution | Core specifications | Нет полного agent dispatcher/executor, безопасного worker isolation и рабочих агентных сценариев. |
-| Backup & Recovery | Core Lite backup/restore modules and tests; PRs #239, #251 and Stage 1 backup lifecycle work | AES-256-GCM encrypted backup archives, Windows CurrentUser DPAPI-protected recovery-key storage/rotation, scheduled local backup with storage/retention governance, integrity verification, owner-authorized pre-update restore drill and isolated restore-generation staging are implemented. Production Desktop supervisor/updater generation switching and a clean-environment owner-PC restore drill remain outstanding; RPO/RTO are targets, not measured guarantees. |
-| Stage 2 platform | ADR-0010, ADR-0011, ADR-0015 | PostgreSQL authoritative store, central Mother identity, server Bridge/API, Redis/Valkey для ephemeral coordination, Qwen server runtime, multi-user operations и server deployment. Эти пункты не являются дефектами Stage 1. |
+| Core Lite harness backup & recovery | Core Lite backup/restore modules and tests; PRs #239, #251 and harness lifecycle work | AES-256-GCM archives, DPAPI-protected recovery-key lifecycle, local harness scheduling and isolated restore-generation staging are verified for the harness. Production Mother Core/PostgreSQL backup, server restore drills, operational retention and measured RPO/RTO remain unimplemented. |
+| Production server platform | ADR-0010, ADR-0011, ADR-0015 | PostgreSQL authoritative persistence, server-hosted Mother Core, central identity/Bridge/API and server deployment are required product architecture but remain implementation work. Redis/Valkey is optional ephemeral coordination; Qwen/Ollama server inference is optional and separately gated. |
 | Остальные продукты РРС | `docs/products/*`, `docs/research/*` | Кадровик, Token, ВодородАктив и связанные направления не входят в текущий Stage 1 delivery scope. |
 
 ## 4. Android hardware и lifecycle constraints
 
 - Reference device: **Realme 8i, 4 GB RAM**.
 - Android-local LLM inference — experimental и **disabled by default**; оно не является prerequisite для запуска приложения, pairing, sync или acceptance.
-- WorkManager предназначен для deferrable/retryable maintenance и eventual sync. Он не является критическим путём срочных пользовательских операций и не гарантирует немедленный запуск.
+- Android outbox scheduling currently uses platform JobScheduler/JobService; WorkManager is not installed. JobScheduler is deferrable/retryable maintenance and does not guarantee immediate execution.
 - User-initiated operation, которая должна продолжаться вне foreground, может использовать только policy-compliant Foreground Service при наличии требуемого service type/permissions, видимого уведомления и поведения stop/cancel. Это не универсальный обход Android background limits.
 - Критические локальные действия по возможности выполняются в foreground и сохраняют состояние до передачи управления. Сетевые операции должны быть resumable и idempotent.
 
@@ -73,7 +75,7 @@ PR #160 создал в Actions run `47647036641` следующие артеф�
 
 Подтверждено по текущему дереву:
 - AGP 8.7.3, Kotlin Android plugin 2.0.21, Java 17, compileSdk 35, minSdk 26, targetSdk 35.
-- Android UI пока использует platform Views, а не Jetpack Compose.
+- Android UI uses Jetpack Compose/Material 3 and Navigation Compose; do not describe the current shell as platform Views.
 - Gradle 8.9 bootstrap launcher добавлен (`gradlew`, `gradlew.bat`, `gradle-bootstrap.ps1`): он загружает официальный binary distribution, сверяет закреплённый SHA-256 и кеширует его; бинарный wrapper JAR в репозитории не хранится.
 - `.github/workflows/fast-ci.yml` собирает debug APK на каждом PR и проверяет Gradle dependency metadata по committed SHA-256 fingerprint; Full CI вызывает `.github/workflows/android-build.yml` для сборки debug и instrumentation-test APK на push в main, manual dispatch или PR с `full-ci`. Instrumentation APK только компилируется — emulator/instrumentation execution не запускается.
 - Исходники launcher/low-battery/persisted-state tests существуют в `app/src/androidTest`, но не являются выполненными CI runtime tests.
@@ -82,36 +84,37 @@ PR #160 создал в Actions run `47647036641` следующие артеф�
 
 APK build baseline воспроизводим и подтверждается CI; это не означает product-ready или acceptance-ready. До снятия Android acceptance blocker необходимо завершить device-session lifecycle, integrated operation sync и оставшиеся product journeys, затем покрыть их feature-level tests. Физическое тестирование на Realme 8i остаётся отдельной acceptance проверкой.
 
-## 6. Следующий Stage 1 delivery order
+## 6. Следующий product delivery order
 
-1. **Android build baseline — implemented:** pinned Gradle 8.9 bootstrap scripts with distribution SHA-256 verification; Fast CI builds the debug APK after validating generated Gradle dependency metadata, while Full CI additionally compiles the instrumentation-test APK. Emulator tests intentionally remain disabled until instrumentation readiness requirements are met.
-2. **Bridge certificate lifecycle — implemented:** owner-controlled provisioning, validation, rotation and disable/revoke are in Core; Desktop supervisor coordinates restart/readiness, Windows EFS protects managed private keys, and the owner-facing TLS settings UI merged in PR #452. The Bridge remains default-off; Windows owner-PC operational acceptance remains outstanding.
-3. **Android pairing claim — implemented:** QR scan/client, Keystore-backed Ed25519 identity, signed claim proof and TLS pinning are present. Proof-bound session issuance exists; complete owner-facing renewal/revocation UX and physical-device acceptance remain outstanding.
-4. **Authenticated operation Bridge — implemented for projects/tasks:** Core accepts only allowlisted operations under owner-controlled per-device grants. Do not broaden domains or scopes without a separate owner decision.
-5. **Android client outbox:** verify the implemented incremental cursor/tombstone reconciliation, paged full resynchronization and operation delivery/retry/receipt-ACK path on the pinned emulator and physical device.
-6. **Reconnect and conflict tests:** Wi-Fi loss/recovery, Core restart, duplicate/reordered delivery, lost ACK, tombstones, expiry, queue-full, revocation while offline and full resync.
-7. **Backup/recovery gate:** complete the clean-environment Windows owner-PC restore drill and production updater generation-switch/rollback integration; measure RPO/RTO.
-8. **Physical-device acceptance:** install Android APK on Realme 8i and Windows installer on the target Windows PC; verify pairing, two-way exchange, host sleep/restart, reconnect and data persistence.
-9. **Only after Stage 1 acceptance:** expand chat and shared user functions. LLM remains optional; do not block Stage 1 due to lack of a powerful server.
+1. Implement and verify the server-hosted Mother Core authority and PostgreSQL persistence, including identity, policy, durable operation journal, backup and restore evidence.
+2. Complete Android as an authenticated client: local journeys, enrollment/session lifecycle, TLS/pinning under Owner security inputs, bounded outbox and end-to-end receipt reconciliation.
+3. Complete GLAFIRA Server Desktop as an authenticated client and approved administration surface; it must not host product Core Lite.
+4. Verify outage behavior: device-local functions remain available, shared mutations stay pending and no client or Core Lite process becomes an alternate authority.
+5. Run Android → authenticated Bridge/API → Mother Core → PostgreSQL commit/receipt → Android durable ACK on the pinned emulator and physical device; verify reconnect, lost-ACK and revocation cases.
+6. Complete server deployment, encrypted backup/restore drills, operational recovery and measured RPO/RTO.
+7. Keep Core Lite packaging, SQLite migrations and Tauri CoreSupervisor as development/test harness tooling only.
 
-## 7. Stage 2 migration boundary
+## 7. Server-authoritative implementation boundary
 
-Сохранять без изменения доменной семантики:
-- operation IDs, idempotency keys, receipts, tombstones, cursor/causal metadata и audit provenance;
-- domain/application service interfaces и Model Router interface;
-- typed Bridge/client contracts и security semantics.
+There is no product migration from a local Core Lite authority to Mother Core. The product authority is server-hosted Mother Core from the start; PostgreSQL is its required durable store. The current Core Lite/SQLite implementation is retained as a development/test harness and as evidence for reusable domain contracts, operation semantics and adapter tests.
 
-Меняемые или планируемые Stage 1 adapters:
-- **SQLite → PostgreSQL:** SQLite persistence adapter уже используется Core Lite; Stage 2 заменяет его на PostgreSQL.
-- **Local task/operation persistence → authoritative Mother persistence:** SQLite-backed task/effect records и Core-side operation journal существуют; Stage 2 переносит durable truth в Mother/PostgreSQL. Redis/Valkey остаётся только ephemeral coordination, не durable truth.
-- **Local owner/device registry → central Mother identity:** Core Lite local owner/device registry, owner-approved pairing and device sessions exist; Stage 2 centralizes this authority while preserving identity and revocation semantics.
-- **Local Bridge transport/bootstrap → Stage 2 Bridge/API deployment:** the Core-side optional TLS listener, restricted routes and owner-managed certificate lifecycle exist; the Desktop supervisor forwards explicit opt-in configuration, the owner-facing TLS settings UI is merged in PR #452, and Android has a Keystore-backed signed pairing-claim client plus integrated incremental/paged pull reconciliation. Remaining Stage 1 gaps are Windows owner-PC operational acceptance, complete Android session lifecycle UX and physical-device end-to-end sync acceptance. Stage 2 must preserve the established authorization and idempotency semantics.
+Preserve without changing domain semantics:
+- operation IDs, idempotency keys, receipts, tombstones, cursor/causal metadata and audit provenance;
+- domain/application service interfaces and Model Router interface;
+- typed Bridge/client contracts and security semantics.
 
-Stage 2 migration требует export/import rehearsal, сверки counts/hashes/receipts/tombstones/cursors и доказательства отсутствия повторных side effects. Не переносить private keys или bearer session tokens как постоянную identity.
+Still required for product implementation:
+- implement the production Mother Core server runtime and PostgreSQL persistence/migrations;
+- implement server-side owner/device/session identity and policy authority;
+- deploy the authenticated Bridge/API without creating a second client authority;
+- implement production server backup/restore and operational recovery;
+- connect Android and Server Desktop as authenticated clients and complete end-to-end acceptance.
 
-## 8. Вне текущего Stage 1
+Core Lite SQLite, local owner/device registry, harness task/operation persistence, local model adapter and Tauri process supervision remain test-harness evidence only. Redis/Valkey remains optional ephemeral coordination, never durable truth.
 
-RRS expansion, Token/payments/VPN entitlements, Кадровик, B2B, distributed compute, production infrastructure, rented servers, paid APIs, multi-model server fleet, production backup/recovery и arbitrary agent code execution не входят в Stage 1. Их наличие в исторических документах или research не является разрешением расширять текущий объём работ.
+## 8. Вне текущего scope
+
+RRS expansion, Token/payments/VPN entitlements, Кадровик, B2B, distributed compute, paid hosting/provider selection, multi-model server fleet and arbitrary agent code execution remain gated or frozen. The server-hosted Mother Core and PostgreSQL are part of the accepted product architecture; their implementation and operations are incomplete, not out of scope.
 
 ---
 
