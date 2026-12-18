@@ -62,8 +62,8 @@
     "docs/evidence/glf-041-residual-oq-od-assessment.md"
   ],
   "required_checks": [
-    "python -m unittest apps.mother-core.tests.test_owner_memory_api",
-    "Mother Core unit tests",
+    "python -m unittest discover -s apps/mother-core/tests -p test_owner_memory_api.py -v",
+    "python -m unittest discover -s apps/mother-core/tests -v",
     "PR Gate",
     "DCO Check"
   ],
