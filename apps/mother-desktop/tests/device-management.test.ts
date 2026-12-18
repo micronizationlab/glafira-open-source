@@ -147,3 +147,9 @@ test("rejects missing, short or oversized Owner passwords before invoking Tauri"
     /Owner password are required/,
   );
 });
+
+test("accepts passwords within the code-point limit even when UTF-16 length is larger", () => {
+  assert.doesNotThrow(() =>
+    buildDeviceGrantChangeRequest("device_android_012345", "device:projects:read", true, "😀".repeat(600)),
+  );
+});
