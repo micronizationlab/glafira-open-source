@@ -29,6 +29,12 @@ class DesktopLockfilePrPromotionTests(unittest.TestCase):
         self.assertIn("steps.validate.outputs.skip != 'true'", self.download)
         self.assertIn("steps.validate.outputs.skip != 'true'", self.writer)
 
+    def test_workflow_run_payload_uses_supported_repository_identity_fields(self):
+        self.assertIn('test "$RUN_HEAD_REPO" = "$GH_REPO"', self.validate)
+        self.assertIn('test "$(jq -r \'.head.repo.full_name // ""\' "$RUNNER_TEMP/pr.json")" = "$GH_REPO"', self.validate)
+        self.assertNotIn("pr_head_repo", self.validate)
+        self.assertNotIn(".[0].head.repo.full_name", self.validate)
+
     def test_run_without_desktop_lockfile_artifact_is_a_successful_noop(self):
         self.assertIn('if [[ "$artifact_count" == "0" ]]', self.validate)
         self.assertIn("did not produce a Desktop lockfile baseline", self.validate)
