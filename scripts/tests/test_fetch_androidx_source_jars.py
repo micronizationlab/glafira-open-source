@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from scripts.fetch_androidx_source_jars import (
     artifact_urls,
+    coordinate_slug,
     inspect_source_jar,
     build_opener,
     pom_licenses,
@@ -25,6 +26,10 @@ class AndroidXSourceJarTests(unittest.TestCase):
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
         self.assertIn("ref: refs/heads/main", workflow)
         self.assertIn("if: github.event_name != 'pull_request_target'", workflow)
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", workflow)
+        self.assertIn("metadata_file_count", workflow)
+        self.assertNotIn('find "$RUNNER_TEMP/androidx-source-jars/metadata" -type f -print -quit | grep -q .', workflow)
 
     def test_coordinate_url_is_exact_google_maven_path(self):
         source, pom = artifact_urls("androidx.biometric", "biometric", "1.4.0")
@@ -44,6 +49,56 @@ class AndroidXSourceJarTests(unittest.TestCase):
         for unsafe in ("../escape/LICENSE", "/absolute/LICENSE", r"..\escape\LICENSE", r"C:\escape\LICENSE"):
             with self.subTest(path=unsafe):
                 self.assertIsNone(safe_zip_path(unsafe))
+
+    def test_catalog_contains_only_exact_androidx_coordinates_in_current_lockfile(self):
+        import json
+        catalog = json.loads(
+            Path("experiments/androidx-source-jars/catalog.json").read_text(encoding="utf-8")
+        )
+        lockfile = Path("apps/android/app/gradle.lockfile").read_text(encoding="utf-8")
+        self.assertEqual(len(catalog["artifacts"]), 15)
+        for item in catalog["artifacts"]:
+            coordinate = f"{item['group']}:{item['artifact']}:{item['version']}"
+            self.assertIn(coordinate + "=", lockfile)
+        forbidden = {"androidx.work", "androidx.room", "androidx.camera", "androidx.biometric", "androidx.datastore", "androidx.health.connect"}
+        self.assertFalse(forbidden.intersection(item["group"] for item in catalog["artifacts"]))
+
+    def test_coordinate_slug_is_collision_free_for_distinct_maven_coordinates(self):
+        first = coordinate_slug("a.b_c", "artifact", "1.0")
+        second = coordinate_slug("a_b.c", "artifact", "1.0")
+        self.assertNotEqual(first, second)
+        self.assertEqual(first, coordinate_slug("a.b_c", "artifact", "1.0"))
+
+    def test_oversized_license_is_counted_and_marks_truncation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "oversized-license.jar"
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("LICENSE", "12345")
+            with patch("scripts.fetch_androidx_source_jars.MAX_METADATA_FILE_BYTES", 4):
+                result = inspect_source_jar(source)
+        self.assertEqual(result["license_candidate_count"], 1)
+        self.assertEqual(result["license_oversize_count"], 1)
+        self.assertTrue(result["license_truncated"])
+        self.assertEqual(result["metadata_file_count"], 0)
+
+    def test_duplicate_zip_names_are_rejected_before_metadata_extraction(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "duplicate.jar"
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("LICENSE", "first")
+                with self.assertWarns(UserWarning):
+                    archive.writestr("LICENSE", "second")
+            with self.assertRaisesRegex(ValueError, "duplicate ZIP entry"):
+                inspect_source_jar(source, Path(temporary) / "metadata")
+
+    def test_casefolded_or_unicode_normalized_zip_path_collisions_are_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "collision.jar"
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("META-INF/LICENSE", "first")
+                archive.writestr("meta-inf/license", "second")
+            with self.assertRaisesRegex(ValueError, "colliding normalized ZIP paths"):
+                inspect_source_jar(source)
 
     def test_pom_license_declarations_are_parsed(self):
         pom = b"""<project xmlns="http://maven.apache.org/POM/4.0.0"><licenses><license><name>Apache License, Version 2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license></licenses></project>"""
