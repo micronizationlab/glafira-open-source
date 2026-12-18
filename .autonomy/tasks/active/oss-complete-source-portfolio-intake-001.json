@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.3.0",
   "task_id": "oss-complete-source-portfolio-intake-001",
   "title": "Acquire source snapshots for the complete currently identified OSS candidate portfolio",
   "module": "oss-source-acquisition",
