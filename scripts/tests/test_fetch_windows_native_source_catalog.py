@@ -83,6 +83,9 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             with gzip.open(path, "wb") as stream:
                 stream.write(b"GLAFIRA test archive")
             verify_gzip_integrity(path)
+            with patch("scripts.fetch_windows_native_source_catalog.MAX_UNCOMPRESSED_BYTES", 1):
+                with self.assertRaises(ValueError):
+                    verify_gzip_integrity(path)
             path.write_bytes(path.read_bytes()[:-5])
             with self.assertRaises((EOFError, OSError)):
                 verify_gzip_integrity(path)
