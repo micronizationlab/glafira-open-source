@@ -13,7 +13,7 @@
     "Reproducible source snapshots, exact commit SHAs, archive digests and extracted license/build metadata for 54 public repositories across GLAFIRA platform blocks.",
     "Parallel source-acquisition script that resolves exact commit SHAs and downloads archives.",
     "Machine-readable inventory with hashes, license metadata and extracted license/build manifests.",
-    "CI artifact containing all source archives and metadata.",
+    "CI artifact containing the machine-readable inventory; source archives remain ephemeral pending exact license and redistribution review.",
     "Evidence document preserving acquisition boundaries and known license risks."
   ],
   "required_output_paths": [
@@ -23,17 +23,19 @@
     "scripts/fetch_portfolio_source_catalog.py",
     ".github/workflows/portfolio-source-catalog.yml",
     "docs/evidence/portfolio-source-catalog-2026-12-17.md",
-    "docs/dependencies/GLUE_PACK_MVP.md"
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "scripts/tests/test_fetch_portfolio_source_catalog.py"
   ],
   "acceptance_criteria": [
     "All public repositories in catalog.json are resolved to exact default-branch commit SHAs at acquisition time.",
-    "Every source archive is downloaded, SHA-256 hashed and stored in the source-cache artifact.",
+    "Every source archive is downloaded, SHA-256 hashed and fully gzip-integrity-validated in the ephemeral runner; only the inventory is published until exact license and redistribution review is recorded.",
     "The inventory records repository URL, category, default branch, exact commit, archived flag, GitHub SPDX/license metadata, archive size and SHA-256.",
-    "Root license/notice files and key build manifests are extracted for audit; unknown or non-standard licenses are reported without inference.",
+    "Root and first-level license/notice files are prioritized before nested manifests; NOTICE variants are recognized, and unknown or non-standard licenses are reported without inference.",
     "Restricted/source-available/copyleft candidates are explicitly flagged for review and are not treated as approved dependencies.",
-    "The artifact contains source archives and metadata only; no model weights, voice assets, binaries, secrets, user data or generated build outputs.",
+    "The published artifact contains inventory metadata only; source archive bytes remain in the ephemeral runner pending license review. No model weights, voice assets, binaries, secrets, user data or generated build outputs are published.",
     "No GLAFIRA runtime manifest, Tauri Builder, Android dependency, Python Core dependency, Mother Core authority, Bridge, identity, permissions or database is modified.",
-    "CI has read-only repository permissions, no secrets beyond a read-only GitHub API token, bounded parallel downloads and no package build/install scripts."
+    "CI has read-only repository permissions, no secrets beyond a read-only GitHub API token, bounded parallel downloads and no package build/install scripts.",
+    "Regression tests prove gzip trailer/CRC validation, NOTICE filename recognition and prioritization of root license files."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/portfolio-source-catalog-1081.json",
@@ -41,7 +43,8 @@
     "scripts/fetch_portfolio_source_catalog.py",
     ".github/workflows/portfolio-source-catalog.yml",
     "docs/evidence/portfolio-source-catalog-2026-12-17.md",
-    "docs/dependencies/GLUE_PACK_MVP.md"
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "scripts/tests/test_fetch_portfolio_source_catalog.py"
   ],
   "forbidden_paths": [
     "apps/**",
@@ -99,7 +102,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -114,7 +117,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -129,7 +132,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -144,7 +147,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -159,7 +162,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -174,7 +177,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -189,7 +192,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -204,7 +207,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -219,7 +222,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -234,7 +237,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -249,7 +252,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -264,7 +267,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -279,7 +282,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -294,7 +297,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -309,7 +312,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -324,7 +327,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -339,7 +342,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -354,7 +357,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -369,7 +372,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -384,7 +387,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -399,7 +402,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -414,7 +417,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -429,7 +432,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -444,7 +447,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -459,7 +462,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -474,7 +477,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -489,7 +492,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -504,7 +507,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -519,7 +522,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -534,7 +537,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -549,7 +552,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -564,7 +567,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -579,7 +582,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -594,7 +597,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -609,7 +612,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -624,7 +627,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -639,7 +642,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -654,7 +657,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -669,7 +672,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -684,7 +687,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -699,7 +702,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -714,7 +717,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -729,7 +732,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -744,7 +747,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -759,7 +762,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -774,7 +777,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Not yet audited; the candidate may target Windows, Android, Linux, server, browser or multiple platforms.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -789,7 +792,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Android/Kotlin platform source candidate; exact minSdk, ABI and supported platform matrix not yet audited.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -804,7 +807,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Android/Kotlin platform source candidate; exact minSdk, ABI and supported platform matrix not yet audited.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -819,7 +822,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Android/Kotlin platform source candidate; exact minSdk, ABI and supported platform matrix not yet audited.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -834,7 +837,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Android/Kotlin platform source candidate; exact minSdk, ABI and supported platform matrix not yet audited.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -849,7 +852,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Android/Kotlin platform source candidate; exact minSdk, ABI and supported platform matrix not yet audited.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -864,7 +867,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Android/Kotlin platform source candidate; exact minSdk, ABI and supported platform matrix not yet audited.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -879,7 +882,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Android/Kotlin platform source candidate; exact minSdk, ABI and supported platform matrix not yet audited.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -894,7 +897,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Android/Kotlin platform source candidate; exact minSdk, ABI and supported platform matrix not yet audited.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm data boundary and authority compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, platform, resource or architecture review fails."
@@ -902,7 +905,7 @@
     ],
     "decision": "custom",
     "selected_component": "Portfolio source acquisition catalog only; no runtime block selected",
-    "integration_boundary": "experiments/portfolio-source-catalog only; source archives are published as CI artifacts and are not linked to GLAFIRA runtime packages.",
+    "integration_boundary": "experiments/portfolio-source-catalog only; source archives are acquired and validated in the ephemeral CI runner, while only inventory metadata is published until exact license and redistribution review is recorded.",
     "rationale": "This task snapshots reusable sources across stage boundaries for later audit. No candidate is selected for GLAFIRA runtime adoption.",
     "reviewed_at": "2026-12-17T17:00:00Z",
     "reviewed_before_implementation": true
