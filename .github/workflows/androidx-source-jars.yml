@@ -47,7 +47,8 @@ jobs:
       always() &&
       (
         (needs.tests.result == 'success' &&
-          (github.event_name == 'workflow_dispatch' || github.event_name == 'push'))
+          (github.event_name == 'push' ||
+            (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')))
         ||
         (github.event_name == 'pull_request_target' &&
           github.event.pull_request.merged == true &&
@@ -82,7 +83,16 @@ jobs:
           test -d "$RUNNER_TEMP/androidx-source-jars/poms"
           find "$RUNNER_TEMP/androidx-source-jars/poms" -type f -print -quit | grep -q .
           test -d "$RUNNER_TEMP/androidx-source-jars/metadata"
-          find "$RUNNER_TEMP/androidx-source-jars/metadata" -type f -print -quit | grep -q .
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("$RUNNER_TEMP/androidx-source-jars")
+          inventory = json.loads((root / "inventory.json").read_text(encoding="utf-8"))
+          expected = sum(int(item.get("metadata_file_count", 0)) for item in inventory["artifacts"])
+          actual = sum(1 for path in (root / "metadata").rglob("*") if path.is_file())
+          assert actual == expected, f"metadata file count mismatch: expected {expected}, found {actual}"
+          print(f"verified {actual} extracted license metadata files (zero is valid)")
+          PY
       - name: Publish inventory and metadata-only bundle
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
