@@ -31,7 +31,7 @@ MANIFEST_NAMES = {
 }
 LICENSE_NAMES = {"LICENSE", "COPYING", "NOTICE", "COPYRIGHT", "PATENTS"}
 MAX_METADATA_FILE = 2 * 1024 * 1024
-MAX_METADATA_FILES_PER_REPO = 160
+MAX_METADATA_FILES_PER_REPO = 400
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 
 
@@ -248,6 +248,7 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
         "extracted_readme_files": sorted(readme_files),
         "metadata_file_count": extracted,
         "metadata_file_limit": MAX_METADATA_FILES_PER_REPO,
+        "metadata_candidate_count": eligible_metadata_count,
         "metadata_truncated": eligible_metadata_count > MAX_METADATA_FILES_PER_REPO,
         "acquisition_status": "downloaded",
     }
