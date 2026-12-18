@@ -135,23 +135,7 @@
       "No new runtime dependency or external service is required.",
       "No production server authority, PostgreSQL or offline authority decision is made."
     ],
-    "external_candidates": [
-      {
-        "name": "Existing GLAFIRA Owner action-proof and Desktop password-confirmation pattern",
-        "upstream": "internal:apps/mother-core/src/glafira_core/identity.py",
-        "version": "current-main",
-        "evidence": "The current Core device.revoke proof flow and Windows Desktop revoke form already implement Owner-session validation, fresh password confirmation, short-lived action-bound proof and Zeroizing request buffers. This is an internal reuse pattern, not a newly selected external component; no new component is added to GLUE_PACK.",
-        "fit": "partial",
-        "disposition": "deferred",
-        "license_provenance": "First-party GLAFIRA source; no third-party license or dependency is introduced.",
-        "maintenance_security": "Maintained in the GLAFIRA repository; reuse the existing bounded proof/session primitives and regression tests.",
-        "platform_compatibility": "Core Lite FastAPI/SQLite and the authenticated Windows Tauri Desktop client.",
-        "resource_impact": "No additional runtime dependency or service; bounded SQLite proof record and one additional API request per grant change.",
-        "architecture_data_boundary_fit": "Owner-only and action-bound; no new authority, Bridge or offline permission path.",
-        "integration_effort": "Adapt the existing revoke proof pattern for the two R2 grant actions and reuse the Desktop password prompt.",
-        "migration_exit": "Remove the grant-specific proof table/route and return to the existing permission policy if the R2 Step-up contract is revised; preserve revoke behavior."
-      }
-    ],
+    "external_candidates": [],
     "decision": "adapt",
     "selected_component": "Existing Core Owner action proof flow, existing Desktop revoke password prompt/Zeroizing pattern and existing ordered SQLite schema migration.",
     "integration_boundary": "Core Lite Owner session and SQLite authority plus the authenticated Windows Desktop client; no Bridge or Android authority changes.",
