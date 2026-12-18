@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   fetchAllDevices,
   deviceIdDisplay,
+  buildDeviceGrantChangeRequest,
   deviceGrantStepUpAction,
   type Device,
   type DevicePage,
@@ -119,12 +120,12 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
               setScopeTarget(null);
               void execute(
                 device,
-                () => invoke("owner_set_device_scope", {
-                  deviceId: target.deviceId,
-                  scope: target.scope,
-                  enabled: target.enabled,
+                () => invoke("owner_set_device_scope", buildDeviceGrantChangeRequest(
+                  target.deviceId,
+                  target.scope,
+                  target.enabled,
                   password,
-                }),
+                )),
                 target.enabled
                   ? "Право доступа включено. Android должен обновить сессию."
                   : "Право доступа выключено. Android должен обновить сессию.",
