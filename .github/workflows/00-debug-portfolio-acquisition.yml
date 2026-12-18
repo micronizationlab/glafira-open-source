@@ -1,4 +1,4 @@
-name: Selected OSS runtime source acquisition
+name: 00-Debug Portfolio Acquisition
 
 on:
   pull_request:

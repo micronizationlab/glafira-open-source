@@ -1,4 +1,4 @@
-name: Tauri current plugin source-cache acquisition
+name: 00-Debug Tauri Acquisition
 
 on:
   pull_request:
