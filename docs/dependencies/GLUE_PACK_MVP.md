@@ -148,13 +148,9 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
 
+## 12.1 Python MCP host end-to-end testbed (2026-12-17)
 
-## 11.2 Windows-native API and desktop integration source discovery (2026-12-18)
-
-**Owner direction:** extend discovery beyond Tauri plugin catalogs to the Windows API projection and metadata layer used by the native Desktop host.
-
-- Candidate source set: [microsoft/windows-rs](https://github.com/microsoft/windows-rs) (Rust Windows API projections), [microsoft/win32metadata](https://github.com/microsoft/win32metadata) (Win32 API metadata), [microsoft/WindowsAppSDK](https://github.com/microsoft/WindowsAppSDK), [WindowsAppSDK-Samples](https://github.com/microsoft/WindowsAppSDK-Samples), [Windows-classic-samples](https://github.com/microsoft/Windows-classic-samples), and [CsWin32](https://github.com/microsoft/CsWin32) as a C# reference only.
-- These sources are not Tauri plugins and are not selected runtime dependencies. The Windows App SDK feature surface overlaps with existing Tauri shell/plugin capabilities in areas such as windowing, notifications, lifecycle and file pickers; any future candidate must prove a concrete gap before adoption.
-- Acquisition is source-only. Exact commit SHAs, archive digests and license evidence are recorded; only inventory metadata is published until exact license terms and intended redistribution are reviewed.
-- No Windows API, capability, permission, Tauri Builder plugin, native command or Mother Core authority change is approved by this catalog.
-- Follow-up review must compare Windows version support, Rust MSRV/ABI, packaging/deployment model, security boundaries, feature overlap, license/notice obligations and resource cost before any integration.
+- Reuses the already pinned MCP Python SDK `mcp==2.3.0` and `cryptography==46.0.5`; no package is added by this testbed.
+- The test starts the separately packaged Python plugin host as a subprocess, uses MCP stdio transport, and invokes a signed ephemeral plugin through the SDK client.
+- No TCP listener, Mother Core, Core Lite API, Bridge, Android/Desktop authority or user-data access is introduced.
+- This is an isolated E2E validation harness, not a production sandbox or a new plugin runtime authority boundary.
