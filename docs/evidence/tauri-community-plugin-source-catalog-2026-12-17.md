@@ -53,3 +53,27 @@ The catalogue also contains two different implementations named `tauri-plugin-ia
 
 These are alternative implementations, not interchangeable packages. Neither is adopted: in-app purchases are not an authorized Stage 1 requirement, and the broader candidate still needs exact package-level license/NOTICE, Android billing API, platform build, security and maintenance review before any future use.
 
+## Nested dependency and license pre-screen (verified 2026-12-18)
+
+The 48 source TAR archives were scanned without executing code. The archive contains 37 repositories with lock data: 35 Cargo.lock files, 12 package-lock.json files, 55 pnpm-lock.yaml files and 4 yarn.lock files (some repositories contain more than one). Across those lockfiles the scan found 7,868 distinct package/version pairs and 3,331 package names; 3,747 package/version pairs recur across more than one repository. This is a discovery-level duplicate map, not a unified GLAFIRA lockfile: upstream example/dev lockfiles must never be copied wholesale into GLAFIRA. Selected components must be re-resolved against the exact GLAFIRA toolchain and lockfiles.
+
+Repository-level GitHub license metadata is not sufficient for nested monorepos:
+- 27 repositories report MIT, 9 report Apache-2.0, 1 reports AGPL-3.0, and 11 report NOASSERTION. Nine NOASSERTION repositories have no verified root license: `tauri-plugin-js`, `tauri-plugin-libsql`, `tauri-plugin-tracing`, `tauri-plugin-mqtt`, `tauri-plugin-tcp`, `tauri-plugin-udp`, `tauri-plugin-drpc`, `sentry-tauri` and `tauri-plugin-keep-screen-on`. They remain excluded pending exact package license review.
+- `tauri-remote-ui` is AGPL-3.0; exclude.
+- `tauri-plugin-drpc` declares GPL-3.0-only in its Cargo package manifest even though the GitHub root metadata is NOASSERTION; exclude.
+- `VelesDB` carries a custom VelesDB Core License 1.0 based on Elastic License 2.0, with a no-hosted/managed-service restriction; exclude from GLAFIRA Mother Core/server use.
+- `tauri-plugin-serialplugin` declares Apache-2.0 OR MIT for its top-level plugin, but its normal dependency `serial-codec` is separately licensed MPL-2.0. The source repository also contains GPL/LGPL-derived test fixtures; the serial-codec crate's Cargo include list excludes its tests/fixtures from the published crate, but those fixtures must not be redistributed independently without review. Defer this candidate until the MPL and fixture boundaries are approved.
+- `tauri-plugin-serialport` is reported as NOASSERTION by GitHub's metadata provider, but its exact Cargo.toml and package.json declare MIT OR Apache-2.0 and the archive contains both license texts. It overlaps functionally with `tauri-plugin-serialplugin`; do not integrate both. It is a possible permissive serial-port alternative, not currently required.
+- The two IAP candidates are distinct implementations. Both have MIT-family license evidence, but they are not interchangeable; neither is adopted because in-app purchases are not a Stage 1 requirement.
+
+The manifest scan also found 536 unique direct dependency identifiers. Common shared libraries (Tauri core/API, serde, tokio, React/Vite and their transitive packages) recur across upstream repositories at many different versions. That is expected ecosystem overlap, not permission to add every copy. Every future integration needs a component-level dependency diff, exact lockfile resolution, nested license/NOTICE review and duplicate-function check.
+
+## Adoption disposition
+
+- Adopted only in the separate official Desktop integration PR #1139: official Tauri Store and Window State, with updater pin alignment.
+- Excluded: AGPL, GPL and VelesDB Core License candidates.
+- Deferred: MPL-bearing serialplugin and all repositories with unresolved root/package license evidence.
+- Not required now: payment/IAP, analytics/telemetry, generic networking, libSQL, remote UI, serial/BLE plugins and sample-only repositories.
+
+No candidate from this community catalog is added to GLAFIRA Android, Mother Core or Desktop by this source-only catalog PR.
+
