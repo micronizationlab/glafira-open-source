@@ -370,13 +370,14 @@ def extract_metadata(
         "source_files_scanned": source_files_scanned,
         "source_scan_bytes": source_scan_bytes,
         "source_scan_oversize_count": source_scan_oversize_count,
+        "source_scan_undecodable_count": source_scan_undecodable_count,
         "source_scan_truncated": source_scan_truncated,
         "capabilities": {
             capability: {
                 "symbols": sorted(record["symbols"]),
                 "paths": sorted(record["paths"]),
                 "path_count": record["path_count"],
-                "paths_truncated": record["path_count"] > len(record["paths"]),
+                "paths_truncated": record["paths_truncated"],
             }
             for capability, record in sorted(capability_hits.items())
         },
@@ -418,6 +419,7 @@ def write_source_api_index(output: Path, results: list[dict[str, Any]], errors: 
             "source_files_scanned": scan.get("source_files_scanned", 0),
             "source_scan_bytes": scan.get("source_scan_bytes", 0),
             "source_scan_oversize_count": scan.get("source_scan_oversize_count", 0),
+            "source_scan_undecodable_count": scan.get("source_scan_undecodable_count", 0),
             "source_scan_truncated": scan.get("source_scan_truncated", True),
             "metadata_truncated": result.get("metadata_truncated", True),
             "license_truncated": result.get("license_truncated", True),
