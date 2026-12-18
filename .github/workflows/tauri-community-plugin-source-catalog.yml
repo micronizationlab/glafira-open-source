@@ -28,8 +28,8 @@ jobs:
     name: source-acquisition-unit-tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
       - name: Run bounded parser, provenance and archive safety tests
@@ -45,15 +45,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
       - name: Acquire deduplicated public repository snapshots through the owner-approved proxy
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
           NO_PROXY: ""
@@ -74,7 +72,7 @@ jobs:
       # redistribution have been reviewed and recorded for each pinned revision.
       - name: Publish inventory and metadata-only bundle for license and dependency review
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: GLAFIRA-Tauri-Community-Plugin-Inventory
           path: |
