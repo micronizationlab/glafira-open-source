@@ -1,6 +1,6 @@
 # Tauri plugin source selection — current runtime only
 
-**Date:** 2026-12-18  
+**Date:** 2026-12-18
 **Decision:** acquire only three official Rust plugin crates and one declared JavaScript wrapper.
 
 ## Production evidence
