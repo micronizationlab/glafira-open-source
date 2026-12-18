@@ -20,7 +20,7 @@ This closes the lost-old-key policy choice only. It does not implement planned r
 
 Merged PR #1128 verified the current source allowlist and grant persistence:
 
-| Scope | Source meaning | Owner-managed grant | Proposed rotation classification |
+| Scope | Source meaning | Owner-managed grant | Owner-accepted planned-rotation classification |
 |---|---|---:|---|
 | `device:session:self` | Default self-session scope | No | BASELINE |
 | `device:operations:write` | Allows Device-originated operation submission; requires a live `device_operation_grants` row | Yes | CRITICAL — explicit Owner reapproval |
@@ -30,7 +30,7 @@ The optional-scope allowlist is closed; unknown/future scopes are rejected by th
 
 **Important distinction:** the classification of `device:operations:write` as CRITICAL and `device:projects:read` as NON-CRITICAL is a proposal in merged PR #1128, not an Owner-approved decision. Do not implement grant carry-forward until the Owner explicitly accepts or amends that mapping.
 
-Lost-key Option A is stricter: no grants transfer automatically to the new Device, including read-only grants. The proposed non-critical preservation applies only to planned same-identity rotation when both old-key and new-key proofs are available.
+Lost-key Option A is stricter: no grants transfer automatically to the new Device, including read-only grants. The accepted non-critical preservation rule applies only to planned same-identity rotation when both old-key and new-key proofs are available.
 
 ## 3. Android Bridge TLS — selected component, inputs still absent
 
