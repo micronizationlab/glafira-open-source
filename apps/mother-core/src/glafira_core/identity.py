@@ -383,6 +383,11 @@ class IdentityDeviceSessionLimitError(IdentityError):
         super().__init__("Device session capacity is temporarily exhausted")
 
 
+
+class IdentityDeviceKeyRotationError(IdentityError):
+    """A planned Device key rotation is invalid, expired, replayed or misbound."""
+
+
 class IdentitySessionInvalidError(IdentityError):
     """The owner session is no longer valid at the operation's commit boundary."""
 
@@ -3264,6 +3269,284 @@ class IdentityStore:
                           "action": "device.approve", "outcome": "trusted"},
                 occurred_at=occurred_at,
             )
+
+
+    @staticmethod
+    def _device_key_rotation_message(
+        rotation_id: str, device_id: str, old_fingerprint: str,
+        new_fingerprint: str, owner_session_hash: str,
+        policy_revision: int, nonce: str, expires_at: str,
+    ) -> str:
+        return "\\n".join((
+            "GLAFIRA-DEVICE-KEY-ROTATION-V1",
+            rotation_id, device_id, old_fingerprint, new_fingerprint,
+            owner_session_hash, str(policy_revision), nonce, expires_at,
+        ))
+
+    def start_device_key_rotation(
+        self, device_id: str, new_public_key: str, owner_session_token: str
+    ) -> dict[str, Any]:
+        """Begin a 24-hour planned rotation for an already trusted Device."""
+        if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
+            raise IdentityDeviceKeyRotationError("Device is not eligible for key rotation")
+        if not isinstance(new_public_key, str) or len(new_public_key) > 128:
+            raise IdentityDeviceKeyRotationError("New Device key is invalid")
+        try:
+            key_bytes = base64.b64decode(new_public_key, validate=True)
+            if len(key_bytes) != 32:
+                raise ValueError
+            Ed25519PublicKey.from_public_bytes(key_bytes)
+        except (ValueError, TypeError) as error:
+            raise IdentityDeviceKeyRotationError("New Device key is invalid") from error
+        canonical_key = base64.b64encode(key_bytes).decode("ascii")
+        new_fingerprint = hashlib.sha256(key_bytes).hexdigest()
+        rotation_id = secrets.token_urlsafe(24)
+        nonce = secrets.token_urlsafe(32)
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = _now()
+            now_stamp = _stamp(now)
+            self._require_active_owner_session(connection, owner_session_token, now_stamp)
+            owner_session_hash = _token_hash(owner_session_token)
+            device = connection.execute(
+                """SELECT public_key, key_fingerprint, status
+                   FROM trusted_devices WHERE device_id=?""",
+                (device_id,),
+            ).fetchone()
+            if device is None or device["status"] != "trusted":
+                raise IdentityDeviceKeyRotationError("Only an already trusted Device can rotate its key")
+            old_fingerprint = str(device["key_fingerprint"])
+            if new_fingerprint == old_fingerprint:
+                raise IdentityDeviceKeyRotationError("New Device key must differ from the current key")
+            connection.execute(
+                """UPDATE device_key_rotations SET status='expired'
+                   WHERE status IN ('pending', 'proofed') AND expires_at <= ?""",
+                (now_stamp,),
+            )
+            if connection.execute(
+                """SELECT 1 FROM device_key_rotations
+                   WHERE device_id=? AND status IN ('pending', 'proofed')""",
+                (device_id,),
+            ).fetchone() is not None:
+                raise IdentityDeviceKeyRotationError("A Device key rotation is already active")
+            if connection.execute(
+                "SELECT 1 FROM trusted_devices WHERE key_fingerprint=?",
+                (new_fingerprint,),
+            ).fetchone() is not None:
+                raise IdentityDeviceKeyRotationError("New Device key is already registered")
+            if connection.execute(
+                """SELECT 1 FROM device_key_rotations
+                   WHERE new_key_fingerprint=? AND status IN ('pending', 'proofed')""",
+                (new_fingerprint,),
+            ).fetchone() is not None:
+                raise IdentityDeviceKeyRotationError("New Device key is reserved by another rotation")
+            policy = connection.execute(
+                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+            ).fetchone()
+            if policy is None:
+                raise IdentityDeviceKeyRotationError("Core Lite policy revision is unavailable")
+            policy_revision = int(policy["revision"])
+            expires_at = _stamp(now + timedelta(hours=24))
+            message = self._device_key_rotation_message(
+                rotation_id, device_id, old_fingerprint, new_fingerprint,
+                owner_session_hash, policy_revision, nonce, expires_at,
+            )
+            connection.execute(
+                """INSERT INTO device_key_rotations(
+                    rotation_id, device_id, old_key_fingerprint, new_public_key,
+                    new_key_fingerprint, owner_session_token_hash, policy_revision,
+                    nonce, signing_message, created_at, expires_at, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')""",
+                (
+                    rotation_id, device_id, old_fingerprint, canonical_key,
+                    new_fingerprint, owner_session_hash, policy_revision,
+                    nonce, message, now_stamp, expires_at,
+                ),
+            )
+        return {
+            "rotation_id": rotation_id,
+            "device_id": device_id,
+            "old_key_fingerprint": old_fingerprint,
+            "new_key_fingerprint": new_fingerprint,
+            "signing_message": message,
+            "expires_in_seconds": 24 * 60 * 60,
+            "status": "pending",
+        }
+
+    def prove_device_key_rotation(
+        self, rotation_id: str, old_signature: str, new_signature: str,
+        owner_session_token: str,
+    ) -> dict[str, Any]:
+        """Consume the server-issued challenge only after both keys prove possession."""
+        if not isinstance(rotation_id, str) or not _DEVICE_CHALLENGE_ID_RE.fullmatch(rotation_id):
+            raise IdentityDeviceKeyRotationError("Device key rotation is invalid or expired")
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now_stamp = _stamp(_now())
+            self._require_active_owner_session(connection, owner_session_token, now_stamp)
+            owner_session_hash = _token_hash(owner_session_token)
+            rotation = connection.execute(
+                """SELECT * FROM device_key_rotations WHERE rotation_id=?""",
+                (rotation_id,),
+            ).fetchone()
+            if (
+                rotation is None or rotation["status"] != "pending"
+                or rotation["expires_at"] <= now_stamp
+                or rotation["owner_session_token_hash"] != owner_session_hash
+            ):
+                raise IdentityDeviceKeyRotationError("Device key rotation is invalid, expired or already used")
+            policy = connection.execute(
+                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+            ).fetchone()
+            device = connection.execute(
+                """SELECT public_key, key_fingerprint, status
+                   FROM trusted_devices WHERE device_id=?""",
+                (rotation["device_id"],),
+            ).fetchone()
+            if (
+                policy is None or int(policy["revision"]) != int(rotation["policy_revision"])
+                or device is None or device["status"] != "trusted"
+                or device["key_fingerprint"] != rotation["old_key_fingerprint"]
+            ):
+                raise IdentityDeviceKeyRotationError("Device or policy changed during key rotation")
+            self._verify_device_session_signature(
+                str(device["public_key"]), old_signature, str(rotation["signing_message"])
+            )
+            self._verify_device_session_signature(
+                str(rotation["new_public_key"]), new_signature, str(rotation["signing_message"])
+            )
+            updated = connection.execute(
+                """UPDATE device_key_rotations SET status='proofed', proofed_at=?
+                   WHERE rotation_id=? AND status='pending' AND expires_at > ?""",
+                (now_stamp, rotation_id, now_stamp),
+            )
+            if updated.rowcount != 1:
+                raise IdentityDeviceKeyRotationError("Device key rotation challenge was already consumed")
+        return {"rotation_id": rotation_id, "device_id": str(rotation["device_id"]), "status": "proofed"}
+
+    def commit_device_key_rotation(
+        self, rotation_id: str, owner_session_token: str
+    ) -> dict[str, Any]:
+        """Atomically persist the new key, revoke old-key sessions and require critical-grant reapproval."""
+        if not isinstance(rotation_id, str) or not _DEVICE_CHALLENGE_ID_RE.fullmatch(rotation_id):
+            raise IdentityDeviceKeyRotationError("Device key rotation is invalid or expired")
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now_stamp = _stamp(_now())
+            self._require_active_owner_session(connection, owner_session_token, now_stamp)
+            owner_session_hash = _token_hash(owner_session_token)
+            rotation = connection.execute(
+                "SELECT * FROM device_key_rotations WHERE rotation_id=?",
+                (rotation_id,),
+            ).fetchone()
+            if (
+                rotation is None or rotation["status"] != "proofed"
+                or rotation["expires_at"] <= now_stamp
+                or rotation["owner_session_token_hash"] != owner_session_hash
+            ):
+                raise IdentityDeviceKeyRotationError("Device key rotation is invalid, expired or not proofed")
+            policy = connection.execute(
+                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+            ).fetchone()
+            device = connection.execute(
+                """SELECT status, key_fingerprint FROM trusted_devices WHERE device_id=?""",
+                (rotation["device_id"],),
+            ).fetchone()
+            if (
+                policy is None or int(policy["revision"]) != int(rotation["policy_revision"])
+                or device is None or device["status"] != "trusted"
+                or device["key_fingerprint"] != rotation["old_key_fingerprint"]
+            ):
+                raise IdentityDeviceKeyRotationError("Device or policy changed before key rotation commit")
+            duplicate = connection.execute(
+                """SELECT 1 FROM trusted_devices
+                   WHERE key_fingerprint=? AND device_id!=?""",
+                (rotation["new_key_fingerprint"], rotation["device_id"]),
+            ).fetchone()
+            if duplicate is not None:
+                raise IdentityDeviceKeyRotationError("New Device key is already registered")
+            persisted = connection.execute(
+                """UPDATE trusted_devices
+                   SET public_key=?, key_fingerprint=?, last_seen_at=?
+                   WHERE device_id=? AND status='trusted' AND key_fingerprint=?""",
+                (
+                    rotation["new_public_key"], rotation["new_key_fingerprint"],
+                    now_stamp, rotation["device_id"], rotation["old_key_fingerprint"],
+                ),
+            )
+            if persisted.rowcount != 1:
+                raise IdentityDeviceKeyRotationError("New Device key could not be persisted")
+            old_sessions = connection.execute(
+                """SELECT session_id FROM device_sessions
+                   WHERE device_id=? AND revoked_at IS NULL""",
+                (rotation["device_id"],),
+            ).fetchall()
+            connection.execute(
+                """UPDATE device_sessions SET revoked_at=?
+                   WHERE device_id=? AND revoked_at IS NULL""",
+                (now_stamp, rotation["device_id"]),
+            )
+            for session in old_sessions:
+                connection.execute(
+                    """INSERT INTO device_session_events(
+                        event_type, actor, device_id, session_id, occurred_at
+                    ) VALUES ('revoked', 'owner', ?, ?, ?)""",
+                    (rotation["device_id"], session["session_id"], now_stamp),
+                )
+            connection.execute(
+                """UPDATE device_auth_challenges SET consumed_at=?
+                   WHERE device_id=? AND consumed_at IS NULL""",
+                (now_stamp, rotation["device_id"]),
+            )
+            critical_grant = connection.execute(
+                """SELECT revoked_at FROM device_operation_grants WHERE device_id=?""",
+                (rotation["device_id"],),
+            ).fetchone()
+            critical_reapproval = critical_grant is not None and critical_grant["revoked_at"] is None
+            if critical_reapproval:
+                connection.execute(
+                    """UPDATE device_operation_grants SET revoked_at=?
+                       WHERE device_id=? AND revoked_at IS NULL""",
+                    (now_stamp, rotation["device_id"]),
+                )
+                connection.execute(
+                    """INSERT INTO device_operation_grant_events(device_id, action, actor, occurred_at)
+                       VALUES (?, 'revoked', 'owner', ?)""",
+                    (rotation["device_id"], now_stamp),
+                )
+            # Shared-read grants are non-critical and remain attached to the same stable Device ID.
+            committed = connection.execute(
+                """UPDATE device_key_rotations SET status='committed', committed_at=?
+                   WHERE rotation_id=? AND status='proofed' AND expires_at > ?""",
+                (now_stamp, rotation_id, now_stamp),
+            )
+            if committed.rowcount != 1:
+                raise IdentityDeviceKeyRotationError("Device key rotation commit was not accepted")
+            from .audit import AuditJournal
+            AuditJournal.append(
+                connection,
+                event_id=f"identity:device-key-rotation:{rotation_id}:committed",
+                event_class="AUTHORITY",
+                event_type="device.key_rotated",
+                metadata={
+                    "actor_type": "OWNER", "device_ref": str(rotation["device_id"]),
+                    "action": "device.key.rotate", "outcome": "committed",
+                    "old_key_fingerprint": str(rotation["old_key_fingerprint"]),
+                    "new_key_fingerprint": str(rotation["new_key_fingerprint"]),
+                    "sessions_revoked": len(old_sessions),
+                    "critical_grant_reapproval_required": critical_reapproval,
+                },
+                occurred_at=now_stamp,
+            )
+        return {
+            "rotation_id": rotation_id,
+            "device_id": str(rotation["device_id"]),
+            "status": "committed",
+            "key_fingerprint": str(rotation["new_key_fingerprint"]),
+            "sessions_revoked": len(old_sessions),
+            "critical_grant_reapproval_required": critical_reapproval,
+            "shared_read_grant_preserved": True,
+        }
 
     def set_device_operations_write(
         self, device_id: str, enabled: bool, owner_session_token: str
