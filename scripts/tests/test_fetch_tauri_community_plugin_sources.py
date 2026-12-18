@@ -19,7 +19,7 @@ from scripts.fetch_tauri_community_plugin_sources import (
 class SourceCatalogTests(unittest.TestCase):
     def test_post_merge_acquisition_uses_only_trusted_main(self):
         workflow = Path(".github/workflows/tauri-community-plugin-source-catalog.yml").read_text(encoding="utf-8")
-        self.assertIn("pull_request_target:\\n    types: [closed]", workflow)
+        self.assertIn("pull_request_target:" + chr(10) + "    types: [closed]", workflow)
         self.assertIn("github.event.pull_request.merged == true", workflow)
         self.assertIn("github.event.pull_request.base.ref == 'main'", workflow)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
