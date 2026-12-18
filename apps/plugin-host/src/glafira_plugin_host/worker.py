@@ -141,38 +141,54 @@ def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments:
         # Deliberately do not inherit PATH, HOME, tokens, proxy variables or any
         # other ambient environment. The interpreter is invoked by absolute path.
         env = {"LANG": "C.UTF-8", "GLAFIRA_PLUGIN_ID": plugin_dir.name}
+        process: subprocess.Popen[bytes] | None = None
+        reader: threading.Thread | None = None
         try:
-            process = subprocess.Popen(
-                [sys.executable, "-I", str(entrypoint)],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                cwd=working_dir,
-                env=env,
-                close_fds=True,
-                start_new_session=(os.name == "posix"),
-            )
-        except OSError as error:
-            raise WorkerError("plugin worker could not be started") from error
-        _register_worker(process)
-        reader = threading.Thread(target=drain_stdout, args=(process.stdout,), daemon=True)
-        reader.start()
-        try:
-            process.stdin.write(payload + b"\n")
-            process.stdin.close()
-            _wait_for_worker_exit(process, overflow)
-        except (BrokenPipeError, OSError) as error:
-            raise WorkerError("plugin worker input channel failed") from error
-        except subprocess.TimeoutExpired as error:
-            raise WorkerError("plugin worker timed out") from error
+            previous_signal_mask = None
+            if (
+                os.name == "posix"
+                and threading.current_thread() is threading.main_thread()
+                and hasattr(signal, "pthread_sigmask")
+            ):
+                previous_signal_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+            try:
+                process = subprocess.Popen(
+                    [sys.executable, "-I", str(entrypoint)],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    cwd=working_dir,
+                    env=env,
+                    close_fds=True,
+                    start_new_session=(os.name == "posix"),
+                )
+                _register_worker(process)
+            except OSError as error:
+                raise WorkerError("plugin worker could not be started") from error
+            finally:
+                if previous_signal_mask is not None:
+                    signal.pthread_sigmask(signal.SIG_SETMASK, previous_signal_mask)
+
+            reader = threading.Thread(target=drain_stdout, args=(process.stdout,), daemon=True)
+            reader.start()
+            try:
+                process.stdin.write(payload + b"\n")
+                process.stdin.close()
+                _wait_for_worker_exit(process, overflow)
+            except (BrokenPipeError, OSError) as error:
+                raise WorkerError("plugin worker input channel failed") from error
+            except subprocess.TimeoutExpired as error:
+                raise WorkerError("plugin worker timed out") from error
         finally:
-            _cleanup_worker(process)
-            reader.join(timeout=1.0)
+            if process is not None:
+                _cleanup_worker(process)
+            if reader is not None:
+                reader.join(timeout=1.0)
         if overflow.is_set():
             raise WorkerError("plugin worker response exceeds the size limit")
-        if reader.is_alive():
+        if reader is not None and reader.is_alive():
             raise WorkerError("plugin worker output did not close")
-    if process.returncode != 0:
+    if process is None or process.returncode != 0:
         raise WorkerError("plugin worker exited unsuccessfully")
     try:
         response = json.loads(b"".join(stdout_chunks))
