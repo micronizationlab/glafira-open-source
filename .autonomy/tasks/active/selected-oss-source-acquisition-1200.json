@@ -1,0 +1,176 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "selected-oss-source-acquisition-1200",
+  "title": "Restrict OSS source acquisition to exact pinned GLAFIRA dependencies",
+  "module": "oss-source-acquisition",
+  "goal": "Replace broad automatic source downloading with an explicit, immutable selection of only the exact upstream source archives needed to audit currently integrated GLAFIRA runtime dependencies. Keep the 54/111 candidate catalogues as research inventories, but acquire only the four selected tag-pinned repositories through the approved proxy. Retire the legacy workflow that downloads and publishes unreviewed full archives.",
+  "inputs": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "experiments/portfolio-source-catalog/catalog.json",
+    "experiments/oss-source-portfolio/catalog.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/plugin-host-rs/Cargo.toml",
+    "apps/plugin-host/pyproject.toml",
+    "apps/android/app/build.gradle"
+  ],
+  "outputs": [
+    "An explicit selected-source manifest with exact upstream tags and immutable commit SHAs for Tauri 2.13.1, Wasmtime 51.0.1, MCP Python SDK 2.3.0 and ZXing Android Embedded 4.3.0.",
+    "Proxy-only source acquisition that verifies each tag resolves to the recorded commit and publishes only inventory plus bounded LICENSE/NOTICE/build metadata.",
+    "The broad candidate catalogues retained as research-only inventories; no other candidate archive is downloaded.",
+    "Removal of the legacy 111-repository downloader that bypasses the approved proxy and publishes full source archives."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/selected-oss-source-acquisition-1200.json",
+    "experiments/portfolio-source-catalog/acquisition-selection.json",
+    "experiments/portfolio-source-catalog/README.md",
+    "scripts/fetch_portfolio_source_catalog.py",
+    "scripts/tests/test_fetch_portfolio_source_catalog.py",
+    ".github/workflows/portfolio-source-catalog.yml",
+    ".github/workflows/oss-source-portfolio.yml",
+    "scripts/acquire_oss_source_portfolio.py",
+    "experiments/oss-source-portfolio/README.md",
+    "docs/evidence/portfolio-source-catalog-2026-12-17.md"
+  ],
+  "acceptance_criteria": [
+    "The acquisition-selection manifest contains exactly four source repositories: tauri-apps/tauri, bytecodealliance/wasmtime, modelcontextprotocol/python-sdk and journeyapps/zxing-android-embedded.",
+    "Each selected repository has an exact upstream tag and a 40-character immutable commit SHA; acquisition fails closed if the GitHub tag no longer resolves to that SHA.",
+    "The four selected tags correspond to the current manifest pins: Tauri 2.13.1, Wasmtime 51.0.1, MCP Python SDK 2.3.0 and ZXing Android Embedded 4.3.0.",
+    "The source-acquisition workflow reads only acquisition-selection.json; the 54-repository and 111-repository catalogues remain research inventories and are never iterated by an acquisition job.",
+    "All GitHub API and codeload requests require GLAFIRA_APPROVED_HTTPS_PROXY; NO_PROXY/no_proxy bypasses are cleared; API credentials are sent only to api.github.com; cross-origin redirects fail closed.",
+    "The trusted workflow runs only on trusted main push, manual dispatch or merged same-repository PR targeting main; pull_request runs local tests only and never receives the proxy secret.",
+    "Source archives are downloaded and integrity-checked only on the ephemeral runner; the uploaded artifact contains inventory and bounded LICENSE/NOTICE/build metadata only, never full source archives or source-code excerpts.",
+    "The inventory records selected tag, exact commit SHA, archive SHA-256 and size, GitHub license metadata, extracted license/NOTICE paths, manifest paths and metadata truncation flags.",
+    "The already-acquired Tauri official plugin workspace cache at commit 2f35a31883636d4522bb2e2f26d3389dd5cf0be4 is recorded as existing evidence and is not downloaded again.",
+    "The Windows API selection remains separately limited to microsoft/windows-rs and microsoft/win32metadata in PR #1217; AndroidX source JAR acquisition remains separately limited to the 15 pinned AndroidX coordinates in PR #1177.",
+    "The legacy oss-source-portfolio workflow and its direct-network/full-archive uploader are removed so no path can silently download or publish the broad 111-repository portfolio.",
+    "No GLAFIRA runtime manifest, lockfile, dependency, permission, Mother Core authority, Bridge, identity, database or user data is changed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/selected-oss-source-acquisition-1200.json",
+    "experiments/portfolio-source-catalog/acquisition-selection.json",
+    "experiments/portfolio-source-catalog/README.md",
+    "scripts/fetch_portfolio_source_catalog.py",
+    "scripts/tests/test_fetch_portfolio_source_catalog.py",
+    ".github/workflows/portfolio-source-catalog.yml",
+    ".github/workflows/oss-source-portfolio.yml",
+    "scripts/acquire_oss_source_portfolio.py",
+    "experiments/oss-source-portfolio/README.md",
+    "docs/evidence/portfolio-source-catalog-2026-12-17.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Current exact dependency pins in GLUE_PACK_MVP.md and manifests."
+  ],
+  "spec_refs": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "python -m unittest scripts.tests.test_fetch_portfolio_source_catalog"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "selected-oss-source-acquisition-1200-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Compared the 54-repository portfolio catalogue and the 111-repository oss-source-portfolio catalogue with current manifests and GLUE_PACK_MVP.md; both catalogues are research inventories, not approval to download every candidate.",
+      "Confirmed Tauri 2.13.1 and official Tauri Store/Window State/Updater plugins are already integrated; the official plugins-workspace source cache was previously acquired at exact commit 2f35a31883636d4522bb2e2f26d3389dd5cf0be4 and must not be downloaded again.",
+      "Confirmed Wasmtime 51.0.1 is a direct dependency of apps/plugin-host-rs, MCP Python SDK 2.3.0 is a direct dependency of apps/plugin-host, and ZXing Android Embedded 4.3.0 is a direct Android dependency.",
+      "Confirmed the secure portfolio-source-catalog workflow already enforces approved-proxy-only acquisition and metadata-only publication, but currently iterates a broad 54-candidate catalog at mutable default-branch heads.",
+      "Found a second legacy oss-source-portfolio workflow that iterates 111 candidates, performs direct urllib network access without the approved proxy and uploads full source archives; it is redundant and unsafe to leave enabled."
+    ],
+    "platform_api_review": [
+      "Use the GitHub API to resolve each exact upstream tag to a commit SHA, then download codeload archives by that immutable SHA.",
+      "The acquisition process uses Python urllib with an explicit HTTP CONNECT proxy, same-origin redirect checks for authenticated API requests and no source builds or execution."
+    ],
+    "approved_dependency_review": [
+      "No runtime dependency is added or changed. The four archives correspond to currently pinned Tauri, Wasmtime, MCP Python SDK and ZXing dependencies.",
+      "Source archives are evidence only; exact direct/transitive license and NOTICE review remains required before redistribution or source reuse."
+    ],
+    "external_candidates": [
+      {
+        "name": "tauri-apps/tauri",
+        "upstream": "https://github.com/tauri-apps/tauri",
+        "version": "tauri-v2.13.1",
+        "evidence": "Current Desktop Tauri runtime pin 2.13.1; tag resolves to e8a798648533627cda58889c09ec970a47e56dc8.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "GitHub repository SPDX reports Apache-2.0; exact tag root LICENSE and notices are to be extracted and reviewed.",
+        "maintenance_security": "Current upstream repository; exact tag and commit are pinned for this acquisition.",
+        "platform_compatibility": "Current Windows Tauri Desktop runtime.",
+        "resource_impact": "CI-only source archive and metadata extraction; no runtime change.",
+        "architecture_data_boundary_fit": "Existing narrow Tauri shell remains the OS boundary; no new permissions or commands.",
+        "integration_effort": "No new integration; source and license audit only.",
+        "migration_exit": "Retain current exact package lock or replace Tauri behind existing shell boundary."
+      },
+      {
+        "name": "bytecodealliance/wasmtime",
+        "upstream": "https://github.com/bytecodealliance/wasmtime",
+        "version": "v51.0.1",
+        "evidence": "Current Rust plugin host dependency pin 51.0.1; tag resolves to af889753ac9218cb98eb0ed3ffd5e26ee8650c3e.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "GitHub repository SPDX reports Apache-2.0; exact release license and LLVM exception notices are to be extracted and reviewed.",
+        "maintenance_security": "Current upstream release tag and immutable commit pinned.",
+        "platform_compatibility": "Current Rust/Wasm plugin host target; Windows build is required.",
+        "resource_impact": "CI-only source archive and metadata extraction; no runtime change.",
+        "architecture_data_boundary_fit": "Wasmtime remains the existing isolated plugin runtime; Core retains identity, authorization and audit authority.",
+        "integration_effort": "No new integration; source and license audit only.",
+        "migration_exit": "Replace behind the existing plugin-host contract if compatibility or security review fails."
+      },
+      {
+        "name": "modelcontextprotocol/python-sdk",
+        "upstream": "https://github.com/modelcontextprotocol/python-sdk",
+        "version": "v2.3.0",
+        "evidence": "Current plugin-host Python dependency mcp==2.3.0; tag resolves to 2118f14f8a19bc158d8a1cf90af58d85d187f849.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "GitHub repository SPDX reports MIT; exact release LICENSE/NOTICE and dependency manifests are to be extracted and reviewed.",
+        "maintenance_security": "Current upstream release tag and immutable commit pinned.",
+        "platform_compatibility": "Python 3.12+ isolated plugin host.",
+        "resource_impact": "CI-only source archive and metadata extraction; no runtime change.",
+        "architecture_data_boundary_fit": "MCP remains a transport protocol; it does not grant tools permission or become a second authority.",
+        "integration_effort": "No new integration; source and license audit only.",
+        "migration_exit": "Replace the SDK adapter while preserving the GLAFIRA-owned tool authorization boundary."
+      },
+      {
+        "name": "journeyapps/zxing-android-embedded",
+        "upstream": "https://github.com/journeyapps/zxing-android-embedded",
+        "version": "v4.3.0",
+        "evidence": "Current Android dependency 4.3.0; tag resolves to 961d6c696eb1f63c5d3e96a93fb9875c266dbb69.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "GitHub repository SPDX reports Apache-2.0; exact tag root LICENSE and notices are to be extracted and reviewed.",
+        "maintenance_security": "Exact release tag pinned; repository activity and dependency advisories remain part of the subsequent audit.",
+        "platform_compatibility": "Current native Kotlin Android QR pairing scanner.",
+        "resource_impact": "CI-only source archive and metadata extraction; no runtime change.",
+        "architecture_data_boundary_fit": "Scanner returns a parsed pairing claim only; owner confirmation and Core trust authority remain unchanged.",
+        "integration_effort": "No new integration; source and license audit only.",
+        "migration_exit": "Replace behind the existing Android pairing scanner contract."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Current exact Tauri, Wasmtime, MCP Python SDK and ZXing source revisions plus the existing approved-proxy metadata acquisition workflow.",
+    "integration_boundary": "Source-only acquisition and supply-chain evidence; no runtime manifests, dependencies, permissions or application code change.",
+    "rationale": "Acquiring every catalogue candidate creates noise and unnecessary network/retention exposure. Four exact source revisions directly match existing runtime pins and are therefore the only new source archives required for the current dependency audit. Windows API and AndroidX sources have separate narrowly scoped acquisition tasks.",
+    "reviewed_at": "2026-12-18T13:15:00Z"
+  }
+}
