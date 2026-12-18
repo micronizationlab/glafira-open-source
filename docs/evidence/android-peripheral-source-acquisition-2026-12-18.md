@@ -1,0 +1,35 @@
+# Android peripheral integration source acquisition
+
+**Issue:** #1131
+**Status:** SOURCE ACQUISITION ONLY — NO RUNTIME ADOPTION
+**Snapshot date:** 2026-12-18
+
+## Candidates
+
+| Repository | Purpose | Root license evidence | Adoption status |
+|---|---|---|---|
+| nordicsemi/Android-BLE-Library | BLE GATT client integration | Root `LICENSE` contains the three-clause BSD terms; GitHub SPDX candidate is BSD-3-Clause | Deferred; not installed |
+| mik3y/usb-serial-for-android | USB host serial integration | Root `LICENSE.txt` declares MIT | Deferred; not installed |
+
+## Acquisition contract
+
+The workflow resolves the exact default branch and commit SHA at acquisition time, downloads a bounded codeload archive, records archive size and SHA-256, inventories license/notice file paths and GitHub SPDX metadata, and uploads separate source and inventory artifacts.
+
+- Maximum source archive size: 50 MiB per repository.
+- API metadata response limit: 2 MiB.
+- Network timeout: 30 seconds.
+- No archive extraction, build, Gradle execution, install script, binary execution or runtime linking.
+- License identifiers are candidates only; exact license text and NOTICE obligations still require review.
+- The acquisition manifest does not authorize Android permissions, BLE scanning, USB host access, or Mother Core data access.
+
+## Relationship to the broader portfolio
+
+These are peripheral-specific Android candidates beyond the general 54-repository cross-stage portfolio. They do not replace AndroidX APIs for CameraX, Biometric, Room, WorkManager or DataStore, and do not imply that GLAFIRA needs BLE or USB serial support.
+
+## Required follow-up before adoption
+
+1. Verify exact source commit and archive digest from the artifact inventory.
+2. Review the complete license and notices, including any bundled or transitive code.
+3. Audit maintenance cadence, security advisories, Android API/minSdk compatibility and hardware support.
+4. Define the least-privilege runtime feature and user-consent model before any integration.
+5. Keep deferred if the product does not require peripheral connectivity.
