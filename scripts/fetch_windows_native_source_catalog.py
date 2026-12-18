@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""Acquire bounded Windows-native source snapshots; never build or execute them."""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import gzip
+import hashlib
+import json
+import os
+import re
+import tarfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any
+
+USER_AGENT = "GLAFIRA-Windows-Native-Source-Catalog/1.0"
+MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
+MAX_API_BYTES = 2 * 1024 * 1024
+MAX_METADATA_FILE_BYTES = 2 * 1024 * 1024
+MAX_METADATA_FILES = 400
+MAX_LICENSE_FILES = 200
+MAX_SCANNED_MEMBERS = 20000
+MAX_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
+LICENSE_PREFIXES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "PATENTS")
+MANIFEST_NAMES = {
+    "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json",
+    "pyproject.toml", "requirements.txt", "go.mod", "go.sum",
+    "Directory.Build.props", "Directory.Packages.props", "global.json",
+    "CMakeLists.txt", "Makefile", "packages.lock.json", "NuGet.Config",
+    "Directory.Build.targets", "CMakePresets.json", "global.json",
+}
+
+
+class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Reject cross-origin redirects, especially for authenticated API requests."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        old_origin = (old.scheme.lower(), (old.hostname or "").lower(), old.port or 443)
+        new_origin = (new.scheme.lower(), (new.hostname or "").lower(), new.port or 443)
+        if old_origin != new_origin:
+            raise urllib.error.HTTPError(newurl, code, "cross-origin redirect rejected", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def validate_proxy_url(proxy_url: str) -> str:
+    parsed = urllib.parse.urlsplit(proxy_url)
+    if (
+        parsed.scheme != "http" or not parsed.hostname
+        or parsed.username or parsed.password or parsed.query or parsed.fragment
+    ):
+        raise ValueError(
+            "urllib requires an owner-approved http:// CONNECT proxy without embedded credentials; "
+            "TLS-to-proxy URLs are not supported by this transport"
+        )
+    return proxy_url
+
+
+def build_opener() -> urllib.request.OpenerDirector:
+    proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+    if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy:
+        raise RuntimeError("GLAFIRA_APPROVED_HTTPS_PROXY is required")
+    handlers: list[Any] = [SameOriginRedirectHandler()]
+    if proxy:
+        validate_proxy_url(proxy)
+        handlers.insert(0, urllib.request.ProxyHandler({"https": proxy}))
+    return urllib.request.build_opener(*handlers)
+
+
+def request_json(url: str, token: str) -> dict[str, Any]:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or parsed.hostname != "api.github.com":
+        raise ValueError("GitHub API request must use the exact HTTPS api.github.com origin")
+    request = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "Authorization": "Bearer " + token,
+        "User-Agent": USER_AGENT,
+    })
+    with build_opener().open(request, timeout=30) as response:
+        payload = response.read(MAX_API_BYTES + 1)
+    if len(payload) > MAX_API_BYTES:
+        raise ValueError("GitHub API response exceeds size limit")
+    value = json.loads(payload.decode("utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError("GitHub API response must be an object")
+    return value
+
+
+def safe_metadata_path(name: str) -> PurePosixPath | None:
+    posix = PurePosixPath(name)
+    windows = PureWindowsPath(name)
+    parts = posix.parts
+    if (
+        len(parts) < 2 or posix.is_absolute() or windows.drive
+        or "\\" in name or ".." in parts or ".." in windows.parts
+    ):
+        return None
+    return PurePosixPath(*parts[1:])
+
+
+def metadata_kind(path: PurePosixPath) -> str | None:
+    upper = path.name.upper()
+    if any(
+        upper == prefix or upper.startswith(prefix + ".")
+        or upper.startswith(prefix + "_") or upper.startswith(prefix + "-")
+        for prefix in LICENSE_PREFIXES
+    ):
+        return "license"
+    if path.name in MANIFEST_NAMES or path.suffix.lower() in {".csproj", ".vcxproj", ".props", ".targets"}:
+        return "manifest"
+    if path.name.lower() in {"readme.md", "readme.rst", "readme.txt"} and len(path.parts) <= 2:
+        return "readme"
+    return None
+
+
+def verify_gzip_integrity(path: Path) -> None:
+    with gzip.open(path, "rb") as stream:
+        while stream.read(1024 * 1024):
+            pass
+
+
+def metadata_member_priority(member: tarfile.TarInfo) -> tuple[int, int, str]:
+    if not member.isfile():
+        return (99, 0, member.name)
+    relative = safe_metadata_path(member.name)
+    if relative is None:
+        return (99, 0, member.name)
+    kind = metadata_kind(relative)
+    if not kind:
+        return (99, 0, member.name)
+    depth = len(relative.parts)
+    if kind == "license":
+        priority = 0 if depth == 1 else 3 if depth == 2 else 5
+    elif kind == "manifest":
+        priority = 1 if depth == 1 else 2 if depth == 2 else 4
+    else:
+        priority = 6
+    return (priority, depth, member.name)
+
+
+def extract_metadata(
+    archive_path: Path, destination: Path
+) -> tuple[dict[str, list[str]], dict[str, int | bool]]:
+    found = {"license": [], "manifest": [], "readme": []}
+    candidates = {"license": 0, "manifest": 0, "readme": 0}
+    other_count = 0
+    scanned = 0
+    uncompressed = 0
+    destination.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive_path, "r:gz") as archive:
+        members = archive.getmembers()
+        for member in members:
+            scanned += 1
+            uncompressed += max(0, member.size)
+            if scanned > MAX_SCANNED_MEMBERS:
+                raise ValueError("archive exceeds scanned-member limit")
+            if uncompressed > MAX_UNCOMPRESSED_BYTES:
+                raise ValueError("archive exceeds decompressed-byte scan limit")
+            if not member.isfile() or member.size > MAX_METADATA_FILE_BYTES:
+                continue
+            relative = safe_metadata_path(member.name)
+            if relative is None:
+                continue
+            kind = metadata_kind(relative)
+            if kind:
+                candidates[kind] += 1
+        members.sort(key=metadata_member_priority)
+        for member in members:
+            if not member.isfile() or member.size > MAX_METADATA_FILE_BYTES:
+                continue
+            relative = safe_metadata_path(member.name)
+            if relative is None:
+                continue
+            kind = metadata_kind(relative)
+            if not kind:
+                continue
+            if kind == "license" and len(found["license"]) >= MAX_LICENSE_FILES:
+                continue
+            if kind != "license" and other_count >= MAX_METADATA_FILES:
+                continue
+            source = archive.extractfile(member)
+            if source is None:
+                continue
+            target = destination.joinpath(*relative.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read(MAX_METADATA_FILE_BYTES + 1))
+            found[kind].append(relative.as_posix())
+            if kind != "license":
+                other_count += 1
+    for values in found.values():
+        values.sort()
+    stats: dict[str, int | bool] = {
+        "metadata_file_count": sum(len(values) for values in found.values()),
+        "metadata_file_limit": MAX_METADATA_FILES,
+        "license_file_limit": MAX_LICENSE_FILES,
+        "metadata_candidate_count": sum(candidates.values()),
+        "license_candidate_count": candidates["license"],
+        "manifest_candidate_count": candidates["manifest"],
+        "readme_candidate_count": candidates["readme"],
+        "license_truncated": candidates["license"] > MAX_LICENSE_FILES,
+        "manifest_truncated": candidates["manifest"] + candidates["readme"] > MAX_METADATA_FILES,
+        "metadata_truncated": (
+            candidates["license"] > MAX_LICENSE_FILES
+            or candidates["manifest"] + candidates["readme"] > MAX_METADATA_FILES
+        ),
+    }
+    return found, stats
+
+
+def acquire_one(candidate: dict[str, Any], output: Path, token: str) -> dict[str, Any]:
+    repository = candidate["repository"]
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+        raise ValueError("invalid owner/repository identifier")
+    metadata = request_json(f"https://api.github.com/repos/{repository}", token)
+    branch = metadata.get("default_branch")
+    if not isinstance(branch, str) or not branch or branch.startswith("-"):
+        raise ValueError("GitHub did not return a valid default branch")
+    commit = request_json(
+        f"https://api.github.com/repos/{repository}/commits/{urllib.parse.quote(branch, safe='')}",
+        token,
+    )
+    sha = commit.get("sha")
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("GitHub did not return an exact commit SHA")
+    archive_url = f"https://codeload.github.com/{repository}/tar.gz/{sha}"
+    request = urllib.request.Request(archive_url, headers={"User-Agent": USER_AGENT})
+    archive_dir = output / "sources"
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    archive_path = archive_dir / f"{repository.replace('/', '__')}-{sha[:12]}.tar.gz"
+    digest = hashlib.sha256()
+    size = 0
+    try:
+        with build_opener().open(request, timeout=600) as response, archive_path.open("wb") as target:
+            while chunk := response.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_ARCHIVE_BYTES:
+                    raise ValueError("archive exceeds 2 GiB compressed-size cap")
+                digest.update(chunk)
+                target.write(chunk)
+        verify_gzip_integrity(archive_path)
+        extracted, metadata_stats = extract_metadata(archive_path, output / "metadata" / repository.replace("/", "__"))
+    except Exception:
+        archive_path.unlink(missing_ok=True)
+        raise
+    license_data = metadata.get("license") or {}
+    spdx = license_data.get("spdx_id") if isinstance(license_data, dict) else None
+    license_status = (
+        "spdx_reported_unreviewed"
+        if isinstance(spdx, str) and spdx.strip() and spdx.upper() != "NOASSERTION"
+        else "license_file_present_unreviewed" if extracted["license"] else "UNKNOWN"
+    )
+    return {
+        "repository": repository,
+        "category": candidate.get("category"),
+        "reason": candidate.get("reason"),
+        "default_branch": branch,
+        "commit_sha": sha,
+        "commit_url": commit.get("html_url"),
+        "archive_url": archive_url,
+        "archive_file": str(archive_path.relative_to(output)),
+        "archive_size_bytes": size,
+        "archive_sha256": digest.hexdigest(),
+        "license_spdx_id": spdx,
+        "license_name": license_data.get("name") if isinstance(license_data, dict) else None,
+        "license_status": license_status,
+        "extracted_license_files": extracted["license"],
+        "extracted_manifest_files": extracted["manifest"],
+        "extracted_readme_files": extracted["readme"],
+        **metadata_stats,
+        "archived": bool(metadata.get("archived", False)),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--catalog", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--workers", type=int, default=3)
+    args = parser.parse_args()
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        raise SystemExit("GITHUB_TOKEN is required")
+    proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+    if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy:
+        raise SystemExit("GLAFIRA_APPROVED_HTTPS_PROXY is required")
+    if proxy:
+        validate_proxy_url(proxy)
+        os.environ["HTTPS_PROXY"] = proxy
+        os.environ["https_proxy"] = proxy
+        os.environ["NO_PROXY"] = ""
+        os.environ["no_proxy"] = ""
+    catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
+    candidates = catalog.get("sources", [])
+    if len(candidates) != 6:
+        raise SystemExit(f"catalog must contain exactly six sources; found {len(candidates)}")
+    identities = [item["repository"].lower() for item in candidates]
+    if len(set(identities)) != len(identities):
+        raise SystemExit("catalog contains duplicate repositories")
+    args.output.mkdir(parents=True, exist_ok=True)
+    results: list[dict[str, Any]] = []
+    errors: list[str] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(args.workers, 3))) as pool:
+        futures = {pool.submit(acquire_one, item, args.output, token): item for item in candidates}
+        for future in concurrent.futures.as_completed(futures):
+            candidate = futures[future]
+            try:
+                result = future.result()
+                results.append(result)
+                print(f"ACQUIRED {result['repository']}@{result['commit_sha'][:12]}")
+            except Exception as exc:
+                errors.append(f"{candidate['repository']}: {exc}")
+                print(f"FAILED {candidate['repository']}: {exc}")
+    results.sort(key=lambda item: item["repository"].lower())
+    inventory = {
+        "schema_version": 1,
+        "acquired_at": datetime.now(timezone.utc).isoformat(),
+        "catalog_source_count": len(candidates),
+        "downloaded_count": len(results),
+        "failed_count": len(errors),
+        "sources": results,
+        "errors": sorted(errors),
+        "license_policy": "SPDX metadata and license files are unreviewed evidence, not approval.",
+    }
+    (args.output / "inventory.json").write_text(
+        json.dumps(inventory, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    if errors:
+        raise SystemExit(f"{len(errors)} source acquisitions failed; see inventory.json")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
