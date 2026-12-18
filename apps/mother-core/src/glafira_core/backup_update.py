@@ -37,6 +37,7 @@ _REQUIRED_TABLES = frozenset(
         "operation_tombstones",
         "owner_credentials",
         "owner_action_proofs",
+        "device_grant_step_up_proofs",
         "auth_sessions",
         "trusted_devices",
         "pairing_codes",
@@ -526,6 +527,7 @@ def _rotate_staged_change_feed_generation(database_path: Path) -> str:
             raise BackupUpdateError("change_feed_generation_rotation_failed")
         # A restore must never revive a short-lived proof from the source database.
         connection.execute("DELETE FROM owner_action_proofs")
+        connection.execute("DELETE FROM device_grant_step_up_proofs")
         connection.commit()
         return generation
     except BackupUpdateError:
