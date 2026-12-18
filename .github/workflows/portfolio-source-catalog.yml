@@ -6,6 +6,12 @@ on:
       - "experiments/portfolio-source-catalog/**"
       - "scripts/fetch_portfolio_source_catalog.py"
       - ".github/workflows/portfolio-source-catalog.yml"
+  pull_request_target:
+    types: [closed]
+    paths:
+      - "experiments/portfolio-source-catalog/**"
+      - "scripts/fetch_portfolio_source_catalog.py"
+      - ".github/workflows/portfolio-source-catalog.yml"
   push:
     branches: [main]
     paths:
@@ -23,6 +29,7 @@ concurrency:
 
 jobs:
   validate-catalog:
+    if: github.event_name != 'pull_request_target'
     name: validate-catalog-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -39,7 +46,17 @@ jobs:
         run: python -m unittest scripts.tests.test_fetch_portfolio_source_catalog
 
   acquire:
-    if: github.event_name != 'pull_request'
+    if: >-
+      always() &&
+      (
+        (needs.validate-catalog.result == 'success' &&
+          (github.event_name == 'workflow_dispatch' || github.event_name == 'push'))
+        ||
+        (github.event_name == 'pull_request_target' &&
+          github.event.pull_request.merged == true &&
+          github.event.pull_request.base.ref == 'main' &&
+          github.event.pull_request.head.repo.full_name == github.repository)
+      )
     needs: validate-catalog
     name: acquire-pinned-source-snapshots
     runs-on: ubuntu-24.04
@@ -47,8 +64,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout catalog
+      - name: Checkout trusted main
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: refs/heads/main
 
       - name: Install Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
