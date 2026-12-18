@@ -915,7 +915,7 @@ class Database:
     def _migrate_v23_to_v24(connection: sqlite3.Connection) -> None:
         """Persist bounded, owner-session-bound planned Device key rotations."""
         connection.execute(
-            """CREATE TABLE device_key_rotations (
+            """CREATE TABLE IF NOT EXISTS device_key_rotations (
                 rotation_id TEXT PRIMARY KEY,
                 device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
                 old_key_fingerprint TEXT NOT NULL,
@@ -935,17 +935,17 @@ class Database:
             )"""
         )
         connection.execute(
-            """CREATE UNIQUE INDEX idx_device_key_rotations_active_device
+            """CREATE UNIQUE INDEX IF NOT EXISTS idx_device_key_rotations_active_device
                ON device_key_rotations(device_id)
                WHERE status IN ('pending', 'proofed')"""
         )
         connection.execute(
-            """CREATE UNIQUE INDEX idx_device_key_rotations_active_fingerprint
+            """CREATE UNIQUE INDEX IF NOT EXISTS idx_device_key_rotations_active_fingerprint
                ON device_key_rotations(new_key_fingerprint)
                WHERE status IN ('pending', 'proofed')"""
         )
         connection.execute(
-            "CREATE INDEX idx_device_key_rotations_expiry ON device_key_rotations(status, expires_at)"
+            "CREATE INDEX IF NOT EXISTS idx_device_key_rotations_expiry ON device_key_rotations(status, expires_at)"
         )
         connection.execute(
             "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
