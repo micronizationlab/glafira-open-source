@@ -45,3 +45,29 @@ The acquisition now reads each gzip stream through EOF to validate the trailer/C
 The historical acquisition completed 54/54 repositories with no download failures. GitHub API metadata reported: 25 Apache-2.0, 13 MIT, 1 BSD-2-Clause, 2 MPL-2.0, 2 AGPL-3.0, 1 GPL-3.0, 1 CC-BY-4.0 and 9 NOASSERTION. The AGPL-3.0 candidates are grafana/k6 and minio/minio; the GPL-3.0 candidate is OHF-Voice/piper1-gpl; MPL-2.0 candidates are openbao/openbao and syncthing/syncthing; CC-BY-4.0 is reported for microsoft/autogen. NOASSERTION candidates include borgbackup/borg, google/protobuf, hynek/structlog, langgenius/dify, lucide-icons/lucide, modelcontextprotocol/servers, n8n-io/n8n, pgvector/pgvector and rabbitmq/rabbitmq-server.
 
 These are GitHub API discovery classifications only, not exact license review or adoption approval. The source-available terms of n8n and all NOASSERTION/AGPL/GPL/MPL/CC-BY cases require separate review. Even MIT/Apache/BSD candidates require exact revision license and NOTICE review. The historical source artifact is not license-cleared; future runs publish inventory only.
+
+## Inventory and preliminary license screen (verified 2026-12-18)
+
+A trusted PR acquisition run `50198247929` completed successfully and published inventory artifact `17182023335` (28,652-byte ZIP; SHA-256 of `inventory.json`: `03b05bb948b8fbb029ae47a0158265074365202c1101574f858b118cbeb38cc7`). The inventory parses cleanly and records 54/54 repositories, zero acquisition errors, and per-repository commit SHA, archive size and SHA-256. The earlier source-cache artifact `17177963184` remains available (1,794,523,510 bytes; SHA-256 `5a00c5681bac589067a8e38ada43ee0a09c5bd7ce0057ada5ca169639912d376`). The 1.79-GB source archive could not be transferred through the available artifact-download path for independent local content/lockfile verification; its per-repository digests are workflow-reported evidence, not independently recomputed here.
+
+GitHub SPDX metadata across the 54 roots reports:
+- Apache-2.0: 25
+- MIT: 13
+- NOASSERTION: 9
+- AGPL-3.0: 2
+- MPL-2.0: 2
+- GPL-3.0: 1
+- CC-BY-4.0: 1
+- BSD-2-Clause: 1
+
+Immediate dispositions:
+- Exclude GPL: `OHF-Voice/piper1-gpl`.
+- Exclude AGPL: `grafana/k6` and `minio/minio`.
+- Defer pending weak-copyleft review: `openbao/openbao` and `syncthing/syncthing` (MPL-2.0).
+- Defer CC-BY-4.0: `microsoft/autogen`; review exact code-vs-documentation license boundaries before any software reuse.
+- Defer all NOASSERTION roots pending exact root and nested license analysis: `borgbackup/borg`, `google/protobuf`, `hynek/structlog`, `langgenius/dify`, `lucide-icons/lucide`, `modelcontextprotocol/servers`, `n8n-io/n8n`, `pgvector/pgvector`, `rabbitmq/rabbitmq-server`.
+
+The inventory's current schema does not emit a normalized `license_status` or package-level license decision. Extracted license/NOTICE paths and build-manifest paths are recorded, but exact license text and transitive dependency graph still require a metadata-only review bundle. Do not infer that a root SPDX value covers every vendored or nested component.
+
+The 54 repositories are discovery candidates across 25 categories, not a set of 54 approved runtime dependencies. No candidate is integrated into GLAFIRA by this source-only catalog.
+
