@@ -4,8 +4,8 @@
   "source_catalog_commit": "2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2",
   "source_catalog_path": "README.md#plugins",
   "snapshot_date": "2026-12-17",
-  "entry_count": 51,
-  "unique_repository_count": 48,
+  "entry_count": 55,
+  "unique_repository_count": 49,
   "entries": [
     {
       "name": "connectrpc-tauri",
@@ -414,6 +414,80 @@
       "package_subpath": "",
       "version_marker": "v2",
       "description": "Typesafe IPC wrapper for Tauri commands and events."
+    },
+    {
+      "name": "tauri-plugin-store",
+      "source_url": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/store",
+      "repository_url": "https://github.com/tauri-apps/plugins-workspace",
+      "package_subpath": "plugins/store",
+      "version_marker": "2.5.1",
+      "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
+      "id": "official-tauri-store",
+      "license": "MIT OR Apache-2.0",
+      "category": "official-plugin",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux",
+        "android",
+        "ios"
+      ],
+      "notes": "Official Tauri Store plugin; selected for Desktop integration PR #1139. Exact source/license/dependency evidence must be verified from v2 workspace snapshot."
+    },
+    {
+      "name": "tauri-plugin-window-state",
+      "source_url": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/window-state",
+      "repository_url": "https://github.com/tauri-apps/plugins-workspace",
+      "package_subpath": "plugins/window-state",
+      "version_marker": "2.5.1",
+      "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
+      "id": "official-tauri-window-state",
+      "license": "MIT OR Apache-2.0",
+      "category": "official-plugin",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "notes": "Official Tauri Window State plugin; selected for Desktop integration PR #1139. Persists only explicitly allowed non-sensitive window fields."
+    },
+    {
+      "name": "tauri-plugin-updater",
+      "source_url": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/updater",
+      "repository_url": "https://github.com/tauri-apps/plugins-workspace",
+      "package_subpath": "plugins/updater",
+      "version_marker": "2.14.1",
+      "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
+      "id": "official-tauri-updater",
+      "license": "MIT OR Apache-2.0",
+      "category": "official-plugin",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux",
+        "android",
+        "ios"
+      ],
+      "notes": "Official Tauri updater plugin; version alignment is part of Desktop integration PR #1139."
+    },
+    {
+      "name": "Official Tauri plugins workspace",
+      "source_url": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins",
+      "repository_url": "https://github.com/tauri-apps/plugins-workspace",
+      "package_subpath": "plugins",
+      "version_marker": "v2",
+      "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
+      "id": "official-tauri-plugin-workspace",
+      "license": "MIT OR Apache-2.0",
+      "category": "official-plugin-workspace",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux",
+        "android",
+        "ios"
+      ],
+      "notes": "Acquire the official v2 plugin workspace once; review all package subpaths (including shell, fs, dialog, notification, os, process, sql, stronghold, single-instance, etc.) before selecting any additional plugin."
     }
   ]
 }
