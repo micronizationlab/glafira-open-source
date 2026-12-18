@@ -12,9 +12,9 @@
     "apps/mother-desktop/src-tauri/Cargo.lock"
   ],
   "outputs": [
-    "Exact ref and commit SHA for each selected source.",
-    "Fail-closed commit/tag resolution in the downloader.",
-    "Tests proving tag/commit mismatches and moving refs are rejected."
+    "Exact Cargo.lock SHA-256 pins for the four Windows-target windows-sys crate archives and exact tag/commit pin for Win32Metadata.",
+    "Fail-closed crates.io checksum verification and GitHub tag-to-commit resolution.",
+    "Tests proving unselected crate versions, checksum mismatches and GitHub tag/commit mismatches are rejected."
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/windows-source-revision-pins-1137.json",
@@ -56,8 +56,9 @@
   "owner": "@micronizationlab",
   "priority": "P0",
   "dependencies": [
-    "The two-source Windows acquisition selection was merged in PR #1217.",
-    "Trusted-main workflow scheduling is being corrected separately in PR #1238."
+    "The two-upstream Windows source acquisition boundary was established in PR #1217.",
+    "The current Desktop Cargo.lock and Tauri target-specific manifest were inspected to select only Windows-target windows-sys versions.",
+    "Trusted-main workflow scheduling is corrected separately in PR #1238."
   ],
   "spec_refs": [
     ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
