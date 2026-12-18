@@ -60,14 +60,14 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         workflow = Path(".github/workflows/tauri-plugin-source-cache.yml").read_text(encoding="utf-8")
         tests_job = workflow.split("  tests:", 1)[1].split("  acquire:", 1)[0]
         acquire_job = workflow.split("  acquire:", 1)[1]
-        self.assertIn("if: github.event_name == 'pull_request'", tests_job)
+        self.assertIn("if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'", tests_job)
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         self.assertNotIn("pull_request_target", workflow)
         push_trigger = workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0]
         self.assertIn("branches: [main]", push_trigger)
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn(
-            "if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}",
+            "if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'",
             acquire_job,
         )
         self.assertIn("ref: ${{ github.sha }}", acquire_job)

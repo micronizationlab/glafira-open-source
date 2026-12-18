@@ -10,6 +10,7 @@ on:
       - "scripts/tests/test_fetch_portfolio_source_catalog.py"
       - ".github/workflows/portfolio-source-catalog.yml"
   push:
+    branches: [main]
     paths:
       - ".autonomy/tasks/active/selected-oss-source-acquisition-1202.json"
       - "experiments/portfolio-source-catalog/**"
@@ -39,7 +40,7 @@ jobs:
           printf 'workflow=%s event=%s ref=%s\\n' "$GITHUB_WORKFLOW" "$EVENT_NAME" "$REF"
 
   validate-catalog:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     name: validate-catalog-tests
     runs-on: ubuntu-latest
     timeout-minutes: 10

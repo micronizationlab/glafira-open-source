@@ -9,6 +9,7 @@ on:
       - "scripts/tests/test_tauri_plugin_source_selection.py"
       - ".github/workflows/tauri-plugin-source-cache.yml"
   push:
+    branches: [main]
     paths:
       - "experiments/tauri-plugin-catalog/**"
       - "scripts/audit_tauri_plugin_catalog.py"
@@ -37,7 +38,7 @@ jobs:
           printf 'workflow=%s event=%s ref=%s\\n' "$GITHUB_WORKFLOW" "$EVENT_NAME" "$REF"
 
   tests:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     name: current-plugin-selection-tests
     runs-on: ubuntu-latest
     steps:

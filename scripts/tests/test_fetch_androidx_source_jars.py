@@ -148,13 +148,13 @@ class AndroidXSourceJarTests(unittest.TestCase):
         acquire_job = workflow.split("  acquire:", 1)[1]
         self.assertIn("guard-non-main-push", workflow)
         self.assertIn("github.ref != 'refs/heads/main'", guard_job)
-        self.assertIn("github.event_name == 'push'", acquire_job)
-        self.assertIn("github.event_name == 'workflow_dispatch'", acquire_job)
+        self.assertIn("branches: [main]", workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0])
+        self.assertIn("github.event_name == 'workflow_dispatch'", tests_job)
         self.assertIn("ref: refs/heads/main", acquire_job)
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", guard_job)
         self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
-        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 3)
+        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 4)
 
 if __name__ == "__main__":
     unittest.main()

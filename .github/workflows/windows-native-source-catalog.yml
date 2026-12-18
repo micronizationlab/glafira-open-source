@@ -12,6 +12,7 @@ on:
       - "docs/evidence/windows-native-source-catalog-2026-12-18.md"
       - ".github/workflows/windows-native-source-catalog.yml"
   push:
+    branches: [main]
     paths:
       - ".autonomy/tasks/active/windows-native-source-catalog-1132.json"
       - ".autonomy/tasks/active/windows-source-workflow-execution-1135.json"
@@ -42,7 +43,7 @@ jobs:
           printf 'workflow=%s event=%s ref=%s\\n' "$GITHUB_WORKFLOW" "$EVENT_NAME" "$REF"
 
   tests:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     name: windows-native-source-acquisition-tests
     runs-on: ubuntu-latest
     steps:
