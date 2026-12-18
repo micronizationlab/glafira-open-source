@@ -1,7 +1,7 @@
 # GLAFIRA 041 — controlling residual reconciliation delta 014
 
-**Date:** 2026-12-18  
-**Scope:** Device grant classification and Android Bridge TLS input readiness  
+**Date:** 2026-12-18
+**Scope:** Device grant classification and Android Bridge TLS input readiness
 **Status:** Evidence reconciliation only; no runtime authorization.
 
 ## 1. Device lost-key policy — accepted
