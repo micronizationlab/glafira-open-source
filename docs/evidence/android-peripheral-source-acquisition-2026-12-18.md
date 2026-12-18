@@ -60,3 +60,14 @@ The historical source archive artifact is `17179206025` (1,938,621 bytes; SHA-25
 - `mik3y/usb-serial-for-android`, commit `18be5076eac9609e05fc6f8eb8364c4c97a34695`, archive SHA-256 `3a7466cb9473f8b5c4ccee8f1704caa525d2d37e2dba998b3ab6147933617b29`. The exact root LICENSE.txt is MIT. Obligations include retaining the copyright and permission notice in copies or substantial portions; the standard warranty/liability disclaimer applies.
 
 **Review status:** assistant technical pre-screen of the exact license files completed on 2026-12-18; this is not legal advice or owner acceptance. Both candidates remain deferred. No runtime bundling or redistribution is approved until the owner records the intended use/distribution mode and acceptance under LICENSE_POLICY.md.
+
+## Archive integrity verification (2026-12-18)
+
+Both retained historical source-cache artifacts were downloaded and checked:
+- Artifact `17178148077`: outer ZIP SHA-256 `94c5722e6bac6562f30ef1eb1b3b75163c14d56ada90bb024e7b5877bcb99343`; outer ZIP CRC passed.
+- Artifact `17179206025`: outer ZIP SHA-256 `090608af480867b39705e26a697155cc521f52b6e4b55966c4dd8463f811aafa`; outer ZIP CRC passed.
+
+Both artifacts contain the same two nested source ZIPs. Their exact nested SHA-256 values match the inventory above: Nordic BLE `c1e126eb37f029f30e16c3bdd80bd173493b294f817068762b58eca1d9b76ab2` and USB serial `3a7466cb9473f8b5c4ccee8f1704caa525d2d37e2dba998b3ab6147933617b29`. The nested ZIP CRC checks pass; they contain 726 and 157 entries respectively. The second artifact is a duplicate source snapshot, not a new library revision. Both are targeted by cleanup PR #1134; the small inventory artifacts remain preserved.
+
+This verifies archive integrity and identical snapshot content, not legal approval or runtime suitability.
+
