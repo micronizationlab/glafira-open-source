@@ -944,3 +944,37 @@ See `docs/evidence/glf-041-residual-reconciliation-014.md`.
 - Audit/Notifications Core Lite slices remain distinct from production durability/delivery. Production authority, persistence, database, transaction, epoch, fencing and multi-instance semantics remain unselected. Do not choose PostgreSQL.
 
 **Current disposition:** GLAFIRA 041 INCOMPLETE; DeepSeek NOT_PERFORMED; 047 and 042 paused.
+
+
+## 36. Controlling residual status — delta 015 (2026-12-18)
+
+This section supersedes prior pending-status statements only where explicitly updated below. Historical evidence remains intact.
+
+### 36.1 Device grant classification — OWNER CONFIRMED
+
+- `device:session:self` remains the baseline self-session scope.
+- `device:operations:write` is **CRITICAL**. During planned same-identity rotation it requires explicit Owner reapproval bound to the exact Device and scope.
+- `device:projects:read` is **NON-CRITICAL** and may be preserved only if the grant remains live, unexpired and valid under the current policy revision.
+- Unknown and future grants are **FAIL CLOSED**: never transfer, infer, or auto-approve them.
+- Lost-old-key Option A remains stricter: revoke the old Device and enroll a new Device ID; no sessions or grants transfer. The non-critical preservation rule applies only to planned same-identity rotation with both old-key and new-key proofs.
+
+PR #1174 reconciles the accepted classification in the repository evidence. The Owner has explicitly reconfirmed the same mapping on 2026-12-18.
+
+### 36.2 Step-up route coverage — INVENTORY UPDATED, POLICY NOT ACCEPTED
+
+Merged PR #1175 reconciles route coverage across all seven current Mother Core API modules. It adds `owner.model.generate` (`POST /owner/v1/model/generate`) to the action register as **UNCLASSIFIED / OWNER_DISPOSITION_REQUIRED** because the route currently has Owner-session authentication but no action-bound fresh proof.
+
+Risk model C remains accepted. Per-action tiers, factors, freshness, TTL, target binding, replay/consumption and failure semantics remain unaccepted. No generic Step-up runtime is authorized.
+
+### 36.3 Dependency security — PLAN RECORDED, VULNERABILITIES NOT REMEDIATED
+
+Merged PR #1152 records the Core Lite OSV findings and a remediation sequence. It does not change dependency pins, lockfiles or SBOMs and does not resolve the OSV failure. Exact artifact hashes, coordinated lockfile updates, tests, SBOM regeneration and exact-head OSV rescan remain required. Android dependency findings remain a separate task; Desktop Rust SBOM freshness remains open.
+
+### 36.4 Remaining Owner and production gates
+
+- Android Bridge TLS: canonical production hostname, authenticated current/backup SPKI pins, overlap conditions, configuration provenance and permitted source-only validation remain OWNER_INPUT_REQUIRED. No runtime migration or Android build is authorized.
+- Production authority/persistence: writer topology, transaction/commit model, epoch/fencing, migration/rollback, backup/restore and multi-instance guarantees remain unselected. Do not choose a database or production writer topology.
+- Audit/Notifications: Core Lite evidence does not establish production durability, delivery or access enforcement.
+- DeepSeek control review remains NOT_PERFORMED.
+
+**Current disposition:** GLAFIRA 041 remains INCOMPLETE. PR #899 remains frozen. 047 and 042 remain paused. No production authority, database, fencing or runtime Step-up decision is inferred.
