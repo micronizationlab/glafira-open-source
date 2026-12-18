@@ -23,7 +23,21 @@ export function deviceGrantStepUpAction(scope: DeviceGrantScope): DeviceGrantSte
       return "device.shared_read";
     case "device:operations:write":
       return "device.operations_write";
+    default:
+      throw new Error("Unsupported device permission");
   }
+}
+
+export function buildDeviceGrantChangeRequest(
+  deviceId: string,
+  scope: DeviceGrantScope,
+  enabled: boolean,
+  password: string,
+): { deviceId: string; scope: DeviceGrantScope; enabled: boolean; password: string } {
+  if (!deviceId || deviceId.length > 80 || password.length < 12 || password.length > 1024) {
+    throw new Error("A valid Device ID and Owner password are required.");
+  }
+  return { deviceId, scope, enabled, password };
 }
 
 export type DevicePage = {
