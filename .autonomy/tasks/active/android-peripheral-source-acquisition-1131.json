@@ -96,7 +96,7 @@
         "evidence": "Root LICENSE file uses the three-clause BSD terms; exact commit and archive digest will be captured by the acquisition workflow.",
         "fit": "fit",
         "disposition": "deferred",
-        "license_provenance": "BSD-3-Clause candidate based on root LICENSE text; full license and notice review still required.",
+        "license_provenance": "Exact commit da698f297c75784ca3932bc19777cde93ec7c975; root LICENSE reviewed as BSD-3-Clause. Pre-screened for source-only discovery; obligations summarized in docs/evidence/android-peripheral-source-acquisition-2026-12-18.md. Owner/legal approval remains pending before bundling.",
         "maintenance_security": "Repository is active and not archived; cadence and advisories not yet audited.",
         "platform_compatibility": "Android BLE peripheral integration candidate; minSdk and target compatibility not yet audited.",
         "resource_impact": "Source archive only; no runtime impact.",
@@ -111,7 +111,7 @@
         "evidence": "Root LICENSE.txt declares MIT; exact commit and archive digest will be captured by the acquisition workflow.",
         "fit": "fit",
         "disposition": "deferred",
-        "license_provenance": "MIT candidate based on root LICENSE.txt; full license and notice review still required.",
+        "license_provenance": "Exact commit 18be5076eac9609e05fc6f8eb8364c4c97a34695; root LICENSE.txt reviewed as MIT. Pre-screened for source-only discovery; obligations summarized in docs/evidence/android-peripheral-source-acquisition-2026-12-18.md. Owner/legal approval remains pending before bundling.",
         "maintenance_security": "Repository is active and not archived; cadence and advisories not yet audited.",
         "platform_compatibility": "Android USB host/serial integration candidate; device and OS compatibility not yet audited.",
         "resource_impact": "Source archive only; no runtime impact.",
@@ -123,7 +123,7 @@
     "decision": "no_new_code",
     "selected_component": "none — source-only acquisition; no runtime library selected.",
     "integration_boundary": "Inventory and source acquisition only. Source archive bytes remain ephemeral pending license review; no Android app, permissions, USB/Bluetooth capability or Mother Core link.",
-    "rationale": "Extend Android-specific discovery beyond the general portfolio catalog without installing or authorizing any peripheral library.",
+    "rationale": "The two source snapshots have exact commit and digest provenance and their root license texts have been pre-screened. BLE/USB device support remains deferred until an explicit device feature is selected and owner/legal license acceptance is recorded.",
     "reviewed_at": "2026-12-18T00:04:00Z"
   }
 }
