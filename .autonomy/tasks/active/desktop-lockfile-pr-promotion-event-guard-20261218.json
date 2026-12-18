@@ -27,6 +27,7 @@
     "An open PR Gate run without GLAFIRA-Desktop-Dependency-Lock-Baseline exits as a successful no-op.",
     "An applicable open same-repository PR with exactly one valid artifact continues through existing exact head/base/merge SHA and artifact digest checks.",
     "Repository identity validation does not assume pull_requests[].head.repo.full_name is present in workflow_run payloads; it uses workflow_run.head_repository.full_name and the live PR REST response instead.",
+    "When both downloaded lockfile blobs already match the exact PR head, the writer exits without creating a no-op commit, preventing repeated workflow_run promotion loops.",
     "Artifact download and privileged writer steps are guarded by the validation skip output.",
     "Read-only validation and artifact download use github.token with existing read permissions; the repository PAT is used only by the privileged write step.",
     "No write is made to main; only the exact validated PR head branch may receive the two lockfiles.",
@@ -80,7 +81,8 @@
       "Reviewed existing regression tests for desktop lockfile promotion and lockfile PR triggers. They cover the maintenance-branch workflow but not the workflow_run PR promoter, so a focused separate test is required.",
       "Inspected failed run 50387749979: it was triggered by a successful PR Gate run for PR #1290 after that PR had merged; the promoter failed because it unconditionally required the PR to remain open before checking applicability.",
       "The current workflow also treats absence of the desktop lockfile artifact as a failure, despite being triggered by every successful PR Gate run.",
-      "The workflow_run pull_requests payload includes head.repo.id/name/url but may omit head.repo.full_name. The old validation incorrectly compared that absent field with the repository name, causing every applicable promotion to fail before artifact handling. The top-level workflow_run.head_repository.full_name and live PR REST response provide the required repository identity evidence."
+      "The workflow_run pull_requests payload includes head.repo.id/name/url but may omit head.repo.full_name. The old validation incorrectly compared that absent field with the repository name, causing every applicable promotion to fail before artifact handling. The top-level workflow_run.head_repository.full_name and live PR REST response provide the required repository identity evidence.",
+      "A successful promotion commit triggers another PR Gate workflow_run. The writer must detect when both artifact lockfile blobs already match the PR head and exit without creating an identical-tree commit, otherwise it can create a repeated no-op commit loop."
     ],
     "platform_api_review": [
       "GitHub Actions workflow_run event supplies the completed workflow metadata and associated PR; GitHub REST pull-request and artifact APIs can determine live PR state and artifact applicability.",
