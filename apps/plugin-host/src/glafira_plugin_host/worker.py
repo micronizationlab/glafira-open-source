@@ -284,13 +284,12 @@ def _cleanup_worker(process: subprocess.Popen[bytes]) -> None:
     with _ACTIVE_WORKERS_LOCK:
         _kill_worker_tree(process)
         _ACTIVE_WORKERS.pop(process.pid, None)
-    try:
-        process.wait()
-    finally:
-        with _ACTIVE_WORKERS_LOCK:
-            job = _ACTIVE_WINDOWS_JOBS.pop(process.pid, None)
-        if job is not None:
-            job.close()
+        job = _ACTIVE_WINDOWS_JOBS.pop(process.pid, None)
+    # Closing a kill-on-close Job Object is the final containment guarantee;
+    # do it before wait() so a failed TerminateJobObject cannot hang cleanup.
+    if job is not None:
+        job.close()
+    process.wait()
 
 
 def terminate_active_workers() -> None:
