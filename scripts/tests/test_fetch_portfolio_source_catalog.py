@@ -43,6 +43,23 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
             source_catalog.metadata_member_priority(nested_manifest),
         )
 
+
+    def test_root_manifest_is_prioritized_before_nested_vendored_license(self) -> None:
+        root_manifest = source_catalog.tarfile.TarInfo("repo/Cargo.lock")
+        nested_license = source_catalog.tarfile.TarInfo("repo/vendor/example/LICENSE")
+        self.assertLess(
+            source_catalog.metadata_member_priority(root_manifest),
+            source_catalog.metadata_member_priority(nested_license),
+        )
+
+    def test_first_level_manifest_is_prioritized_before_deep_license(self) -> None:
+        first_level_manifest = source_catalog.tarfile.TarInfo("repo/packages/plugin/package.json")
+        deep_license = source_catalog.tarfile.TarInfo("repo/vendor/deep/component/LICENSE")
+        self.assertLess(
+            source_catalog.metadata_member_priority(first_level_manifest),
+            source_catalog.metadata_member_priority(deep_license),
+        )
+
     def test_gzip_integrity_verifies_complete_stream(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "valid.tar.gz"
