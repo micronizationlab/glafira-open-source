@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "task_id": "observability-local-otel-structlog-20261218",
+  "title": "Install and wire selected OpenTelemetry SDK and structlog for local redacted Mother Core diagnostics",
+  "goal": "Turn the owner-selected OpenTelemetry SDK + structlog block into working local diagnostics. No external exporter or telemetry egress is enabled; only bounded request metadata and trace identifiers may be logged.",
+  "base_commit": "ee7bfca52d48feabbf9de33dcc324f36aa2c7e18",
+  "allowed_paths": [
+    ".autonomy/tasks/active/observability-local-otel-structlog-20261218.json",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/src/glafira_core/observability.py",
+    "apps/mother-core/src/glafira_core/request_context.py",
+    "apps/mother-core/tests/test_observability.py",
+    "apps/mother-core/tests/test_request_context.py"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/observability-local-otel-structlog-20261218.json",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/src/glafira_core/observability.py",
+    "apps/mother-core/src/glafira_core/request_context.py",
+    "apps/mother-core/tests/test_observability.py",
+    "apps/mother-core/tests/test_request_context.py"
+  ],
+  "acceptance_criteria": [
+    "Mother Core declares exact direct dependencies structlog 26.1.0 and OpenTelemetry API/SDK 1.46.2; requirements.lock includes exact artifact hashes and the SDK's semantic-conventions dependency.",
+    "A local OpenTelemetry TracerProvider records request spans and emits only a strict metadata allowlist to structlog JSON output.",
+    "Request middleware adds server-generated request ID and HTTP method/status metadata only; it does not log path/query/body/headers/cookies/IP or user content.",
+    "Redaction drops unknown fields and replaces any field whose key suggests password, token, secret, authorization, cookie, credential, private key or API key.",
+    "No exporter, collector, endpoint, telemetry upload or external network call is configured; logs remain local and opt-in behavior is not widened.",
+    "Trace IDs and span IDs are correlated with the server-generated request ID; concurrent requests do not leak context.",
+    "Existing request ID response header behavior and all current middleware tests remain unchanged.",
+    "Tests cover redaction, allowlist, local span logging, concurrent context isolation and absence of raw request data.",
+    "Mother Core unit suite, packaging lock policy, PR Gate, Contract Compatibility and DCO Check pass."
+  ],
+  "required_checks": [
+    "python -m pytest apps/mother-core/tests -q",
+    "scripts/tests/test_packaging_lock_policy.py",
+    "PR Gate",
+    "Contract Compatibility",
+    "DCO Check",
+    "Soft CI"
+  ],
+  "spec_refs": [
+    "docs/governance/BLOCK_REGISTRY.md#GLF-BLK-045",
+    "docs/governance/workstreams/WS-11-observability-quality.md",
+    "docs/architecture/adr/drafts/GLF-BLK-045-observability-redaction-retention-contract.md"
+  ],
+  "reuse_assessment": {
+    "status": "selected packages are absent from Mother Core runtime; integrate with existing request correlation",
+    "reviewed_before_implementation": true,
+    "existing": [
+      "Mother Core has a server-generated ContextVar request ID middleware and tests, but no structured logger or SDK tracer provider.",
+      "The requirements lock already includes opentelemetry-api 1.46.0 transitively; the direct API/SDK and structlog implementation are not wired.",
+      "GLF-BLK-045 explicitly selects OpenTelemetry SDK + structlog; Prometheus/Grafana/Loki are explicitly not selected."
+    ],
+    "decision": "integrate",
+    "rationale": "Use the existing request ID middleware as the correlation boundary; keep telemetry local-only with no exporter, and emit only an explicit allowlist of metadata."
+  }
+}
