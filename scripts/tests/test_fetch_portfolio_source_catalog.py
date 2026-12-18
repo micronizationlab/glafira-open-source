@@ -19,14 +19,15 @@ import fetch_portfolio_source_catalog as source_catalog
 class PortfolioSourceCatalogTests(unittest.TestCase):
     def test_source_acquisition_is_never_run_from_pull_request_event(self) -> None:
         workflow = Path('.github/workflows/portfolio-source-catalog.yml').read_text(encoding='utf-8')
-        acquisition_job = workflow.split('  acquire:', 1)[1].splitlines()
-        self.assertIn("if: github.event_name != 'pull_request'", acquisition_job[1])
-        self.assertIn("needs: validate-catalog", acquisition_job[2])
-        self.assertIn("pull_request_target:\\n    types: [closed]", workflow)
-        self.assertIn("github.event.pull_request.merged == true", workflow)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
-        self.assertIn("ref: refs/heads/main", workflow)
-
+        validation_job = workflow.split('  validate-catalog:', 1)[1].split('  acquire:', 1)[0]
+        acquisition_job = workflow.split('  acquire:', 1)[1]
+        self.assertIn("if: github.event_name != 'pull_request_target'", validation_job)
+        self.assertIn("needs: validate-catalog", acquisition_job)
+        self.assertIn("github.event_name == 'pull_request_target'", acquisition_job)
+        self.assertIn("github.event.pull_request.merged == true", acquisition_job)
+        self.assertIn("github.event.pull_request.base.ref == 'main'", acquisition_job)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", acquisition_job)
+        self.assertIn("ref: refs/heads/main", acquisition_job)
     def test_authenticated_api_redirect_rejects_cross_origin(self) -> None:
         handler = source_catalog.SameOriginRedirectHandler()
         request = urllib.request.Request("https://api.github.com/repos/example/project")
