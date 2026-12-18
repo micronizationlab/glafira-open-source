@@ -65,9 +65,15 @@ class SharedReadApiTests(unittest.TestCase):
         )["access_token"])
 
     def grant_read(self, enabled: bool) -> dict:
+        proof_response = self.client.post(
+            f"/devices/{self.device_id}/grant-step-up",
+            json={"action": "device.shared_read", "password": "a sufficiently long owner password"},
+            headers={"Authorization": f"Bearer {self.owner_token}"},
+        )
+        self.assertEqual(proof_response.status_code, 200, proof_response.text)
         response = self.client.post(
             f"/devices/{self.device_id}/projects-read",
-            json={"enabled": enabled},
+            json={"enabled": enabled, "proof": proof_response.json()["proof"]},
             headers={"Authorization": f"Bearer {self.owner_token}"},
         )
         self.assertEqual(response.status_code, 200, response.text)

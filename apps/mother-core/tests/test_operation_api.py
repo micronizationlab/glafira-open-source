@@ -57,6 +57,14 @@ class SharedOperationApiTests(unittest.TestCase):
         self.client.__exit__(None, None, None)
         self.directory.cleanup()
 
+    def _grant_step_up_proof(self, action: str) -> str:
+        proof = self.store.issue_owner_action_proof(
+            self.device_id, self.owner_token,
+            "a sufficiently long owner password", action,
+        )
+        self.assertIsNotNone(proof)
+        return str(proof)
+
     def issue_session(self) -> str:
         challenge = self.store.start_device_session_challenge(self.device_id)
         signature = base64.b64encode(
@@ -301,7 +309,7 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_pending_operation_replay_survives_device_session_renewal(self) -> None:
-        self.store.set_device_operations_write(self.device_id, True, self.owner_token)
+        self.store.set_device_operations_write(self.device_id, True, self.owner_token, self._grant_step_up_proof("device.operations_write"))
         old_token = self.issue_session()
         operation = {
             "operation_id": "renewal-replay-operation",
@@ -353,7 +361,7 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(response.json()["operation_id"], pending.operation_id)
 
     def test_revoked_grant_is_rechecked_inside_atomic_apply_transaction(self) -> None:
-        self.store.set_device_operations_write(self.device_id, True, self.owner_token)
+        self.store.set_device_operations_write(self.device_id, True, self.owner_token, self._grant_step_up_proof("device.operations_write"))
         token = self.issue_session()
         journal = OperationJournal(self.app.state.database)
         operation = journal.record(

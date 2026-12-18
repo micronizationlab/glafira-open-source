@@ -921,9 +921,18 @@ class DeviceKeyRotationProofBody(BaseModel):
     new_signature: str = Field(min_length=80, max_length=128)
 
 
+class DeviceGrantStepUpBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: str = Field(
+        pattern=r"^(device\.operations_write|device\.shared_read)$"
+    )
+    password: str = Field(min_length=12, max_length=1024)
+
+
 class DeviceOperationAccessBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: StrictBool
+    proof: str | None = Field(default=None, min_length=40, max_length=128, pattern=r"^[A-Za-z0-9_-]{40,128}$")
 
 
 class DeviceRevocationProofBody(BaseModel):
@@ -2054,6 +2063,43 @@ def create_identity_router(
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
 
+    @router.post("/devices/{device_id}/grant-step-up")
+    async def issue_device_grant_step_up_proof(
+        device_id: str,
+        body: DeviceGrantStepUpBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Issue a short-lived proof for one allowlisted Device grant action."""
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_REVOKE_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            proof = await _run_auth(
+                _AUTH_DEVICE_REVOKE_EXECUTOR,
+                _store(request).issue_owner_action_proof,
+                device_id, owner_token, body.password, body.action,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Owner session is invalid or expired") from error
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Owner authentication capacity is temporarily exhausted",
+                headers={"Retry-After": "1"},
+            ) from error
+        except IdentityActionProofInvalidError as error:
+            raise HTTPException(status_code=403, detail="Owner Step-up action is not supported") from error
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found or not trusted") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if proof is None:
+            raise HTTPException(status_code=403, detail="Owner password verification failed")
+        return {"proof": proof, "expires_in_seconds": 60, "action": body.action}
+
     @router.post("/devices/{device_id}/operations-write")
     async def set_device_operations_write(
         device_id: str,
@@ -2074,9 +2120,12 @@ def create_identity_router(
                 device_id,
                 body.enabled,
                 owner_token,
+                body.proof,
             )
         except IdentitySessionInvalidError as error:
             raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityActionProofInvalidError as error:
+            raise HTTPException(status_code=403, detail="Fresh Owner Step-up proof is required") from error
         except IdentityError as error:
             raise HTTPException(status_code=404, detail="Device not found or not trusted") from error
         except sqlite3.OperationalError as error:
@@ -2107,9 +2156,12 @@ def create_identity_router(
                 device_id,
                 body.enabled,
                 owner_token,
+                body.proof,
             )
         except IdentitySessionInvalidError as error:
             raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityActionProofInvalidError as error:
+            raise HTTPException(status_code=403, detail="Fresh Owner Step-up proof is required") from error
         except IdentityError as error:
             raise HTTPException(status_code=404, detail="Device not found or not trusted") from error
         except sqlite3.OperationalError as error:
