@@ -45,7 +45,7 @@ The 15 source-JAR/POM coordinates are discovery and compatibility-review candida
 - Health Connect 1.1.0: no health-data feature or permission contract is authorized.
 - Core KTX 1.20.0 and Lifecycle 2.11.1: these overlap the current AndroidX platform foundation; upgrading from the current pinned versions requires Kotlin/AGP metadata and API compatibility verification, not a blind version bump.
 
-The catalog contains 15 pinned source-JAR/POM coordinates. However, no manual source-acquisition run or downloadable source artifact is currently recorded for this PR. The owner-approved proxy secret is required by the workflow; until that run completes, source bytes, archive hashes, exact source license/NOTICE texts and nested dependency evidence are NOT_VERIFIED. PR Gate validates the local acquisition code only and is not proof that the 15 source JARs were downloaded.
+The catalog contains 15 pinned source-JAR/POM coordinates. However, no source-acquisition run or downloadable source artifact is yet recorded for this PR. The workflow now supports a trusted push to main after merge as well as manual dispatch. The owner-approved proxy secret is required by the workflow; until that run completes, source bytes, archive hashes, exact source license/NOTICE texts and nested dependency evidence are NOT_VERIFIED. PR Gate validates the local acquisition code only and is not proof that the 15 source JARs were downloaded.
 
 No candidate is added to Gradle manifests or permissions by this evidence update.
 
