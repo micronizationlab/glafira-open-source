@@ -148,9 +148,9 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
 
-## 11.4 Cross-stage reusable-block source portfolio (2026-12-17)
+## 12.1 Python MCP host end-to-end testbed (2026-12-17)
 
-- 54 public repositories were acquired as exact source snapshots across the portfolio categories, including agents, automation, MCP, memory/search, policy, secrets, backup, sync, voice, observability, UI, workflow, messaging, object storage, crypto and Android/Kotlin libraries.
-- Acquisition evidence: PR #1121; portfolio source acquisition run `50183930451`; artifact `17176185511`; SHA-256 `aa1cc4944446c164d553ae8537413aba01b3194bd30f4f8105b637d9a3c46058`.
-- 54/54 source snapshots were acquired. Catalogs overlap with the Tauri and Rust/Wasm catalogs; do not add their counts into a unique-repository total.
-- Source acquisition does not select, install or integrate any package, grant capabilities, or authorize production runtime use.
+- Reuses the already pinned MCP Python SDK `mcp==2.3.0` and `cryptography==46.0.5`; no package is added by this testbed.
+- The test starts the separately packaged Python plugin host as a subprocess, uses MCP stdio transport, and invokes a signed ephemeral plugin through the SDK client.
+- No TCP listener, Mother Core, Core Lite API, Bridge, Android/Desktop authority or user-data access is introduced.
+- This is an isolated E2E validation harness, not a production sandbox or a new plugin runtime authority boundary.
