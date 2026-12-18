@@ -90,7 +90,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: GLAFIRA-Windows-Native-Source-Inventory
+          name: GLAFIRA-Windows-Native-Source-Inventory-and-API-Index
           path: |
             ${{ runner.temp }}/windows-native-source-catalog/inventory.json
             ${{ runner.temp }}/windows-native-source-catalog/metadata/
