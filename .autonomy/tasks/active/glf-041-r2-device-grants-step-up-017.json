@@ -97,7 +97,7 @@
         "version": "current main",
         "evidence": "Existing Owner password verification, action proof issuance, active-session validation, policy revision and transaction-bound audit patterns.",
         "fit": "fit",
-        "disposition": "adapt",
+        "disposition": "selected",
         "license_provenance": "In-repository code; no new third-party code or license obligation.",
         "maintenance_security": "Maintained within the GLAFIRA repository; no external service or network access.",
         "platform_compatibility": "Core Lite Python 3.12 and SQLite.",
