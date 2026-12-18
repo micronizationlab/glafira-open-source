@@ -1,4 +1,4 @@
-name: 00-Debug Windows Native Acquisition
+name: Windows-native source catalog
 
 on:
   pull_request:

@@ -1,4 +1,4 @@
-name: 00-Debug AndroidX Acquisition
+name: AndroidX source-JAR acquisition
 
 on:
   pull_request:
