@@ -100,7 +100,7 @@ def safe_zip_path(name: str) -> PurePosixPath | None:
         or name.startswith(("/", "\\"))
         or posix.is_absolute()
         or windows.drive
-        or "\\\\" in name
+        or "\\" in name
         or any(part in {"", ".", ".."} for part in raw_parts)
         or any(":" in part or part.endswith((".", " ")) for part in raw_parts)
         or any(part.split(".", 1)[0].upper() in reserved for part in raw_parts)
