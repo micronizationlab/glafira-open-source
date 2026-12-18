@@ -8,6 +8,7 @@ from pathlib import PurePosixPath
 from scripts.fetch_tauri_community_plugin_sources import (
     canonical_repository_url,
     metadata_kind,
+    metadata_member_priority,
     parse_default_head,
     SameOriginRedirectHandler,
     validate_package_subpath,
@@ -85,6 +86,16 @@ class SourceCatalogTests(unittest.TestCase):
         request = urllib.request.Request("https://api.github.com/repos/example/project")
         with self.assertRaises(urllib.error.HTTPError):
             handler.redirect_request(request, None, 302, "Found", {}, "https://attacker.example/collect")
+
+    def test_root_manifest_is_prioritized_before_nested_license(self):
+        root_manifest = __import__("tarfile").TarInfo("repository/Cargo.lock")
+        nested_license = __import__("tarfile").TarInfo("repository/vendor/component/LICENSE")
+        self.assertLess(metadata_member_priority(root_manifest), metadata_member_priority(nested_license))
+
+    def test_first_level_manifest_is_prioritized_before_deep_license(self):
+        first_level_manifest = __import__("tarfile").TarInfo("repository/plugins/store/Cargo.toml")
+        deep_license = __import__("tarfile").TarInfo("repository/vendor/deep/component/LICENSE")
+        self.assertLess(metadata_member_priority(first_level_manifest), metadata_member_priority(deep_license))
 
     def test_metadata_classification(self):
         self.assertEqual(metadata_kind(PurePosixPath("LICENSE-MIT")), "license")
