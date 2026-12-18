@@ -91,9 +91,7 @@
       "The existing Tauri official/community plugin catalogs cover plugin repositories, not Microsoft's Windows SDK projection and Win32 metadata sources.",
       "Reviewed acquisition tooling: urllib in this workflow does not provide TLS-to-proxy support; the approved proxy secret must contain an owner-approved HTTP CONNECT endpoint without embedded credentials.",
       "Rebased post-merge acquisition trigger on the current main after PR #1215; the acquire job must run only for successful main push/manual dispatch or a merged same-repository pull_request_target event, with checkout pinned to main.",
-      "The first post-merge push run after PR #1181 completed with zero jobs; reviewed the trigger and pinned the acquisition checkout to the immutable PR merge SHA (or github.sha for trusted main push/manual dispatch) so the exact triggering revision is acquired.",
-      "The two largest upstream repository metadata sizes (windows-rs and win32metadata) exceed the original 512 MiB decompressed scan cap; raise the streaming cap to 4 GiB and member cap to 100,000 while retaining per-file and total source-scan bounds.",
-      "A source archive remains on the ephemeral runner after successful metadata extraction and is removed with runner cleanup; the original workflow published only metadata. A bounded symbol/path index is required so Windows API capability analysis survives the runner without redistributing unreviewed source bytes."
+      "The first post-merge push run after PR #1181 completed with zero jobs; reviewed the trigger and pinned the acquisition checkout to the immutable PR merge SHA (or github.sha for trusted main push/manual dispatch) so the exact triggering revision is acquired."
     ],
     "platform_api_review": [
       "Windows App SDK is a native Windows desktop API family; this task only snapshots its source and samples for later compatibility comparison.",
@@ -197,8 +195,8 @@
     "decision": "no_new_code",
     "selected_component": "none — Windows-native source discovery only",
     "integration_boundary": "experiments/windows-native-source-catalog only; no runtime dependency, native command, permission or capability is added.",
-    "rationale": "Extend discovery beyond Tauri plugin lists to Microsoft's Windows API projections, metadata and feature samples. Keep full archives ephemeral, but publish a bounded symbol/path index so later function-coverage and integration decisions are based on exact source revisions without exposing source archives or code excerpts.",
-    "reviewed_at": "2026-12-18T10:55:00Z",
+    "rationale": "Extend discovery beyond Tauri plugin lists to Microsoft's Windows API projections, metadata and feature samples so later integration decisions are based on pinned source evidence.",
+    "reviewed_at": "2026-12-18T10:20:00Z",
     "reviewed_before_implementation": true
   }
 }
