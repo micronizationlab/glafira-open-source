@@ -27,7 +27,7 @@ jobs:
         run: python -m unittest scripts/tests/test_acquire_android_peripheral_sources.py
       - name: Acquire pinned source archives
         env:
-          GITHUB_TOKEN: \${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/acquire_android_peripheral_sources.py --output-dir out/android-peripheral-source-cache
       - name: Upload source and inventory artifacts
         uses: actions/upload-artifact@v4
