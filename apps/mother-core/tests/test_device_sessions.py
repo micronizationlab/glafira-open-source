@@ -801,11 +801,11 @@ class DeviceSessionStoreTests(unittest.TestCase):
 
         self.database.initialize()
 
-        self.assertEqual(SCHEMA_VERSION, 23)
+        self.assertEqual(SCHEMA_VERSION, 24)
         self.assertTrue(self.store.owner_exists())
         with self.database.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 23
+                connection.execute("PRAGMA user_version").fetchone()[0], 24
             )
             device = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?",
