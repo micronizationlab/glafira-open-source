@@ -54,6 +54,20 @@ Archive bounds are 2 GiB compressed, 4 GiB decompressed and 100,000 members per 
 The first post-merge push did not start any jobs, so no source archive was downloaded. The workflow now separates PR-only tests from main-only push/manual acquisition, uses `ubuntu-latest`, checks out `refs/heads/main` and removes the `pull_request_target` acquisition path. The proxy secret is scoped only to the trusted-main acquisition job.
 
 
-## Trusted-main scheduling guard correction
+## Exact Windows source archive selection
 
-The first push after PR #1232 created a workflow run but GitHub reported zero jobs. No source acquisition occurred. The acquisition job now uses the direct condition `github.ref == 'refs/heads/main' && github.event_name != 'pull_request'`; the workflow trigger itself is limited to main push and manual dispatch, while PR events schedule only the secret-free test job. This is a scheduling correction, not evidence that either archive has been downloaded.
+The Windows dependency graph contains four `windows-sys` versions used by Windows-target consumers. The acquisition set is exactly these four published crate archives plus one Win32Metadata release:
+
+| Archive | Windows-target consumer(s) | Cargo.lock SHA-256 |
+|---|---|---|
+| `windows-sys 0.52.0` | `ring 0.17.14` | `282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d` |
+| `windows-sys 0.59.0` | `rfd 0.15.4` | `1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b` |
+| `windows-sys 0.61.2` | GLAFIRA Mother Desktop and multiple Windows-target dependencies | `ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc` |
+| `windows-sys 0.101.0` | `dirs-sys 0.5.0` | `eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c` |
+| `microsoft/win32metadata v71.0.52-preview` | Win32 API metadata reference | commit `91b85c95305645db8495f88c016dde0a1f324aab` |
+
+`windows-sys 0.45.0` is intentionally excluded: its only lockfile consumer is `jni 0.21.1`, and Tauri 2.13.1 declares `jni` only for `cfg(target_os = "android")`. The Windows App SDK, sample repositories and CsWin32 remain deferred. No additional Windows archive is selected.
+
+The four crate archives are downloaded directly from static.crates.io through the approved proxy and checked against the exact Cargo.lock SHA-256 values. Their Cargo.toml license expressions and LICENSE/NOTICE files are extracted as unreviewed evidence. Win32Metadata is downloaded by verified tag commit SHA. The API symbol index identifies each archive separately by source ID and version.
+
+The archive SHA-256 values will be re-confirmed in the acquisition inventory after the trusted-main workflow completes. No archive is claimed acquired yet.

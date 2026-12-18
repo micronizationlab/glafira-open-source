@@ -4,14 +4,54 @@
   "purpose": "Narrow source acquisition set for Windows capability gap analysis against the existing Tauri 2 / windows-sys / DPAPI / Job Objects / rfd implementation. Only the two selected metadata/binding repositories are acquired; Windows App SDK and sample repositories are deferred unless a concrete uncovered API requires them.",
   "sources": [
     {
+      "source_id": "windows-sys-0.52.0",
+      "source_type": "crates_io",
       "repository": "microsoft/windows-rs",
-      "category": "rust-windows-api-bindings",
-      "reason": "Official Rust projections and focused Windows API crates."
+      "crate": "windows-sys",
+      "version": "0.52.0",
+      "archive_url": "https://static.crates.io/crates/windows-sys/windows-sys-0.52.0.crate",
+      "archive_sha256": "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d",
+      "reason": "Exact Cargo.lock archive checksum; Windows-target consumer: ring 0.17.14."
     },
     {
+      "source_id": "windows-sys-0.59.0",
+      "source_type": "crates_io",
+      "repository": "microsoft/windows-rs",
+      "crate": "windows-sys",
+      "version": "0.59.0",
+      "archive_url": "https://static.crates.io/crates/windows-sys/windows-sys-0.59.0.crate",
+      "archive_sha256": "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b",
+      "reason": "Exact Cargo.lock archive checksum; Windows-target consumer: rfd 0.15.4."
+    },
+    {
+      "source_id": "windows-sys-0.61.2",
+      "source_type": "crates_io",
+      "repository": "microsoft/windows-rs",
+      "crate": "windows-sys",
+      "version": "0.61.2",
+      "archive_url": "https://static.crates.io/crates/windows-sys/windows-sys-0.61.2.crate",
+      "archive_sha256": "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc",
+      "reason": "Exact Cargo.lock archive checksum; Windows-target consumer: GLAFIRA Mother Desktop and Windows-target dependencies."
+    },
+    {
+      "source_id": "windows-sys-0.101.0",
+      "source_type": "crates_io",
+      "repository": "microsoft/windows-rs",
+      "crate": "windows-sys",
+      "version": "0.101.0",
+      "archive_url": "https://static.crates.io/crates/windows-sys/windows-sys-0.101.0.crate",
+      "archive_sha256": "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c",
+      "reason": "Exact Cargo.lock archive checksum; Windows-target consumer: dirs-sys 0.5.0."
+    },
+    {
+      "source_id": "win32metadata-v71.0.52-preview",
+      "source_type": "github",
       "repository": "microsoft/win32metadata",
       "category": "win32-api-metadata",
-      "reason": "Win32 metadata generation and API source reference."
+      "version": "v71.0.52-preview",
+      "ref": "v71.0.52-preview",
+      "commit_sha": "91b85c95305645db8495f88c016dde0a1f324aab",
+      "reason": "Exact release tag and commit for the Win32 API metadata reference."
     }
   ],
   "deferred_sources": [
