@@ -636,9 +636,18 @@ class SharedReadApiTests(unittest.TestCase):
         )
         other_device_id = claim["device_id"]
         self.store.approve_device(other_device_id, self.owner_token)
+        other_proof = self.client.post(
+            f"/devices/{other_device_id}/grant-step-up",
+            json={
+                "action": "device.shared_read",
+                "password": "a sufficiently long owner password",
+            },
+            headers={"Authorization": f"Bearer {self.owner_token}"},
+        )
+        self.assertEqual(other_proof.status_code, 200, other_proof.text)
         grant = self.client.post(
             f"/devices/{other_device_id}/projects-read",
-            json={"enabled": True},
+            json={"enabled": True, "proof": other_proof.json()["proof"]},
             headers={"Authorization": f"Bearer {self.owner_token}"},
         )
         self.assertEqual(grant.status_code, 200, grant.text)
