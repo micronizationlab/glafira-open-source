@@ -40,6 +40,8 @@ jobs:
       - name: Download exact source snapshots and extract license/build metadata
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
         run: |
           python scripts/fetch_portfolio_source_catalog.py \
             --catalog experiments/portfolio-source-catalog/catalog.json \
