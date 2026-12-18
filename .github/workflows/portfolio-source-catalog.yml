@@ -59,6 +59,15 @@ jobs:
           print("validated exactly four immutable selected source archives")
           PY
 
+  guard-non-main-push:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip acquisition outside trusted main
+        run: echo "Non-main push/dispatch; source acquisition intentionally skipped."
+
   acquire:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     name: acquire-four-selected-pinned-source-snapshots
