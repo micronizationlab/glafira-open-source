@@ -1,9 +1,9 @@
 {
   "schema_version": "1.3.0",
   "task_id": "windows-native-source-catalog-1132",
-  "title": "Acquire Windows-native API and desktop integration source candidates",
+  "title": "Acquire and index Windows-native API and desktop integration source candidates",
   "module": "windows-native-discovery",
-  "goal": "Acquire exact, bounded source snapshots and provenance for official Windows API bindings, Win32 metadata tooling and Windows App SDK references relevant to the Tauri/Rust Desktop host. Source-only; do not build, install, execute or integrate any candidate.",
+  "goal": "Acquire exact, bounded source snapshots and provenance for official Windows API bindings, Win32 metadata tooling and Windows App SDK references relevant to the Tauri/Rust Desktop host. Scan source archives ephemerally for bounded API symbol/path evidence; publish only inventory, selected metadata and a symbol/path index. Source-only; do not build, install, execute or integrate any candidate.",
   "inputs": [
     "docs/dependencies/GLUE_PACK_MVP.md",
     "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md",
@@ -12,7 +12,8 @@
   "outputs": [
     "Pinned source acquisition inventory for six Windows-native repositories with exact commit SHAs, archive sizes/digests and license metadata.",
     "Bounded source acquisition script and regression tests.",
-    "Evidence document comparing candidate families and preserving the no-runtime-adoption boundary."
+    "Evidence document comparing candidate families and preserving the no-runtime-adoption boundary.",
+    "Bounded Windows API capability symbol/path index generated from source archives on the ephemeral runner; no source excerpts or archive bytes are published."
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
@@ -27,18 +28,21 @@
     "Resolve the default branch and exact commit SHA for all six public repositories.",
     "Download bounded codeload archives and record byte size and SHA-256; validate the complete gzip stream through EOF.",
     "Extract bounded root/first-level LICENSE and NOTICE files plus selected build manifests; record GitHub SPDX metadata without treating it as approval.",
-    "Publish inventory metadata only; source archive bytes remain ephemeral until exact license terms and intended redistribution are reviewed and recorded.",
+    "Keep full source archive bytes only on the ephemeral runner until the job ends; publish no source archives or source-code excerpts. Publish inventory, selected metadata and a bounded API symbol/path index only.",
     "Manual acquisition requires GLAFIRA_APPROVED_HTTPS_PROXY and fails closed without it; pull-request CI runs local tests only.",
     "Authenticated GitHub API requests attach GITHUB_TOKEN only to api.github.com and reject cross-origin redirects.",
-    "Archive metadata scanning enforces compressed-size, member-count, decompressed-byte and metadata-file limits; unsafe POSIX and Windows paths are rejected.",
+    "Archive scanning enforces a 2 GiB compressed-size cap, 100,000-member cap, 4 GiB decompressed-byte cap, bounded source scan (10,000 files, 4 MiB per file, 256 MiB per repository) and metadata-file limits; unsafe POSIX and Windows paths are rejected.",
     "No source is compiled, installed, executed or added to a GLAFIRA runtime dependency.",
     "No Tauri Builder, Windows capability, permission, Mother Core authority, Bridge, identity/session, database or user-data path is changed.",
     "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled.",
-    "Publish extracted LICENSE/NOTICE and build/lock metadata as a metadata-only artifact; do not publish full source archives.",
+    "Publish extracted LICENSE/NOTICE and build/lock metadata plus the API symbol/path index as a metadata-only artifact; do not publish full source archives or source-code excerpts.",
     "Record metadata candidate counts and truncation flags; extract up to 200 license files and 400 manifest/readme files per repository.",
     "Trigger the trusted acquisition after a merged same-repository PR closes against main using pull_request_target; checkout github.event.pull_request.merge_commit_sha (or github.sha for push/manual dispatch), never a moving branch reference.",
     "Keep pull_request_target acquisition guarded by merged == true, base.ref == main and head.repo.full_name == github.repository; unmerged and fork PRs must not acquire sources.",
-    "Unit tests assert the trusted post-merge event guard and trusted main checkout."
+    "Unit tests assert the trusted post-merge event guard and trusted main checkout.",
+    "Scan source files for Windows capability symbols covering DPAPI, Credential Manager, CNG, Job Objects, notifications, autostart, window state, file pickers, WebView2, service management, BLE/USB, TLS/certificates and COM/WinRT.",
+    "The source API index records repository commit SHA, archive SHA-256, bounded scan counts/truncation flags, matched symbol names and source paths; it never records source-code excerpts.",
+    "The workflow verifies and publishes source-api-index.json and source-api-index.md while excluding the sources/ directory from uploaded artifacts."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
@@ -86,7 +90,9 @@
       "The existing Tauri official/community plugin catalogs cover plugin repositories, not Microsoft's Windows SDK projection and Win32 metadata sources.",
       "Reviewed acquisition tooling: urllib in this workflow does not provide TLS-to-proxy support; the approved proxy secret must contain an owner-approved HTTP CONNECT endpoint without embedded credentials.",
       "Rebased post-merge acquisition trigger on the current main after PR #1215; the acquire job must run only for successful main push/manual dispatch or a merged same-repository pull_request_target event, with checkout pinned to main.",
-      "The first post-merge push run after PR #1181 completed with zero jobs; reviewed the trigger and pinned the acquisition checkout to the immutable PR merge SHA (or github.sha for trusted main push/manual dispatch) so the exact triggering revision is acquired."
+      "The first post-merge push run after PR #1181 completed with zero jobs; reviewed the trigger and pinned the acquisition checkout to the immutable PR merge SHA (or github.sha for trusted main push/manual dispatch) so the exact triggering revision is acquired.",
+      "The two largest upstream repository metadata sizes (windows-rs and win32metadata) exceed the original 512 MiB decompressed scan cap; raise the streaming cap to 4 GiB and member cap to 100,000 while retaining per-file and total source-scan bounds.",
+      "A source archive remains on the ephemeral runner after successful metadata extraction and is removed with runner cleanup; the original workflow published only metadata. A bounded symbol/path index is required so Windows API capability analysis survives the runner without redistributing unreviewed source bytes."
     ],
     "platform_api_review": [
       "Windows App SDK is a native Windows desktop API family; this task only snapshots its source and samples for later compatibility comparison.",
@@ -190,8 +196,8 @@
     "decision": "no_new_code",
     "selected_component": "none — Windows-native source discovery only",
     "integration_boundary": "experiments/windows-native-source-catalog only; no runtime dependency, native command, permission or capability is added.",
-    "rationale": "Extend discovery beyond Tauri plugin lists to Microsoft's Windows API projections, metadata and feature samples so later integration decisions are based on pinned source evidence.",
-    "reviewed_at": "2026-12-18T10:20:00Z",
+    "rationale": "Extend discovery beyond Tauri plugin lists to Microsoft's Windows API projections, metadata and feature samples. Keep full archives ephemeral, but publish a bounded symbol/path index so later function-coverage and integration decisions are based on exact source revisions without exposing source archives or code excerpts.",
+    "reviewed_at": "2026-12-18T10:52:00Z",
     "reviewed_before_implementation": true
   }
 }
