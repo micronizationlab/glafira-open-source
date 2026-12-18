@@ -1,0 +1,163 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-r2-device-grants-step-up-025",
+  "title": "Enforce Owner Step-up end-to-end for R2 Device grants",
+  "module": "identity-and-device-permissions",
+  "goal": "Complete the R2 Owner Step-up boundary end-to-end: Core Lite issues a short-lived proof bound to one Device grant action and the active Owner session; grant mutations consume it once; the Windows Desktop UI asks for the Owner password before changing either R2 grant. Preserve the owner's explicit decision that owner.model.generate remains under active Owner-session authentication without mandatory Step-up. Keep existing device-revoke proof semantics unchanged. Ensure v24 encrypted backups migrate only in an isolated staged restore copy to the current v25 schema.",
+  "inputs": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-desktop/src/DeviceManagement.tsx",
+    "apps/mother-desktop/src-tauri/src/main.rs"
+  ],
+  "outputs": [
+    "Core Lite API and store enforcement for the two R2 Device grant actions, with one-use 60-second Owner proofs bound to Device, action, session and policy revision.",
+    "Windows Desktop password-confirmation flow for both R2 Device grant toggles; no permission mutation is sent without a valid Owner Step-up proof.",
+    "Backward-compatible restore drill and staged restore for v24 encrypted backups, migrating only the isolated restored copy to current schema v25.",
+    "Focused Core and Desktop regression tests plus a concise evidence record."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-r2-device-grants-step-up-025.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-core/tests/test_backup_update.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_identity_e2e.py",
+    "apps/mother-core/tests/test_operation_api.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/tests/test_read_api.py",
+    "apps/mother-core/tests/test_tasks.py",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/src/DeviceManagement.tsx",
+    "apps/mother-desktop/src/device-management.ts",
+    "apps/mother-desktop/tests/device-management.test.ts",
+    "docs/evidence/041-r2-device-grants-step-up-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "Only the R2 Device grant mutations are protected by mandatory Step-up: device.operations_write and device.shared_read, mapped to the existing GLAFIRA grant scopes.",
+    "owner.model.generate remains R0 and requires only the existing active Owner-session authentication; no Step-up challenge, password prompt or proof is added to model generation.",
+    "A proof is issued only after fresh Owner password verification and an active Owner session; it is bound to the exact Device ID, action, Owner-session token hash and policy revision.",
+    "Proof lifetime is at most 60 seconds, proof is single-use, and proof consumption is atomic with the grant mutation.",
+    "Missing, wrong-action, wrong-Device, wrong-session, stale-policy, expired, replayed or invalid proofs fail closed without changing the grant or writing a successful mutation event.",
+    "Existing device.revoke proof table, endpoint, 60-second lifetime and semantics remain unchanged.",
+    "The Desktop Tauri command obtains the proof first, validates the returned action and expiry, then sends the proof with the exact grant mutation; password and proof request buffers use Zeroizing.",
+    "The Desktop UI prompts for the Owner password when either R2 permission toggle is changed, clears the password state after submission/cancel, and does not optimistically update the displayed grant state.",
+    "The two Desktop grant paths and the grant-step-up path are allowlisted explicitly; arbitrary Device IDs and route suffixes remain rejected.",
+    "Schema migration v24→v25 creates the Device grant proof store idempotently and preserves all existing records.",
+    "Restore drill and staged restore accept only the current schema or its immediately previous supported schema; a v24 backup is migrated only after decryption into a temporary/staged database copy.",
+    "The authenticated backup archive and active Core Lite database remain byte-for-byte unchanged by restore-drill migration; staged restore verifies current-schema invariants after migration and before activation.",
+    "Migration or verification failure deletes the incomplete staged generation and does not activate it.",
+    "Tests cover both grant actions, wrong password, proof binding, expiry, replay, policy revision, no mutation on failure, Desktop scope/action mapping and v24 backup restore compatibility.",
+    "No change is made to production server authority, PostgreSQL, Bridge transport, offline client authority, RRS, voice, 047 or subproject runtime blocks.",
+    "The 60-second proof lifetime is enforced by both UTC expiry and a monotonic creation/expiry interval; proofs fail closed if the monotonic clock appears to have reset after reboot."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-r2-device-grants-step-up-025.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-core/tests/test_backup_update.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_identity_e2e.py",
+    "apps/mother-core/tests/test_operation_api.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/tests/test_read_api.py",
+    "apps/mother-core/tests/test_tasks.py",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/src/DeviceManagement.tsx",
+    "apps/mother-desktop/src/device-management.ts",
+    "apps/mother-desktop/tests/device-management.test.ts",
+    "docs/evidence/041-r2-device-grants-step-up-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/server/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Owner decision: owner.model.generate stays under active Owner-session authentication without mandatory Step-up.",
+    "Owner decision: Step-up is mandatory for the two R2 Device grant changes."
+  ],
+  "spec_refs": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/evidence/glafira-block-plugin-linkage-coverage-v0.1.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "python -m unittest discover -s apps/mother-core/tests -v",
+    "npm test --prefix apps/mother-desktop",
+    "npm run typecheck --prefix apps/mother-desktop",
+    "cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-r2-device-grants-step-up-019-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "GLUE_PACK_MVP records the R2 boundary as Owner Step-up for the two Device grant mutations; owner.model.generate is explicitly excluded and remains R0.",
+      "Core Lite already has a one-use Owner action proof pattern for device.revoke. Reuse the existing Owner-session validation, password verification, proof generation, constant-time token hashing, expiry and atomic consumption semantics; keep revoke storage and endpoint unchanged.",
+      "The current Windows Desktop DeviceManagementScreen directly invokes owner_set_device_scope without a password, while the Core grant mutation is being hardened to require a proof. The existing Desktop revoke form already provides a bounded Owner password prompt and the Tauri command already uses Zeroizing; adapt that pattern for both R2 grant toggles.",
+      "The existing Desktop route helper allowlists only approve/revoke/revoke-proof even though grant routes use operations-write and projects-read; add only these exact suffixes plus grant-step-up.",
+      "The schema change adds a v25 Device grant proof table. Current backup_update rejects any manifest or restored snapshot whose schema_version differs from current, so verified v24 backups would fail restore drill and staged restore unless the isolated restored copy is migrated before invariant checks.",
+      "Database.initialize already implements the ordered v24→v25 migration. Reuse it only on the temporary restore-drill copy or staged generation; never mutate the authenticated archive or active Core database.",
+      "R2 proof lifetime uses a persisted monotonic interval in addition to UTC expiry. A monotonic value earlier than the recorded creation value is treated as a clock-epoch reset and rejects the proof, so reboot cannot extend a proof."
+    ],
+    "platform_api_review": [
+      "FastAPI owner routes validate the active Owner session and execute store operations on bounded executors.",
+      "Tauri Rust commands call Core through owner_device_admin_request; password/proof buffers use zeroization and renderer state is cleared after submission/cancel.",
+      "SQLite migration runs through Database.initialize on an isolated restored database copy."
+    ],
+    "approved_dependency_review": [
+      "No new runtime dependency or external service is required.",
+      "No production server authority, PostgreSQL or offline authority decision is made."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing GLAFIRA Owner action-proof and Desktop password-confirmation pattern",
+        "upstream": "internal:apps/mother-core/src/glafira_core/identity.py",
+        "version": "current-main",
+        "evidence": "The Core device.revoke proof flow and Windows Desktop revoke form provide the first-party Owner-session, password confirmation, one-use action proof and Zeroizing request pattern reused for the two R2 grant actions. This is an internal implementation selected for adaptation, not a third-party component.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "First-party GLAFIRA source; no third-party license or dependency.",
+        "maintenance_security": "Maintained in the GLAFIRA repository with bounded proof/session primitives and regression tests.",
+        "platform_compatibility": "Core Lite FastAPI/SQLite and authenticated Windows Tauri Desktop client.",
+        "resource_impact": "No additional runtime dependency or service; one bounded SQLite proof record and one additional API request per grant change.",
+        "architecture_data_boundary_fit": "Owner-only and action-bound; no new authority, Bridge or offline permission path.",
+        "integration_effort": "Adapt existing revoke proof semantics for the two R2 grant actions and reuse the Desktop password prompt.",
+        "migration_exit": "Remove the grant-specific proof table/route if the R2 Step-up contract changes; preserve existing revoke behavior."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing Core Owner action proof flow, existing Desktop revoke password prompt/Zeroizing pattern and existing ordered SQLite schema migration.",
+    "integration_boundary": "Core Lite Owner session and SQLite authority plus the authenticated Windows Desktop client; no Bridge or Android authority changes.",
+    "rationale": "This is one end-to-end security contract. Backend-only enforcement would leave the current Desktop toggles unusable (403), while a separate dependent UI PR would violate the one-task/one-PR rule. The same task must ship proof issuance, atomic consumption, the Desktop confirmation flow and backup migration compatibility.",
+    "reviewed_at": "2026-12-18T11:59:30Z"
+  }
+}
