@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-android-tls-owner-inputs-1127",
+  "title": "Record missing Owner inputs for Android OkHttp Bridge TLS pinning",
+  "module": "glafira-041-evidence",
+  "goal": "Document the exact Owner-supplied hostname, SPKI pin, backup rotation and no-build validation inputs required before Android TLS implementation can proceed.",
+  "inputs": [
+    "Issue #1127",
+    "PR #911",
+    "docs/architecture/adr/drafts/GLF-BLK-020-tls-pinning.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeTlsPinning.kt"
+  ],
+  "outputs": [
+    "Android TLS Owner input gate"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-android-tls-owner-inputs-1127.json",
+    "docs/evidence/glf-041-android-tls-owner-inputs-1127.md"
+  ],
+  "acceptance_criteria": [
+    "Record OkHttp CertificatePinner as the already selected component.",
+    "Explain that OkHttp CertificatePinner uses SHA-256 SPKI pins in sha256/base64 form and distinguish it from the current leaf-certificate DER fingerprint implementation.",
+    "List the canonical production hostname, current pin, backup pin, overlap duration, recovery/revocation procedure, and no-build validation path as required Owner inputs.",
+    "Do not invent any hostname, pin, certificate, overlap or runtime fallback.",
+    "No Android source, dependency, Gradle, CI or build changes.",
+    "Keep OQ-041-012 open and 041 INCOMPLETE."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-android-tls-owner-inputs-1127.json",
+    "docs/evidence/glf-041-android-tls-owner-inputs-1127.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1127",
+    "Merged PR #911 evidence assessment"
+  ],
+  "spec_refs": [
+    "Issue #1127",
+    "PR #911",
+    "GLF-BLK-020"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-android-tls-owner-inputs-1127-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "PR #911 already documents current implementation; this task records the exact unresolved Owner inputs."
+    ],
+    "platform_api_review": [
+      "OkHttp CertificatePinner remains selected; no provider or platform API change."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Documentation-only Owner input gate.",
+    "rationale": "Prevent guessed hostname or pin values and avoid Android build/runtime changes before validation inputs are approved.",
+    "reviewed_at": "2026-12-18T00:00:00Z",
+    "reviewed_before_implementation": true
+  }
+}
