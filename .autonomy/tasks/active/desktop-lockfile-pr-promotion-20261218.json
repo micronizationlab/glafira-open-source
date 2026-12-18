@@ -16,7 +16,8 @@
     "Exact PR head/branch/SHA and artifact digest validation",
     "Validated Cargo.lock and package-lock.json promotion to the matching PR branch only",
     "Idempotent no-diff exit and audit-friendly commit",
-    "Current official Tauri Rust plugin source catalog and regression tests match the exact production manifest, including the approved notification plugin 2.8.1."
+    "Current official Tauri Rust plugin source catalog and regression tests match the exact production manifest, including the approved notification plugin 2.8.1.",
+    "Regression coverage for the workflow_run pull_requests payload shape: validate the source repository by repository ID because the nested head.repo object omits full_name."
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/desktop-lockfile-pr-promotion-20261218.json",
@@ -38,7 +39,8 @@
     "Workflow is idempotent, serializes per PR, uses least-privilege permissions and pinned third-party actions; no secrets beyond github.token are used.",
     "Task contract is committed before workflow implementation and only the two required paths are changed.",
     "The reuse assessment records the existing GLUE_PACK_MVP.md §9.1 capability search and reuses its read-only validation / separate writer boundary.",
-    "The isolated Cargo source catalog and its tests match the exact four direct production Tauri Rust plugin dependencies (updater, store, window-state and notification); no additional production capability or plugin permission is granted."
+    "The isolated Cargo source catalog and its tests match the exact four direct production Tauri Rust plugin dependencies (updater, store, window-state and notification); no additional production capability or plugin permission is granted.",
+    "The workflow_run pull_requests[0].head.repo identity is validated by comparing its numeric id with workflow_run.head_repository.id; do not read a nonexistent nested head.repo.full_name field. The top-level head_repository.full_name must still equal github.repository."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/desktop-lockfile-pr-promotion-20261218.json",
@@ -88,7 +90,8 @@
       "Current PR Gate produces GLAFIRA-Desktop-Dependency-Lock-Baseline artifacts, but component PRs do not commit generated lockfiles.",
       "Inspected docs/dependencies/GLUE_PACK_MVP.md §9.1: GitHub Actions native job outputs, event contexts and per-job permissions already document a read-only validation job and a separate writer for lockfile promotion. This workflow reuses that capability and keeps the writer isolated.",
       "The already-merged official notification plugin 2.8.1 was present in the production Cargo manifest and native Builder but absent from the isolated source catalog and exact-set tests. This PR updates only the catalog and regression expectations so the generated Cargo lockfile includes the complete current approved plugin set.",
-      "The new workflow uses GitHub's built-in workflow_run event to promote exact-head desktop lockfile artifacts; document this platform dependency in GLUE_PACK_MVP during preflight."
+      "The new workflow uses GitHub's built-in workflow_run event to promote exact-head desktop lockfile artifacts; document this platform dependency in GLUE_PACK_MVP during preflight.",
+      "Observed the actual GitHub workflow_run payload: pull_requests[0].head.repo contains id, name and url but omits full_name. The current validator incorrectly reads .head.repo.full_name and fails every promotion. The trusted run also exposes top-level head_repository.id/full_name; compare nested repo.id with top-level repository.id and keep the existing full-name check on the top-level run."
     ],
     "platform_api_review": [
       "workflow_run executes from the default branch and can be granted narrowly scoped contents:write; PR code must not be checked out or executed in the privileged job.",
@@ -119,7 +122,7 @@
     "selected_component": "GitHub Actions exact-head lockfile promotion workflow",
     "integration_boundary": "Trusted automation validates the exact tested merge tree and promotes only the two generated lockfiles to the matching same-repository PR branch using a scoped repository token that triggers mandatory checks; it does not merge PRs or write main.",
     "rationale": "Closes the exact dependency graph gap without allowing untrusted PR code to access write credentials. A scoped PAT/App token is required because GITHUB_TOKEN pushes suppress follow-up PR workflows; manifest and base/head checks prevent promoting a lockfile resolved from a different tree.",
-    "reviewed_at": "2026-12-18T20:07:00Z",
+    "reviewed_at": "2026-12-18T21:08:00Z",
     "reviewed_before_implementation": true
   }
 }
