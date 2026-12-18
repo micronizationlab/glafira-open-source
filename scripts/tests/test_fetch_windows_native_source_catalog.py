@@ -10,6 +10,7 @@ from scripts.fetch_windows_native_source_catalog import (
     SameOriginRedirectHandler,
     build_opener,
     metadata_kind,
+    metadata_member_priority,
     safe_metadata_path,
     verify_gzip_integrity,
     validate_proxy_url,
@@ -22,6 +23,18 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         self.assertEqual(metadata_kind(PurePosixPath("NOTICE.txt")), "license")
         self.assertEqual(metadata_kind(PurePosixPath("Cargo.toml")), "manifest")
         self.assertEqual(metadata_kind(PurePosixPath("README.md")), "readme")
+
+    def test_root_and_first_level_manifests_precede_deep_vendored_licenses(self):
+        import tarfile
+        root_manifest = tarfile.TarInfo("repository/Cargo.lock")
+        first_level_manifest = tarfile.TarInfo("repository/packages/native/CMakeLists.txt")
+        deep_license = tarfile.TarInfo("repository/vendor/deep/component/LICENSE")
+        self.assertLess(metadata_member_priority(root_manifest), metadata_member_priority(deep_license))
+        self.assertLess(metadata_member_priority(first_level_manifest), metadata_member_priority(deep_license))
+
+    def test_windows_project_manifests_are_detected(self):
+        self.assertEqual(metadata_kind(PurePosixPath("src/Native.csproj")), "manifest")
+        self.assertEqual(metadata_kind(PurePosixPath("src/packages.lock.json")), "manifest")
 
     def test_paths_reject_posix_and_windows_traversal(self):
         self.assertEqual(safe_metadata_path("repo/LICENSE"), PurePosixPath("LICENSE"))
