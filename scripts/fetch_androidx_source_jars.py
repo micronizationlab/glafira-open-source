@@ -58,6 +58,10 @@ def build_opener() -> urllib.request.OpenerDirector:
     handlers: list[Any] = [SameOriginRedirectHandler()]
     if proxy:
         validate_proxy_url(proxy)
+        os.environ["HTTPS_PROXY"] = proxy
+        os.environ["https_proxy"] = proxy
+        os.environ["NO_PROXY"] = ""
+        os.environ["no_proxy"] = ""
         handlers.insert(0, urllib.request.ProxyHandler({"https": proxy}))
     return urllib.request.build_opener(*handlers)
 
@@ -81,15 +85,27 @@ def artifact_urls(group: str, artifact: str, version: str) -> tuple[str, str]:
 
 
 def safe_zip_path(name: str) -> PurePosixPath | None:
-    posix = PurePosixPath(name)
-    windows = PureWindowsPath(name)
-    parts = posix.parts
+    if not isinstance(name, str) or not name or "\\\\x00" in name:
+        return None
+    trimmed = name.rstrip("/")
+    raw_parts = trimmed.split("/")
+    posix = PurePosixPath(trimmed)
+    windows = PureWindowsPath(trimmed)
+    reserved = {"CON", "PRN", "AUX", "NUL"} | {
+        f"{prefix}{number}" for prefix in ("COM", "LPT") for number in range(1, 10)
+    }
     if (
-        not name or posix.is_absolute() or windows.drive or "\\" in name
-        or ".." in parts or ".." in windows.parts
+        not trimmed
+        or name.startswith(("/", "\\\\"))
+        or posix.is_absolute()
+        or windows.drive
+        or "\\\\" in name
+        or any(part in {"", ".", ".."} for part in raw_parts)
+        or any(":" in part or part.endswith((".", " ")) for part in raw_parts)
+        or any(part.split(".", 1)[0].upper() in reserved for part in raw_parts)
     ):
         return None
-    return posix
+    return PurePosixPath(*raw_parts)
 
 
 def pom_licenses(payload: bytes) -> list[dict[str, str]]:
@@ -105,19 +121,37 @@ def pom_licenses(payload: bytes) -> list[dict[str, str]]:
 
 def inspect_source_jar(path: Path, destination: Path | None = None) -> dict[str, Any]:
     candidates: list[zipfile.ZipInfo] = []
+    license_candidate_count = 0
+    oversized_license_count = 0
     entry_count = 0
     uncompressed = 0
     with zipfile.ZipFile(path) as archive:
         infos = archive.infolist()
         if len(infos) > MAX_ZIP_ENTRIES:
             raise ValueError("source JAR exceeds ZIP entry-count limit")
+        raw_names: set[str] = set()
+        normalized_paths: set[str] = set()
         for info in infos:
             entry_count += 1
             uncompressed += max(0, info.file_size)
             if uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
                 raise ValueError("source JAR exceeds uncompressed-size limit")
+            if info.filename in raw_names:
+                raise ValueError(f"source JAR contains duplicate ZIP entry: {info.filename}")
+            raw_names.add(info.filename)
             safe = safe_zip_path(info.filename)
-            if safe is None or info.is_dir() or info.file_size > MAX_METADATA_FILE_BYTES:
+            if safe is None:
+                raise ValueError(f"source JAR contains an unsafe ZIP path: {info.filename}")
+            normalized = unicodedata.normalize("NFKC", safe.as_posix()).casefold()
+            if normalized in normalized_paths:
+                raise ValueError(f"source JAR contains colliding normalized ZIP paths: {info.filename}")
+            normalized_paths.add(normalized)
+        corrupt = archive.testzip()
+        if corrupt is not None:
+            raise ValueError(f"source JAR CRC failure: {corrupt}")
+        for info in infos:
+            safe = safe_zip_path(info.filename)
+            if safe is None or info.is_dir():
                 continue
             upper = safe.name.upper()
             is_license = any(
@@ -125,8 +159,13 @@ def inspect_source_jar(path: Path, destination: Path | None = None) -> dict[str,
                 or upper.startswith(prefix + "_") or upper.startswith(prefix + "-")
                 for prefix in ("LICENSE", "LICENCE", "COPYING", "NOTICE", "PATENTS")
             )
-            if is_license:
-                candidates.append(info)
+            if not is_license:
+                continue
+            license_candidate_count += 1
+            if info.file_size > MAX_METADATA_FILE_BYTES:
+                oversized_license_count += 1
+                continue
+            candidates.append(info)
         candidates.sort(key=lambda info: (len(safe_zip_path(info.filename).parts), info.filename))
         selected = candidates[:MAX_LICENSE_FILES]
         licenses: list[str] = []
@@ -148,20 +187,19 @@ def inspect_source_jar(path: Path, destination: Path | None = None) -> dict[str,
                 target = destination.joinpath(*safe.parts)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(raw)
-        corrupt = archive.testzip()
-        if corrupt is not None:
-            raise ValueError(f"source JAR CRC failure: {corrupt}")
     return {
         "zip_entries": entry_count,
         "zip_uncompressed_bytes": uncompressed,
         "license_files": sorted(licenses),
         "license_file_digests": sorted(digests, key=lambda item: item["path"]),
-        "license_candidate_count": len(candidates),
+        "license_candidate_count": license_candidate_count,
+        "license_oversize_count": oversized_license_count,
         "license_file_limit": MAX_LICENSE_FILES,
-        "license_truncated": len(candidates) > MAX_LICENSE_FILES,
+        "license_truncated": (
+            license_candidate_count > MAX_LICENSE_FILES or oversized_license_count > 0
+        ),
         "metadata_file_count": len(licenses),
     }
-
 
 def download(url: str, destination: Path, limit: int) -> tuple[int, str]:
     parsed = urllib.parse.urlsplit(url)
@@ -188,10 +226,17 @@ def download(url: str, destination: Path, limit: int) -> tuple[int, str]:
     return total, digest.hexdigest()
 
 
+def coordinate_slug(group: str, artifact: str, version: str) -> str:
+    coordinate = f"{group}:{artifact}:{version}"
+    readable = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{group}_{artifact}_{version}").strip("_")
+    suffix = hashlib.sha256(coordinate.encode("utf-8")).hexdigest()[:12]
+    return f"{readable}-{suffix}"
+
+
 def acquire_one(item: dict[str, Any], output: Path) -> dict[str, Any]:
     group, artifact, version = validate_coordinate(item["group"], item["artifact"], item["version"])
     source_url, pom_url = artifact_urls(group, artifact, version)
-    slug = f"{group.replace('.', '_')}__{artifact}__{version}"
+    slug = coordinate_slug(group, artifact, version)
     source_path = output / "sources" / f"{slug}-sources.jar"
     pom_path = output / "poms" / f"{slug}.pom"
     source_size, source_sha = download(source_url, source_path, MAX_SOURCE_JAR_BYTES)
@@ -231,6 +276,9 @@ def main() -> int:
     coordinates = [(x["group"].lower(), x["artifact"].lower(), x["version"]) for x in items]
     if len(set(coordinates)) != len(coordinates):
         raise SystemExit("catalog contains duplicate Maven coordinates")
+    slugs = [coordinate_slug(*coordinate) for coordinate in coordinates]
+    if len(set(slugs)) != len(slugs):
+        raise SystemExit("catalog contains colliding source output slugs")
     args.output.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
     errors: list[str] = []
