@@ -1,0 +1,375 @@
+{
+  "schema_version": 1,
+  "purpose": "Source-only acquisition portfolio for all currently identified OSS candidates; no runtime selection or integration.",
+  "limits": {
+    "per_archive_bytes": 536870912,
+    "total_bytes": 8589934592,
+    "timeout_seconds": 900
+  },
+  "sources": [
+    {
+      "category": "ai-orchestration",
+      "repository": "langchain-ai/langgraph"
+    },
+    {
+      "category": "ai-orchestration",
+      "repository": "microsoft/semantic-kernel"
+    },
+    {
+      "category": "ai-orchestration",
+      "repository": "agno-agi/agno"
+    },
+    {
+      "category": "ai-orchestration",
+      "repository": "deepset-ai/haystack"
+    },
+    {
+      "category": "ai-orchestration",
+      "repository": "JetBrains/koog"
+    },
+    {
+      "category": "model-runtime",
+      "repository": "ollama/ollama"
+    },
+    {
+      "category": "model-runtime",
+      "repository": "ggml-org/llama.cpp"
+    },
+    {
+      "category": "model-runtime",
+      "repository": "vllm-project/vllm"
+    },
+    {
+      "category": "model-runtime",
+      "repository": "mudler/LocalAI"
+    },
+    {
+      "category": "model-runtime",
+      "repository": "BerriAI/litellm"
+    },
+    {
+      "category": "memory-rag",
+      "repository": "asg017/sqlite-vec"
+    },
+    {
+      "category": "memory-rag",
+      "repository": "lancedb/lancedb"
+    },
+    {
+      "category": "memory-rag",
+      "repository": "mem0ai/mem0"
+    },
+    {
+      "category": "memory-rag",
+      "repository": "qdrant/qdrant"
+    },
+    {
+      "category": "memory-rag",
+      "repository": "milvus-io/milvus"
+    },
+    {
+      "category": "memory-rag",
+      "repository": "pgvector/pgvector"
+    },
+    {
+      "category": "memory-rag",
+      "repository": "run-llama/llama_index"
+    },
+    {
+      "category": "memory-rag",
+      "repository": "infiniflow/ragflow"
+    },
+    {
+      "category": "workflow-messaging",
+      "repository": "temporalio/temporal"
+    },
+    {
+      "category": "workflow-messaging",
+      "repository": "n8n-io/n8n"
+    },
+    {
+      "category": "workflow-messaging",
+      "repository": "node-red/node-red"
+    },
+    {
+      "category": "workflow-messaging",
+      "repository": "nats-io/nats-server"
+    },
+    {
+      "category": "workflow-messaging",
+      "repository": "rabbitmq/rabbitmq-server"
+    },
+    {
+      "category": "integration-api",
+      "repository": "modelcontextprotocol/servers"
+    },
+    {
+      "category": "integration-api",
+      "repository": "jlowin/fastmcp"
+    },
+    {
+      "category": "integration-api",
+      "repository": "langgenius/dify"
+    },
+    {
+      "category": "integration-api",
+      "repository": "apache/apisix"
+    },
+    {
+      "category": "integration-api",
+      "repository": "envoyproxy/envoy"
+    },
+    {
+      "category": "identity-security",
+      "repository": "keycloak/keycloak"
+    },
+    {
+      "category": "identity-security",
+      "repository": "goauthentik/authentik"
+    },
+    {
+      "category": "identity-security",
+      "repository": "openbao/openbao"
+    },
+    {
+      "category": "identity-security",
+      "repository": "open-policy-agent/opa"
+    },
+    {
+      "category": "identity-security",
+      "repository": "casbin/casbin"
+    },
+    {
+      "category": "identity-security",
+      "repository": "FiloSottile/age"
+    },
+    {
+      "category": "identity-security",
+      "repository": "jedisct1/libsodium"
+    },
+    {
+      "category": "identity-security",
+      "repository": "bcgit/bc-java"
+    },
+    {
+      "category": "identity-security",
+      "repository": "tink-crypto/tink-java"
+    },
+    {
+      "category": "device-network",
+      "repository": "syncthing/syncthing"
+    },
+    {
+      "category": "device-network",
+      "repository": "libp2p/go-libp2p"
+    },
+    {
+      "category": "device-network",
+      "repository": "webrtc-mirror/webrtc"
+    },
+    {
+      "category": "device-network",
+      "repository": "juanfont/headscale"
+    },
+    {
+      "category": "device-network",
+      "repository": "matrix-org/synapse"
+    },
+    {
+      "category": "data-backup",
+      "repository": "sqlite/sqlite"
+    },
+    {
+      "category": "data-backup",
+      "repository": "postgres/postgres"
+    },
+    {
+      "category": "data-backup",
+      "repository": "restic/restic"
+    },
+    {
+      "category": "data-backup",
+      "repository": "kopia/kopia"
+    },
+    {
+      "category": "data-backup",
+      "repository": "borgbackup/borg"
+    },
+    {
+      "category": "data-backup",
+      "repository": "minio/minio"
+    },
+    {
+      "category": "client-ui",
+      "repository": "JetBrains/kotlin"
+    },
+    {
+      "category": "client-ui",
+      "repository": "JetBrains/compose-multiplatform"
+    },
+    {
+      "category": "client-ui",
+      "repository": "flutter/flutter"
+    },
+    {
+      "category": "client-ui",
+      "repository": "tauri-apps/tauri"
+    },
+    {
+      "category": "client-ui",
+      "repository": "patrykandpatrick/vico"
+    },
+    {
+      "category": "client-ui",
+      "repository": "imaNNeo/fl_chart"
+    },
+    {
+      "category": "client-ui",
+      "repository": "radix-ui/primitives"
+    },
+    {
+      "category": "client-ui",
+      "repository": "shadcn-ui/ui"
+    },
+    {
+      "category": "client-ui",
+      "repository": "tailwindlabs/tailwindcss"
+    },
+    {
+      "category": "client-ui",
+      "repository": "lucide-icons/lucide"
+    },
+    {
+      "category": "client-ui",
+      "repository": "tabler/tabler-icons"
+    },
+    {
+      "category": "client-ui",
+      "repository": "phosphor-icons/core"
+    },
+    {
+      "category": "client-ui",
+      "repository": "amzn/style-dictionary"
+    },
+    {
+      "category": "client-ui",
+      "repository": "rsms/inter"
+    },
+    {
+      "category": "client-ui",
+      "repository": "JetBrains/JetBrainsMono"
+    },
+    {
+      "category": "client-ui",
+      "repository": "recharts/recharts"
+    },
+    {
+      "category": "client-ui",
+      "repository": "chartjs/Chart.js"
+    },
+    {
+      "category": "client-ui",
+      "repository": "TanStack/table"
+    },
+    {
+      "category": "voice-multimodal",
+      "repository": "openai/whisper"
+    },
+    {
+      "category": "voice-multimodal",
+      "repository": "ggml-org/whisper.cpp"
+    },
+    {
+      "category": "voice-multimodal",
+      "repository": "alphacep/vosk-api"
+    },
+    {
+      "category": "voice-multimodal",
+      "repository": "OHF-Voice/piper1-gpl"
+    },
+    {
+      "category": "voice-multimodal",
+      "repository": "k2-fsa/sherpa-onnx"
+    },
+    {
+      "category": "observability-testing",
+      "repository": "open-telemetry/opentelemetry-collector"
+    },
+    {
+      "category": "observability-testing",
+      "repository": "prometheus/prometheus"
+    },
+    {
+      "category": "observability-testing",
+      "repository": "grafana/grafana"
+    },
+    {
+      "category": "observability-testing",
+      "repository": "grafana/loki"
+    },
+    {
+      "category": "observability-testing",
+      "repository": "grafana/k6"
+    },
+    {
+      "category": "observability-testing",
+      "repository": "testcontainers/testcontainers-java"
+    },
+    {
+      "category": "observability-testing",
+      "repository": "touchlab/Kermit"
+    },
+    {
+      "category": "deployment-lifecycle",
+      "repository": "moby/moby"
+    },
+    {
+      "category": "deployment-lifecycle",
+      "repository": "containers/podman"
+    },
+    {
+      "category": "deployment-lifecycle",
+      "repository": "ansible/ansible"
+    },
+    {
+      "category": "deployment-lifecycle",
+      "repository": "caddyserver/caddy"
+    },
+    {
+      "category": "deployment-lifecycle",
+      "repository": "sigstore/cosign"
+    },
+    {
+      "category": "deployment-lifecycle",
+      "repository": "renovatebot/renovate"
+    },
+    {
+      "category": "windows-native",
+      "repository": "microsoft/windows-rs"
+    },
+    {
+      "category": "windows-native",
+      "repository": "microsoft/win32metadata"
+    },
+    {
+      "category": "windows-native",
+      "repository": "microsoft/WindowsAppSDK"
+    },
+    {
+      "category": "windows-native",
+      "repository": "microsoft/WindowsAppSDK-Samples"
+    },
+    {
+      "category": "windows-native",
+      "repository": "microsoft/Windows-classic-samples"
+    },
+    {
+      "category": "windows-native",
+      "repository": "microsoft/CsWin32"
+    },
+    {
+      "category": "tauri-plugins",
+      "repository": "tauri-apps/plugins-workspace"
+    }
+  ]
+}
