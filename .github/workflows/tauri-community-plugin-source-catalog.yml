@@ -54,6 +54,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
           NO_PROXY: ""
           no_proxy: ""
         run: |
