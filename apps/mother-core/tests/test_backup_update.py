@@ -88,12 +88,19 @@ class BackupUpdateTests(unittest.TestCase):
         self.assertEqual(self.database.path.read_bytes(), before)
         self.assertFalse(list(self.data_dir.glob("glafira-restore-drill-*")))
 
-    def test_restore_generation_invalidates_unconsumed_owner_action_proofs(self) -> None:
+    def test_restore_generation_invalidates_all_unconsumed_owner_step_up_proofs(self) -> None:
         staged_database = self.root / "staged-proof-restore.sqlite3"
         shutil.copy2(self.database.path, staged_database)
         created_at = "2026-12-13T00:00:00.000Z"
         connection = sqlite3.connect(staged_database)
         try:
+            device_id = "device_0123456789abcdef"
+            connection.execute(
+                """INSERT INTO trusted_devices(
+                       device_id, device_name, public_key, key_fingerprint, status, created_at
+                   ) VALUES (?, 'Restore test Device', ?, ?, 'trusted', ?)""",
+                (device_id, "c" * 44, "d" * 64, created_at),
+            )
             connection.execute(
                 """INSERT INTO owner_action_proofs(
                        proof_hash, owner_session_token_hash, action, resource_id,
@@ -102,7 +109,20 @@ class BackupUpdateTests(unittest.TestCase):
                 (
                     "a" * 64,
                     "b" * 64,
-                    "android_0123456789",
+                    device_id,
+                    created_at,
+                    "2026-12-13T00:01:00.000Z",
+                ),
+            )
+            connection.execute(
+                """INSERT INTO device_grant_step_up_proofs(
+                       proof_hash, owner_session_token_hash, action, device_id,
+                       policy_revision, created_at, expires_at, consumed_at
+                   ) VALUES (?, ?, 'device.operations_write', ?, 1, ?, ?, NULL)""",
+                (
+                    "e" * 64,
+                    "f" * 64,
+                    device_id,
                     created_at,
                     "2026-12-13T00:01:00.000Z",
                 ),
@@ -119,6 +139,12 @@ class BackupUpdateTests(unittest.TestCase):
                 connection.execute("SELECT COUNT(*) FROM owner_action_proofs").fetchone()[0],
                 0,
             )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT COUNT(*) FROM device_grant_step_up_proofs"
+                ).fetchone()[0],
+                0,
+            )
         finally:
             connection.close()
 
@@ -133,6 +159,17 @@ class BackupUpdateTests(unittest.TestCase):
 
         with self.assertRaisesRegex(BackupUpdateError, "required_core_tables_missing"):
             verify_restored_database(missing_table)
+
+    def test_restore_verification_requires_device_grant_step_up_proof_table(self) -> None:
+        missing_table = self.root / "missing-device-grant-step-up-proofs.sqlite3"
+        shutil.copy2(self.database.path, missing_table)
+        with closing(sqlite3.connect(missing_table)) as connection:
+            with connection:
+                connection.execute("DROP TABLE device_grant_step_up_proofs")
+
+        with self.assertRaises(BackupUpdateError) as missing:
+            verify_restored_database(missing_table)
+        self.assertEqual(missing.exception.code, "required_core_tables_missing")
 
     def test_restore_verification_requires_consistent_bridge_change_feed(self) -> None:
         missing_table = self.root / "missing-change-feed.sqlite3"

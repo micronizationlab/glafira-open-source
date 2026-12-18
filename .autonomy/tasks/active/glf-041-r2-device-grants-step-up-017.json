@@ -3,7 +3,7 @@
   "task_id": "glf-041-r2-device-grants-step-up-017",
   "title": "Enforce Owner-approved R2 Step-up on Device grant changes",
   "module": "glafira-041-step-up",
-  "goal": "Implement a reusable, one-use, short-lived action-bound Owner proof for the two existing Device grant mutation actions and enforce it at their Core Lite transaction boundary. Preserve device.revoke behavior and the explicit R0 model-generation exception. R1/R3 remain fail-closed and are not simulated.",
+  "goal": "Implement the two Owner-approved R2 Device grant Step-up actions in Core Lite, including bounded preflight/admission isolation and proof lifecycle invalidation during restore. Preserve the existing device.revoke proof contract. R1/R3 remain fail-closed; owner.model.generate remains R0.",
   "inputs": [
     "docs/architecture/contracts/glf-041-step-up-action-matrix-v0.2.md",
     "docs/evidence/glf-041-residual-oq-od-assessment.md",
@@ -22,7 +22,17 @@
     "apps/mother-core/src/glafira_core/database.py",
     "apps/mother-core/src/glafira_core/identity.py",
     "apps/mother-core/src/glafira_core/identity_api.py",
-    "apps/mother-core/tests/test_identity_e2e.py"
+    "apps/mother-core/tests/test_identity_e2e.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_tasks.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_read_api.py",
+    "apps/mother-core/tests/test_operation_api.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-core/tests/test_backup_update.py"
   ],
   "acceptance_criteria": [
     "Use a closed action allowlist for the two existing Device grant mutations; never accept arbitrary action strings or unknown future grant scopes.",
@@ -33,14 +43,27 @@
     "POST /owner/v1/model/generate remains R0 and is not intercepted by Step-up.",
     "R1 and R3 actions remain fail-closed until independent Security Auditor authentication and independent second-factor support exist; no downgrade is allowed.",
     "No production authority, database selection, PostgreSQL, fencing, epoch or multi-instance claim.",
-    "Focused identity tests, full Core Lite tests, PR Gate and DCO pass on the exact PR head."
+    "Focused identity tests, full Core Lite tests, PR Gate and DCO pass on the exact PR head.",
+    "The grant-step-up endpoint is Owner-session preflighted before body buffering and its Argon2/proof issuance work does not share the Device-revocation executor.",
+    "Backup verification requires device_grant_step_up_proofs, and staged restore deletes all source-database Step-up proofs atomically with the existing owner_action_proofs invalidation.",
+    "Backup restore regression tests prove both proof tables are cleared and the new proof table is required by restored-database verification."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/glf-041-r2-device-grants-step-up-017.json",
     "apps/mother-core/src/glafira_core/database.py",
     "apps/mother-core/src/glafira_core/identity.py",
     "apps/mother-core/src/glafira_core/identity_api.py",
-    "apps/mother-core/tests/test_identity_e2e.py"
+    "apps/mother-core/tests/test_identity_e2e.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_tasks.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_read_api.py",
+    "apps/mother-core/tests/test_operation_api.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-core/tests/test_backup_update.py"
   ],
   "forbidden_paths": [
     "apps/mother-desktop/**",
