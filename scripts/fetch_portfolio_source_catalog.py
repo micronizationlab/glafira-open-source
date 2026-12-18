@@ -33,6 +33,12 @@ LICENSE_NAMES = {"LICENSE", "COPYING", "NOTICE", "COPYRIGHT", "PATENTS"}
 MAX_METADATA_FILE = 2 * 1024 * 1024
 MAX_METADATA_FILES_PER_REPO = 400
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
+SELECTED_REPOSITORIES = frozenset({
+    "tauri-apps/tauri",
+    "bytecodealliance/wasmtime",
+    "modelcontextprotocol/python-sdk",
+    "journeyapps/zxing-android-embedded",
+})
 
 
 class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -151,20 +157,88 @@ def is_metadata_file(relative: PurePosixPath) -> tuple[bool, str]:
     return False, ""
 
 
+def resolve_source_revision(
+    repository: str,
+    candidate: dict[str, Any],
+    repo_data: dict[str, Any],
+    token: str,
+) -> tuple[str | None, str, str, dict[str, Any]]:
+    """Resolve an immutable annotated or lightweight Git tag; branch refs are rejected."""
+    default_branch = repo_data.get("default_branch")
+    requested_ref = candidate.get("ref")
+    expected_sha = candidate.get("commit_sha")
+    if (
+        not isinstance(requested_ref, str)
+        or not requested_ref
+        or not re.fullmatch(r"[A-Za-z0-9._+-]+", requested_ref)
+        or not isinstance(expected_sha, str)
+        or not re.fullmatch(r"[0-9a-f]{40}", expected_sha)
+    ):
+        raise RuntimeError(f"{repository}: an exact tag name and immutable commit SHA are required")
+    encoded_ref = urllib.parse.quote(requested_ref, safe="")
+    tag_ref = request_json(
+        f"https://api.github.com/repos/{repository}/git/ref/tags/{encoded_ref}", token
+    )
+    if tag_ref.get("ref") != f"refs/tags/{requested_ref}":
+        raise RuntimeError(f"{repository}@{requested_ref}: GitHub did not return the exact tag ref")
+    target = tag_ref.get("object") or {}
+    for _ in range(4):
+        object_type = target.get("type")
+        object_sha = target.get("sha")
+        if object_type == "commit":
+            commit_sha = object_sha
+            break
+        if object_type != "tag" or not isinstance(object_sha, str):
+            raise RuntimeError(f"{repository}@{requested_ref}: tag does not resolve to a commit")
+        tag_object = request_json(
+            f"https://api.github.com/repos/{repository}/git/tags/{object_sha}", token
+        )
+        target = tag_object.get("object") or {}
+    else:
+        raise RuntimeError(f"{repository}@{requested_ref}: annotated tag nesting limit exceeded")
+    if not isinstance(commit_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
+        raise RuntimeError(f"{repository}@{requested_ref}: tag resolved to an invalid commit SHA")
+    if commit_sha != expected_sha:
+        raise RuntimeError(
+            f"{repository}@{requested_ref}: immutable SHA mismatch "
+            f"(expected {expected_sha}, received {commit_sha})"
+        )
+    commit_data = request_json(
+        f"https://api.github.com/repos/{repository}/commits/{commit_sha}", token
+    )
+    if commit_data.get("sha") != expected_sha:
+        raise RuntimeError(f"{repository}@{requested_ref}: commit metadata SHA mismatch")
+    return default_branch, requested_ref, commit_sha, commit_data
+
+
+def validate_selection_catalog(catalog: dict[str, Any]) -> list[dict[str, Any]]:
+    if catalog.get("selection_only") is not True:
+        raise ValueError("refusing to acquire a research catalogue; selection_only=true is required")
+    candidates = catalog.get("sources", [])
+    if not isinstance(candidates, list) or not candidates:
+        raise ValueError("selected acquisition manifest has no source repositories")
+    repositories = [item.get("repository") for item in candidates]
+    if len(repositories) != len(set(repositories)):
+        raise ValueError("selected acquisition manifest contains duplicate repositories")
+    if set(repositories) != SELECTED_REPOSITORIES or len(repositories) != len(SELECTED_REPOSITORIES):
+        raise ValueError("selected acquisition manifest differs from the four-repository allowlist")
+    if any(
+        not isinstance(item.get("ref"), str)
+        or not isinstance(item.get("commit_sha"), str)
+        or not re.fullmatch(r"[0-9a-f]{40}", item["commit_sha"])
+        for item in candidates
+    ):
+        raise ValueError("every selected source must pin an exact tag and 40-character commit SHA")
+    return candidates
+
 def download_repository(candidate: dict[str, str], output: Path, token: str) -> dict[str, Any]:
     repository = candidate["repository"]
     slug = repository.replace("/", "__")
     repo_data = request_json(f"https://api.github.com/repos/{repository}", token)
-    default_branch = repo_data.get("default_branch")
-    if not default_branch:
-        raise RuntimeError(f"{repository}: no default branch reported by GitHub")
-    encoded_branch = urllib.parse.quote(default_branch, safe="")
-    commit_data = request_json(
-        f"https://api.github.com/repos/{repository}/commits/{encoded_branch}", token
+    default_branch, requested_ref, commit_sha, commit_data = resolve_source_revision(
+        repository, candidate, repo_data, token
     )
-    commit_sha = commit_data.get("sha")
-    if not commit_sha or not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
-        raise RuntimeError(f"{repository}: invalid default-branch commit SHA")
+    expected_sha = candidate["commit_sha"]
 
     archive_url = f"https://codeload.github.com/{repository}/tar.gz/{commit_sha}"
     archive_path = output / "sources" / f"{slug}-{commit_sha[:12]}.tar.gz"
@@ -260,6 +334,8 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
         "html_url": repo_data.get("html_url"),
         "description": repo_data.get("description"),
         "default_branch": default_branch,
+        "requested_ref": requested_ref,
+        "expected_commit_sha": expected_sha,
         "commit_sha": commit_sha,
         "commit_url": commit_data.get("html_url"),
         "archived": bool(repo_data.get("archived")),
@@ -293,9 +369,10 @@ def main() -> int:
         raise SystemExit("GITHUB_TOKEN is required for read-only GitHub API access")
 
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
-    candidates = catalog.get("sources", [])
-    if not candidates:
-        raise SystemExit("catalog has no source repositories")
+    try:
+        candidates = validate_selection_catalog(catalog)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     args.output.mkdir(parents=True, exist_ok=True)
 
     results: list[dict[str, Any]] = []

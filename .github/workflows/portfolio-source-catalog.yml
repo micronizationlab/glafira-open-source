@@ -1,20 +1,18 @@
-name: Portfolio reusable-block source acquisition
+name: Selected OSS runtime source acquisition
 
 on:
   pull_request:
+    branches: [main]
     paths:
+      - ".autonomy/tasks/active/selected-oss-source-acquisition-1200.json"
       - "experiments/portfolio-source-catalog/**"
       - "scripts/fetch_portfolio_source_catalog.py"
-      - ".github/workflows/portfolio-source-catalog.yml"
-  pull_request_target:
-    types: [closed]
-    paths:
-      - "experiments/portfolio-source-catalog/**"
-      - "scripts/fetch_portfolio_source_catalog.py"
+      - "scripts/tests/test_fetch_portfolio_source_catalog.py"
       - ".github/workflows/portfolio-source-catalog.yml"
   push:
     branches: [main]
     paths:
+      - ".autonomy/tasks/active/selected-oss-source-acquisition-1200.json"
       - "experiments/portfolio-source-catalog/**"
       - "scripts/fetch_portfolio_source_catalog.py"
       - ".github/workflows/portfolio-source-catalog.yml"
@@ -24,75 +22,82 @@ permissions:
   contents: read
 
 concurrency:
-  group: portfolio-source-catalog-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: portfolio-source-catalog-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   validate-catalog:
-    if: github.event_name != 'pull_request_target'
+    if: github.event_name == 'pull_request'
     name: validate-catalog-tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
     steps:
-      - name: Checkout catalog
+      - name: Checkout PR source for tests only
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - name: Install Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
       - name: Run source catalog regression tests
-        run: python -m unittest scripts.tests.test_fetch_portfolio_source_catalog
+        run: |
+          python -m unittest scripts.tests.test_fetch_portfolio_source_catalog
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("experiments/portfolio-source-catalog/acquisition-selection.json").read_text())
+          expected = {
+              "tauri-apps/tauri",
+              "bytecodealliance/wasmtime",
+              "modelcontextprotocol/python-sdk",
+              "journeyapps/zxing-android-embedded",
+          }
+          actual = {item["repository"] for item in data["sources"]}
+          assert data.get("selection_only") is True
+          assert actual == expected, f"unexpected selected source set: {actual}"
+          assert len(data["sources"]) == 4
+          assert all(item.get("ref") and len(item.get("commit_sha", "")) == 40 for item in data["sources"])
+          print("validated exactly four immutable selected source archives")
+          PY
 
   acquire:
     if: >-
-      always() &&
-      (
-        (needs.validate-catalog.result == 'success' &&
-          (github.event_name == 'workflow_dispatch' || github.event_name == 'push'))
-        ||
-        (github.event_name == 'pull_request_target' &&
-          github.event.pull_request.merged == true &&
-          github.event.pull_request.base.ref == 'main' &&
-          github.event.pull_request.head.repo.full_name == github.repository)
-      )
-    needs: validate-catalog
-    name: acquire-pinned-source-snapshots
-    runs-on: ubuntu-24.04
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    name: acquire-four-selected-pinned-source-snapshots
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
       contents: read
     steps:
-      - name: Checkout trusted main
+      - name: Checkout trusted main only
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: refs/heads/main
-
       - name: Install Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
-
-      - name: Download exact source snapshots and extract license/build metadata
+      - name: Download only four exact selected source snapshots and extract license/build metadata
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          NO_PROXY: ""
+          no_proxy: ""
         run: |
           python scripts/fetch_portfolio_source_catalog.py \
-            --catalog experiments/portfolio-source-catalog/catalog.json \
+            --catalog experiments/portfolio-source-catalog/acquisition-selection.json \
             --output "$RUNNER_TEMP/portfolio-source-catalog" \
             --workers 4
-
-      # Third-party source archives remain in the ephemeral runner. Do not
-      # bundle or redistribute them until exact license terms and intended use
-      # have been reviewed and recorded for each pinned revision.
-      - name: Publish inventory for audit
+      - name: Verify selected-source inventory
+        run: |
+          test -s "$RUNNER_TEMP/portfolio-source-catalog/inventory.json"
+          test -d "$RUNNER_TEMP/portfolio-source-catalog/metadata"
+      - name: Publish selected-source inventory and metadata only
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: GLAFIRA-Portfolio-Reusable-Block-Inventory
+          name: GLAFIRA-Selected-OSS-Source-Inventory
           path: |
             ${{ runner.temp }}/portfolio-source-catalog/inventory.json
             ${{ runner.temp }}/portfolio-source-catalog/metadata/

@@ -115,3 +115,28 @@ A PR run exposed that the source-acquisition job was being scheduled on `pull_re
 ## Trusted post-merge trigger
 
 The workflow now acquires after a merged same-repository PR targeting main via `pull_request_target: closed`. The acquisition job checks merged status, base branch and same-repository head, then explicitly checks out `refs/heads/main`. PR-head code is never executed with the approved proxy secret. Pull requests run only local tests.
+
+## Selected-only acquisition decision — 2026-12-18
+
+The 54-entry and 111-entry catalogues are retained as research inventories. They are not source-acquisition inputs. The active GitHub archive selection contains exactly four pinned repositories because each corresponds to a current runtime dependency:
+
+| Repository | Exact tag | Immutable commit | GLAFIRA pin / use |
+|---|---|---|---|
+| `tauri-apps/tauri` | `tauri-v2.13.1` | `e8a798648533627cda58889c09ec970a47e56dc8` | Mother Desktop Tauri 2.13.1 |
+| `bytecodealliance/wasmtime` | `v51.0.1` | `af889753ac9218cb98eb0ed3ffd5e26ee8650c3e` | Rust plugin host Wasmtime 51.0.1 |
+| `modelcontextprotocol/python-sdk` | `v2.3.0` | `2118f14f8a19bc158d8a1cf90af58d85d187f849` | Isolated Python plugin host `mcp==2.3.0` |
+| `journeyapps/zxing-android-embedded` | `v4.3.0` | `961d6c696eb1f63c5d3e96a93fb9875c266dbb69` | Android QR pairing scanner 4.3.0 |
+
+GitHub metadata currently reports Apache-2.0 for Tauri, Wasmtime and ZXing, and MIT for the MCP Python SDK. These are discovery signals only; the exact tag LICENSE/NOTICE files and transitive manifests must still be inspected before any redistribution or additional source reuse.
+
+Already acquired and deliberately not re-downloaded: `tauri-apps/plugins-workspace` at commit `2f35a31883636d4522bb2e2f26d3389dd5cf0be4`, source-cache artifact `17146911666`.
+
+Separate narrow acquisitions: `microsoft/windows-rs` and `microsoft/win32metadata` only (PR #1217), plus 15 exact AndroidX Maven source JAR coordinates (PR #1177). These are not duplicated in the four-repository GitHub selection.
+
+All other candidates—including agent frameworks not yet selected for runtime, vector stores, Temporal, workflow/messaging servers, backup alternatives, voice engines, telemetry candidates, BLE/USB plugins and subproject-specific blocks—remain research-only. No archive is downloaded until an accepted GLAFIRA function gap identifies the exact source revision. This is a deliberate reduction from broad discovery, not a claim that the remaining candidates were fully audited.
+
+The legacy 111-repository `oss-source-portfolio` workflow was retired because it bypassed the approved proxy and uploaded full source archives. The active workflow requires `GLAFIRA_APPROVED_HTTPS_PROXY`, verifies tag-to-commit identity, downloads only the four selected revisions on the ephemeral runner, and publishes inventory plus bounded license/build metadata only. Full archives and source excerpts are not uploaded.
+
+## Selected archive status
+
+Selection is fixed in `experiments/portfolio-source-catalog/acquisition-selection.json`. Actual acquisition is pending the merged workflow change and its trusted post-merge run. Until that run succeeds, the four archives are **selected but not yet acquired**. No source archive is claimed as downloaded based solely on this selection record.
