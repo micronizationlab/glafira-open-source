@@ -16,11 +16,11 @@ Issue #1101 records the Owner's explicit acceptance of **Option A**:
 
 This closes the lost-old-key policy choice only. It does not implement planned rotation or prove production authority/persistence.
 
-## 2. Device grant inventory — source verified; classification pending Owner acceptance
+## 2. Device grant inventory — source verified; classification Owner-accepted
 
 Merged PR #1128 verified the current source allowlist and grant persistence:
 
-| Scope | Source meaning | Owner-managed grant | Proposed rotation classification |
+| Scope | Source meaning | Owner-managed grant | Owner-accepted planned-rotation classification |
 |---|---|---:|---|
 | `device:session:self` | Default self-session scope | No | BASELINE |
 | `device:operations:write` | Allows Device-originated operation submission; requires a live `device_operation_grants` row | Yes | CRITICAL — explicit Owner reapproval |
@@ -30,7 +30,7 @@ The optional-scope allowlist is closed; unknown/future scopes are rejected by th
 
 **Important distinction:** the classification of `device:operations:write` as CRITICAL and `device:projects:read` as NON-CRITICAL is a proposal in merged PR #1128, not an Owner-approved decision. Do not implement grant carry-forward until the Owner explicitly accepts or amends that mapping.
 
-Lost-key Option A is stricter: no grants transfer automatically to the new Device, including read-only grants. The proposed non-critical preservation applies only to planned same-identity rotation when both old-key and new-key proofs are available.
+Lost-key Option A is stricter: no grants transfer automatically to the new Device, including read-only grants. The accepted non-critical preservation rule applies only to planned same-identity rotation when both old-key and new-key proofs are available.
 
 ## 3. Android Bridge TLS — selected component, inputs still absent
 
@@ -60,7 +60,7 @@ Until these inputs are supplied, do not invent pins or hostnames, migrate the ru
 ## 5. Current disposition
 
 - Lost-old-key Owner policy choice: **RESOLVED — Option A**.
-- Device grant classification: **SOURCE INVENTORY VERIFIED; OWNER ACCEPTANCE PENDING**.
+- Device grant classification: **OWNER-ACCEPTED via PR #1155**.
 - Android TLS component: **SELECTED — OkHttp CertificatePinner**; exact trust inputs and source-only validation permission absent.
 - Core Lite Audit/Notification slices: implemented within their recorded local boundaries; production durability/delivery remains open.
 - GLAFIRA 041: **INCOMPLETE**.
