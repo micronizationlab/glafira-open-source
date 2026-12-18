@@ -1,23 +1,31 @@
 # Portfolio reusable-block source catalog
 
-This catalog snapshots the current reuse-first shortlist before deciding which components to adopt. It includes agent frameworks, MCP servers, vector stores, policy/security systems, backup/sync, voice engines, observability, UI components, workflow and messaging systems.
+This file is a **research inventory**, not an acquisition queue or an approved dependency list. The broad `catalog.json` is retained for traceability only. The only source-acquisition input is `acquisition-selection.json`, which currently pins exactly four source archives that correspond to dependencies already present in GLAFIRA manifests:
 
-## Acquisition
+- `tauri-apps/tauri` — tag `tauri-v2.13.1`, commit `e8a798648533627cda58889c09ec970a47e56dc8` (Desktop Tauri 2.13.1).
+- `bytecodealliance/wasmtime` — tag `v51.0.1`, commit `af889753ac9218cb98eb0ed3ffd5e26ee8650c3e` (Rust plugin host 51.0.1).
+- `modelcontextprotocol/python-sdk` — tag `v2.3.0`, commit `2118f14f8a19bc158d8a1cf90af58d85d187f849` (MCP Python SDK 2.3.0).
+- `journeyapps/zxing-android-embedded` — tag `v4.3.0`, commit `961d6c696eb1f63c5d3e96a93fb9875c266dbb69` (Android QR scanner 4.3.0).
+
+The acquisition script refuses research catalogues and refuses any source without an exact ref and immutable commit SHA. It verifies that the selected tag still resolves to the recorded SHA before downloading.
+
+## Already acquired separately
+
+The official Tauri v2 plugin workspace source cache was already acquired at commit `2f35a31883636d4522bb2e2f26d3389dd5cf0be4` in artifact `17146911666`. It is not downloaded again.
+
+Windows API references are selected separately as exactly `microsoft/windows-rs` and `microsoft/win32metadata` in PR #1217. AndroidX source JARs are selected separately as the 15 exact pinned AndroidX coordinates in PR #1177. These are not duplicated in the four-repository GitHub codeload selection.
+
+## Deferred candidates
+
+All remaining entries in the 54-repository and 111-repository catalogues remain research-only. No broad automatic archive download is permitted. Reopen a candidate only when a concrete current GLAFIRA function or an accepted block identifies an exact missing capability and the selected upstream revision.
+
+## Acquisition boundary
 
 The workflow:
-1. Queries each public GitHub repository's current default branch and latest commit SHA.
-2. Downloads the exact commit archive from GitHub codeload.
-3. Computes SHA-256 for every archive.
-4. Records GitHub SPDX/license metadata, default branch, commit provenance, archive size and source URL.
-5. Extracts root and first-level license/notice files plus build manifests (Cargo, npm, Python, Go, Maven and Gradle) without executing or installing source code.
-6. Publishes the machine-readable inventory plus a metadata-only bundle of extracted LICENSE/NOTICE and build/lock manifests. Full source archive bytes remain in the ephemeral runner until exact license terms and intended redistribution are reviewed and recorded.
+1. Uses only `acquisition-selection.json`.
+2. Requires `GLAFIRA_APPROVED_HTTPS_PROXY` for every GitHub API and codeload request and clears `NO_PROXY` bypasses.
+3. Downloads each selected immutable source snapshot to the ephemeral runner and validates the complete gzip stream.
+4. Extracts bounded LICENSE/NOTICE and dependency manifests for audit.
+5. Publishes only the inventory and metadata bundle. Full source archives and source-code excerpts are never uploaded before exact license and redistribution review.
 
-Pull requests run only the local regression-test job. Source downloads run only after a trusted push to main or explicit manual dispatch; pull-request events never receive the source-acquisition job or its network egress. The catalog uses a read-only GitHub token and requires GLAFIRA_APPROVED_HTTPS_PROXY (HTTP CONNECT); missing/invalid proxy fails closed and NO_PROXY bypasses are disabled. Downloads are bounded to four concurrent repositories, with a 2 GiB per-archive safety limit. Gzip trailer/CRC integrity is validated through EOF, and root/first-level LICENSE and NOTICE files are prioritized ahead of nested manifests. No package scripts, builds, containers or binaries are executed.
-
-## License and source-use warning
-
-The list intentionally includes candidates that may be source-available, copyleft or non-standard licensed (for example n8n, Piper, MinIO, k6, OpenBao and Syncthing). GitHub SPDX metadata and extracted license files are retained as evidence; they are not approval. Unknown license metadata is never guessed. Each candidate must be reviewed before use, and incompatible licenses must remain out of GLAFIRA core.
-
-## Boundary
-
-This is source acquisition only. No downloaded code is copied into GLAFIRA runtime directories or linked into Mother Core, Core Lite, Desktop, Android, Bridge, identity, permissions, databases or user data. Model weights, voice assets, binaries, secrets and user data are not acquired.
+Pull requests run local tests only. Acquisition runs on trusted main, manual dispatch or a merged same-repository PR targeting main; PR-head code never receives the proxy secret. No source is built, installed, executed or added to a runtime manifest.
