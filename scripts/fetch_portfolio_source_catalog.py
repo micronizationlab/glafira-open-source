@@ -32,15 +32,32 @@ MAX_METADATA_FILE = 2 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 
 
+class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Reject cross-origin redirects, especially for authenticated API requests."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        old_origin = (old.scheme.lower(), (old.hostname or "").lower(), old.port or 443)
+        new_origin = (new.scheme.lower(), (new.hostname or "").lower(), new.port or 443)
+        if old_origin != new_origin:
+            raise urllib.error.HTTPError(newurl, code, "cross-origin redirect rejected", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def request_bytes(url: str, token: str | None = None, timeout: int = 120) -> bytes:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or parsed.hostname != "api.github.com":
+        raise ValueError("authenticated metadata requests must use api.github.com HTTPS")
     headers = {"User-Agent": "GLAFIRA-Portfolio-Source-Catalog/1.0"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)
+    opener = urllib.request.build_opener(SameOriginRedirectHandler())
     last_error: Exception | None = None
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with opener.open(request, timeout=timeout) as response:
                 return response.read()
         except (urllib.error.URLError, TimeoutError) as error:
             last_error = error
@@ -127,7 +144,10 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
                 archive_url,
                 headers={"User-Agent": "GLAFIRA-Portfolio-Source-Catalog/1.0"},
             )
-            with urllib.request.urlopen(request, timeout=600) as response, archive_path.open("wb") as stream:
+            if urllib.parse.urlsplit(archive_url).hostname != "codeload.github.com":
+                raise ValueError("source archive URL must use codeload.github.com")
+            opener = urllib.request.build_opener(SameOriginRedirectHandler())
+            with opener.open(request, timeout=600) as response, archive_path.open("wb") as stream:
                 while chunk := response.read(1024 * 1024):
                     size += len(chunk)
                     if size > MAX_ARCHIVE_BYTES:
