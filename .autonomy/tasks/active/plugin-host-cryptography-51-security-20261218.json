@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "plugin-host-cryptography-51-security-20261218",
+  "title": "Align isolated Plugin Host Ed25519 verification to the approved cryptography 51.0.1 runtime",
+  "module": "isolated-plugin-host-cryptography",
+  "goal": "Align the Plugin Host's exact cryptography dependency to the already approved 51.0.1 version used by Mother Core, without changing manifest signature semantics.",
+  "inputs": [
+    "apps/plugin-host/pyproject.toml",
+    "apps/plugin-host/src/glafira_plugin_host/manifest.py",
+    "apps/plugin-host/tests"
+  ],
+  "outputs": [
+    "The isolated Plugin Host declares cryptography==51.0.1, matching the already approved Mother Core version.",
+    "The existing Ed25519 public-key parsing and signature verification contract remains unchanged.",
+    "A runtime dependency test asserts the installed cryptography package version is 51.0.1.",
+    "No new package, provider, lockfile, signature format, key encoding or TLS behavior is introduced."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/plugin-host-cryptography-51-security-20261218.json",
+    "apps/plugin-host/pyproject.toml",
+    "apps/plugin-host/tests/test_crypto_dependency.py"
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/plugin-host-cryptography-51-security-20261218.json",
+    "apps/plugin-host/pyproject.toml",
+    "apps/plugin-host/tests/test_crypto_dependency.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/mother-core/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "acceptance_criteria": [
+    "apps/plugin-host/pyproject.toml pins cryptography==51.0.1.",
+    "A test confirms importlib.metadata.version('cryptography') equals 51.0.1 in the isolated Plugin Host test environment.",
+    "Existing Ed25519 manifest verification tests pass unchanged.",
+    "No new dependency family, runtime service, source archive or permission is introduced.",
+    "The task does not claim a Plugin Host resolved lockfile or OSV scan; no such lockfile currently exists.",
+    "Plugin Host tests, PR Gate, Contract Compatibility and DCO Check pass."
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "plugin-host-cryptography-51-security-20261218-v1",
+  "dependencies": [
+    "Mother Core already uses cryptography 51.0.1 with exact artifact hashes and approved license/provenance evidence."
+  ],
+  "spec_refs": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock"
+  ],
+  "required_checks": [
+    "python -m pytest apps/plugin-host/tests -q",
+    "PR Gate",
+    "Contract Compatibility",
+    "DCO Check"
+  ],
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Plugin Host manifest.py uses cryptography only for Ed25519 signed-manifest verification.",
+      "Mother Core already pins cryptography 51.0.1 in runtime and packaging locks; GLUE_PACK_MVP.md records the approved version, license and provenance.",
+      "Plugin Host pyproject currently pins older cryptography 46.0.5 and has no resolved lockfile."
+    ],
+    "platform_api_review": [
+      "Ed25519PublicKey.from_public_bytes and verify APIs remain unchanged in 51.0.1.",
+      "No Android TLS, Windows DPAPI/CNG, Bridge certificate behavior or plugin permission contract is changed."
+    ],
+    "approved_dependency_review": [
+      "pyca/cryptography 51.0.1 is already approved in Mother Core; Apache-2.0 OR BSD-3-Clause license and PyPI provenance are recorded."
+    ],
+    "external_candidates": [
+      {
+        "name": "pyca/cryptography",
+        "upstream": "https://github.com/pyca/cryptography",
+        "version": "51.0.1",
+        "evidence": "Existing Mother Core exact-version lock entries, SHA-256 artifact hashes, PyPI Trusted Publishing provenance and upstream license text stored in repository.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Apache-2.0 OR BSD-3-Clause.",
+        "maintenance_security": "Maintained cryptographic library; existing Ed25519 verification API is retained.",
+        "platform_compatibility": "Python 3.12 Windows x64 and Linux x86_64 already used by Mother Core.",
+        "resource_impact": "No new package family; aligns existing dependency version.",
+        "architecture_data_boundary_fit": "Used only to verify signed Plugin Host manifests; no authority or capability change.",
+        "integration_effort": "Exact version pin and a runtime dependency test.",
+        "migration_exit": "Revert exact pin if compatibility fails; no persisted key or manifest migration."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing approved pyca/cryptography 51.0.1 package, reused by isolated Plugin Host.",
+    "integration_boundary": "One exact Python dependency pin plus runtime-version test; no cryptographic contract changes.",
+    "rationale": "Align Plugin Host to the already approved Mother Core cryptography release and remove version divergence.",
+    "reviewed_at": "2026-12-18T15:20:00Z"
+  }
+}
