@@ -88,7 +88,23 @@
     "approved_dependency_review": [
       "No dependency changes."
     ],
-    "external_candidates": [],
+    "external_candidates": [
+      {
+        "name": "Existing Mother Core API route source inventory (no external dependency)",
+        "upstream": "https://github.com/micronizationlab/glafira-open-source/tree/main/apps/mother-core/src/glafira_core",
+        "version": "current main snapshot 3fc33e4f",
+        "evidence": "Seven existing API modules are inspected directly to reconcile protected route families; no external package is selected.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "No third-party package is introduced; this is an existing in-repository component and no new license obligation is added.",
+        "maintenance_security": "Maintained within the GLAFIRA repository; no external code or network service is added.",
+        "platform_compatibility": "Runs in the repository's existing Python 3.12 Mother Core test environment.",
+        "resource_impact": "Test/documentation only; no new runtime resource or persistent data.",
+        "architecture_data_boundary_fit": "Remains inside the existing repository and test boundary; no external egress or authority change.",
+        "integration_effort": "No dependency integration; reuse the existing source/test harness.",
+        "migration_exit": "Revert the isolated test/evidence change; no runtime migration is required."
+      }
+    ],
     "decision": "no_new_code",
     "selected_component": "none",
     "integration_boundary": "Documentation-only source coverage inventory; no runtime or contract changes.",
