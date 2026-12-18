@@ -1,14 +1,15 @@
 # GLAFIRA 041 — Device grant classification evidence 1128
 
 **Issue:** #1128
-**Status:** SOURCE INVENTORY VERIFIED; OWNER CLASSIFICATION PROPOSED, NOT ACCEPTED
+**Status:** SOURCE INVENTORY VERIFIED; OWNER CLASSIFICATION ACCEPTED BY MERGE OF PR #1128
+**Owner acceptance:** PR #1128 merged by `micronizationlab` on 2026-12-18T01:40:26Z; merge commit `2f71251b00a07b9a80cfd2310460ec807bde09e1`.
 **Scope:** Documentation only; no runtime or schema changes.
 
 ## 1. Exact current Device session scope inventory
 
 Source inspection of `apps/mother-core/src/glafira_core/identity.py` and `identity_api.py` establishes the current allowlist:
 
-| Scope | Source behavior | Owner-managed grant? | Proposed rotation class |
+| Scope | Source behavior | Owner-managed grant? | Owner-accepted rotation class |
 |---|---|---|---|
 | `device:session:self` | Default Device session scope; included without an additional Owner grant | No — baseline self-session scope | BASELINE; not a transferable Owner grant |
 | `device:operations:write` | Added only when `device_operation_grants` has a live grant; required by Device operation submission | Yes | CRITICAL — explicit Owner reapproval after planned same-identity rotation |
@@ -25,7 +26,7 @@ The allowlist is defined by `_DEVICE_SESSION_DEFAULT_SCOPES` and `_DEVICE_SESSIO
 - `identity_api.py`: Owner routes `POST /devices/{device_id}/operations-write` and `POST /devices/{device_id}/projects-read` explicitly grant/revoke the two scopes.
 - `operation_api.py`: Device operation submission requires `device:operations:write`.
 
-## 3. Proposed classification for Owner acceptance
+## 3. Owner-accepted classification
 
 1. **CRITICAL — `device:operations:write`.** It authorizes Device-originated operation submission and can cause state-changing work. After planned rotation with both old-key and new-key proofs, do not silently restore this grant; require explicit Owner reapproval for the exact Device ID and exact scope.
 2. **NON-CRITICAL — `device:projects:read`.** It is read-only. During planned same-identity rotation, preserve only if the grant remains live, unrevoked, unexpired (where expiry exists), and valid under the current policy revision.
@@ -52,10 +53,10 @@ The allowlist is defined by `_DEVICE_SESSION_DEFAULT_SCOPES` and `_DEVICE_SESSIO
 - The Owner establishes any required grants for the new identity through the existing explicit approval routes.
 - Existing `device.revoke` proof semantics remain unchanged.
 
-## 5. Non-decisions
+## 5. Decision and non-decisions
 
-- The classification above is a proposal pending Owner acceptance.
+- The classification above is Owner-accepted by the merge of PR #1128 on 2026-12-18.
 - No new grant ID, API, schema, table, migration or runtime state machine is introduced.
 - No production persistence, database, authority, epoch, fencing or multi-instance semantics are selected.
-- The selected lost-key Option A decision is distinct from the still-proposed grant classification above.
-- GLAFIRA 041 remains INCOMPLETE until the classification is accepted, implementation and runtime tests close, and other independent gates are resolved.
+- Lost-key Option A is separately accepted and documented in PR #1142; it enrolls a new Device ID and transfers no grants automatically.
+- GLAFIRA 041 remains INCOMPLETE until runtime proof for the accepted rotation/revocation/enrollment behavior and other independent gates are resolved.
