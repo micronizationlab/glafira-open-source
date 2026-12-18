@@ -52,7 +52,7 @@ Until these inputs are supplied, do not invent pins or hostnames, migrate the ru
 ## 4. Other GLAFIRA 041 gates — unchanged
 
 - **Audit / Notifications:** the accepted retention, access, legal-hold, redacted-export, event-time recipient snapshot, polling, retry, expiry and acknowledgement policies have Core Lite implementation evidence. Production durability/delivery guarantees remain blocked on an unselected production authority/persistence/transaction boundary.
-- **Step-up:** risk model C is accepted. PR #1175 reconciles all seven current Mother Core API modules and adds `owner.model.generate` as UNCLASSIFIED / OWNER_DISPOSITION_REQUIRED. Per-action tier, factor, freshness, TTL, target binding, replay/consumption and failure semantics remain unaccepted. No generic runtime is authorized.
+- **Step-up:** risk model C is accepted. PR #1175 reconciles all seven current Mother Core API modules. The Owner has decided `owner.model.generate` remains Owner-session-only and OUT OF STEP-UP SCOPE; no tier or action-bound proof factor is assigned. Per-action tier, factor, freshness, TTL, target binding, replay/consumption and failure semantics for the remaining actions remain unaccepted. No generic runtime is authorized.
 - **Planned Device rotation:** stable Device ID, old+new-key proof, 24-hour transition, old key active until commit, session revocation at commit and critical-grant reapproval remain the accepted direction. The grant classification is now Owner-confirmed; runtime state machine, exact operation allowlist and commit boundary remain open.
 - **Production authority/persistence:** database, transaction model, production authority, epoch, fencing and multi-instance semantics remain unselected. Do not select PostgreSQL.
 - **DeepSeek:** technical control review remains NOT_PERFORMED. No DeepSeek approval is inferred.
@@ -72,7 +72,7 @@ This delta supersedes only earlier statements that the Option A policy choice or
 ## 6. Current security and route-coverage evidence (2026-12-18)
 
 - PR #1152 records Core Lite OSV remediation planning only. Dependency pins, lockfiles and SBOMs are not yet remediated; the OSV failure remains open.
-- PR #1175 completes source-route coverage inventory across seven Mother Core API modules. `owner.model.generate` is explicitly unclassified pending Owner disposition; no Step-up tier or factor is inferred.
+- PR #1175 completes source-route coverage inventory across seven Mother Core API modules. The subsequent Owner decision in PR #1184 sets `owner.model.generate` to Owner-session-only and OUT OF STEP-UP SCOPE; no Step-up tier or factor is assigned.
 - PR #1174 records the Owner-confirmed Device grant mapping. Lost-key Option A remains no-transfer to a newly enrolled Device ID.
 - Android TLS trust inputs and production authority/persistence boundaries remain Owner-input or architecture decisions; no hostname, pin, database, writer topology, transaction or fencing choice is invented.
 
