@@ -52,3 +52,8 @@ Archive bounds are 2 GiB compressed, 4 GiB decompressed and 100,000 members per 
 ## Workflow execution correction
 
 The first post-merge push did not start any jobs, so no source archive was downloaded. The workflow now separates PR-only tests from main-only push/manual acquisition, uses `ubuntu-latest`, checks out `refs/heads/main` and removes the `pull_request_target` acquisition path. The proxy secret is scoped only to the trusted-main acquisition job.
+
+
+## Trusted-main scheduling guard correction
+
+The first push after PR #1232 created a workflow run but GitHub reported zero jobs. No source acquisition occurred. The acquisition job now uses the direct condition `github.ref == 'refs/heads/main' && github.event_name != 'pull_request'`; the workflow trigger itself is limited to main push and manual dispatch, while PR events schedule only the secret-free test job. This is a scheduling correction, not evidence that either archive has been downloaded.

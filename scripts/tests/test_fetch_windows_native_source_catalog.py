@@ -45,9 +45,9 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         workflow = Path(".github/workflows/windows-native-source-catalog.yml").read_text(encoding="utf-8")
         self.assertNotIn("pull_request_target", workflow)
         self.assertIn("if: github.event_name == 'pull_request'", workflow)
-        self.assertIn("github.event_name == 'push'", workflow)
-        self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
-        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}", workflow)
+        self.assertIn("push:", workflow)
+        self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("ref: refs/heads/main", workflow)
         self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 2)
         tests_job = workflow.split("  tests:", 1)[1].split("  acquire:", 1)[0]
@@ -56,6 +56,9 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
         self.assertIn("source-api-index.json", workflow)
         self.assertIn("source-api-index.md", workflow)
+        acquire_job = workflow.split("  acquire:", 1)[1]
+        self.assertIn("if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}", acquire_job)
+        self.assertIn("ref: refs/heads/main", acquire_job)
         self.assertIn('inventory["sources"]', workflow)
         self.assertIn("metadata_file_count", workflow)
         self.assertNotIn("find \"$RUNNER_TEMP/windows-native-source-catalog/metadata\"", workflow)

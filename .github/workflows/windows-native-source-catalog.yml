@@ -42,9 +42,7 @@ jobs:
         run: python -m unittest scripts.tests.test_fetch_windows_native_source_catalog -v
 
   acquire:
-    if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
     name: acquire-two-selected-windows-source-snapshots
     runs-on: ubuntu-latest
     timeout-minutes: 120
