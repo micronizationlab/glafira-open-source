@@ -17,6 +17,15 @@ from scripts.fetch_androidx_source_jars import (
 
 
 class AndroidXSourceJarTests(unittest.TestCase):
+    def test_post_merge_acquisition_uses_only_trusted_main(self):
+        workflow = Path(".github/workflows/androidx-source-jars.yml").read_text(encoding="utf-8")
+        self.assertIn("pull_request_target:\\n    types: [closed]", workflow)
+        self.assertIn("github.event.pull_request.merged == true", workflow)
+        self.assertIn("github.event.pull_request.base.ref == 'main'", workflow)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
+        self.assertIn("ref: refs/heads/main", workflow)
+        self.assertIn("if: github.event_name != 'pull_request_target'", workflow)
+
     def test_coordinate_url_is_exact_google_maven_path(self):
         source, pom = artifact_urls("androidx.biometric", "biometric", "1.4.0")
         self.assertEqual(source, "https://dl.google.com/dl/android/maven2/androidx/biometric/biometric/1.4.0/biometric-1.4.0-sources.jar")
