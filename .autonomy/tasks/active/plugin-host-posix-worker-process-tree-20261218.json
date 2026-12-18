@@ -16,10 +16,10 @@
     "docs/dependencies/dependency-ledger.csv"
   ],
   "outputs": [
-    "POSIX worker process-group cleanup on all completion and failure paths",
-    "Regression tests proving descendants cannot write delayed markers after timeout or normal worker exit",
-    "Documentation distinguishing POSIX process-group cleanup from the still-missing Windows Job Object",
-    "Host SIGTERM shutdown handler terminates all active worker process groups before host exit."
+    "On POSIX hosts with waitid(WNOWAIT), worker process groups are terminated on normal exit and all failure paths before the group leader PID is reaped.",
+    "Timeout, output-overflow and input-failure paths terminate the process group before reaping where the platform supports POSIX process groups.",
+    "Host SIGTERM terminates all registered worker groups and coordinates in-flight launches so a worker cannot escape registration.",
+    "README and tests explicitly document the direct-child/normal-exit descendant-cleanup fallback on platforms without waitid(WNOWAIT), and the Windows Job Object gap."
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/plugin-host-posix-worker-process-tree-20261218.json",
@@ -29,11 +29,12 @@
     "apps/plugin-host/README.md"
   ],
   "acceptance_criteria": [
-    "On POSIX, each worker starts in a new session and cleanup sends SIGKILL to the worker process group before reaping the worker PID.",
-    "POSIX worker exit is observed with waitid(WNOWAIT), so process-group cleanup happens while the process-group ID remains reserved.",
-    "Timeout, output-overflow, input-failure and normal-exit cleanup terminate descendants even if the direct worker process has already exited.",
-    "The isolated host installs a SIGTERM handler that kills every active worker process group before host shutdown.",
-    "POSIX regression tests cover timed-out workers, normally exiting workers with delayed descendants, and host SIGTERM during a worker call.",
+    "On POSIX hosts exposing waitid(WNOWAIT), each worker starts in a new session and cleanup sends SIGKILL to the worker process group before Popen.wait() reaps the leader PID.",
+    "On POSIX platforms without waitid(WNOWAIT), the worker does not call killpg after the leader has been reaped; normal-exit descendant cleanup is explicitly documented as unsupported, while timeout and output-overflow cleanup kill the group before reaping where possible.",
+    "Timeout, output-overflow, input-failure and normal-exit cleanup terminate descendants on waitid(WNOWAIT)-capable POSIX hosts.",
+    "Output overflow terminates the active worker group immediately from the reader thread, so a blocked request write cannot hang.",
+    "The isolated host installs a SIGTERM handler that terminates active worker groups and coordinates in-flight process launches before exiting.",
+    "POSIX regression tests cover timed-out workers, normally exiting workers with delayed descendants on waitid(WNOWAIT)-capable hosts, output overflow during a large stdin write, and host SIGTERM during a worker call.",
     "Existing request framing, timeout behavior, output limits and response validation remain unchanged.",
     "Windows behavior remains accurately documented as direct-child termination only; no Windows Job Object or full OS sandbox support is claimed.",
     "The plugin host README continues to state that subprocess separation is not an OS security sandbox."
