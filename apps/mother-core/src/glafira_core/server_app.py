@@ -5,6 +5,7 @@ SQLite app remains a distinct development/test harness.
 """
 from __future__ import annotations
 
+import ipaddress
 import os
 from contextlib import asynccontextmanager
 from typing import Any
@@ -61,7 +62,11 @@ def main() -> None:
 
     settings = PostgresSettings.from_env()
     host = os.getenv("GLAFIRA_SERVER_HOST", "127.0.0.1").strip()
-    if host not in {"127.0.0.1", "::1", "localhost"}:
+    try:
+        host_ip = ipaddress.ip_address(host)
+    except ValueError as error:
+        raise ValueError("GLAFIRA_SERVER_HOST must be a literal loopback IP address") from error
+    if not host_ip.is_loopback:
         raise ValueError("GLAFIRA_SERVER_HOST must remain loopback until the authenticated TLS Bridge is integrated")
     try:
         port = int(os.getenv("GLAFIRA_SERVER_PORT", "8765"))
