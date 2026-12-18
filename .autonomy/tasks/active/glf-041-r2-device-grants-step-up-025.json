@@ -56,7 +56,8 @@
     "The authenticated backup archive and active Core Lite database remain byte-for-byte unchanged by restore-drill migration; staged restore verifies current-schema invariants after migration and before activation.",
     "Migration or verification failure deletes the incomplete staged generation and does not activate it.",
     "Tests cover both grant actions, wrong password, proof binding, expiry, replay, policy revision, no mutation on failure, Desktop scope/action mapping and v24 backup restore compatibility.",
-    "No change is made to production server authority, PostgreSQL, Bridge transport, offline client authority, RRS, voice, 047 or subproject runtime blocks."
+    "No change is made to production server authority, PostgreSQL, Bridge transport, offline client authority, RRS, voice, 047 or subproject runtime blocks.",
+    "The 60-second proof lifetime is enforced by both UTC expiry and a monotonic creation/expiry interval; proofs fail closed if the monotonic clock appears to have reset after reboot."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/glf-041-r2-device-grants-step-up-025.json",
@@ -124,7 +125,8 @@
       "The current Windows Desktop DeviceManagementScreen directly invokes owner_set_device_scope without a password, while the Core grant mutation is being hardened to require a proof. The existing Desktop revoke form already provides a bounded Owner password prompt and the Tauri command already uses Zeroizing; adapt that pattern for both R2 grant toggles.",
       "The existing Desktop route helper allowlists only approve/revoke/revoke-proof even though grant routes use operations-write and projects-read; add only these exact suffixes plus grant-step-up.",
       "The schema change adds a v25 Device grant proof table. Current backup_update rejects any manifest or restored snapshot whose schema_version differs from current, so verified v24 backups would fail restore drill and staged restore unless the isolated restored copy is migrated before invariant checks.",
-      "Database.initialize already implements the ordered v24→v25 migration. Reuse it only on the temporary restore-drill copy or staged generation; never mutate the authenticated archive or active Core database."
+      "Database.initialize already implements the ordered v24→v25 migration. Reuse it only on the temporary restore-drill copy or staged generation; never mutate the authenticated archive or active Core database.",
+      "R2 proof lifetime uses a persisted monotonic interval in addition to UTC expiry. A monotonic value earlier than the recorded creation value is treated as a clock-epoch reset and rejects the proof, so reboot cannot extend a proof."
     ],
     "platform_api_review": [
       "FastAPI owner routes validate the active Owner session and execute store operations on bounded executors.",
