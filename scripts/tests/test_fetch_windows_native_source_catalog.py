@@ -1,5 +1,6 @@
 import gzip
 import io
+import json
 import tarfile
 import tempfile
 import unittest
@@ -17,6 +18,7 @@ from scripts.fetch_windows_native_source_catalog import (
     safe_metadata_path,
     verify_gzip_integrity,
     validate_proxy_url,
+    write_source_api_index,
 )
 
 
@@ -109,6 +111,75 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
                 member = tarfile.TarInfo(name)
                 member.size = len(payload)
                 archive.addfile(member, io.BytesIO(payload))
+
+    def test_source_api_index_records_symbol_paths_without_source_code(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "source.tar.gz"
+            self._write_tar_gz(archive, [
+                ("repo/LICENSE", b"MIT"),
+                ("repo/src/cryptography.rs", b"pub unsafe fn CryptProtectData() {}"),
+                ("repo/src/job_objects.rs", b"pub fn CreateJobObjectW() {}"),
+            ])
+            _found, stats = extract_metadata(archive, root / "metadata")
+            index = stats["source_api_index"]
+            self.assertEqual(index["source_files_scanned"], 2)
+            self.assertIn("dpapi", index["capabilities"])
+            self.assertIn("CryptProtectData", index["capabilities"]["dpapi"]["symbols"])
+            self.assertIn("src/cryptography.rs", index["capabilities"]["dpapi"]["paths"])
+            self.assertIn("job-objects", index["capabilities"])
+            serialized = json.dumps(index)
+            self.assertNotIn("pub unsafe fn", serialized)
+            self.assertNotIn("pub fn CreateJobObjectW", serialized)
+
+    def test_source_api_index_reports_oversize_scan_truncation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "source.tar.gz"
+            self._write_tar_gz(archive, [
+                ("repo/src/cryptography.rs", b"CryptProtectData"),
+            ])
+            with patch("scripts.fetch_windows_native_source_catalog.MAX_SOURCE_FILE_BYTES", 1):
+                _found, stats = extract_metadata(archive, root / "metadata")
+            index = stats["source_api_index"]
+            self.assertTrue(index["source_scan_truncated"])
+            self.assertEqual(index["source_scan_oversize_count"], 1)
+            self.assertEqual(index["source_files_scanned"], 0)
+
+    def test_source_api_index_report_contains_only_provenance_and_symbol_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            write_source_api_index(
+                root,
+                [{
+                    "repository": "microsoft/windows-rs",
+                    "commit_sha": "a" * 40,
+                    "archive_sha256": "b" * 64,
+                    "source_api_index": {
+                        "source_file_candidates": 1,
+                        "source_files_scanned": 1,
+                        "source_scan_bytes": 20,
+                        "source_scan_oversize_count": 0,
+                        "source_scan_truncated": False,
+                        "capabilities": {
+                            "dpapi": {
+                                "symbols": ["CryptProtectData"],
+                                "paths": ["src/cryptography.rs"],
+                                "path_count": 1,
+                                "paths_truncated": False,
+                            }
+                        },
+                    },
+                }],
+                [],
+            )
+            report = json.loads((root / "source-api-index.json").read_text(encoding="utf-8"))
+            markdown = (root / "source-api-index.md").read_text(encoding="utf-8")
+            self.assertFalse(report["source_code_excerpts_published"])
+            self.assertFalse(report["source_archives_published"])
+            self.assertIn("CryptProtectData", markdown)
+            self.assertIn("src/cryptography.rs", markdown)
+            self.assertNotIn("pub unsafe fn", markdown)
 
     def test_metadata_extraction_is_bounded_hidden_file_aware_and_replaces_atomically(self):
         with tempfile.TemporaryDirectory() as temporary:
