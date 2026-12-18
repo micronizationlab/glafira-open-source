@@ -1,97 +1,33 @@
-name: Rust/Wasm plugin ecosystem source acquisition
+name: Rust/Wasm research catalogue validation
 
 on:
   pull_request:
+    branches: [main]
     paths:
       - "experiments/rust-wasm-source-catalog/**"
       - "scripts/fetch_rust_wasm_source_catalog.py"
       - "scripts/tests/test_fetch_rust_wasm_source_catalog.py"
+      - "scripts/tests/test_rust_wasm_catalog_research_only.py"
       - ".github/workflows/rust-wasm-source-catalog.yml"
-  pull_request_target:
-    types: [closed]
-    paths:
-      - "experiments/rust-wasm-source-catalog/**"
-      - "scripts/fetch_rust_wasm_source_catalog.py"
-      - "scripts/tests/test_fetch_rust_wasm_source_catalog.py"
-      - ".github/workflows/rust-wasm-source-catalog.yml"
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-wasm-source-catalog-${{ github.event.pull_request.number || github.ref }}
+  group: rust-wasm-research-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   tests:
-    if: github.event_name != 'pull_request_target'
-    name: rust-wasm-source-acquisition-tests
-    runs-on: ubuntu-24.04
+    if: github.event_name == 'pull_request'
+    name: research-catalogue-validation-only
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout catalog
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - name: Install Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
-      - name: Run source-acquisition unit tests
-        run: python -m unittest scripts/tests/test_fetch_rust_wasm_source_catalog.py -v
-
-  acquire:
-    if: >-
-      always() &&
-      (
-        (needs.tests.result == 'success' && github.event_name == 'workflow_dispatch')
-        ||
-        (github.event_name == 'pull_request_target' &&
-          github.event.pull_request.merged == true &&
-          github.event.pull_request.base.ref == 'main' &&
-          github.event.pull_request.head.repo.full_name == github.repository)
-      )
-    needs: tests
-    name: acquire-rust-wasm-source-snapshots
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout trusted main
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: refs/heads/main
-      - name: Install Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: "3.12.16"
-      - name: Download exact source snapshots through the owner-approved proxy
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
-          NO_PROXY: ""
-          no_proxy: ""
-        run: |
-          python scripts/fetch_rust_wasm_source_catalog.py \
-            --catalog experiments/rust-wasm-source-catalog/catalog.json \
-            --output "$GITHUB_WORKSPACE/rust-wasm-source-catalog-output" \
-            --workers 4
-
-      - name: Verify inventory and metadata bundle
-        if: always()
-        run: |
-          test -s rust-wasm-source-catalog-output/inventory.json
-          test -d rust-wasm-source-catalog-output/metadata
-          find rust-wasm-source-catalog-output/metadata -type f -print -quit | grep -q .
-
-      # Full source archives stay ephemeral until license review is recorded.
-      - name: Publish inventory and metadata-only bundle for audit
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: GLAFIRA-Rust-Wasm-Source-Inventory
-          path: |
-            ${{ github.workspace }}/rust-wasm-source-catalog-output/inventory.json
-            ${{ github.workspace }}/rust-wasm-source-catalog-output/metadata/
-          if-no-files-found: warn
-          retention-days: 90
+      - name: Run bounded parser and archive-safety tests (no downloads)
+        run: python -m unittest scripts.tests.test_fetch_rust_wasm_source_catalog -v
+      - name: Verify broad Rust/Wasm catalogue remains research-only
+        run: python -m unittest scripts.tests.test_rust_wasm_catalog_research_only -v

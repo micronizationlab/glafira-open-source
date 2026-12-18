@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "snapshot_date": "2026-12-17",
-  "purpose": "Acquire source snapshots for the Rust/Wasm plugin host ecosystem audit; no runtime integration.",
+  "purpose": "Research-only candidate inventory; no source acquisition or runtime integration is authorized by this catalogue. The sole selected Wasmtime source is acquired through the separate immutable four-repository portfolio allowlist.",
   "sources": [
     {
       "repository": "https://github.com/bytecodealliance/wasmtime",
@@ -45,5 +45,7 @@
       "reason": "Rust async runtime used for comparison with the current host's execution model.",
       "ref": "default-branch-head-at-acquisition-time"
     }
-  ]
+  ],
+  "acquisition_authorized": false,
+  "selection_status": "research_only"
 }
