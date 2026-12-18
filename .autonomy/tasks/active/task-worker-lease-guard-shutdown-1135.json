@@ -79,7 +79,23 @@
     "approved_dependency_review": [
       "No new dependency, database API or runtime package is added."
     ],
-    "external_candidates": [],
+    "external_candidates": [
+      {
+        "name": "Python standard-library threading.Thread lifecycle primitives",
+        "upstream": "https://docs.python.org/3.12/library/threading.html",
+        "version": "Python 3.12",
+        "evidence": "The current runtime already uses threading.Thread; join(timeout), is_alive(), and a shared monotonic deadline are the exact platform primitives used to drain both worker and lease-guard threads.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Python Software Foundation License 2.0 for CPython distribution; no third-party package or copied source is introduced by using the standard library.",
+        "maintenance_security": "Maintained as part of the supported Python runtime; no external dependency or network surface is added.",
+        "platform_compatibility": "Available on supported Python 3.12 platforms, including Windows and Linux; the regression specifically exercises Windows file-handle teardown.",
+        "resource_impact": "One bounded join per tracked thread against a single monotonic deadline; no new worker pool or persistent resource.",
+        "architecture_data_boundary_fit": "Local thread lifecycle only; no data egress, authority, persistence schema, lease semantics or permission changes.",
+        "integration_effort": "Low; uses existing threading primitives and modifies only TaskWorkerRuntime lifecycle tracking and tests.",
+        "migration_exit": "No migration; revert the isolated lifecycle patch to return to the prior worker-only tracking behavior."
+      }
+    ],
     "decision": "adapt",
     "selected_component": "TaskWorkerRuntime shutdown and lease-guard lifecycle",
     "integration_boundary": "apps/mother-core worker runtime only; no persistence schema, task protocol, authority or external effect boundary changes.",
