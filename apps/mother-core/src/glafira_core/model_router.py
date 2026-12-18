@@ -1,8 +1,8 @@
 """Provider-independent model routing boundary.
 
-Core domain services depend on this interface only. Stage 1 intentionally ships
-with no enabled model adapter; Stage 2 adapters can be registered without
-introducing provider SDKs into domain code.
+Core domain services depend on this interface only. Approved server-side model
+profiles are reached through the optional Model Router adapter; the deterministic
+Core remains operational when no inference runtime is configured.
 """
 from __future__ import annotations
 
