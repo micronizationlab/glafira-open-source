@@ -170,6 +170,7 @@ class BackupUpdateTests(unittest.TestCase):
         self.assertEqual(manifest["schema_version"], 24)
         active_database_before = self.database.path.read_bytes()
         archive_before = archive.read_bytes()
+        (self.data_dir / "security").mkdir(mode=0o700)
         result = stage_verified_backup_generation(
             self.scheduler, backup_id, self.key, self.data_dir
         )
