@@ -12,7 +12,7 @@ Stage 1 uses one server-hosted **GLAFIRA Mother Core** as the sole authority for
 
 - **GLAFIRA Mother Core:** server-hosted Python 3.12 / FastAPI modular monolith. It owns shared domain logic, policy enforcement, identity/session authority, durable task and operation state, audit and accepted receipts.
 - **PostgreSQL:** authoritative durable persistence for Mother Core. No client or Windows harness is a second writer.
-- **GLAFIRA Server Desktop:** Windows Tauri 2 + React/TypeScript authenticated client. It provides user experience and approved administration interfaces; it does not host or replace the product Mother Core.
+- **GLAFIRA Desktop (Server Desktop):** Windows Tauri 2 + React/TypeScript authenticated client. It provides user experience and approved administration interfaces; it does not host or replace the product Mother Core.
 - **GLAFIRA Android:** native Kotlin authenticated client. It owns only explicitly device-local data, protected local credentials, private notes/drafts, permitted cache and a bounded durable outbox.
 - **Bridge/API:** authenticated, versioned transport between clients and Mother Core. It transports requests and receipts but does not grant identity, permissions or authority.
 - **Redis/Valkey:** optional transient coordination only where justified; never the durable source of truth.
