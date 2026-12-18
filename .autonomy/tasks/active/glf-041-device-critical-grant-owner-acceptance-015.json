@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-device-critical-grant-owner-acceptance-015",
+  "title": "Record Owner acceptance of critical Device grant classification",
+  "module": "glafira-041-permission-classification",
+  "goal": "Reconcile the critical Device grant classification evidence with the Owner's merge of PR #1128, which accepted the proposed per-grant classification.",
+  "inputs": [
+    "PR #1128 merged by @micronizationlab on 2026-12-18",
+    "PR #1128 proposed grant classification and evidence",
+    "PR #1142 accepted lost-old-key Option A policy"
+  ],
+  "outputs": [
+    "Updated critical-grant evidence marked Owner-accepted",
+    "Updated prior task contract marked completed by Owner merge"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-device-critical-grant-owner-acceptance-015.json",
+    ".autonomy/tasks/active/glf-041-device-critical-grant-map-1128.json",
+    "docs/evidence/glf-041-device-critical-grant-map-1128.md"
+  ],
+  "acceptance_criteria": [
+    "Record that PR #1128 was merged by the repository Owner on 2026-12-18 and that merge accepted the exact proposed classification.",
+    "device:operations:write is CRITICAL and requires explicit Owner reapproval after planned same-identity Device key rotation.",
+    "device:projects:read is NON-CRITICAL read-only and may be preserved only during accepted same-identity rotation when still live, unexpired and bound to the current policy revision.",
+    "device:session:self is BASELINE and is not an Owner-managed grant.",
+    "Unknown and future scopes fail closed; no automatic grant creation or privilege widening.",
+    "Lost-old-key Option A uses revoke plus new Device enrollment and does not automatically transfer grants to the new Device ID.",
+    "No new scope identifiers, role model, API, schema, persistence, database, authority or runtime behavior is introduced.",
+    "Mark the previous proposal task as Owner-accepted/completed; keep the classification evidence and the merge event linked."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-device-critical-grant-owner-acceptance-015.json",
+    ".autonomy/tasks/active/glf-041-device-critical-grant-map-1128.json",
+    "docs/evidence/glf-041-device-critical-grant-map-1128.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #1128 merged by Owner",
+    "PR #1142 accepted lost-old-key Option A"
+  ],
+  "spec_refs": [
+    "PR #1128",
+    "docs/evidence/glf-041-device-critical-grant-map-1128.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-device-critical-grant-owner-acceptance-015-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "PR #1128 was merged by @micronizationlab on 2026-12-18; its body explicitly made the per-grant classification subject to Owner acceptance.",
+      "The evidence update reconciles status only; it introduces no new permission model."
+    ],
+    "platform_api_review": [
+      "No platform API changes."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Documentation-only acceptance evidence.",
+    "rationale": "The Owner's merge of PR #1128 is the acceptance event. This task records that fact without altering runtime behavior.",
+    "reviewed_at": "2026-12-18T00:00:00Z"
+  }
+}
