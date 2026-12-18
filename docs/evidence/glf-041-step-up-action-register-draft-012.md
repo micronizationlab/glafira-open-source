@@ -46,7 +46,7 @@ The tiers below are proposals only. A candidate R0/R1 does not waive existing au
 | owner.memory.rollback | POST /owner/v1/memory/{memory_id}/rollback | Owner authorization plus rate limiting | R2 | Candidate fresh Owner proof bound to memory ID and target version; factor/TTL unselected | OWNER_DECISION_REQUIRED |
 | owner.memory.delete | DELETE /owner/v1/memory/{memory_id} | Owner authorization plus rate limiting | R1 | Owner session and exact memory ID binding; distinguish soft-delete from irreversible purge | OWNER_DECISION_REQUIRED |
 | owner.memory.purge | POST /owner/v1/memory/{memory_id}/purge | Owner authorization plus rate limiting; irreversible purge semantics | R2 | Candidate fresh Owner proof bound to exact memory ID and purge action; factor/TTL unselected | OWNER_DECISION_REQUIRED |
-| owner.model.generate | POST /owner/v1/model/generate | Valid Owner session; bounded request messages; local Model Router dispatch | UNCLASSIFIED | Current source has Owner-session authentication but no action-bound fresh proof; Owner must decide whether and how Step-up applies | OWNER_DISPOSITION_REQUIRED — NO TIER ASSIGNED |
+| owner.model.generate | POST /owner/v1/model/generate | Valid Owner session; bounded request messages; local Model Router dispatch | OUT OF STEP-UP SCOPE | Owner explicitly chose to retain current Owner-session authentication only; no action-bound Step-up proof is required for this route | OWNER-DECIDED — SESSION ONLY |
 
 ## 3. Cross-cutting controls required for every accepted action
 
@@ -72,3 +72,15 @@ The tiers below are proposals only. A candidate R0/R1 does not waive existing au
 Please accept, reject or amend the proposed tier for each listed action, specify the proof factor and TTL for every R2/R3 action, and explicitly decide whether `owner.model.generate` is in scope for Step-up. Until that action register is accepted, the table remains a planning draft and generic step-up implementation remains blocked.
 
 **Current disposition:** risk model C accepted; action register not accepted; generic step-up runtime NOT_AUTHORIZED; GLAFIRA 041 remains INCOMPLETE.
+
+
+## 6. Owner disposition — `owner.model.generate` (2026-12-18)
+
+**Decision: retain Owner-session authentication only; do not require mandatory Step-up for this route.**
+
+- `POST /owner/v1/model/generate` remains protected by the existing valid Owner session.
+- Do not assign an R0–R3 Step-up tier, introduce a fresh proof factor, or require an action-bound Step-up token for this route.
+- Existing session validity, expiry and revocation checks remain in force. Existing bounded-request handling and Model Router dispatch controls remain in force; this decision does not weaken or bypass them.
+- This is a route-specific exclusion only. It does not decide Step-up treatment for other Owner actions or accept the rest of the draft action register.
+
+**Status:** OWNER DECISION RECORDED — SESSION ONLY. Generic Step-up runtime remains NOT_AUTHORIZED pending acceptance of the remaining per-action matrix.
