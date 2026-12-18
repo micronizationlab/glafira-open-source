@@ -47,7 +47,8 @@
     "The source API scanner decodes UTF-8 and UTF-16 Windows source, uses whole-symbol matching to avoid substring false positives, and records undecodable source files as incomplete evidence.",
     "The BLE/USB capability scan includes Windows USB WinUSB, SetupAPI and HID symbols as well as BLE and serial APIs.",
     "The acquisition script independently enforces the exact two-repository allowlist and rejects any candidate catalog with a different source set.",
-    "A source-suffix archive member rejected for an unsafe path increments source_scan_rejected_path_count and forces source_scan_truncated=true and analysis_complete=false."
+    "A source-suffix archive member rejected for an unsafe path increments source_scan_rejected_path_count and forces source_scan_truncated=true and analysis_complete=false.",
+    "A valid acquisition with zero extracted LICENSE/NOTICE metadata is allowed when inventory metadata_file_count is zero and the workflow verifies the exact extracted-file count; it must not fail on a non-empty metadata-directory assumption."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
