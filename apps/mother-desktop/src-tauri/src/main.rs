@@ -5717,6 +5717,7 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .manage(Arc::new(CoreState::default()))
         .setup(|app| {
             let core_state = app.state::<Arc<CoreState>>();
