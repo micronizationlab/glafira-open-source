@@ -29,15 +29,16 @@
     "All public repositories in catalog.json are resolved to exact default-branch commit SHAs at acquisition time.",
     "Every source archive is downloaded, SHA-256 hashed and fully gzip-integrity-validated in the ephemeral runner; only the inventory is published until exact license and redistribution review is recorded.",
     "The inventory records repository URL, category, default branch, exact commit, archived flag, GitHub SPDX/license metadata, archive size and SHA-256.",
-    "Root and first-level license/notice files are prioritized before nested manifests; NOTICE variants are recognized, and unknown or non-standard licenses are reported without inference.",
+    "Root licenses and root/first-level dependency manifests are prioritized before deep vendored notices; NOTICE variants are recognized, and unknown or non-standard licenses are reported without inference.",
     "Restricted/source-available/copyleft candidates are explicitly flagged for review and are not treated as approved dependencies.",
     "The published artifact contains inventory metadata only; source archive bytes remain in the ephemeral runner pending license review. No model weights, voice assets, binaries, secrets, user data or generated build outputs are published.",
     "No GLAFIRA runtime manifest, Tauri Builder, Android dependency, Python Core dependency, Mother Core authority, Bridge, identity, permissions or database is modified.",
-    "CI has read-only repository permissions, no secrets beyond a read-only GitHub API token, bounded parallel downloads and no package build/install scripts.",
+    "CI has read-only repository permissions, only a read-only GitHub API token plus the owner-approved proxy secret, bounded parallel downloads and no package build/install scripts.",
     "Regression tests prove gzip trailer/CRC validation, NOTICE filename recognition and prioritization of root license files.",
     "Publish a metadata-only artifact containing extracted LICENSE/NOTICE and root/first-level dependency manifests; keep full source archives ephemeral.",
     "Report metadata extraction cap and truncation per repository; prioritize lockfiles/manifests before deep vendored notices.",
-    "Record the total eligible metadata candidate count per repository so truncated metadata coverage is explicit."
+    "Record the total eligible metadata candidate count per repository so truncated metadata coverage is explicit.",
+    "All source requests require GLAFIRA_APPROVED_HTTPS_PROXY; missing/invalid proxy fails closed and NO_PROXY/no_proxy bypasses are cleared."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/portfolio-source-catalog-1081.json",
@@ -76,7 +77,7 @@
     "Portfolio source acquisition"
   ],
   "data_classification": "internal",
-  "external_egress": "explicitly_approved",
+  "external_egress": "approved_proxy_only",
   "idempotency_key": "portfolio-source-catalog-1081-v1",
   "reuse_assessment": {
     "status": "evaluated",
