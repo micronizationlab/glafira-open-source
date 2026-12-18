@@ -1,0 +1,173 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "windows-source-revision-pins-1137",
+  "title": "Pin the two selected Windows API source archives to exact upstream revisions",
+  "module": "windows-native-source-evidence",
+  "goal": "Make the selected Windows API source acquisition reproducible by pinning the four windows-sys crate archives actually used by the Windows Desktop dependency graph to their exact Cargo.lock checksums, and pin microsoft/win32metadata to its selected release tag and commit. Exclude Android-only windows-sys 0.45.0 and all unselected Windows repositories.",
+  "inputs": [
+    "experiments/windows-native-source-catalog/catalog.json",
+    "scripts/fetch_windows_native_source_catalog.py",
+    "scripts/tests/test_fetch_windows_native_source_catalog.py",
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md",
+    "apps/mother-desktop/src-tauri/Cargo.lock"
+  ],
+  "outputs": [
+    "Exact ref and commit SHA for each selected source.",
+    "Fail-closed commit/tag resolution in the downloader.",
+    "Tests proving tag/commit mismatches and moving refs are rejected."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/windows-source-revision-pins-1137.json",
+    "experiments/windows-native-source-catalog/catalog.json",
+    "scripts/fetch_windows_native_source_catalog.py",
+    "scripts/tests/test_fetch_windows_native_source_catalog.py",
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "Acquire exactly four windows-sys crate archives: versions 0.52.0, 0.59.0, 0.61.2 and 0.101.0, each pinned to its exact Cargo.lock SHA-256 checksum.",
+    "Acquire exactly one Win32Metadata source archive, pinned to tag v71.0.52-preview and commit 91b85c95305645db8495f88c016dde0a1f324aab.",
+    "Do not acquire windows-sys 0.45.0: its only lockfile consumer is jni, which Tauri declares under the Android target; do not acquire any other Windows repositories.",
+    "The downloader verifies each crate archive SHA-256 and the exact Win32Metadata tag-to-commit mapping, downloads only those five archives and rejects any source outside the fixed allowlist.",
+    "The Windows API symbol index records source IDs and versions separately for each windows-sys archive.",
+    "Existing archive size limits, proxy-only networking, path safety, license metadata extraction and incomplete-index fail-closed behavior remain unchanged."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/windows-source-revision-pins-1137.json",
+    "experiments/windows-native-source-catalog/catalog.json",
+    "scripts/fetch_windows_native_source_catalog.py",
+    "scripts/tests/test_fetch_windows_native_source_catalog.py",
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "The two-source Windows acquisition selection was merged in PR #1217.",
+    "Trusted-main workflow scheduling is being corrected separately in PR #1238."
+  ],
+  "spec_refs": [
+    ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
+    "apps/mother-desktop/src-tauri/Cargo.lock",
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "python -m unittest scripts.tests.test_fetch_windows_native_source_catalog -v"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "windows-source-revision-pins-1137-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Cargo.lock contains windows-sys 0.52.0 (ring 0.17.14), 0.59.0 (rfd 0.15.4), 0.61.2 (GLAFIRA Mother Desktop and multiple Windows dependencies) and 0.101.0 (dirs-sys 0.5.0). Their exact SHA-256 checksums are in Cargo.lock.",
+      "windows-sys 0.45.0 is referenced only by jni 0.21.1. Tauri 2.13.1 declares jni under cfg(target_os = 'android'), so it is excluded from the Windows acquisition set.",
+      "Win32Metadata v71.0.52-preview resolves to commit 91b85c95305645db8495f88c016dde0a1f324aab. No Windows App SDK, samples or CsWin32 repository is selected."
+    ],
+    "platform_api_review": [
+      "GitHub REST Git refs and commits endpoints provide immutable source resolution; codeload downloads by commit SHA through the existing approved HTTPS proxy."
+    ],
+    "approved_dependency_review": [
+      "No runtime dependency or new upstream repository is introduced; this task only pins the two already-selected source archives."
+    ],
+    "external_candidates": [
+      {
+        "name": "windows-sys 0.52.0",
+        "upstream": "https://crates.io/crates/windows-sys/0.52.0",
+        "version": "0.52.0",
+        "evidence": "Cargo.lock pins checksum 282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d; consumed by ring 0.17.14.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Crate source includes MIT/Apache license files; Cargo.toml license expression will be extracted and remains unreviewed.",
+        "maintenance_security": "Published immutable crate archive with checksum from the project lockfile.",
+        "platform_compatibility": "Windows-target binding dependency of ring 0.17.14.",
+        "resource_impact": "CI-only archive and bounded source index; no runtime cost.",
+        "architecture_data_boundary_fit": "Source evidence only; no new OS capability is enabled.",
+        "integration_effort": "No integration; exact lockfile source acquisition only.",
+        "migration_exit": "Remove this archive when the last Windows-target consumer leaves Cargo.lock."
+      },
+      {
+        "name": "windows-sys 0.59.0",
+        "upstream": "https://crates.io/crates/windows-sys/0.59.0",
+        "version": "0.59.0",
+        "evidence": "Cargo.lock pins checksum 1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b; consumed by rfd 0.15.4.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Crate source includes MIT/Apache license files; Cargo.toml license expression will be extracted and remains unreviewed.",
+        "maintenance_security": "Published immutable crate archive with checksum from the project lockfile.",
+        "platform_compatibility": "Windows-target file-dialog dependency of rfd 0.15.4.",
+        "resource_impact": "CI-only archive and bounded source index; no runtime cost.",
+        "architecture_data_boundary_fit": "Source evidence only; no new OS capability is enabled.",
+        "integration_effort": "No integration; exact lockfile source acquisition only.",
+        "migration_exit": "Remove this archive when the last Windows-target consumer leaves Cargo.lock."
+      },
+      {
+        "name": "windows-sys 0.61.2",
+        "upstream": "https://crates.io/crates/windows-sys/0.61.2",
+        "version": "0.61.2",
+        "evidence": "Cargo.lock pins checksum ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc; used directly by GLAFIRA Mother Desktop and numerous Windows-target dependencies.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Crate source includes MIT/Apache license files; Cargo.toml license expression will be extracted and remains unreviewed.",
+        "maintenance_security": "Published immutable crate archive with checksum from the project lockfile.",
+        "platform_compatibility": "Primary current Windows API binding version in the Desktop dependency graph.",
+        "resource_impact": "CI-only archive and bounded source index; no runtime cost.",
+        "architecture_data_boundary_fit": "Source evidence only; no new OS capability is enabled.",
+        "integration_effort": "No integration; exact lockfile source acquisition only.",
+        "migration_exit": "Update the pin when the lockfile version changes."
+      },
+      {
+        "name": "windows-sys 0.101.0",
+        "upstream": "https://crates.io/crates/windows-sys/0.101.0",
+        "version": "0.101.0",
+        "evidence": "Cargo.lock pins checksum eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c; consumed by dirs-sys 0.5.0.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Crate source includes MIT/Apache license files; Cargo.toml license expression will be extracted and remains unreviewed.",
+        "maintenance_security": "Published immutable crate archive with checksum from the project lockfile.",
+        "platform_compatibility": "Windows-target directory discovery dependency of dirs-sys 0.5.0.",
+        "resource_impact": "CI-only archive and bounded source index; no runtime cost.",
+        "architecture_data_boundary_fit": "Source evidence only; no new OS capability is enabled.",
+        "integration_effort": "No integration; exact lockfile source acquisition only.",
+        "migration_exit": "Remove this archive when the last Windows-target consumer leaves Cargo.lock."
+      },
+      {
+        "name": "microsoft/win32metadata",
+        "upstream": "https://github.com/microsoft/win32metadata/tree/v71.0.52-preview",
+        "version": "v71.0.52-preview",
+        "evidence": "GitHub release tag v71.0.52-preview and commit API resolve to exact SHA 91b85c95305645db8495f88c016dde0a1f324aab.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "Upstream repository license and per-file notices will be extracted from the pinned source archive.",
+        "maintenance_security": "Microsoft-maintained upstream; exact release tag and commit are pinned.",
+        "platform_compatibility": "Win32 API metadata source used to compare current native bindings and possible future Windows capability gaps.",
+        "resource_impact": "CI-only source archive and metadata scan; no runtime cost.",
+        "architecture_data_boundary_fit": "Source reference only; no new OS API permission or capability is granted.",
+        "integration_effort": "Pin the release and scan only; no dependency or application code change.",
+        "migration_exit": "Update the tag and exact SHA only after a new source-evidence review."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Four lockfile-pinned windows-sys crate archives plus Win32Metadata v71.0.52-preview.",
+    "integration_boundary": "CI-only Windows source evidence acquisition; no runtime or manifest change.",
+    "rationale": "The Windows Desktop lockfile contains four distinct windows-sys versions used by Windows-target dependencies. The only 0.45.0 consumer is Android-target jni, so it is excluded. One exact Win32Metadata release provides the metadata reference. No other Windows archive is needed for the first API gap analysis.",
+    "reviewed_at": "2026-12-18T12:24:00Z"
+  }
+}
