@@ -148,7 +148,9 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
 
+## 11.2 Tauri community plugin source cache (2026-12-17)
 
-### Tauri community plugin source acquisition
-
-Issue #1093 acquires all 51 Community Plugins entries in the Tauri v2 Features & Recipes list, deduplicated to 48 repository roots with monorepo package paths preserved. Source-only; no community plugin is installed or runtime-linked.
+- 51 entries from the official Tauri v2 community plugin list map to 48 unique public repositories; five monorepo subpaths are verified and the GitLab-hosted keep-screen-on repository is included.
+- Source artifact: run `50187833966`, artifact `17178610556`, SHA-256 `b89300410ca9e32fb2dee5fe53d9c823a0184cb0fdc6b828d8c449eecfea8072`, size 106,782,541 bytes. Separate inventory artifact `17176374644`, SHA-256 `ce5c0b349439ba607b5cae025eae913bf7f47e6bd7bceff9b5a9652704c775da`.
+- Nine repositories have no license file in the acquired snapshot and remain UNKNOWN; no license is inferred. The remaining license-file candidates still require package-level provenance and NOTICE review.
+- Source-only acquisition. No plugin code, install scripts, builds, containers or binaries execute; no runtime dependency, capability or permission is added.
