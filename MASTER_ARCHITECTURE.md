@@ -1,7 +1,7 @@
 # Master Architecture Proposal — Historical Reference
 
 **Status:** historical/long-term proposal, not the current implementation baseline.
-**Current product topology:** owner-approved server-hosted Mother Core + PostgreSQL as sole shared authority; Android and GLAFIRA Server Desktop are authenticated clients; Bridge/API is transport only; Windows Core Lite + SQLite is development/test harness only.
+**Current product topology:** owner-approved server-hosted Mother Core + PostgreSQL as sole shared authority; the owner's own computer is the initial physical server node; three owner-selected autonomous model runtimes are active product scope subject to capacity/provenance/license gates; Android and GLAFIRA Desktop (Server Desktop) are authenticated clients; Bridge/API is transport only; Windows Core Lite + SQLite is development/test harness only.
 **Normative sources:** [ADR-0010](docs/architecture/adr/0010-stage1-authority-model.md), [ADR-0011](docs/architecture/adr/0011-core-lite-profile.md), [Product Topology](docs/architecture/PRODUCT_TOPOLOGY.md), [Status Register](STATUS.md) and [Implementation Register](docs/IMPLEMENTATION_REGISTER.md).
 
 > The legacy local Windows Core Lite + SQLite Stage 1 passages retained below are historical design material. They are superseded wherever they describe Core Lite as product authority, PostgreSQL as a later migration, or Server Desktop as a production Core host. Do not use those passages to guide current implementation or dependency selection. Core Lite remains a development/test harness; no production Mother Core/PostgreSQL implementation is claimed complete by this proposal.
