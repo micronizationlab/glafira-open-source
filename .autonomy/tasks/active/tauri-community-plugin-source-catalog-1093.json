@@ -33,7 +33,11 @@
     "Record SHA-256 and size for each repository archive, GitHub SPDX metadata when available, extracted license/notice/build manifest paths, and UNKNOWN when license evidence is missing.",
     "Publish the full source cache and a separate small inventory JSON artifact with 90-day retention.",
     "No package manager install, build script, container, binary or plugin code is executed; no package is installed into GLAFIRA runtime.",
-    "No Mother Core, Core Lite, Bridge, identity, permission, session or user data integration."
+    "No Mother Core, Core Lite, Bridge, identity, permission, session or user data integration.",
+    "Manual acquisition requires GLAFIRA_APPROVED_HTTPS_PROXY and fails closed without it; pull-request CI runs local tests only.",
+    "Authenticated GitHub API requests attach GITHUB_TOKEN only to api.github.com and reject cross-origin redirects.",
+    "Git archive creation enforces a wall-clock timeout and size cap without blocking on stderr; repositories using export-ignore/export-subst are rejected rather than producing a non-exact snapshot.",
+    "Metadata scanning enforces member-count, decompressed-byte and metadata-file quotas; NOASSERTION and license-file presence remain unreviewed rather than approved."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/tauri-community-plugin-source-catalog-1093.json",
@@ -79,9 +83,10 @@
   "reuse_assessment": {
     "status": "evaluated",
     "repository_review": [
-      "The Tauri v2 Features & Recipes community list is generated from the Awesome Tauri repository submodule pinned at 2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2.",
-      "The 51 community plugin entries include GitHub, GitLab and monorepo subpaths; the existing GitHub-only source fetcher is insufficient for the complete list.",
-      "The acquisition must deduplicate repositories but retain all 51 entry records and subpath mappings."
+      "The pinned Tauri v2 Features & Recipes community list is sourced from the Awesome Tauri submodule at commit 2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2.",
+      "The existing official Tauri plugin cache obtains package artifacts and audits Cargo/npm registry packages; it does not snapshot all community Git repositories or preserve their monorepo package subpaths.",
+      "The separate portfolio helper is GitHub-only and was not merged at planning time; it cannot cover the GitLab/Codeberg remotes in this list. Reuse bounded Git CLI operations, provenance checks and metadata classification where compatible.",
+      "The 51 entries map to 48 unique repositories; preserve every entry and subpath while deduplicating only the source archive acquisition."
     ],
     "platform_api_review": [
       "Use HTTPS-only public Git remotes and Git CLI metadata/archive operations. Do not initialize submodules or execute repository code.",
@@ -109,7 +114,7 @@
     ],
     "decision": "adapt",
     "selected_component": "Bounded Git CLI source acquisition for public HTTPS remotes; preserve per-entry mapping and deduplicate repositories.",
-    "integration_boundary": "CI-only source cache and inventory. No plugin is linked into Tauri Desktop or any runtime.",
+    "integration_boundary": "CI-only source acquisition and inventory. Source archives are validated in an ephemeral runner and are not published until exact license and intended redistribution review is recorded. No plugin is linked into Tauri Desktop or any runtime.",
     "rationale": "The official community list includes non-GitHub remotes and monorepo paths; a generic HTTPS Git archive flow is needed to acquire all listed source without executing it.",
     "reviewed_at": "2026-12-17T23:12:00Z",
     "reviewed_before_implementation": true
