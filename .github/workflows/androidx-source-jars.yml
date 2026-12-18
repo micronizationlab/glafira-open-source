@@ -53,11 +53,22 @@ jobs:
             --catalog experiments/androidx-source-jars/catalog.json \
             --output "$RUNNER_TEMP/androidx-source-jars" \
             --workers 3
-      - name: Publish inventory only
+      - name: Verify inventory and metadata bundle
+        if: always()
+        run: |
+          test -s "$RUNNER_TEMP/androidx-source-jars/inventory.json"
+          test -d "$RUNNER_TEMP/androidx-source-jars/poms"
+          find "$RUNNER_TEMP/androidx-source-jars/poms" -type f -print -quit | grep -q .
+          test -d "$RUNNER_TEMP/androidx-source-jars/metadata"
+          find "$RUNNER_TEMP/androidx-source-jars/metadata" -type f -print -quit | grep -q .
+      - name: Publish inventory and metadata-only bundle
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-AndroidX-Source-JAR-Inventory
-          path: ${{ runner.temp }}/androidx-source-jars/inventory.json
+          path: |
+            ${{ runner.temp }}/androidx-source-jars/inventory.json
+            ${{ runner.temp }}/androidx-source-jars/poms/
+            ${{ runner.temp }}/androidx-source-jars/metadata/
           if-no-files-found: warn
           retention-days: 90
