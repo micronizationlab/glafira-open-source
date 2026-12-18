@@ -45,6 +45,8 @@ class RustWasmSourceCatalogTests(unittest.TestCase):
             self.assertEqual(stats["license_candidate_count"], 2)
             self.assertEqual(stats["manifest_candidate_count"], 1)
             self.assertFalse(stats["metadata_truncated"])
+            self.assertEqual(len(stats["metadata_file_digests"]), 3)
+            self.assertTrue(all(len(item["sha256"]) == 64 for item in stats["metadata_file_digests"]))
             self.assertTrue((destination / "LICENSE").is_file())
             self.assertTrue((destination / "vendor/component/LICENSE").is_file())
 
