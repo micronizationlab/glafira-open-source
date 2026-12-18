@@ -1,11 +1,20 @@
 import io
 import sys
 import unittest
-import zipfile\nimport urllib.error\nimport urllib.request
+import urllib.error
+import urllib.request
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from acquire_android_peripheral_sources import (\n    SameOriginRedirectHandler, license_paths, read_limited, request_bytes, validate_repository,\n)
+from acquire_android_peripheral_sources import (
+    SameOriginRedirectHandler,
+    license_paths,
+    read_limited,
+    request_bytes,
+    validate_repository,
+)
+
 
 class AndroidPeripheralSourceAcquisitionTests(unittest.TestCase):
     def test_repository_identifier_is_bounded(self):
@@ -31,8 +40,8 @@ class AndroidPeripheralSourceAcquisitionTests(unittest.TestCase):
         found = license_paths(payload.getvalue())
         self.assertEqual(found, ["repo-abc/LICENSE", "repo-abc/NOTICE.txt"])
 
-    def test_unsafe_archive_path_is_rejected(self):
-        for unsafe in ("../escape/LICENSE", "..\\\\escape\\\\LICENSE", "C:\\\\escape\\\\LICENSE"):
+    def test_unsafe_archive_paths_are_rejected_independent_of_host_os(self):
+        for unsafe in ("../escape/LICENSE", "..\\escape\\LICENSE", "C:\\escape\\LICENSE"):
             payload = io.BytesIO()
             with zipfile.ZipFile(payload, "w") as archive:
                 archive.writestr(unsafe, "bad")
@@ -60,6 +69,7 @@ class AndroidPeripheralSourceAcquisitionTests(unittest.TestCase):
             request_bytes("http://api.github.com/repos/example/project", 1024)
         with self.assertRaises(ValueError):
             request_bytes("https://attacker.example/collect", 1024)
+
 
 if __name__ == "__main__":
     unittest.main()
