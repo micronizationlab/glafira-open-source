@@ -602,3 +602,39 @@ class OllamaRouterTests(unittest.TestCase):
             with self.assertRaises(ModelAdapterFailure):
                 asyncio.run(router.generate(self.request()))
             self.assertTrue(first.result(timeout=5).content)
+
+
+class OllamaConfigTests(unittest.TestCase):
+    def test_environment_selects_loopback_ollama_without_external_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "GLAFIRA_DATA_DIR": directory,
+            "GLAFIRA_OLLAMA_URL": "http://127.0.0.1:11434",
+            "GLAFIRA_OLLAMA_TIMEOUT_SECONDS": "45",
+        }, clear=True):
+            settings = load_settings()
+        self.assertEqual(settings.ollama_url, "http://127.0.0.1:11434")
+        self.assertEqual(settings.ollama_timeout_seconds, 45)
+        self.assertIsNone(settings.llama_cpp_url)
+
+    def test_ollama_and_llama_cpp_cannot_be_implicitly_combined(self) -> None:
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "GLAFIRA_DATA_DIR": directory,
+            "GLAFIRA_OLLAMA_URL": "http://127.0.0.1:11434",
+            "GLAFIRA_LLAMA_CPP_URL": "http://127.0.0.1:8080/v1",
+        }, clear=True):
+            with self.assertRaisesRegex(ValueError, "only one Mother Core model runtime"):
+                load_settings()
+
+    def test_app_uses_injected_ollama_settings_without_network_access(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+                ollama_url="http://127.0.0.1:11434",
+            )
+            app = create_app(settings=settings)
+            self.assertIsInstance(app.state.model_router, OllamaRouter)
+            self.assertEqual(app.state.model_router.health_check().state, "unavailable")
