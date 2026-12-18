@@ -78,13 +78,15 @@ jobs:
             --catalog experiments/windows-native-source-catalog/catalog.json \
             --output "$RUNNER_TEMP/windows-native-source-catalog" \
             --workers 3
-      - name: Verify inventory and metadata bundle
+      - name: Verify inventory, metadata and source API index
         if: always()
         run: |
           test -s "$RUNNER_TEMP/windows-native-source-catalog/inventory.json"
           test -d "$RUNNER_TEMP/windows-native-source-catalog/metadata"
           find "$RUNNER_TEMP/windows-native-source-catalog/metadata" -type f -print -quit | grep -q .
-      - name: Publish inventory and metadata-only bundle
+          test -s "$RUNNER_TEMP/windows-native-source-catalog/source-api-index.json"
+          test -s "$RUNNER_TEMP/windows-native-source-catalog/source-api-index.md"
+      - name: Publish inventory, metadata and API index only (no source archives)
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -92,6 +94,8 @@ jobs:
           path: |
             ${{ runner.temp }}/windows-native-source-catalog/inventory.json
             ${{ runner.temp }}/windows-native-source-catalog/metadata/
+            ${{ runner.temp }}/windows-native-source-catalog/source-api-index.json
+            ${{ runner.temp }}/windows-native-source-catalog/source-api-index.md
           if-no-files-found: warn
           include-hidden-files: true
           retention-days: 90
