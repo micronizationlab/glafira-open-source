@@ -1031,3 +1031,58 @@ This section supersedes earlier status statements only where explicitly stated b
 6. Do not choose PostgreSQL, production persistence, authority epoch, fencing, multi-instance or production transaction semantics.
 
 **GLAFIRA 041 remains INCOMPLETE.** DeepSeek control review remains NOT_PERFORMED. SQLite remains a Core Lite candidate only. All owner-specified protected paths and build boundaries remain untouched.
+
+
+## 37. Owner decision reconciliation — 2026-12-18 (supersedes stale residual dispositions)
+
+The Owner supplied the following binding decisions on 2026-12-18. This section supersedes earlier statements in this file that these policy choices were still awaiting Owner selection. It does not claim runtime completion where only a policy or contract has been accepted.
+
+### 37.1 Audit and Notifications — Core Lite acceptance boundary
+
+- **OQ-041-005 Audit: CLOSED FOR CORE LITE.** The Owner accepts the existing Core Lite AuditJournal implementation and its durability/failure evidence as sufficient for 041. Existing source: `apps/mother-core/src/glafira_core/audit.py`; focused tests: `apps/mother-core/tests/test_audit.py`. The current reconciliation records append-only guards, bounded metadata, caller-transaction coupling, failure propagation, retention, Owner/Security Auditor read policy, Owner-only redacted export and legal-hold lifecycle.
+- **OQ-041-006 Notifications: CLOSED FOR CORE LITE.** The Owner accepts the existing Core Lite NotificationOutbox implementation and its durability/failure evidence as sufficient for 041. Existing source: `apps/mother-core/src/glafira_core/notifications.py`; focused tests: `apps/mother-core/tests/test_notifications.py`. The current reconciliation records event-time recipient snapshots, idempotent obligations, bounded polling/retry, separate delivery/ACK, seven-day expiry, revoked-Device exclusion and injected storage-failure rollback.
+- Production audit durability, production notification delivery, production persistence, cross-instance guarantees and production transaction/authority coupling are deferred to a separate stage and are not 041 acceptance criteria.
+
+### 37.2 Step-up — Owner-approved R0–R3 action matrix
+
+The Owner accepts the per-action R0–R3 model recorded in merged PR #1201 and `docs/architecture/contracts/glf-041-step-up-action-matrix-v0.2.md`:
+
+- R0 — Owner only.
+- R1 — Owner plus Security Auditor.
+- R2 — Owner plus Step-up proof.
+- R3 — Owner plus Step-up proof plus an independent second factor.
+- `POST /owner/v1/model/generate` remains Owner-session-only and OUT OF STEP-UP SCOPE, per PR #1184.
+
+The action matrix is now accepted; it is no longer an Owner-decision blocker. **Runtime implementation remains OPEN.** The current proof store/runtime is still action-specific to `device.revoke`; the generic R2 action-bound proof path has not been implemented. The current Core Lite code also does not provide an independently authenticated Security Auditor co-authorization protocol or an independent R3 second-factor provider. R1/R3 actions must fail closed until those mechanisms exist; never downgrade them to R0/R2. No generic runtime or factor-provider completion is claimed by the matrix document.
+
+### 37.3 Planned Device public-key rotation — Owner policy accepted, runtime OPEN
+
+The Owner accepts the 24-hour planned same-identity rotation contract recorded in merged PR #1202 and `docs/architecture/contracts/glf-041-device-key-rotation-v0.2.md`:
+
+- Existing trusted Devices only; preserve the stable Device ID.
+- Require proof from both the currently registered old key and proposed new key.
+- Keep the old key active until the new key is fixed in the trusted Device record.
+- Commit boundary is after the new key is durably recorded; revoke old-key Device sessions at that commit.
+- Preserve only eligible live, unexpired, policy-valid non-critical grants; `device:operations:write` is CRITICAL and requires exact Owner reapproval. Unknown/future scopes fail closed.
+- Lost/inaccessible/compromised old key follows the already accepted Option A: abort planned rotation, revoke the old Device under the existing `device.revoke` proof, re-enroll with a new Device ID, and transfer no sessions or grants.
+
+**Runtime schema, API, transition allowlist, commit transaction and regression/failure-injection tests remain OPEN.** Existing Device session-token renewal is not public-key rotation. No PostgreSQL, production authority, epoch, fencing or multi-instance choice is implied.
+
+### 37.4 Android TLS — plan accepted, implementation blocked on Owner inputs
+
+Merged PR #1203 records the preparation plan. The Owner will provide the exact canonical hostname and authenticated current/backup SPKI pins. Until those values and their provenance are supplied, do not edit Android source, trust managers, Gradle manifests or lockfiles; do not generate substitute pins; do not run Android/Windows builds. The selected direction remains OkHttp CertificatePinner with normal certificate-chain and hostname verification.
+
+### 37.5 Controlling residual status
+
+| OQ | Current disposition |
+|---|---|
+| OQ-041-001 production authority/persistence/fencing | OPEN; do not choose PostgreSQL, authority epoch or fencing |
+| OQ-041-005 Audit | CLOSED FOR CORE LITE; production guarantees deferred |
+| OQ-041-006 Notifications | CLOSED FOR CORE LITE; production guarantees deferred |
+| OQ-041-009 Step-up | Owner matrix ACCEPTED; generic runtime OPEN; R1/R3 require missing independent authentication/factor mechanisms |
+| OQ-041-010 Device public-key rotation | Owner policy ACCEPTED; runtime schema/API/transaction/tests OPEN |
+| OQ-041-012 Android TLS | Plan merged; implementation blocked pending Owner hostname and SPKI pins |
+| OQ-041-013 backup/restore | PR #899 remains Draft and frozen |
+| GLAFIRA 041 overall | INCOMPLETE; DeepSeek control review NOT_PERFORMED |
+
+Do not start 047 or 042. Do not touch #668, #402, #64, #77, #66, the Android Ed25519 anomaly, P0/P1/P2, CANDIDATE, GAP_CODE, branch protection, required-ci, RRS, Voice, Android/Windows builds or PR #899.
