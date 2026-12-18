@@ -6,7 +6,7 @@ Versions are pinned from the official AndroidX stable release index as of 2026-1
 
 ## Acquisition and validation
 
-Manual workflow dispatch requires the owner-approved GLAFIRA_APPROVED_HTTPS_PROXY secret. Pull-request CI runs local tests only. The acquisition script constructs URLs from validated Maven coordinates, records SHA-256/size for source JAR and POM, checks ZIP CRC and bounded metadata, and parses POM license declarations.
+A trusted push to main after merge or manual workflow dispatch requires the owner-approved GLAFIRA_APPROVED_HTTPS_PROXY secret. Pull-request CI runs local tests only. The acquisition script constructs URLs from validated Maven coordinates, records SHA-256/size for source JAR and POM, checks ZIP CRC and bounded metadata, and parses POM license declarations.
 
 Only the inventory is published. Source JAR bytes remain ephemeral pending exact license and intended redistribution review. No Gradle dependency, lockfile, annotation processor, Android permission, runtime capability or user data is changed.
 
