@@ -26,6 +26,6 @@ The workflow:
 2. Requires `GLAFIRA_APPROVED_HTTPS_PROXY` for every GitHub API and codeload request and clears `NO_PROXY` bypasses.
 3. Downloads each selected immutable source snapshot to the ephemeral runner and validates the complete gzip stream.
 4. Extracts bounded LICENSE/NOTICE and dependency manifests for audit.
-5. Publishes only the inventory and metadata bundle. Full source archives and source-code excerpts are never uploaded before exact license and redistribution review.
+5. Publishes the four selected immutable source archives together with the inventory and bounded LICENSE/NOTICE/build metadata as one 90-day GitHub Actions artifact. The archive bundle preserves upstream license and notice files; publishing it does not approve runtime integration or replace the per-component license and transitive-dependency review.
 
 Pull requests run local tests only. Acquisition runs on trusted main, manual dispatch or a merged same-repository PR targeting main; PR-head code never receives the proxy secret. No source is built, installed, executed or added to a runtime manifest.
