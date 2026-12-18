@@ -101,7 +101,7 @@ def safe_metadata_path(name: str) -> PurePosixPath | None:
     windows = PureWindowsPath(name)
     parts = posix.parts
     windows_parts = windows.parts
-    reserved = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\..*)?$", re.IGNORECASE)
+    reserved = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$", re.IGNORECASE)
     if (
         len(parts) < 2 or posix.is_absolute() or windows.is_absolute()
         or windows.drive or windows.root or "\\" in name
@@ -163,6 +163,7 @@ def extract_metadata(
     candidates: list[tuple[tuple[int, int, str], int, str, str, PurePosixPath, int]] = []
     counts = {"license": 0, "manifest": 0, "readme": 0}
     oversize_count = 0
+    oversize_by_kind = {"license": 0, "manifest": 0, "readme": 0}
     scanned = 0
     declared_uncompressed = 0
 
@@ -187,6 +188,7 @@ def extract_metadata(
             counts[kind] += 1
             if member.size > MAX_METADATA_FILE_BYTES:
                 oversize_count += 1
+                oversize_by_kind[kind] += 1
                 continue
             candidates.append((
                 metadata_member_priority(member),
@@ -267,9 +269,9 @@ def extract_metadata(
         "readme_candidate_count": counts["readme"],
         "metadata_oversize_count": oversize_count,
         "license_truncated": counts["license"] > MAX_LICENSE_FILES
-            or any(c[3] == "license" and c[5] > MAX_METADATA_FILE_BYTES for c in candidates),
+            or oversize_by_kind["license"] > 0,
         "manifest_truncated": counts["manifest"] + counts["readme"] > MAX_METADATA_FILES
-            or any(c[3] != "license" and c[5] > MAX_METADATA_FILE_BYTES for c in candidates),
+            or oversize_by_kind["manifest"] + oversize_by_kind["readme"] > 0,
         "metadata_truncated": (
             counts["license"] > MAX_LICENSE_FILES
             or counts["manifest"] + counts["readme"] > MAX_METADATA_FILES
