@@ -148,9 +148,9 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
 
-## 11.3 Rust/Wasm plugin ecosystem source catalog (2026-12-17)
+## 12.1 Python MCP host end-to-end testbed (2026-12-17)
 
-- Seven source candidates acquired: Wasmtime, wasm-tools, wit-bindgen, Extism, Wasmer, wasmCloud and Tokio.
-- Acquisition run: `50183777308`; source archive artifact `17175988468`; inventory artifact `17176692561`.
-- Source-only evidence: exact commit/archive digests, SPDX/license/notice and build-manifest inventory. Unknown or non-standard license evidence remains UNKNOWN for manual review.
-- No candidate was compiled, executed, installed or selected for GLAFIRA runtime. The catalog does not authorize Mother Core authority, filesystem/network/process access, or a production sandbox architecture.
+- Reuses the already pinned MCP Python SDK `mcp==2.3.0` and `cryptography==46.0.5`; no package is added by this testbed.
+- The test starts the separately packaged Python plugin host as a subprocess, uses MCP stdio transport, and invokes a signed ephemeral plugin through the SDK client.
+- No TCP listener, Mother Core, Core Lite API, Bridge, Android/Desktop authority or user-data access is introduced.
+- This is an isolated E2E validation harness, not a production sandbox or a new plugin runtime authority boundary.
