@@ -23,7 +23,7 @@ jobs:
       - name: Validate triggering PR and exact workflow run
         id: validate
         env:
-          GH_TOKEN: ${{ secrets.GLAFIRA_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -33,25 +33,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$GH_TOKEN" || { echo "GLAFIRA_GITHUB_TOKEN repository secret is required to trigger exact-head checks after lockfile promotion."; exit 1; }
           test "$RUN_HEAD_REPO" = "$GH_REPO"
           test "$(jq 'length' <<<"$PR_PAYLOAD")" = "1"
           pr_number="$(jq -r '.[0].number' <<<"$PR_PAYLOAD")"
           pr_head_sha="$(jq -r '.[0].head.sha' <<<"$PR_PAYLOAD")"
           pr_head_ref="$(jq -r '.[0].head.ref' <<<"$PR_PAYLOAD")"
-          pr_head_repo="$(jq -r '.[0].head.repo.full_name // ""' <<<"$PR_PAYLOAD")"
           pr_base_ref="$(jq -r '.[0].base.ref' <<<"$PR_PAYLOAD")"
           pr_base_sha="$(jq -r '.[0].base.sha' <<<"$PR_PAYLOAD")"
           [[ "$pr_number" =~ ^[0-9]+$ ]]
           [[ "$pr_head_sha" =~ ^[0-9a-f]{40}$ ]]
           test "$pr_head_sha" = "$RUN_HEAD_SHA"
           test "$pr_head_ref" = "$RUN_HEAD_BRANCH"
-          test "$pr_head_repo" = "$GH_REPO"
           test "$pr_base_ref" = "main"
           [[ "$pr_base_sha" =~ ^[0-9a-f]{40}$ ]]
           git check-ref-format "refs/heads/$pr_head_ref"
           gh api "repos/$GH_REPO/pulls/$pr_number" > "$RUNNER_TEMP/pr.json"
-          test "$(jq -r '.state' "$RUNNER_TEMP/pr.json")" = "open"
+          if [[ "$(jq -r '.state' "$RUNNER_TEMP/pr.json")" != "open" ]]; then
+            echo "PR is already closed; no lockfile promotion is applicable."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           test "$(jq -r '.head.sha' "$RUNNER_TEMP/pr.json")" = "$RUN_HEAD_SHA"
           test "$(jq -r '.head.ref' "$RUNNER_TEMP/pr.json")" = "$RUN_HEAD_BRANCH"
           test "$(jq -r '.head.repo.full_name // ""' "$RUNNER_TEMP/pr.json")" = "$GH_REPO"
@@ -70,11 +71,17 @@ jobs:
           test "$(jq -r '.head_repository.full_name // ""' <<<"$run_json")" = "$GH_REPO"
           gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" > "$RUNNER_TEMP/artifacts.json"
           artifact_count="$(jq '[.artifacts[] | select(.name == "GLAFIRA-Desktop-Dependency-Lock-Baseline" and .expired == false)] | length' "$RUNNER_TEMP/artifacts.json")"
+          if [[ "$artifact_count" == "0" ]]; then
+            echo "This PR Gate run did not produce a Desktop lockfile baseline; promotion is not applicable."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           test "$artifact_count" = "1"
           artifact_id="$(jq -r '.artifacts[] | select(.name == "GLAFIRA-Desktop-Dependency-Lock-Baseline" and .expired == false) | .id' "$RUNNER_TEMP/artifacts.json")"
           artifact_digest="$(jq -r '.artifacts[] | select(.id == ('"$artifact_id"') and .expired == false) | .digest' "$RUNNER_TEMP/artifacts.json")"
           [[ "$artifact_id" =~ ^[0-9]+$ ]]
           [[ "$artifact_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "skip=false" >> "$GITHUB_OUTPUT"
           {
             echo "pr_number=$pr_number"
             echo "head_sha=$RUN_HEAD_SHA"
@@ -86,8 +93,9 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Download and verify exact lockfile artifact
+        if: ${{ steps.validate.outputs.skip != 'true' }}
         env:
-          GH_TOKEN: ${{ secrets.GLAFIRA_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           ARTIFACT_ID: ${{ steps.validate.outputs.artifact_id }}
           ARTIFACT_DIGEST: ${{ steps.validate.outputs.artifact_digest }}
@@ -108,6 +116,7 @@ jobs:
           python -m json.tool "$RUNNER_TEMP/lockfiles/package-lock.json" >/dev/null
 
       - name: Commit only lockfiles to the exact PR head (no checkout or PR code execution)
+        if: ${{ steps.validate.outputs.skip != 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GLAFIRA_GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -119,6 +128,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "GLAFIRA_GITHUB_TOKEN secret is required for exact PR lockfile promotion."; exit 1; }
           gh api "repos/$GH_REPO/pulls/$PR_NUMBER" > "$RUNNER_TEMP/live-pr.json"
           test "$(jq -r '.state' "$RUNNER_TEMP/live-pr.json")" = "open"
           test "$(jq -r '.head.sha' "$RUNNER_TEMP/live-pr.json")" = "$HEAD_SHA"
@@ -159,6 +169,11 @@ jobs:
           git update-index --add --cacheinfo "100644,$npm_blob,apps/mother-desktop/package-lock.json"
           git update-index --add --cacheinfo "100644,$cargo_blob,apps/mother-desktop/src-tauri/Cargo.lock"
           tree="$(git write-tree)"
+          head_tree="$(git rev-parse "$HEAD_SHA^{tree}")"
+          if [[ "$tree" == "$head_tree" ]]; then
+            echo "Exact lockfile artifact is already promoted on the PR head; no new commit is needed."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           commit_message="$(printf '%s\n\nSigned-off-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>' "chore(desktop): promote exact PR lockfiles")"
