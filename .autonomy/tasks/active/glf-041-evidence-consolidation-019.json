@@ -1,0 +1,110 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-evidence-consolidation-019",
+  "title": "Consolidate current GLAFIRA 041 Owner decisions, implementation evidence and security gates",
+  "module": "glafira-041-evidence",
+  "goal": "Publish one current controlling reconciliation after the accepted lost-key Option A decision, merged Device grant inventory and Android TLS input gate, Step-up proposal, production authority packet, and Desktop plugin merge. Include the exact OSV scan disposition. Keep all unaccepted Owner inputs and implementation gaps open.",
+  "inputs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "PR #1118 and merged PR #1142 — accepted lost-key Option A",
+    "PR #1127 — Android TLS selected component and missing Owner inputs",
+    "PR #1128 — Device grant source inventory and unaccepted classification proposal",
+    "PR #1126 — Step-up proposal explicitly NOT_AUTHORIZED",
+    "PR #1129 — production authority/persistence options packet",
+    "PR #1140 — merged Desktop Store/Window State integration and OSV artifact 17184675377",
+    "PR #1152 — Core Lite dependency security remediation evidence note"
+  ],
+  "outputs": [
+    "One dated controlling residual reconciliation delta",
+    "One supporting evidence note distinguishing accepted policy, source inventory, unaccepted proposals, runtime status and production gates"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-evidence-consolidation-019.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md"
+  ],
+  "acceptance_criteria": [
+    "Record lost-old-key Option A as Owner accepted by #1118/#1142: abort rotation, use unchanged device.revoke proof, enroll a new Device ID, and transfer no sessions or grants.",
+    "Record the exact current Device scope inventory from #1128: baseline device:session:self; Owner-managed device:operations:write; Owner-managed device:projects:read.",
+    "Keep the CRITICAL/NON-CRITICAL grant classification proposal in #1128 explicitly NOT_OWNER_ACCEPTED; unknown/future scopes fail closed.",
+    "Record planned same-identity key rotation direction (stable Device ID, old+new-key proof, 24-hour transition, old key active until commit, session revocation at commit, critical-grant reapproval) separately from the lost-key Option A exception; runtime state machine remains open.",
+    "Record OkHttp CertificatePinner and SPKI current+backup direction as Owner-selected in #1127; keep canonical hostname, authenticated pins, overlap, config provenance and source-only validator permission OWNER_INPUT_REQUIRED.",
+    "Record current Android implementation still uses HttpsURLConnection/custom X509TrustManager leaf-DER pinning; do not claim OkHttp runtime migration.",
+    "Record Step-up risk model C as accepted while per-action tier/factor/freshness/TTL/binding/replay/failure proposal #1126 remains NOT_AUTHORIZED.",
+    "Record accepted Audit/Notification policy and Core Lite implementation evidence without claiming production durability or delivery.",
+    "Record #1129 production authority/persistence packet and preserve open topology, transaction, epoch/fencing, migration/restore and deployment decisions; do not select a database.",
+    "Record PR #1140 Desktop Store/Window State merge and exact boundaries; it does not close identity, session, authority or production persistence work.",
+    "Record OSV scan raw and deduplicated counts, current Core Lite vulnerable pins, stale Desktop Rust SBOM discrepancy, and separate Android findings.",
+    "Keep DeepSeek NOT_PERFORMED, GLAFIRA 041 INCOMPLETE, PR #899 frozen, and 047/042 paused.",
+    "Documentation/evidence only; no runtime, API, schema, dependency, lockfile, SBOM, workflow, database, authority or fencing changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-evidence-consolidation-019.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "docs/sbom/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #1118",
+    "#1126",
+    "#1127",
+    "#1128",
+    "#1129",
+    "#1140",
+    "#1142",
+    "#1152"
+  ],
+  "spec_refs": [
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-evidence-consolidation-019-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "The existing residual assessment is the controlling source; append one dated delta rather than creating competing status ledgers.",
+      "PR #1118 and #1142 record accepted lost-key Option A; #1128 is source inventory only and explicitly leaves grant classification unaccepted.",
+      "PR #1127 records OkHttp CertificatePinner selection and missing production hostname/SPKI/overlap/config/source-validation inputs.",
+      "PR #1126 evidence explicitly says the per-action Step-up proposal is not accepted or authorized.",
+      "PR #1129 leaves production writer topology, commit model and fencing/epoch semantics open.",
+      "PR #1140 is merged; its separate OSV artifact was inspected and deduplicated. PR #1152 records Core Lite dependency remediation evidence."
+    ],
+    "platform_api_review": [
+      "No platform API or runtime changes; evidence reconciliation only."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes. Candidate dependency versions are tracked separately in PR #1152."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Append a dated delta to the controlling residual assessment and update the supporting evidence note.",
+    "rationale": "The repository has multiple newer merged decision packets and a failed OSV scan. A single reconciled evidence delta is required to prevent accepted policies, unaccepted proposals, runtime facts and production gates from being conflated.",
+    "reviewed_at": "2026-12-18T01:48:16.973Z"
+  }
+}
