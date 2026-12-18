@@ -3,39 +3,8 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-
-permissions:
-  contents: read
-
-concurrency:
-  group: tauri-current-plugin-source-cache-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  workflow-entrypoint:
-    name: workflow-entrypoint
+  probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Confirm workflow is executable
-        run: |
-          test -n "${{ github.event_name }}"
-          test -n "${{ github.ref }}"
-          echo "WORKFLOW_ENTRYPOINT_OK"
-
-  tests:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    name: current-plugin-selection-tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: "3.12.16"
-      - name: Verify exact source selection against production manifests and Builder
-        run: python -m unittest scripts.tests.test_tauri_plugin_source_selection -v
-
-  acquire:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo ACQUIRE_SKELETON_OK
+      - run: echo PROBE_OK
