@@ -125,13 +125,12 @@ jobs:
           assert all(p.stat().st_size > 0 for p in archives)
           print("verified four non-empty pinned source archives")
           PY
-      - name: Publish selected source archives, inventory and license/build metadata
+      - name: Publish inventory and bounded license/build metadata only
         if: success()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: GLAFIRA-Selected-OSS-Source-Archives
           path: |
-            ${{ runner.temp }}/portfolio-source-catalog/sources/
             ${{ runner.temp }}/portfolio-source-catalog/inventory.json
             ${{ runner.temp }}/portfolio-source-catalog/metadata/
           if-no-files-found: error
