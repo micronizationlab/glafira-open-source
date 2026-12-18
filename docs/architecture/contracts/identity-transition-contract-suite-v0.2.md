@@ -31,6 +31,19 @@
 
 These decisions are policy boundaries only. They do not select the pending-rotation record, proof envelope, transaction/isolation level, clock source, notification delivery, database, persistence provider, adapter or production authority mechanism.
 
+## Supply-chain gate status (2026-12-18)
+
+**Status: INCOMPLETE — DeepSeek dispatch remains blocked.**
+
+- Portfolio metadata acquisition: PR #1156. The first trusted acquisition attempt failed closed because the GitHub Actions secret `GLAFIRA_APPROVED_HTTPS_PROXY` was not configured; the resulting 997-byte artifact is only a failure inventory, not source evidence. PR CI now runs local tests only.
+- Tauri v2 source metadata: PR #1158. Source acquisition is restricted to trusted push/manual dispatch and requires the same approved proxy secret.
+- AndroidX source JAR/POM metadata: PR #1172. Source acquisition is restricted to trusted push/manual dispatch and requires the same approved proxy secret.
+- Windows-native source metadata: PR #1173. Source acquisition is restricted to trusted push/manual dispatch and requires the same approved proxy secret.
+- Previous source artifacts remain historical/partial until the current bounded metadata artifacts are generated and every candidate-count/truncation flag is reconciled.
+- No completeness claim is made for nested licenses, NOTICE files, transitive dependencies, duplicates or platform compatibility until those artifacts are inspected.
+
+The approved proxy secret must be configured in repository Actions secrets as `GLAFIRA_APPROVED_HTTPS_PROXY` using the owner-approved HTTP CONNECT endpoint. No workflow may fall back to direct network access. The DeepSeek review must not be dispatched until source acquisition, nested dependency/license review, component integration, duplicate detection and Android/Desktop/Tauri/Mother Core compatibility gates are all complete.
+
 ## A. Stable transition ID catalog
 
 IDs are stable contract identifiers, not API names or implementation commitments.
