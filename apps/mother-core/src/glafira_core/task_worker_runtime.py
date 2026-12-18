@@ -235,6 +235,8 @@ class TaskWorkerRuntime:
         self._active: dict[str, threading.Event] = {}
         self._blocked_effects: set[str] = set()
         self._threads: list[threading.Thread] = []
+        self._guard_lock = threading.Lock()
+        self._guard_threads: set[threading.Thread] = set()
         self._state = "not_started" if registry else "disabled_no_handlers"
         self._last_error_code: str | None = None
         self._shutdown_drained: bool | None = None
@@ -271,11 +273,31 @@ class TaskWorkerRuntime:
         deadline = time.monotonic() + float(timeout_seconds)
         for thread in self._threads:
             thread.join(max(0.0, deadline - time.monotonic()))
-        drained = all(not thread.is_alive() for thread in self._threads)
-        if not drained:
+        workers_drained = all(not thread.is_alive() for thread in self._threads)
+        if not workers_drained:
             # Do not kill Python threads. Stop renewing leases so abandoned work
             # becomes recoverable through TaskRepository's normal expiry path.
             self._force_stop_heartbeats.set()
+
+        # Lease guards own short-lived SQLite operations independently of their
+        # worker thread. Track and join them too, otherwise a guard can retain a
+        # database handle after the worker has exited and teardown has begun.
+        with self._guard_lock:
+            guards = tuple(self._guard_threads)
+        for guard in guards:
+            guard.join(max(0.0, deadline - time.monotonic()))
+        with self._guard_lock:
+            guards_drained = not any(guard.is_alive() for guard in self._guard_threads)
+        if not guards_drained:
+            self._force_stop_heartbeats.set()
+            with self._guard_lock:
+                remaining_guards = tuple(self._guard_threads)
+            for guard in remaining_guards:
+                guard.join(max(0.0, deadline - time.monotonic()))
+            with self._guard_lock:
+                guards_drained = not any(guard.is_alive() for guard in self._guard_threads)
+
+        drained = workers_drained and guards_drained
         with self._state_lock:
             self._shutdown_drained = drained
             self._state = "stopped" if drained else "shutdown_incomplete"
@@ -348,13 +370,28 @@ class TaskWorkerRuntime:
             spec.reconcilable_effect_types,
             cancellation_event,
         )
+        def run_guard() -> None:
+            try:
+                self._lease_guard(
+                    claim, spec, task_done, cancellation_event, lease_lost, timed_out, abandoned
+                )
+            finally:
+                with self._guard_lock:
+                    self._guard_threads.discard(threading.current_thread())
+
         guard = threading.Thread(
-            target=self._lease_guard,
-            args=(claim, spec, task_done, cancellation_event, lease_lost, timed_out, abandoned),
+            target=run_guard,
             name="glafira-task-lease-guard",
             daemon=True,
         )
-        guard.start()
+        with self._guard_lock:
+            self._guard_threads.add(guard)
+        try:
+            guard.start()
+        except BaseException:
+            with self._guard_lock:
+                self._guard_threads.discard(guard)
+            raise
         try:
             unresolved = self._unresolved_effects(claim.task_id)
             if record.status is TaskStatus.CANCEL_REQUESTED:
