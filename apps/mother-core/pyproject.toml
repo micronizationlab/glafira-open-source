@@ -17,6 +17,9 @@ dependencies = [
   "uvicorn==0.55.0",
 ]
 
+[project.scripts]
+glafira-mother-server = "glafira_core.server_app:main"
+
 [project.optional-dependencies]
 test = [
   "httpx==0.29.0",
@@ -24,6 +27,9 @@ test = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+glafira_core = ["migrations/postgresql/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
