@@ -32,7 +32,8 @@
     "Manual acquisition requires GLAFIRA_APPROVED_HTTPS_PROXY and fails closed without it; pull-request CI runs local tests only.",
     "Google Maven URLs are constructed from validated group/artifact/version coordinates; cross-origin redirects are rejected.",
     "No dependency is added to Gradle, no annotation processor is run, and no Android permission or runtime behavior changes.",
-    "No personal health data is accessed; Health Connect is source-only and does not imply permission or product adoption."
+    "No personal health data is accessed; Health Connect is source-only and does not imply permission or product adoption.",
+    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/androidx-source-jars-1133.json",
@@ -78,7 +79,8 @@
     "repository_review": [
       "The 54-repository portfolio includes the AndroidX monorepo but its 2 GiB cap may prevent a useful complete source snapshot; official Google Maven source JARs provide bounded artifact-level acquisition.",
       "GLUE_PACK_MVP records Room and WorkManager as relevant to the Android stack; this task adds source evidence only and does not change selected versions or dependency manifests.",
-      "AndroidX stable channel lists current versions separately by artifact family; exact versions are pinned in catalog.json from the 2026-12-16 stable release information."
+      "AndroidX stable channel lists current versions separately by artifact family; exact versions are pinned in catalog.json from the 2026-12-16 stable release information.",
+      "Reviewed acquisition transport: Python urllib does not provide TLS-to-proxy support in this implementation; the approved proxy must be an owner-approved HTTP CONNECT endpoint without embedded credentials."
     ],
     "approved_dependency_review": [
       "No Gradle dependency, version catalog, lockfile or runtime package is modified."
