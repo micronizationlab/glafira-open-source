@@ -22,6 +22,10 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
         acquisition_job = workflow.split('  acquire:', 1)[1].splitlines()
         self.assertIn("if: github.event_name != 'pull_request'", acquisition_job[1])
         self.assertIn("needs: validate-catalog", acquisition_job[2])
+        self.assertIn("pull_request_target:\\n    types: [closed]", workflow)
+        self.assertIn("github.event.pull_request.merged == true", workflow)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
+        self.assertIn("ref: refs/heads/main", workflow)
 
     def test_authenticated_api_redirect_rejects_cross_origin(self) -> None:
         handler = source_catalog.SameOriginRedirectHandler()
