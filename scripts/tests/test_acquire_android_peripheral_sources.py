@@ -64,6 +64,12 @@ class AndroidPeripheralSourceAcquisitionTests(unittest.TestCase):
         )
         self.assertEqual(redirected.full_url, "https://api.github.com/repos/new/project")
 
+    def test_proxy_validation_rejects_tls_scheme_and_embedded_credentials(self):
+        self.assertEqual(validate_proxy_url("http://proxy.internal:3128"), "http://proxy.internal:3128")
+        for invalid in ("https://proxy.internal:3128", "http://user:pass@proxy.internal:3128"):
+            with self.subTest(proxy=invalid), self.assertRaises(ValueError):
+                validate_proxy_url(invalid)
+
     def test_rejects_non_github_and_non_https_urls_before_network(self):
         with self.assertRaises(ValueError):
             request_bytes("http://api.github.com/repos/example/project", 1024)
