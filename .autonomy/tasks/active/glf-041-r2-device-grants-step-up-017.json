@@ -3,7 +3,7 @@
   "task_id": "glf-041-r2-device-grants-step-up-017",
   "title": "Enforce Owner-approved R2 Step-up on Device grant changes",
   "module": "glafira-041-step-up",
-  "goal": "Implement a reusable, one-use, short-lived action-bound Owner proof for the two existing Device grant mutation actions and enforce it at their Core Lite transaction boundary. Preserve device.revoke behavior and the explicit R0 model-generation exception. R1/R3 remain fail-closed and are not simulated.",
+  "goal": "Implement the two Owner-approved R2 Device grant Step-up actions in Core Lite, including bounded preflight/admission isolation and proof lifecycle invalidation during restore. Preserve the existing device.revoke proof contract. R1/R3 remain fail-closed; owner.model.generate remains R0.",
   "inputs": [
     "docs/architecture/contracts/glf-041-step-up-action-matrix-v0.2.md",
     "docs/evidence/glf-041-residual-oq-od-assessment.md",
@@ -30,7 +30,9 @@
     "apps/mother-core/tests/test_read_api.py",
     "apps/mother-core/tests/test_operation_api.py",
     "apps/mother-core/tests/test_operations.py",
-    "apps/mother-core/tests/test_owner_memory.py"
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-core/tests/test_backup_update.py"
   ],
   "acceptance_criteria": [
     "Use a closed action allowlist for the two existing Device grant mutations; never accept arbitrary action strings or unknown future grant scopes.",
@@ -41,7 +43,10 @@
     "POST /owner/v1/model/generate remains R0 and is not intercepted by Step-up.",
     "R1 and R3 actions remain fail-closed until independent Security Auditor authentication and independent second-factor support exist; no downgrade is allowed.",
     "No production authority, database selection, PostgreSQL, fencing, epoch or multi-instance claim.",
-    "Focused identity tests, full Core Lite tests, PR Gate and DCO pass on the exact PR head."
+    "Focused identity tests, full Core Lite tests, PR Gate and DCO pass on the exact PR head.",
+    "The grant-step-up endpoint is Owner-session preflighted before body buffering and its Argon2/proof issuance work does not share the Device-revocation executor.",
+    "Backup verification requires device_grant_step_up_proofs, and staged restore deletes all source-database Step-up proofs atomically with the existing owner_action_proofs invalidation.",
+    "Backup restore regression tests prove both proof tables are cleared and the new proof table is required by restored-database verification."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/glf-041-r2-device-grants-step-up-017.json",
@@ -56,7 +61,9 @@
     "apps/mother-core/tests/test_read_api.py",
     "apps/mother-core/tests/test_operation_api.py",
     "apps/mother-core/tests/test_operations.py",
-    "apps/mother-core/tests/test_owner_memory.py"
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-core/tests/test_backup_update.py"
   ],
   "forbidden_paths": [
     "apps/mother-desktop/**",
@@ -102,7 +109,9 @@
       "Re-reviewed current main after GLF-041 Device key rotation PR #1214 merged; confirmed SCHEMA_VERSION 24 and the two existing grant mutation methods remain direct Owner-session-only transactions. Preserve device.revoke proof table/route unchanged; add a separate proof table and enforce consumption inside each grant transaction.",
       "Schema migration to v25 requires updating existing Core Lite migration assertions in test_core.py, test_tasks.py and test_identity_api.py; these files are included in the bounded migration verification scope.",
       "The existing DeviceSessionStoreTests directly exercise both grant mutation methods; these tests now issue exact action-bound Owner proofs, and remain inside the Core Lite R2 test scope.",
-      "Full Core Lite suite revealed additional callers and migration assertions outside the initial focused tests. The allowed and required test paths now include read API grant fixtures, operation API grant fixtures, and historical migration assertions; every existing grant test issues the exact action-bound proof."
+      "Full Core Lite suite revealed additional callers and migration assertions outside the initial focused tests. The allowed and required test paths now include read API grant fixtures, operation API grant fixtures, and historical migration assertions; every existing grant test issues the exact action-bound proof.",
+      "The new device_grant_step_up_proofs table is a transient authorization capability store; restore must not resurrect consumed/unconsumed proofs from a backup. Backup verification must require this schema table.",
+      "RequestBodyLimitMiddleware already preflights Owner device mutations; grant-step-up must join that path and use a non-revocation executor so invalid bearer floods cannot occupy the revoke lane."
     ],
     "platform_api_review": [
       "Uses existing FastAPI Owner authentication and Core Lite SQLite storage only."
@@ -130,7 +139,7 @@
     "decision": "adapt",
     "selected_component": "Existing IdentityStore, owner password verifier, policy revision state and SQLite transaction layer",
     "integration_boundary": "Core Lite Device grant mutations only; no Android/Desktop UI, production persistence or authority change.",
-    "rationale": "The accepted R2 matrix requires fresh action-bound proof. Reusing the existing Core Lite verification and transaction patterns avoids introducing a second authority or external proof service.",
+    "rationale": "Use the existing Core Lite proof store and Owner-auth lanes. Keep proof issuance isolated from the revocation executor, and invalidate transient proofs on restore. No new dependency or production authority mechanism.",
     "reviewed_at": "2026-12-18T10:05:00Z"
   }
 }
