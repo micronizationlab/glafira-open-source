@@ -66,5 +66,6 @@ def main():
         results.append(row)
     report={"schema_version":1,"source_count":len(items),"downloaded_count":sum(x["status"]=="downloaded" for x in results),"total_downloaded_bytes":used,"sources":results}
     (out/"inventory.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
-    print(json.dumps({k:report[k] for k in ("source_count","downloaded_count","total_downloaded_bytes")}))
+    not_downloaded=[{"repository":x["repository"],"status":x["status"],"error":x.get("error")} for x in results if x["status"]!="downloaded"]
+    print(json.dumps({"source_count":report["source_count"],"downloaded_count":report["downloaded_count"],"total_downloaded_bytes":report["total_downloaded_bytes"],"not_downloaded":not_downloaded},sort_keys=True),flush=True)
 if __name__=="__main__": main()
