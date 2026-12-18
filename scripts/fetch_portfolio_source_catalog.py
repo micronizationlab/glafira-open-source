@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import gzip
 import hashlib
 import io
 import json
@@ -54,7 +55,38 @@ def request_json(url: str, token: str) -> dict[str, Any]:
 
 def is_license_file(name: str) -> bool:
     upper = name.upper()
-    return upper in LICENSE_NAMES or upper.startswith("LICENSE.") or upper.startswith("COPYING.")
+    return any(
+        upper == prefix
+        or upper.startswith(prefix + ".")
+        or upper.startswith(prefix + "_")
+        or upper.startswith(prefix + "-")
+        for prefix in LICENSE_NAMES
+    )
+
+
+def verify_gzip_integrity(path: Path) -> None:
+    """Read the complete compressed stream so gzip trailer/CRC errors are detected."""
+    with gzip.open(path, "rb") as stream:
+        while stream.read(1024 * 1024):
+            pass
+
+
+def metadata_member_priority(member: tarfile.TarInfo) -> tuple[int, int, str]:
+    """Prioritize root and first-level license/notice files before other metadata."""
+    if not member.isfile():
+        return (9, 0, member.name)
+    parts = PurePosixPath(member.name).parts
+    if len(parts) < 2:
+        return (9, 0, member.name)
+    relative = PurePosixPath(*parts[1:])
+    selected, kind = is_metadata_file(relative)
+    if not selected:
+        return (9, 0, member.name)
+    if kind == "license":
+        return (0 if len(relative.parts) == 1 else 1, len(relative.parts), member.name)
+    if kind == "manifest":
+        return (2, len(relative.parts), member.name)
+    return (3, len(relative.parts), member.name)
 
 
 def is_metadata_file(relative: PurePosixPath) -> tuple[bool, str]:
@@ -102,9 +134,10 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
                         raise RuntimeError(f"{repository}: archive exceeds 2 GiB safety limit")
                     digest.update(chunk)
                     stream.write(chunk)
+            verify_gzip_integrity(archive_path)
             last_error = None
             break
-        except (urllib.error.URLError, TimeoutError, OSError) as error:
+        except (urllib.error.URLError, TimeoutError, OSError, EOFError, tarfile.TarError) as error:
             last_error = error
             try:
                 archive_path.unlink(missing_ok=True)
@@ -127,6 +160,7 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
         members = archive.getmembers()
         if not members:
             raise RuntimeError(f"{repository}: empty source archive")
+        members.sort(key=metadata_member_priority)
         for member in members:
             if not member.isfile() or member.size > MAX_METADATA_FILE:
                 continue
