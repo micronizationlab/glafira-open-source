@@ -178,3 +178,10 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - Its package-lock.json is CRLF (source-file SHA-256 `19b2876a35442a47e9371061fb6eed7b2557f802462fa10ada030854d5ac878b`). After artifact verification, CRLF is normalized to LF only; parsed JSON is semantically identical. The committed LF file SHA-256 is `3dfc917189d15a680416bc10e5be14f9457949916c69ff2618436421b4adf991`.
 - Cargo.lock is already LF and remains byte-identical to the source artifact.
 - The promotion workflow now performs the same deterministic npm line-ending normalization after verifying the artifact digest and before writing the lockfiles.
+
+
+## 14.1 Official Tauri notification native plugin
+
+| Component | Upstream / exact version | License / platform | Boundary and decision |
+|---|---|---|---|
+| tauri-plugin-notification 2.8.1 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/notification) | MIT OR Apache-2.0; Windows, Linux, macOS, Android, iOS. | Selected for native Rust registration in Mother Desktop. No WebView capability is granted in this integration; feature-specific permissions and UI usage require a separate focused PR. |
