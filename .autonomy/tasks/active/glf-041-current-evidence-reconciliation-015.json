@@ -95,6 +95,6 @@
     "selected_component": "none",
     "integration_boundary": "Append a dated evidence-only section to docs/evidence/glf-041-residual-oq-od-assessment.md.",
     "rationale": "The repository already has a controlling evidence matrix. The required work is to reconcile newer merged decisions and PR states without changing accepted contracts or inventing unresolved Owner inputs.",
-    "reviewed_at": "2026-12-18T02:00:00Z"
+    "reviewed_at": "2026-12-18T01:40:00Z"
   }
 }
