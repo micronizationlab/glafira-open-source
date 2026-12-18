@@ -3,14 +3,14 @@
   "task_id": "plugin-host-posix-worker-process-tree-20261218",
   "title": "Terminate POSIX plugin worker descendants on timeout and output overflow",
   "module": "python-plugin-host-process-lifecycle",
-  "goal": "Ensure a timed-out or output-overflowing POSIX plugin invocation cannot leave descendant processes running after the direct worker exits. Start each POSIX worker in a dedicated session and terminate its process group on timeout, output overflow, input failure, or cleanup. Keep the Windows limitation explicit: this change does not implement a Windows Job Object launcher and must not be described as a complete sandbox.",
+  "goal": "Ensure a POSIX plugin invocation cannot leave descendant processes running after timeout, output overflow, input failure, or normal direct-worker exit. Start each worker in a dedicated session and terminate its process group on all completion and failure paths. Keep the Windows limitation explicit: this change does not implement a Windows Job Object launcher and must not be described as a complete sandbox.",
   "inputs": [
     "apps/plugin-host/src/glafira_plugin_host/worker.py",
     "apps/plugin-host/tests/test_worker.py",
     "apps/plugin-host/README.md"
   ],
   "outputs": [
-    "POSIX worker process-group cleanup on failure paths",
+    "POSIX worker process-group cleanup on all completion and failure paths",
     "Regression test proving a descendant cannot write a delayed marker after worker timeout",
     "Documentation distinguishing POSIX process-group cleanup from the still-missing Windows Job Object"
   ],
@@ -22,8 +22,8 @@
   ],
   "acceptance_criteria": [
     "On POSIX, each worker starts in a new session and cleanup sends SIGKILL to the worker process group.",
-    "Timeout and output-overflow cleanup terminate descendants even if the direct worker process has already exited.",
-    "A POSIX regression test spawns a delayed descendant and proves it cannot create its marker after the worker times out.",
+    "Timeout, output-overflow, input-failure and normal-exit cleanup terminate descendants even if the direct worker process has already exited.",
+    "POSIX regression tests cover both a timed-out worker and a normally exiting worker that leaves a delayed descendant; neither descendant may create its marker.",
     "Existing request framing, timeout behavior, output limits and response validation remain unchanged.",
     "Windows behavior remains accurately documented as direct-child termination only; no Windows sandbox or Job Object support is claimed.",
     "The plugin host README continues to state that subprocess separation is not an OS security sandbox."
@@ -85,7 +85,7 @@
     "decision": "custom",
     "selected_component": "Python standard-library POSIX session and process-group lifecycle handling.",
     "integration_boundary": "Isolated Python plugin host worker subprocess lifecycle only; no Mother Core, Desktop, Android, Bridge, identity or permission integration.",
-    "rationale": "A POSIX process group is a small, dependency-free way to stop descendants together with the worker on timeout and overflow. Windows requires a separate race-free launcher/Job Object implementation and remains explicitly unsupported for descendant cleanup.",
+    "rationale": "A POSIX process group is a small, dependency-free way to stop descendants together with the worker on timeout, overflow and normal exit. Windows requires a separate race-free launcher/Job Object implementation and remains explicitly unsupported for descendant cleanup.",
     "reviewed_at": "2026-12-18T14:35:00Z"
   }
 }
