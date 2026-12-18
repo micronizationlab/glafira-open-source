@@ -17,9 +17,14 @@ MAX_INPUT_BYTES = 16_384
 MAX_OUTPUT_BYTES = 65_536
 WORKER_TIMEOUT_SECONDS = 5.0
 
+_HAS_WAITID_WNOWAIT = os.name == "posix" and all(
+    hasattr(os, name) for name in ("waitid", "P_PID", "WEXITED", "WNOHANG", "WNOWAIT")
+)
 _ACTIVE_WORKERS: dict[int, subprocess.Popen[bytes]] = {}
 _ACTIVE_WORKERS_LOCK = threading.RLock()
 _SHUTDOWN_REQUESTED = threading.Event()
+_LAUNCH_CONDITION = threading.Condition()
+_LAUNCHES_IN_PROGRESS = 0
 
 
 class WorkerError(RuntimeError):
@@ -29,20 +34,36 @@ class WorkerError(RuntimeError):
 def _kill_worker_tree(process: subprocess.Popen[bytes]) -> None:
     """Kill the worker and descendants where the platform primitive permits.
 
-    POSIX workers are started in a fresh session. Callers must signal the
-    process group before Popen.wait() reaps the leader PID. Windows still
-    needs a Job Object launcher; Popen.kill() only stops the direct process.
+    POSIX workers are started in a fresh session. On waitid/WNOWAIT platforms,
+    callers signal the process group before Popen.wait() reaps its leader PID.
+    Windows cleanup still stops only the direct process.
     """
     if os.name == "posix":
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-    elif process.poll() is None:
+        # On POSIX systems without waitid/WNOWAIT, process.wait() may already
+        # have reaped the leader. Never signal a potentially reused process ID.
+        if _HAS_WAITID_WNOWAIT or process.returncode is None:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    elif process.returncode is None:
         try:
             process.kill()
         except ProcessLookupError:
             pass
+
+
+def _begin_worker_launch() -> None:
+    global _LAUNCHES_IN_PROGRESS
+    with _LAUNCH_CONDITION:
+        _LAUNCHES_IN_PROGRESS += 1
+
+
+def _end_worker_launch() -> None:
+    global _LAUNCHES_IN_PROGRESS
+    with _LAUNCH_CONDITION:
+        _LAUNCHES_IN_PROGRESS -= 1
+        _LAUNCH_CONDITION.notify_all()
 
 
 def _register_worker(process: subprocess.Popen[bytes]) -> None:
@@ -52,10 +73,17 @@ def _register_worker(process: subprocess.Popen[bytes]) -> None:
             _kill_worker_tree(process)
 
 
+def _kill_registered_worker(pid: int) -> None:
+    with _ACTIVE_WORKERS_LOCK:
+        process = _ACTIVE_WORKERS.get(pid)
+        if process is not None:
+            _kill_worker_tree(process)
+
+
 def _cleanup_worker(process: subprocess.Popen[bytes]) -> None:
-    # Keep the registry lock until the process group is signalled and the
-    # entry is removed. A concurrent SIGTERM handler can then never signal a
-    # stale PID after Popen.wait() releases it for reuse.
+    # Signal while the active entry is protected, then remove it before wait()
+    # releases the leader PID. A concurrent SIGTERM handler cannot signal a
+    # stale PID after it has been reaped.
     with _ACTIVE_WORKERS_LOCK:
         _kill_worker_tree(process)
         _ACTIVE_WORKERS.pop(process.pid, None)
@@ -69,9 +97,28 @@ def terminate_active_workers() -> None:
             _kill_worker_tree(process)
 
 
+def _resignal_after_launches(signum: int) -> None:
+    # A signal received while another thread is inside Popen must not let the
+    # host exit before that process is registered and killed.
+    with _LAUNCH_CONDITION:
+        while _LAUNCHES_IN_PROGRESS:
+            _LAUNCH_CONDITION.wait()
+    os.kill(os.getpid(), signum)
+
+
 def _handle_shutdown_signal(signum: int, _frame: Any) -> None:
     _SHUTDOWN_REQUESTED.set()
     terminate_active_workers()
+    with _LAUNCH_CONDITION:
+        launches_in_progress = _LAUNCHES_IN_PROGRESS
+    if launches_in_progress:
+        threading.Thread(
+            target=_resignal_after_launches,
+            args=(signum,),
+            name="glafira-plugin-shutdown",
+            daemon=True,
+        ).start()
+        return
     raise SystemExit(128 + signum)
 
 
@@ -85,7 +132,7 @@ def _wait_for_worker_exit(
     overflow: threading.Event,
 ) -> None:
     deadline = time.monotonic() + WORKER_TIMEOUT_SECONDS
-    if os.name == "posix":
+    if _HAS_WAITID_WNOWAIT:
         # WNOWAIT observes exit without reaping. This keeps the process-group
         # ID reserved until _cleanup_worker has killed remaining descendants.
         while True:
@@ -102,7 +149,12 @@ def _wait_for_worker_exit(
             if remaining <= 0:
                 raise subprocess.TimeoutExpired(process.args, WORKER_TIMEOUT_SECONDS)
             time.sleep(min(0.01, remaining))
+        return
 
+    # POSIX implementations without waitid/WNOWAIT and Windows use the
+    # direct-child wait path. Timeout/overflow still kill the group before
+    # reaping where POSIX permits it; normal-exit descendant cleanup is not
+    # guaranteed on these fallback platforms.
     while True:
         if overflow.is_set():
             _kill_worker_tree(process)
@@ -125,32 +177,31 @@ def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments:
     output_size = 0
     overflow = threading.Event()
 
-    def drain_stdout(stream) -> None:
-        nonlocal output_size
-        while True:
-            chunk = stream.read(8192)
-            if not chunk:
-                return
-            output_size += len(chunk)
-            if output_size > MAX_OUTPUT_BYTES:
-                overflow.set()
-                return
-            stdout_chunks.append(chunk)
-
     with tempfile.TemporaryDirectory(prefix="glafira-plugin-") as working_dir:
         # Deliberately do not inherit PATH, HOME, tokens, proxy variables or any
         # other ambient environment. The interpreter is invoked by absolute path.
         env = {"LANG": "C.UTF-8", "GLAFIRA_PLUGIN_ID": plugin_dir.name}
         process: subprocess.Popen[bytes] | None = None
         reader: threading.Thread | None = None
+
+        def drain_stdout(stream) -> None:
+            nonlocal output_size
+            while True:
+                chunk = stream.read(8192)
+                if not chunk:
+                    return
+                output_size += len(chunk)
+                if output_size > MAX_OUTPUT_BYTES:
+                    overflow.set()
+                    # Kill immediately: the host may be blocked writing the
+                    # request while the worker refuses to read stdin.
+                    if process is not None:
+                        _kill_registered_worker(process.pid)
+                    return
+                stdout_chunks.append(chunk)
+
         try:
-            previous_signal_mask = None
-            if (
-                os.name == "posix"
-                and threading.current_thread() is threading.main_thread()
-                and hasattr(signal, "pthread_sigmask")
-            ):
-                previous_signal_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+            _begin_worker_launch()
             try:
                 process = subprocess.Popen(
                     [sys.executable, "-I", str(entrypoint)],
@@ -166,8 +217,10 @@ def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments:
             except OSError as error:
                 raise WorkerError("plugin worker could not be started") from error
             finally:
-                if previous_signal_mask is not None:
-                    signal.pthread_sigmask(signal.SIG_SETMASK, previous_signal_mask)
+                _end_worker_launch()
+
+            if _SHUTDOWN_REQUESTED.is_set():
+                raise SystemExit(128 + signal.SIGTERM)
 
             reader = threading.Thread(target=drain_stdout, args=(process.stdout,), daemon=True)
             reader.start()
@@ -176,6 +229,8 @@ def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments:
                 process.stdin.close()
                 _wait_for_worker_exit(process, overflow)
             except (BrokenPipeError, OSError) as error:
+                if overflow.is_set():
+                    raise WorkerError("plugin worker response exceeds the size limit") from error
                 raise WorkerError("plugin worker input channel failed") from error
             except subprocess.TimeoutExpired as error:
                 raise WorkerError("plugin worker timed out") from error
@@ -184,6 +239,7 @@ def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments:
                 _cleanup_worker(process)
             if reader is not None:
                 reader.join(timeout=1.0)
+
         if overflow.is_set():
             raise WorkerError("plugin worker response exceeds the size limit")
         if reader is not None and reader.is_alive():
