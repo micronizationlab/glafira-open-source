@@ -1,5 +1,7 @@
 import json
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 from pathlib import PurePosixPath
 
@@ -7,6 +9,9 @@ from scripts.fetch_tauri_community_plugin_sources import (
     canonical_repository_url,
     metadata_kind,
     parse_default_head,
+    SameOriginRedirectHandler,
+    validate_package_subpath,
+    validate_proxy_url,
 )
 
 
@@ -53,6 +58,25 @@ class SourceCatalogTests(unittest.TestCase):
         self.assertEqual(len(catalog["entries"]), 51)
         self.assertEqual(catalog["unique_repository_count"], 48)
         self.assertEqual(len({entry["repository_url"] for entry in catalog["entries"]}), 48)
+
+    def test_package_subpath_is_safe_and_verifiable_path(self):
+        self.assertEqual(validate_package_subpath("packages/plugin"), "packages/plugin")
+        self.assertIsNone(validate_package_subpath(""))
+        for unsafe in ("../escape", r"..\\escape", "/absolute/path", r"C:\\repo\\path"):
+            with self.subTest(path=unsafe), self.assertRaises(ValueError):
+                validate_package_subpath(unsafe)
+
+    def test_proxy_transport_rejects_tls_scheme_and_credentials(self):
+        self.assertEqual(validate_proxy_url("http://proxy.internal:3128"), "http://proxy.internal:3128")
+        for invalid in ("https://proxy.internal:3128", "http://user:pass@proxy.internal:3128"):
+            with self.subTest(proxy=invalid), self.assertRaises(ValueError):
+                validate_proxy_url(invalid)
+
+    def test_api_redirect_rejects_cross_origin(self):
+        handler = SameOriginRedirectHandler()
+        request = urllib.request.Request("https://api.github.com/repos/example/project")
+        with self.assertRaises(urllib.error.HTTPError):
+            handler.redirect_request(request, None, 302, "Found", {}, "https://attacker.example/collect")
 
     def test_metadata_classification(self):
         self.assertEqual(metadata_kind(PurePosixPath("LICENSE-MIT")), "license")
