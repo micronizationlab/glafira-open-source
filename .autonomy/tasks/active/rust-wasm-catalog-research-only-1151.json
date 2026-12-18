@@ -21,7 +21,8 @@
     ".github/workflows/rust-wasm-source-catalog.yml",
     "experiments/rust-wasm-source-catalog/catalog.json",
     "scripts/tests/test_rust_wasm_catalog_research_only.py",
-    "docs/evidence/rust-wasm-catalog-research-only-2026-12-18.md"
+    "docs/evidence/rust-wasm-catalog-research-only-2026-12-18.md",
+    "scripts/tests/test_fetch_rust_wasm_source_catalog.py"
   ],
   "acceptance_criteria": [
     "The broad seven-repository Rust/Wasm catalogue is marked research-only and acquisition_authorized=false.",
@@ -37,7 +38,8 @@
     ".github/workflows/rust-wasm-source-catalog.yml",
     "experiments/rust-wasm-source-catalog/catalog.json",
     "scripts/tests/test_rust_wasm_catalog_research_only.py",
-    "docs/evidence/rust-wasm-catalog-research-only-2026-12-18.md"
+    "docs/evidence/rust-wasm-catalog-research-only-2026-12-18.md",
+    "scripts/tests/test_fetch_rust_wasm_source_catalog.py"
   ],
   "forbidden_paths": [
     "apps/**",
