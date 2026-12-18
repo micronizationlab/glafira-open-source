@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "snapshot_date": "2026-12-18",
-  "purpose": "Windows-native API and desktop integration source discovery for the Tauri/Rust host; no runtime integration.",
+  "purpose": "Narrow source acquisition set for Windows capability gap analysis against the existing Tauri 2 / windows-sys / DPAPI / Job Objects / rfd implementation. Only the two selected metadata/binding repositories are acquired; Windows App SDK and sample repositories are deferred unless a concrete uncovered API requires them.",
   "sources": [
     {
       "repository": "microsoft/windows-rs",
@@ -12,26 +12,24 @@
       "repository": "microsoft/win32metadata",
       "category": "win32-api-metadata",
       "reason": "Win32 metadata generation and API source reference."
-    },
+    }
+  ],
+  "deferred_sources": [
     {
       "repository": "microsoft/WindowsAppSDK",
-      "category": "windows-desktop-api",
-      "reason": "Modern Windows desktop APIs, lifecycle, notifications and windowing."
+      "reason": "Native WinUI/Windows App SDK adds packaging/runtime prerequisites and no current uncovered Tauri requirement is established."
     },
     {
       "repository": "microsoft/WindowsAppSDK-Samples",
-      "category": "windows-api-samples",
-      "reason": "Feature examples including lifecycle, pickers, notifications and windowing."
+      "reason": "Samples are not runtime dependencies; acquire a targeted sample only after an exact API gap is identified."
     },
     {
       "repository": "microsoft/Windows-classic-samples",
-      "category": "win32-samples",
-      "reason": "Classic Win32 API reference samples; age and per-sample license require review."
+      "reason": "Legacy reference samples with per-sample license and compatibility review; no current function gap requires this archive."
     },
     {
       "repository": "microsoft/CsWin32",
-      "category": "win32-interop-reference",
-      "reason": "C# Win32 source generator used only as a cross-language API comparison reference."
+      "reason": "C# generator; not a Rust/Tauri runtime requirement."
     }
   ]
 }
