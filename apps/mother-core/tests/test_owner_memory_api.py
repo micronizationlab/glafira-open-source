@@ -224,12 +224,30 @@ class OwnerMemoryApiTests(unittest.TestCase):
             {"code": "R3_SECOND_FACTOR_UNAVAILABLE"},
         )
         self.assertEqual(purged.headers["cache-control"], "no-store")
+        self.assertNotIn("confirmed content", purged.text)
         versions_after_denied_purge = self.client.get(
             f"/owner/v1/memory/{memory_id}/versions",
             headers=self.headers(self.owner_token),
         )
         self.assertEqual(versions_after_denied_purge.status_code, 200)
         self.assertTrue(versions_after_denied_purge.json()["items"])
+
+    def test_unauthenticated_and_device_sessions_cannot_attempt_permanent_purge(self) -> None:
+        created = self.create(token=self.owner_token)
+        memory_id = created.json()["memory_id"]
+        for token in (None, self.device_token):
+            denied = self.client.post(
+                f"/owner/v1/memory/{memory_id}/purge",
+                headers=self.headers(token),
+                json={"expected_version": 1, "confirmation": "PERMANENTLY PURGE"},
+            )
+            self.assertEqual(denied.status_code, 401, denied.text)
+            self.assertEqual(denied.headers["cache-control"], "no-store")
+        still_present = self.client.get(
+            f"/owner/v1/memory/{memory_id}", headers=self.headers(self.owner_token)
+        )
+        self.assertEqual(still_present.status_code, 200)
+        self.assertEqual(still_present.json()["content"], "confirmed content")
 
     def test_stale_version_unknown_fields_and_bounds_are_rejected(self) -> None:
         created = self.create(token=self.owner_token)
