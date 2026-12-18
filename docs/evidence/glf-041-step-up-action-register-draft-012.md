@@ -46,6 +46,7 @@ The tiers below are proposals only. A candidate R0/R1 does not waive existing au
 | owner.memory.rollback | POST /owner/v1/memory/{memory_id}/rollback | Owner authorization plus rate limiting | R2 | Candidate fresh Owner proof bound to memory ID and target version; factor/TTL unselected | OWNER_DECISION_REQUIRED |
 | owner.memory.delete | DELETE /owner/v1/memory/{memory_id} | Owner authorization plus rate limiting | R1 | Owner session and exact memory ID binding; distinguish soft-delete from irreversible purge | OWNER_DECISION_REQUIRED |
 | owner.memory.purge | POST /owner/v1/memory/{memory_id}/purge | Owner authorization plus rate limiting; irreversible purge semantics | R2 | Candidate fresh Owner proof bound to exact memory ID and purge action; factor/TTL unselected | OWNER_DECISION_REQUIRED |
+| owner.model.generate | POST /owner/v1/model/generate | Valid Owner session; bounded request messages; local Model Router dispatch | UNCLASSIFIED | Current source has Owner-session authentication but no action-bound fresh proof; Owner must decide whether and how Step-up applies | OWNER_DISPOSITION_REQUIRED — NO TIER ASSIGNED |
 
 ## 3. Cross-cutting controls required for every accepted action
 
@@ -63,10 +64,11 @@ The tiers below are proposals only. A candidate R0/R1 does not waive existing au
 - No generic authority transfer, production fencing, database migration or PostgreSQL choice is included.
 - No Android TLS pin update or Device key rotation implementation is included; their Owner decision packets retain separate gates.
 - No new action is invented for generic permission escalation, policy administration or multi-person approval where no current route exists.
+- `owner.model.generate` is a current Owner-session-protected route and is listed as UNCLASSIFIED pending explicit Owner disposition; no R0–R3 tier or proof factor is assigned.
 - Session login, renewal, logout and notification acknowledgement remain their own authentication/session contracts; they are not automatically assigned a generic step-up proof.
 
 ## 5. Owner decision requested
 
-Please accept, reject or amend the proposed tier for each listed action and specify the proof factor and TTL for every R2/R3 action. Until that action register is accepted, the table remains a planning draft and generic step-up implementation remains blocked.
+Please accept, reject or amend the proposed tier for each listed action, specify the proof factor and TTL for every R2/R3 action, and explicitly decide whether `owner.model.generate` is in scope for Step-up. Until that action register is accepted, the table remains a planning draft and generic step-up implementation remains blocked.
 
 **Current disposition:** risk model C accepted; action register not accepted; generic step-up runtime NOT_AUTHORIZED; GLAFIRA 041 remains INCOMPLETE.
