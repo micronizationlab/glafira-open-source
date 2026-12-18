@@ -1,0 +1,129 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "tauri-current-plugin-source-cache-1148",
+  "title": "Limit official Tauri plugin source acquisition to current Desktop runtime plugins",
+  "module": "desktop-plugin-source-evidence",
+  "goal": "Replace the broad 30-plugin official Tauri source catalogue with the exact official plugin packages currently declared and registered by Mother Desktop. Acquire only updater, store and window-state Rust plugins plus the updater JavaScript wrapper actually declared by the Desktop package. Keep all other official plugins research-only until a concrete accepted function requires them.",
+  "inputs": [
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/package-lock.json",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/package.json",
+    "experiments/tauri-plugin-catalog/README.md",
+    ".github/workflows/tauri-plugin-source-cache.yml",
+    "scripts/audit_tauri_plugin_catalog.py"
+  ],
+  "outputs": [
+    "An isolated source catalog containing exactly the three current Rust plugin dependencies and one current updater JavaScript wrapper.",
+    "A trusted main-only source acquisition workflow whose source-cache artifact contains only the selected packages and their transitive dependencies.",
+    "A validation test that fails if the isolated catalog includes an official plugin not used by the current Desktop manifests or omits one of the exact current plugin pins.",
+    "Evidence documenting the current plugin usage and the explicit deferral of unused official plugins."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/tauri-current-plugin-source-cache-1148.json",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/package.json",
+    "experiments/tauri-plugin-catalog/README.md",
+    ".github/workflows/tauri-plugin-source-cache.yml",
+    "scripts/tests/test_tauri_plugin_source_selection.py",
+    "docs/evidence/tauri-plugin-current-runtime-source-selection-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "The isolated Rust source catalog contains exactly tauri-plugin-updater = 2.14.1, tauri-plugin-store = 2.5.1 and tauri-plugin-window-state = 2.5.1, matching apps/mother-desktop/src-tauri/Cargo.toml and current Builder registration in src-tauri/src/main.rs.",
+    "The isolated npm source catalog contains exactly @tauri-apps/plugin-updater = 2.14.1, matching apps/mother-desktop/package.json; no unreferenced JS wrappers are acquired.",
+    "The isolated source catalog must not include mobile-only or otherwise unused official plugins such as biometric, geolocation, NFC, barcode-scanner, notification, shell, SQL, stronghold or any other package not present in the current Desktop runtime manifests.",
+    "The source workflow is triggered by pull_request only for secret-free local tests, push to main, or manual dispatch on main; the acquisition job checks out refs/heads/main and never runs on PR head code.",
+    "The workflow requires GLAFIRA_APPROVED_HTTPS_PROXY only in the trusted acquisition job, clears NO_PROXY/no_proxy and has no direct-network fallback.",
+    "The artifact includes the selected direct plugin sources, transitive Cargo/NPM dependency source graph and license/provenance inventory; it does not include full unrelated plugin packages.",
+    "The test compares the isolated catalog against the current production Desktop manifests and exact Builder registrations, and fails closed on added, missing or version-drifted plugins.",
+    "No selected plugin is added, removed or changed in the production Desktop manifests, lockfiles, Builder registration, capabilities or permissions.",
+    "The historical broad 30-plugin catalogue is explicitly superseded for acquisition; it may remain historical research evidence but is not a current acquisition input.",
+    "No third-party community plugin, Android peripheral library, Windows App SDK, subproject runtime, RRS, Voice, 042 or 047 is included."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/tauri-current-plugin-source-cache-1148.json",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/package.json",
+    "experiments/tauri-plugin-catalog/README.md",
+    ".github/workflows/tauri-plugin-source-cache.yml",
+    "scripts/tests/test_tauri_plugin_source_selection.py",
+    "docs/evidence/tauri-plugin-current-runtime-source-selection-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "apps/mother-desktop/**",
+    "apps/android/**",
+    "apps/server/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Current production Desktop manifests pin updater 2.14.1, store 2.5.1 and window-state 2.5.1.",
+    "The current Tauri Builder registers exactly these three plugins."
+  ],
+  "spec_refs": [
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/package.json"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "python -m unittest scripts.tests.test_tauri_plugin_source_selection -v"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "tauri-current-plugin-source-cache-1148-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Read the production Desktop Cargo.toml and main.rs. The only official Tauri plugins declared and registered are updater 2.14.1, store 2.5.1 and window-state 2.5.1.",
+      "Read the production Desktop package.json. The only official Tauri JavaScript plugin wrapper declared is @tauri-apps/plugin-updater 2.14.1.",
+      "Read the isolated official plugin catalog and workflow. They currently acquire 30 Rust plugins and 27 JavaScript wrappers, including mobile-only plugins and packages not used by the current Desktop application.",
+      "The source catalog is an isolated audit workspace; reducing its direct dependency set will still preserve all transitive source dependencies resolved by Cargo and npm without modifying production manifests."
+    ],
+    "platform_api_review": [
+      "The current Windows Desktop Tauri Builder registers tauri-plugin-store, tauri-plugin-window-state and tauri-plugin-updater. Their source is required for a precise audit of the functions already compiled into the application.",
+      "No new OS API, permission, capability, Builder registration or runtime API is added by source-only acquisition."
+    ],
+    "approved_dependency_review": [
+      "No new production dependency is selected. The selected packages are already exact direct dependencies of the current Desktop application.",
+      "No community plugin or mobile-only plugin is selected."
+    ],
+    "external_candidates": [
+      {
+        "name": "Official Tauri v2 runtime plugin workspace — updater 2.14.1, store 2.5.1, window-state 2.5.1",
+        "upstream": "https://github.com/tauri-apps/plugins-workspace",
+        "version": "v2 workspace; exact package pins updater 2.14.1, store 2.5.1, window-state 2.5.1",
+        "evidence": "GLUE_PACK_MVP.md already records the official plugins workspace and current Store, Window State and updater packages. Production Cargo.toml and main.rs confirm the exact package versions and Builder registrations; package.json confirms the updater wrapper.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing release evidence and the generated source inventory must be reconciled; source presence is not legal approval.",
+        "maintenance_security": "Official Tauri v2 plugin workspace; exact package versions are pinned in the current production manifests.",
+        "platform_compatibility": "Current Windows Tauri 2 Desktop application.",
+        "resource_impact": "No runtime change; isolated Cargo/npm source cache with transitive dependencies.",
+        "architecture_data_boundary_fit": "Existing approved Desktop plugin surfaces only; no new capability or IPC permission.",
+        "integration_effort": "Reuse current production pins and registrations; source audit only.",
+        "migration_exit": "Remove the isolated source-cache entry if the corresponding production plugin dependency is removed or replaced."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Adapt the already registered official Tauri v2 plugin workspace source cache to the exact three Rust plugin packages and one updater JavaScript wrapper already used by Mother Desktop.",
+    "integration_boundary": "Isolated experiments/tauri-plugin-catalog and its trusted source-acquisition workflow only; production manifests, runtime, capabilities and permissions remain unchanged.",
+    "rationale": "The official plugin workspace is already recorded in GLUE_PACK_MVP.md and its current packages are production dependencies. The source-audit catalog is narrowed to those exact existing packages; no new production dependency or runtime function is selected.",
+    "reviewed_at": "2026-12-18T13:17:00Z"
+  }
+}
