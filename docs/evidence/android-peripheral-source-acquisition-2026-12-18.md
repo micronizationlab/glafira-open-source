@@ -13,13 +13,13 @@
 
 ## Acquisition contract
 
-The workflow resolves the exact default branch and commit SHA at acquisition time, downloads a bounded codeload archive, records archive size and SHA-256, inventories license/notice file paths and GitHub SPDX metadata, and uploads separate source and inventory artifacts.
+The workflow resolves the exact default branch and commit SHA at acquisition time through the owner-approved HTTPS proxy, downloads a bounded codeload archive, records archive size and SHA-256, and inventories license/notice file paths and GitHub SPDX metadata. Pull-request CI runs local tests only; manual acquisition requires the GLAFIRA_APPROVED_HTTPS_PROXY secret. Only the inventory is published; source archives remain ephemeral pending exact license and redistribution review.
 
 - Maximum source archive size: 50 MiB per repository.
 - API metadata response limit: 2 MiB.
 - Network timeout: 30 seconds.
 - No archive extraction, build, Gradle execution, install script, binary execution or runtime linking.
-- License identifiers are candidates only; exact license text and NOTICE obligations still require review.
+- License identifiers are candidates only; exact license text and NOTICE obligations still require review. Source archive bytes are not published before that review.
 - The acquisition manifest does not authorize Android permissions, BLE scanning, USB host access, or Mother Core data access.
 
 ## Relationship to the broader portfolio
@@ -37,7 +37,15 @@ These are peripheral-specific Android candidates beyond the general 54-repositor
 ## Successful source acquisition evidence
 
 - Workflow run: `50189436753`.
-- Source archive artifact: `17178148077`, 1,938,621 bytes, SHA-256 `94c5722e6bac6562f30ef1eb1b3b75163c14d56ada90bb024e7b5877bcb99343`.
+- Historical source archive artifact: `17178148077`, 1,938,621 bytes, SHA-256 `94c5722e6bac6562f30ef1eb1b3b75163c14d56ada90bb024e7b5877bcb99343`. This predates the proxy/redistribution gate and is not treated as license-cleared publication evidence.
 - Separate inventory artifact: `17177754007`, 877 bytes, SHA-256 `df65088203b70eb14fcdf625c50f1e7c5c1397b22b8a684d12af371de5133e29`.
 - The inventory artifact contains the exact default branches, commit SHAs, archive names, sizes, digests and license/notice paths for both repositories.
 - The archive and inventory were produced by the source-only workflow; no source was built, extracted or executed.
+
+## Security corrections
+
+- GitHub API URLs are validated against the exact HTTPS origin before a request is sent.
+- The bearer token is attached only to api.github.com; redirects to another origin are rejected.
+- Archive path checks are platform-independent and reject POSIX traversal, Windows traversal, backslashes and drive-qualified paths.
+- New manual acquisition requires the owner-approved proxy secret and fails closed without it. Pull-request CI does not perform external acquisition.
+- Future workflow runs publish the inventory only; source archive bytes are not redistributed until the exact license and intended distribution review is recorded.
