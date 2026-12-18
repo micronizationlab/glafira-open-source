@@ -978,3 +978,8 @@ Merged PR #1152 records the Core Lite OSV findings and a remediation sequence. I
 - DeepSeek control review remains NOT_PERFORMED.
 
 **Current disposition:** GLAFIRA 041 remains INCOMPLETE. PR #899 remains frozen. 047 and 042 remain paused. No production authority, database, fencing or runtime Step-up decision is inferred.
+
+
+### 36.5 Step-up disposition — `owner.model.generate` OWNER-DECIDED
+
+The Owner explicitly chose to keep `POST /owner/v1/model/generate` under the existing Owner-session authentication only. Mandatory Step-up is **not required** for this route. No R0–R3 tier, fresh proof factor or action-bound Step-up token is assigned. Existing session validity/expiry/revocation checks, bounded request handling and Model Router controls remain in force. This route-specific decision does not accept the remaining Step-up action matrix or authorize a generic Step-up runtime.
