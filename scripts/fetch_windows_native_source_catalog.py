@@ -712,7 +712,6 @@ def acquire_one(candidate: dict[str, Any], output: Path, token: str) -> dict[str
         archive_url = pin["archive_url"]
         expected_archive_sha256 = pin["archive_sha256"]
         source_ref = pin["version"]
-        branch = None
         commit_sha = None
         commit_url = None
         metadata: dict[str, Any] = {}
@@ -723,7 +722,6 @@ def acquire_one(candidate: dict[str, Any], output: Path, token: str) -> dict[str
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
             raise ValueError("invalid owner/repository identifier")
         metadata = request_json(f"https://api.github.com/repos/{repository}", token)
-        branch = metadata.get("default_branch")
         commit = resolve_source_revision(repository, candidate, token)
         commit_sha = commit["sha"]
         commit_url = commit.get("html_url")
@@ -784,7 +782,6 @@ def acquire_one(candidate: dict[str, Any], output: Path, token: str) -> dict[str
         "category": candidate.get("category"),
         "reason": candidate.get("reason"),
         "version": candidate.get("version"),
-        "default_branch": branch,
         "source_ref": source_ref,
         "source_path": candidate.get("source_path"),
         "commit_sha": commit_sha,
