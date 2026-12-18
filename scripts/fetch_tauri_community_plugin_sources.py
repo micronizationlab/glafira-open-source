@@ -370,6 +370,8 @@ def main() -> int:
         entry["canonical_remote"] = remote
         entry["parsed_package_subpath"] = subpath
         repositories.setdefault(remote, []).append(entry)
+    if len(repositories) != expected_repositories:
+        raise SystemExit(f"catalog unique_repository_count mismatch: expected {expected_repositories}, found {len(repositories)}")
     args.output.mkdir(parents=True, exist_ok=True)
     results: list[dict[str, Any]] = []
     errors: list[str] = []
