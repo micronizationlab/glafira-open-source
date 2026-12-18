@@ -17,7 +17,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tests:
+    name: rust-wasm-source-acquisition-tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout catalog
+        uses: actions/checkout@v4
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.16"
+      - name: Run source-acquisition unit tests
+        run: python -m unittest scripts/tests/test_fetch_rust_wasm_source_catalog.py -v
+
   acquire:
+    if: github.event_name == 'workflow_dispatch'
+    needs: tests
     name: acquire-rust-wasm-source-snapshots
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -26,40 +41,33 @@ jobs:
     steps:
       - name: Checkout catalog
         uses: actions/checkout@v4
-
       - name: Install Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12.16"
-
-      - name: Download exact source snapshots and extract license/build metadata
+      - name: Download exact source snapshots through the owner-approved proxy
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          NO_PROXY: ""
+          no_proxy: ""
         run: |
           python scripts/fetch_rust_wasm_source_catalog.py \
             --catalog experiments/rust-wasm-source-catalog/catalog.json \
             --output "$GITHUB_WORKSPACE/rust-wasm-source-catalog-output" \
             --workers 4
 
-      - name: Run source-acquisition unit tests
-        run: |
-          python -m unittest discover -s scripts/tests -p 'test_fetch_rust_wasm_source_catalog.py' -v
-
       - name: Verify acquisition output directory
+        if: always()
         run: test -s rust-wasm-source-catalog-output/inventory.json
 
-      - name: Publish full source cache
-        uses: actions/upload-artifact@v4
-        with:
-          name: GLAFIRA-Rust-Wasm-Source-Cache
-          path: ${{ github.workspace }}/rust-wasm-source-catalog-output/
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Publish small inventory separately for audit
+      # Source archives stay in the ephemeral runner until license review is recorded.
+      - name: Publish inventory for audit
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-Rust-Wasm-Source-Inventory
           path: ${{ github.workspace }}/rust-wasm-source-catalog-output/inventory.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 90
