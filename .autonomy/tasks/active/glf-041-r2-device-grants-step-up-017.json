@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-r2-device-grants-step-up-017",
+  "title": "Enforce Owner-approved R2 Step-up on Device grant changes",
+  "module": "glafira-041-step-up",
+  "goal": "Implement a reusable, one-use, short-lived action-bound Owner proof for the two existing Device grant mutation actions and enforce it at their Core Lite transaction boundary. Preserve device.revoke behavior and the explicit R0 model-generation exception. R1/R3 remain fail-closed and are not simulated.",
+  "inputs": [
+    "docs/architecture/contracts/glf-041-step-up-action-matrix-v0.2.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_e2e.py"
+  ],
+  "outputs": [
+    "A Core Lite proof store/API for exact Device grant action and resource binding",
+    "R2 enforcement for device:operations:write and device:projects:read grant mutations",
+    "Regression tests for missing, wrong-action, wrong-device, expired, replayed and valid proof, including no-effect on failure"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-r2-device-grants-step-up-017.json",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_e2e.py"
+  ],
+  "acceptance_criteria": [
+    "Use a closed action allowlist for the two existing Device grant mutations; never accept arbitrary action strings or unknown future grant scopes.",
+    "Issue proof only after fresh Owner password verification and active Owner-session validation; persist only proof hash, Owner-session hash, exact action, exact Device ID, policy revision, creation/expiry and consumption metadata.",
+    "Proof is short-lived, one-use, action/resource/session/policy-revision bound and consumed in the same SQLite write transaction as the protected grant mutation.",
+    "A missing, expired, replayed, misbound or stale-revision proof returns a failure with no grant mutation, audit event or success receipt.",
+    "Existing device.revoke endpoint, 60-second proof semantics and tests remain unchanged.",
+    "POST /owner/v1/model/generate remains R0 and is not intercepted by Step-up.",
+    "R1 and R3 actions remain fail-closed until independent Security Auditor authentication and independent second-factor support exist; no downgrade is allowed.",
+    "No production authority, database selection, PostgreSQL, fencing, epoch or multi-instance claim.",
+    "Focused identity tests, full Core Lite tests, PR Gate and DCO pass on the exact PR head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-r2-device-grants-step-up-017.json",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_e2e.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-desktop/**",
+    "apps/android/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Owner-approved R0-R3 matrix merged in PR #1201",
+    "Owner-approved R0 exception for POST /owner/v1/model/generate recorded in PR #1184"
+  ],
+  "spec_refs": [
+    "docs/architecture/contracts/glf-041-step-up-action-matrix-v0.2.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
+  ],
+  "required_checks": [
+    "python -m unittest apps.mother-core.tests.test_identity_e2e",
+    "Mother Core unit tests",
+    "PR Gate",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-r2-device-grants-step-up-017-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reuses the current IdentityStore, SQLite transaction discipline, owner password verifier, policy revision state, AuditJournal and existing device.revoke proof patterns.",
+      "The current owner_action_proofs table is constrained to device.revoke; this task introduces a separate bounded generic proof record for exactly two Owner-approved R2 grant actions rather than weakening the existing revoke table."
+    ],
+    "platform_api_review": [
+      "Uses existing FastAPI Owner authentication and Core Lite SQLite storage only."
+    ],
+    "approved_dependency_review": [
+      "No new dependencies; existing cryptography, argon2-cffi, FastAPI and SQLite facilities are sufficient."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Mother Core IdentityStore and SQLite transaction layer",
+        "upstream": "https://github.com/micronizationlab/glafira-open-source/tree/main/apps/mother-core/src/glafira_core",
+        "version": "current main",
+        "evidence": "Existing Owner password verification, action proof issuance, active-session validation, policy revision and transaction-bound audit patterns.",
+        "fit": "fit",
+        "disposition": "adapt",
+        "license_provenance": "In-repository code; no new third-party code or license obligation.",
+        "maintenance_security": "Maintained within the GLAFIRA repository; no external service or network access.",
+        "platform_compatibility": "Core Lite Python 3.12 and SQLite.",
+        "resource_impact": "Small local SQLite proof table and existing Argon2 verification path.",
+        "architecture_data_boundary_fit": "Mother Core Core Lite only; no client-side authority or production authority claim.",
+        "integration_effort": "One schema migration, IdentityStore methods, API routes and focused tests.",
+        "migration_exit": "Revert the isolated migration, methods, routes and tests; no third-party dependency or external data migration."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing IdentityStore, owner password verifier, policy revision state and SQLite transaction layer",
+    "integration_boundary": "Core Lite Device grant mutations only; no Android/Desktop UI, production persistence or authority change.",
+    "rationale": "The accepted R2 matrix requires fresh action-bound proof. Reusing the existing Core Lite verification and transaction patterns avoids introducing a second authority or external proof service.",
+    "reviewed_at": "2026-12-18T09:05:00Z"
+  }
+}
