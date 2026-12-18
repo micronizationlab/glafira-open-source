@@ -87,7 +87,7 @@ def decode_source_text(payload: bytes) -> str | None:
         except UnicodeDecodeError:
             continue
         if encoding == "cp1252" and any(
-            (ord(character) < 32 and character not in "\\t\\n\\r\\f")
+            (ord(character) < 32 and character not in "\t\n\r\f")
             or 0x7F <= ord(character) <= 0x9F
             for character in decoded
         ):
