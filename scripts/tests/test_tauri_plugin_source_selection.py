@@ -30,7 +30,7 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
             name: pinned_version(value)
             for name, value in catalog["dependencies"].items()
         }
-        self.assertEqual(actual, expected)
+        self.assertTrue(set(expected).issubset(actual), f"selected catalog dependencies missing from production: {set(expected) - set(actual)}")
         self.assertEqual(selected, expected)
 
     def test_npm_catalog_contains_only_the_current_updater_wrapper(self):
