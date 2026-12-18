@@ -28,7 +28,7 @@ Merged PR #1128 verified the current source allowlist and grant persistence:
 
 The optional-scope allowlist is closed; unknown/future scopes are rejected by the current validation path and must fail closed in any future rotation implementation.
 
-**Important distinction:** the classification of `device:operations:write` as CRITICAL and `device:projects:read` as NON-CRITICAL is a proposal in merged PR #1128, not an Owner-approved decision. Do not implement grant carry-forward until the Owner explicitly accepts or amends that mapping.
+**Owner-confirmed classification:** `device:operations:write` is CRITICAL and requires exact Device/scope Owner reapproval after planned same-identity rotation; `device:projects:read` is NON-CRITICAL and may be preserved only while live, unexpired and valid under the current policy revision. Unknown and future grants fail closed. PR #1174 reconciles this policy in the repository evidence; the Owner reconfirmed it on 2026-12-18.
 
 Lost-key Option A is stricter: no grants transfer automatically to the new Device, including read-only grants. The accepted non-critical preservation rule applies only to planned same-identity rotation when both old-key and new-key proofs are available.
 
@@ -52,8 +52,8 @@ Until these inputs are supplied, do not invent pins or hostnames, migrate the ru
 ## 4. Other GLAFIRA 041 gates — unchanged
 
 - **Audit / Notifications:** the accepted retention, access, legal-hold, redacted-export, event-time recipient snapshot, polling, retry, expiry and acknowledgement policies have Core Lite implementation evidence. Production durability/delivery guarantees remain blocked on an unselected production authority/persistence/transaction boundary.
-- **Step-up:** risk model C is accepted. The per-action proposal remains unaccepted: action tier, factor, freshness, TTL, binding, replay/consumption and failure semantics still require Owner acceptance. No generic runtime is authorized.
-- **Planned Device rotation:** stable Device ID, old+new-key proof, 24-hour transition, old key active until commit, session revocation at commit and critical-grant reapproval remain the accepted direction. Runtime state machine, exact operation allowlist, accepted critical-grant mapping and commit boundary remain open.
+- **Step-up:** risk model C is accepted. PR #1175 reconciles all seven current Mother Core API modules and adds `owner.model.generate` as UNCLASSIFIED / OWNER_DISPOSITION_REQUIRED. Per-action tier, factor, freshness, TTL, target binding, replay/consumption and failure semantics remain unaccepted. No generic runtime is authorized.
+- **Planned Device rotation:** stable Device ID, old+new-key proof, 24-hour transition, old key active until commit, session revocation at commit and critical-grant reapproval remain the accepted direction. The grant classification is now Owner-confirmed; runtime state machine, exact operation allowlist and commit boundary remain open.
 - **Production authority/persistence:** database, transaction model, production authority, epoch, fencing and multi-instance semantics remain unselected. Do not select PostgreSQL.
 - **DeepSeek:** technical control review remains NOT_PERFORMED. No DeepSeek approval is inferred.
 
@@ -67,3 +67,11 @@ Until these inputs are supplied, do not invent pins or hostnames, migrate the ru
 - 047 and 042 remain paused.
 
 This delta supersedes only earlier statements that the Option A policy choice or the source inventory/Android TLS component selection are unknown. It does not supersede historical evidence or close the remaining implementation/production gates.
+
+
+## 6. Current security and route-coverage evidence (2026-12-18)
+
+- PR #1152 records Core Lite OSV remediation planning only. Dependency pins, lockfiles and SBOMs are not yet remediated; the OSV failure remains open.
+- PR #1175 completes source-route coverage inventory across seven Mother Core API modules. `owner.model.generate` is explicitly unclassified pending Owner disposition; no Step-up tier or factor is inferred.
+- PR #1174 records the Owner-confirmed Device grant mapping. Lost-key Option A remains no-transfer to a newly enrolled Device ID.
+- Android TLS trust inputs and production authority/persistence boundaries remain Owner-input or architecture decisions; no hostname, pin, database, writer topology, transaction or fencing choice is invented.
