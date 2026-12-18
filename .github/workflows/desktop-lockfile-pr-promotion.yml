@@ -168,6 +168,11 @@ jobs:
           git update-index --add --cacheinfo "100644,$npm_blob,apps/mother-desktop/package-lock.json"
           git update-index --add --cacheinfo "100644,$cargo_blob,apps/mother-desktop/src-tauri/Cargo.lock"
           tree="$(git write-tree)"
+          head_tree="$(git rev-parse "$HEAD_SHA^{tree}")"
+          if [[ "$tree" == "$head_tree" ]]; then
+            echo "Exact lockfile artifact is already promoted on the PR head; no new commit is needed."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           commit_message="$(printf '%s\n\nSigned-off-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>' "chore(desktop): promote exact PR lockfiles")"
