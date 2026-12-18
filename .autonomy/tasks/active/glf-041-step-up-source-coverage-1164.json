@@ -18,11 +18,13 @@
   ],
   "outputs": [
     "Source-grounded inventory of all API route families and their existing principal/authentication guards",
-    "Coverage reconciliation identifying action-register omissions and explicitly excluded protocol classes"
+    "Coverage reconciliation identifying action-register omissions and explicitly excluded protocol classes",
+    "Existing Step-up action register updated with the newly identified model.generate action, explicitly unclassified pending Owner disposition"
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/glf-041-step-up-source-coverage-1164.json",
-    "docs/evidence/glf-041-step-up-source-coverage-2026-12-18.md"
+    "docs/evidence/glf-041-step-up-source-coverage-2026-12-18.md",
+    "docs/evidence/glf-041-step-up-action-register-draft-012.md"
   ],
   "acceptance_criteria": [
     "Inspect all seven current Mother Core *_api.py modules and enumerate each route family with method/path, principal and observed guard.",
@@ -33,11 +35,13 @@
     "Record the exact source guard for each included route; do not infer fresh proof from an Owner session or operational preconditions.",
     "Do not assign or accept any R0-R3 tier, proof factor, freshness, TTL, replay rule, critical permission class or generic step-up runtime.",
     "No runtime, API, schema, dependency, permission, build, CI or production authority changes.",
-    "GLAFIRA 041 remains INCOMPLETE; DeepSeek remains NOT_PERFORMED; 047 and 042 remain paused."
+    "GLAFIRA 041 remains INCOMPLETE; DeepSeek remains NOT_PERFORMED; 047 and 042 remain paused.",
+    "Add owner.model.generate to the existing action register as UNCLASSIFIED / OWNER_DISPOSITION_REQUIRED, with no candidate R0-R3 tier or proof factor assigned."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/glf-041-step-up-source-coverage-1164.json",
-    "docs/evidence/glf-041-step-up-source-coverage-2026-12-18.md"
+    "docs/evidence/glf-041-step-up-source-coverage-2026-12-18.md",
+    "docs/evidence/glf-041-step-up-action-register-draft-012.md"
   ],
   "forbidden_paths": [
     "apps/**",
