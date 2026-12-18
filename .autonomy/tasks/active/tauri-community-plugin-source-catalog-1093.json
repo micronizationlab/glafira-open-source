@@ -42,7 +42,8 @@
     "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled.",
     "Publish inventory plus extracted license/NOTICE and build/lock metadata as a metadata-only artifact; do not publish unreviewed full source archives.",
     "Record eligible metadata candidate counts and truncation flags; cap at 200 license/NOTICE files and 400 manifests/readmes per repository, prioritizing root/first-level manifests.",
-    "The official workspace entries include Store 2.5.1, Window State 2.5.1, Updater 2.14.1 and the full plugins workspace; platform support is package-specific."
+    "The official workspace entries include Store 2.5.1, Window State 2.5.1, Updater 2.14.1 and the full plugins workspace; platform support is package-specific.",
+    "Trigger source acquisition after a merged same-repository PR using pull_request_target closed, guarded by merged/base/head repository and checkout of refs/heads/main; never execute PR-head code with the proxy secret."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/tauri-community-plugin-source-catalog-1093.json",
