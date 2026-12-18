@@ -7,6 +7,13 @@ on:
       - "scripts/fetch_tauri_community_plugin_sources.py"
       - "scripts/tests/test_fetch_tauri_community_plugin_sources.py"
       - ".github/workflows/tauri-community-plugin-source-catalog.yml"
+  push:
+    branches: [main]
+    paths:
+      - "experiments/tauri-community-plugin-catalog/**"
+      - "scripts/fetch_tauri_community_plugin_sources.py"
+      - "scripts/tests/test_fetch_tauri_community_plugin_sources.py"
+      - ".github/workflows/tauri-community-plugin-source-catalog.yml"
   workflow_dispatch:
 
 permissions:
@@ -30,8 +37,8 @@ jobs:
           python -m unittest discover -s scripts/tests -p 'test_fetch_tauri_community_plugin_sources.py' -v
 
   acquire:
-    if: github.event_name == 'workflow_dispatch'
-    name: acquire-all-51-community-plugin-entries
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    name: acquire-all-55-tauri-plugin-entries
     needs: tests
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -60,11 +67,13 @@ jobs:
 
       # Source archives remain ephemeral until exact license terms and intended
       # redistribution have been reviewed and recorded for each pinned revision.
-      - name: Publish inventory for audit
+      - name: Publish inventory and metadata-only bundle for license and dependency review
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-Tauri-Community-Plugin-Inventory
-          path: ${{ github.workspace }}/tauri-community-plugin-cache/inventory.json
+          path: |
+            ${{ github.workspace }}/tauri-community-plugin-cache/inventory.json
+            ${{ github.workspace }}/tauri-community-plugin-cache/metadata/
           if-no-files-found: warn
           retention-days: 90
