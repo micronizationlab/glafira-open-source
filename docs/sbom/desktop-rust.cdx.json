@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:1f4d8051-58ca-4f73-adab-2f5734b976bd",
+  "serialNumber": "urn:uuid:1272b976-70c8-462a-82ff-717e7029dc6a",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-15T19:15:23Z",
+    "timestamp": "2026-12-18T07:42:58Z",
     "tools": {
       "components": [
         {
@@ -730,6 +730,154 @@
     },
     {
       "group": "",
+      "name": "android_system_properties",
+      "version": "0.1.7",
+      "description": "Minimal Android system properties wrapper",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "204ddd8b860c1ff4b89d3cef1d23180caa4d0c34d34c9c2b009bc441ffb94d0f"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "purl": "pkg:cargo/android_system_properties@0.1.7",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://crates.io/api/v1/crates/android_system_properties/0.1.7/download"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/nical/android_system_properties"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:cargo/android_system_properties@0.1.7",
+      "properties": [
+        {
+          "name": "cdx:cargo:artifactDigestSha256",
+          "value": "204ddd8b860c1ff4b89d3cef1d23180caa4d0c34d34c9c2b009bc441ffb94d0f"
+        },
+        {
+          "name": "cdx:cargo:crateSize",
+          "value": "6537"
+        },
+        {
+          "name": "cdx:cargo:crate_id",
+          "value": "4037660"
+        },
+        {
+          "name": "cdx:cargo:dependencyKind",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:edition",
+          "value": "2018"
+        },
+        {
+          "name": "cdx:cargo:hasLib",
+          "value": "true"
+        },
+        {
+          "name": "cdx:cargo:latest_version",
+          "value": "0.1.7"
+        },
+        {
+          "name": "cdx:cargo:ownerSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:cargo:packageCreatedTime",
+          "value": "2022-06-27T18:37:55.464346Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublishTime",
+          "value": "2026-08-05T13:44:27.717073Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublisher",
+          "value": "nical, Nicolas Silva"
+        },
+        {
+          "name": "cdx:cargo:priorVersion",
+          "value": "0.1.6"
+        },
+        {
+          "name": "cdx:cargo:publishTime",
+          "value": "2026-12-02T21:52:13.782814Z"
+        },
+        {
+          "name": "cdx:cargo:publisher",
+          "value": "nical"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapRatio",
+          "value": "1.00"
+        },
+        {
+          "name": "cdx:cargo:publisherSet",
+          "value": "nical, nicolas silva"
+        },
+        {
+          "name": "cdx:cargo:publisherSetCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:releaseCadenceCompressionRatio",
+          "value": "3.98"
+        },
+        {
+          "name": "cdx:cargo:releaseGapBaselineDays",
+          "value": "29.96"
+        },
+        {
+          "name": "cdx:cargo:releaseGapDays",
+          "value": "119.34"
+        },
+        {
+          "name": "cdx:cargo:releaseGapSampleSize",
+          "value": "5"
+        },
+        {
+          "name": "cdx:cargo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:versionCount",
+          "value": "7"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.6,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.6,
+                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+              }
+            ],
+            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
       "name": "anyhow",
       "version": "1.0.105",
       "description": "Flexible concrete Error type built on std::error::Error",
@@ -865,162 +1013,6 @@
         {
           "name": "cdx:cargo:versionCount",
           "value": "107"
-        },
-        {
-          "name": "internal:SrcFile",
-          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
-        }
-      ],
-      "evidence": {
-        "identity": [
-          {
-            "field": "purl",
-            "confidence": 0.6,
-            "methods": [
-              {
-                "technique": "manifest-analysis",
-                "confidence": 0.6,
-                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
-              }
-            ],
-            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
-          }
-        ]
-      }
-    },
-    {
-      "group": "",
-      "name": "arbitrary",
-      "version": "1.5.0",
-      "description": "The trait for generating structured data from unstructured data",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/arbitrary@1.5.0",
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/arbitrary/1.5.0/download"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-fuzz/arbitrary/"
-        }
-      ],
-      "type": "library",
-      "bom-ref": "pkg:cargo/arbitrary@1.5.0",
-      "properties": [
-        {
-          "name": "cdx:cargo:artifactDigestSha256",
-          "value": "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
-        },
-        {
-          "name": "cdx:cargo:crateSize",
-          "value": "38686"
-        },
-        {
-          "name": "cdx:cargo:crate_id",
-          "value": "3421392"
-        },
-        {
-          "name": "cdx:cargo:dependencyKind",
-          "value": "runtime"
-        },
-        {
-          "name": "cdx:cargo:edition",
-          "value": "2021"
-        },
-        {
-          "name": "cdx:cargo:features",
-          "value": "{\"derive\":[\"derive_arbitrary\"]}"
-        },
-        {
-          "name": "cdx:cargo:hasLib",
-          "value": "true"
-        },
-        {
-          "name": "cdx:cargo:latest_version",
-          "value": "1.5.0"
-        },
-        {
-          "name": "cdx:cargo:ownerSetCount",
-          "value": "0"
-        },
-        {
-          "name": "cdx:cargo:packageCreatedTime",
-          "value": "2017-05-08T05:52:54.904092Z"
-        },
-        {
-          "name": "cdx:cargo:priorPublishTime",
-          "value": "2025-08-14T18:20:10.78083Z"
-        },
-        {
-          "name": "cdx:cargo:priorPublisher",
-          "value": "fitzgen, Nick Fitzgerald"
-        },
-        {
-          "name": "cdx:cargo:priorVersion",
-          "value": "1.4.2"
-        },
-        {
-          "name": "cdx:cargo:publishTime",
-          "value": "2026-10-06T23:00:58.853193Z"
-        },
-        {
-          "name": "cdx:cargo:publisher",
-          "value": "fitzgen"
-        },
-        {
-          "name": "cdx:cargo:publisherOverlapCount",
-          "value": "2"
-        },
-        {
-          "name": "cdx:cargo:publisherOverlapRatio",
-          "value": "1.00"
-        },
-        {
-          "name": "cdx:cargo:publisherSet",
-          "value": "fitzgen, nick fitzgerald"
-        },
-        {
-          "name": "cdx:cargo:publisherSetCount",
-          "value": "2"
-        },
-        {
-          "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "8.49"
-        },
-        {
-          "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "49.27"
-        },
-        {
-          "name": "cdx:cargo:releaseGapDays",
-          "value": "418.20"
-        },
-        {
-          "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "37"
-        },
-        {
-          "name": "cdx:cargo:rust_version",
-          "value": "1.71.0"
-        },
-        {
-          "name": "cdx:cargo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "cdx:cargo:versionCount",
-          "value": "39"
         },
         {
           "name": "internal:SrcFile",
@@ -2023,162 +2015,6 @@
         {
           "name": "cdx:cargo:releaseGapSampleSize",
           "value": "39"
-        },
-        {
-          "name": "cdx:cargo:rust_version",
-          "value": "1.48.0"
-        },
-        {
-          "name": "cdx:cargo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "cdx:cargo:versionCount",
-          "value": "45"
-        },
-        {
-          "name": "internal:SrcFile",
-          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
-        }
-      ],
-      "evidence": {
-        "identity": [
-          {
-            "field": "purl",
-            "confidence": 0.6,
-            "methods": [
-              {
-                "technique": "manifest-analysis",
-                "confidence": 0.6,
-                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
-              }
-            ],
-            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
-          }
-        ]
-      }
-    },
-    {
-      "group": "",
-      "name": "base64",
-      "version": "0.22.1",
-      "description": "encodes and decodes base64 as bytes or utf8",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/base64@0.22.1",
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/base64/0.22.1/download"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/marshallpierce/rust-base64"
-        }
-      ],
-      "type": "library",
-      "bom-ref": "pkg:cargo/base64@0.22.1",
-      "properties": [
-        {
-          "name": "cdx:cargo:artifactDigestSha256",
-          "value": "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
-        },
-        {
-          "name": "cdx:cargo:crateSize",
-          "value": "81597"
-        },
-        {
-          "name": "cdx:cargo:crate_id",
-          "value": "1131027"
-        },
-        {
-          "name": "cdx:cargo:dependencyKind",
-          "value": "runtime"
-        },
-        {
-          "name": "cdx:cargo:edition",
-          "value": "2018"
-        },
-        {
-          "name": "cdx:cargo:features",
-          "value": "{\"alloc\":[],\"default\":[\"std\"],\"std\":[\"alloc\"]}"
-        },
-        {
-          "name": "cdx:cargo:hasLib",
-          "value": "true"
-        },
-        {
-          "name": "cdx:cargo:latest_version",
-          "value": "0.23.1"
-        },
-        {
-          "name": "cdx:cargo:ownerSetCount",
-          "value": "0"
-        },
-        {
-          "name": "cdx:cargo:packageCreatedTime",
-          "value": "2015-12-04T01:07:31.189496Z"
-        },
-        {
-          "name": "cdx:cargo:priorPublishTime",
-          "value": "2024-03-02T01:27:42.371098Z"
-        },
-        {
-          "name": "cdx:cargo:priorPublisher",
-          "value": "marshallpierce, Marshall Pierce"
-        },
-        {
-          "name": "cdx:cargo:priorVersion",
-          "value": "0.22.0"
-        },
-        {
-          "name": "cdx:cargo:publishTime",
-          "value": "2024-04-30T23:16:40.343739Z"
-        },
-        {
-          "name": "cdx:cargo:publisher",
-          "value": "marshallpierce"
-        },
-        {
-          "name": "cdx:cargo:publisherOverlapCount",
-          "value": "2"
-        },
-        {
-          "name": "cdx:cargo:publisherOverlapRatio",
-          "value": "1.00"
-        },
-        {
-          "name": "cdx:cargo:publisherSet",
-          "value": "marshallpierce, marshall pierce"
-        },
-        {
-          "name": "cdx:cargo:publisherSetCount",
-          "value": "2"
-        },
-        {
-          "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "1.38"
-        },
-        {
-          "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "43.43"
-        },
-        {
-          "name": "cdx:cargo:releaseGapDays",
-          "value": "59.91"
-        },
-        {
-          "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "41"
         },
         {
           "name": "cdx:cargo:rust_version",
@@ -3411,7 +3247,7 @@
         },
         {
           "name": "cdx:cargo:latest_version",
-          "value": "9.1.5"
+          "value": "9.1.6"
         },
         {
           "name": "cdx:cargo:ownerSetCount",
@@ -3483,7 +3319,7 @@
         },
         {
           "name": "cdx:cargo:versionCount",
-          "value": "61"
+          "value": "62"
         },
         {
           "name": "internal:SrcFile",
@@ -3842,162 +3678,6 @@
         {
           "name": "cdx:cargo:versionCount",
           "value": "57"
-        },
-        {
-          "name": "internal:SrcFile",
-          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
-        }
-      ],
-      "evidence": {
-        "identity": [
-          {
-            "field": "purl",
-            "confidence": 0.6,
-            "methods": [
-              {
-                "technique": "manifest-analysis",
-                "confidence": 0.6,
-                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
-              }
-            ],
-            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
-          }
-        ]
-      }
-    },
-    {
-      "group": "",
-      "name": "bytemuck",
-      "version": "1.25.2",
-      "description": "A crate for mucking around with piles of bytes.",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "Zlib OR Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/bytemuck@1.25.2",
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/bytemuck/1.25.2/download"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/Lokathor/bytemuck"
-        }
-      ],
-      "type": "library",
-      "bom-ref": "pkg:cargo/bytemuck@1.25.2",
-      "properties": [
-        {
-          "name": "cdx:cargo:artifactDigestSha256",
-          "value": "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
-        },
-        {
-          "name": "cdx:cargo:compressedCadence",
-          "value": "true"
-        },
-        {
-          "name": "cdx:cargo:crateSize",
-          "value": "54075"
-        },
-        {
-          "name": "cdx:cargo:crate_id",
-          "value": "2823334"
-        },
-        {
-          "name": "cdx:cargo:dependencyKind",
-          "value": "runtime"
-        },
-        {
-          "name": "cdx:cargo:edition",
-          "value": "2018"
-        },
-        {
-          "name": "cdx:cargo:features",
-          "value": "{\"aarch64_simd\":[],\"align_offset\":[],\"alloc_uninit\":[],\"avx512_simd\":[],\"const_zeroed\":[],\"derive\":[\"bytemuck_derive\"],\"extern_crate_alloc\":[],\"extern_crate_std\":[\"extern_crate_alloc\"],\"impl_core_error\":[],\"latest_stable_rust\":[\"aarch64_simd\",\"avx512_simd\",\"align_offset\",\"alloc_uninit\",\"const_zeroed\",\"derive\",\"impl_core_error\",\"min_const_generics\",\"must_cast\",\"must_cast_extra\",\"pod_saturating\",\"track_caller\",\"transparentwrapper_extra\",\"wasm_simd\",\"zeroable_atomics\",\"zeroable_maybe_uninit\",\"zeroable_unwind_fn\"],\"min_const_generics\":[],\"must_cast\":[],\"must_cast_extra\":[\"must_cast\"],\"nightly_docs\":[],\"nightly_float\":[],\"nightly_portable_simd\":[\"rustversion\"],\"nightly_stdsimd\":[],\"pod_saturating\":[],\"track_caller\":[],\"transparentwrapper_extra\":[],\"unsound_ptr_pod_impl\":[],\"wasm_simd\":[],\"zeroable_atomics\":[],\"zeroable_maybe_uninit\":[],\"zeroable_unwind_fn\":[]}"
-        },
-        {
-          "name": "cdx:cargo:hasLib",
-          "value": "true"
-        },
-        {
-          "name": "cdx:cargo:latest_version",
-          "value": "1.25.2"
-        },
-        {
-          "name": "cdx:cargo:ownerSetCount",
-          "value": "0"
-        },
-        {
-          "name": "cdx:cargo:packageCreatedTime",
-          "value": "2019-09-22T19:07:58.69601Z"
-        },
-        {
-          "name": "cdx:cargo:priorPublishTime",
-          "value": "2026-07-10T19:58:24.716866Z"
-        },
-        {
-          "name": "cdx:cargo:priorPublisher",
-          "value": "Lokathor"
-        },
-        {
-          "name": "cdx:cargo:priorVersion",
-          "value": "1.25.1"
-        },
-        {
-          "name": "cdx:cargo:publishTime",
-          "value": "2026-07-19T19:36:16.239554Z"
-        },
-        {
-          "name": "cdx:cargo:publisher",
-          "value": "Lokathor"
-        },
-        {
-          "name": "cdx:cargo:publisherOverlapCount",
-          "value": "1"
-        },
-        {
-          "name": "cdx:cargo:publisherOverlapRatio",
-          "value": "1.00"
-        },
-        {
-          "name": "cdx:cargo:publisherSet",
-          "value": "lokathor"
-        },
-        {
-          "name": "cdx:cargo:publisherSetCount",
-          "value": "1"
-        },
-        {
-          "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "0.27"
-        },
-        {
-          "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "33.12"
-        },
-        {
-          "name": "cdx:cargo:releaseGapDays",
-          "value": "8.98"
-        },
-        {
-          "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "56"
-        },
-        {
-          "name": "cdx:cargo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "cdx:cargo:versionCount",
-          "value": "58"
         },
         {
           "name": "internal:SrcFile",
@@ -6194,6 +5874,183 @@
         {
           "name": "cdx:cargo:versionCount",
           "value": "17"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.6,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.6,
+                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+              }
+            ],
+            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "cfg_aliases",
+      "version": "0.2.2",
+      "description": "A tiny utility to help save you a lot of effort with long winded `#[cfg()]` checks.",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "purl": "pkg:cargo/cfg_aliases@0.2.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://crates.io/api/v1/crates/cfg_aliases/0.2.2/download"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/katharostech/cfg_aliases"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:cargo/cfg_aliases@0.2.2",
+      "properties": [
+        {
+          "name": "cdx:cargo:artifactDigestSha256",
+          "value": "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
+        },
+        {
+          "name": "cdx:cargo:crateSize",
+          "value": "6527"
+        },
+        {
+          "name": "cdx:cargo:crate_id",
+          "value": "2800254"
+        },
+        {
+          "name": "cdx:cargo:dependencyKind",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:edition",
+          "value": "2018"
+        },
+        {
+          "name": "cdx:cargo:hasLib",
+          "value": "true"
+        },
+        {
+          "name": "cdx:cargo:latest_version",
+          "value": "0.2.2"
+        },
+        {
+          "name": "cdx:cargo:ownerSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:cargo:packageCreatedTime",
+          "value": "2020-04-05T15:56:29.360016Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublishTime",
+          "value": "2024-05-10T16:29:14.741823Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublisher",
+          "value": "zicklag, Zicklag"
+        },
+        {
+          "name": "cdx:cargo:priorVersion",
+          "value": "0.2.1"
+        },
+        {
+          "name": "cdx:cargo:publishTime",
+          "value": "2026-07-16T14:57:16.699789Z"
+        },
+        {
+          "name": "cdx:cargo:publisher",
+          "value": "zicklag"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapRatio",
+          "value": "1.00"
+        },
+        {
+          "name": "cdx:cargo:publisherSet",
+          "value": "zicklag"
+        },
+        {
+          "name": "cdx:cargo:publisherSetCount",
+          "value": "1"
+        },
+        {
+          "name": "cdx:cargo:releaseCadenceCompressionRatio",
+          "value": "5.57"
+        },
+        {
+          "name": "cdx:cargo:releaseGapBaselineDays",
+          "value": "143.08"
+        },
+        {
+          "name": "cdx:cargo:releaseGapDays",
+          "value": "796.94"
+        },
+        {
+          "name": "cdx:cargo:releaseGapSampleSize",
+          "value": "5"
+        },
+        {
+          "name": "cdx:cargo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:versionCount",
+          "value": "7"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
         },
         {
           "name": "internal:SrcFile",
@@ -9001,7 +8858,7 @@
         },
         {
           "name": "cdx:cargo:latest_version",
-          "value": "1.0.14"
+          "value": "1.0.15"
         },
         {
           "name": "cdx:cargo:ownerSetCount",
@@ -9073,7 +8930,7 @@
         },
         {
           "name": "cdx:cargo:versionCount",
-          "value": "80"
+          "value": "81"
         },
         {
           "name": "internal:SrcFile",
@@ -9961,158 +9818,6 @@
         {
           "name": "cdx:cargo:trustedPublishing",
           "value": "true"
-        },
-        {
-          "name": "cdx:cargo:versionCount",
-          "value": "34"
-        },
-        {
-          "name": "internal:SrcFile",
-          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
-        }
-      ],
-      "evidence": {
-        "identity": [
-          {
-            "field": "purl",
-            "confidence": 0.6,
-            "methods": [
-              {
-                "technique": "manifest-analysis",
-                "confidence": 0.6,
-                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
-              }
-            ],
-            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
-          }
-        ]
-      }
-    },
-    {
-      "group": "",
-      "name": "derive_arbitrary",
-      "version": "1.5.0",
-      "description": "Derives arbitrary traits",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "1b034bd7d5f032402a2479444dcc6f74e36a03f31854d41680fb240ef682a1ac"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/derive_arbitrary@1.5.0",
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/derive_arbitrary/1.5.0/download"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-fuzz/arbitrary"
-        }
-      ],
-      "type": "library",
-      "bom-ref": "pkg:cargo/derive_arbitrary@1.5.0",
-      "properties": [
-        {
-          "name": "cdx:cargo:artifactDigestSha256",
-          "value": "1b034bd7d5f032402a2479444dcc6f74e36a03f31854d41680fb240ef682a1ac"
-        },
-        {
-          "name": "cdx:cargo:crateSize",
-          "value": "12306"
-        },
-        {
-          "name": "cdx:cargo:crate_id",
-          "value": "3421391"
-        },
-        {
-          "name": "cdx:cargo:dependencyKind",
-          "value": "runtime"
-        },
-        {
-          "name": "cdx:cargo:edition",
-          "value": "2021"
-        },
-        {
-          "name": "cdx:cargo:hasLib",
-          "value": "true"
-        },
-        {
-          "name": "cdx:cargo:latest_version",
-          "value": "1.5.0"
-        },
-        {
-          "name": "cdx:cargo:ownerSetCount",
-          "value": "0"
-        },
-        {
-          "name": "cdx:cargo:packageCreatedTime",
-          "value": "2018-10-13T06:40:29.348245Z"
-        },
-        {
-          "name": "cdx:cargo:priorPublishTime",
-          "value": "2025-08-14T18:20:00.920961Z"
-        },
-        {
-          "name": "cdx:cargo:priorPublisher",
-          "value": "fitzgen, Nick Fitzgerald"
-        },
-        {
-          "name": "cdx:cargo:priorVersion",
-          "value": "1.4.2"
-        },
-        {
-          "name": "cdx:cargo:publishTime",
-          "value": "2026-10-06T23:00:50.933345Z"
-        },
-        {
-          "name": "cdx:cargo:publisher",
-          "value": "fitzgen"
-        },
-        {
-          "name": "cdx:cargo:publisherOverlapCount",
-          "value": "2"
-        },
-        {
-          "name": "cdx:cargo:publisherOverlapRatio",
-          "value": "1.00"
-        },
-        {
-          "name": "cdx:cargo:publisherSet",
-          "value": "fitzgen, nick fitzgerald"
-        },
-        {
-          "name": "cdx:cargo:publisherSetCount",
-          "value": "2"
-        },
-        {
-          "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "8.52"
-        },
-        {
-          "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "49.11"
-        },
-        {
-          "name": "cdx:cargo:releaseGapDays",
-          "value": "418.20"
-        },
-        {
-          "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "32"
-        },
-        {
-          "name": "cdx:cargo:rust_version",
-          "value": "1.71.0"
-        },
-        {
-          "name": "cdx:cargo:scope",
-          "value": "runtime"
         },
         {
           "name": "cdx:cargo:versionCount",
@@ -13352,7 +13057,7 @@
         },
         {
           "name": "cdx:cargo:latest_version",
-          "value": "0.4.11"
+          "value": "0.4.12"
         },
         {
           "name": "cdx:cargo:ownerSetCount",
@@ -13424,7 +13129,7 @@
         },
         {
           "name": "cdx:cargo:versionCount",
-          "value": "50"
+          "value": "51"
         },
         {
           "name": "internal:SrcFile",
@@ -14292,7 +13997,7 @@
         },
         {
           "name": "cdx:cargo:latest_version",
-          "value": "0.3.6"
+          "value": "0.3.7"
         },
         {
           "name": "cdx:cargo:ownerSetCount",
@@ -14360,7 +14065,7 @@
         },
         {
           "name": "cdx:cargo:versionCount",
-          "value": "10"
+          "value": "11"
         },
         {
           "name": "internal:SrcFile",
@@ -19618,7 +19323,7 @@
         },
         {
           "name": "internal:licenseEvidence",
-          "value": "Repository root LICENSE is Apache-2.0; verified 2026-12-15"
+          "value": "Repository root LICENSE declares Apache-2.0 for this first-party package."
         }
       ],
       "evidence": {
@@ -19640,8 +19345,7 @@
       "licenses": [
         {
           "license": {
-            "id": "Apache-2.0",
-            "url": "https://github.com/micronizationlab/glafira-open-source/blob/main/LICENSE"
+            "id": "Apache-2.0"
           }
         }
       ]
@@ -26682,12 +26386,12 @@
     {
       "group": "",
       "name": "jni",
-      "version": "0.22.4",
+      "version": "0.22.5",
       "description": "Rust bindings to the JNI",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "5efd9a482cf3a427f00d6b35f14332adc7902ce91efb778580e180ff90fa3498"
+          "content": "4248e6ad2d64f22d2571c2797765524dd5b54edb4fa77179bdee2130d85baf34"
         }
       ],
       "licenses": [
@@ -26695,11 +26399,11 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/jni@0.22.4",
+      "purl": "pkg:cargo/jni@0.22.5",
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/jni/0.22.4/download"
+          "url": "https://crates.io/api/v1/crates/jni/0.22.5/download"
         },
         {
           "type": "vcs",
@@ -26707,19 +26411,19 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:cargo/jni@0.22.4",
+      "bom-ref": "pkg:cargo/jni@0.22.5",
       "properties": [
         {
           "name": "cdx:cargo:artifactDigestSha256",
-          "value": "5efd9a482cf3a427f00d6b35f14332adc7902ce91efb778580e180ff90fa3498"
+          "value": "4248e6ad2d64f22d2571c2797765524dd5b54edb4fa77179bdee2130d85baf34"
         },
         {
           "name": "cdx:cargo:crateSize",
-          "value": "199347"
+          "value": "203471"
         },
         {
           "name": "cdx:cargo:crate_id",
-          "value": "2129425"
+          "value": "4208336"
         },
         {
           "name": "cdx:cargo:dependencyKind",
@@ -26751,7 +26455,7 @@
         },
         {
           "name": "cdx:cargo:priorPublishTime",
-          "value": "2026-03-05T13:36:52.7686Z"
+          "value": "2026-03-16T15:38:08.740007Z"
         },
         {
           "name": "cdx:cargo:priorPublisher",
@@ -26759,11 +26463,11 @@
         },
         {
           "name": "cdx:cargo:priorVersion",
-          "value": "0.22.3"
+          "value": "0.22.4"
         },
         {
           "name": "cdx:cargo:publishTime",
-          "value": "2026-03-16T15:38:08.740007Z"
+          "value": "2026-12-15T01:23:31.419579Z"
         },
         {
           "name": "cdx:cargo:publisher",
@@ -26787,19 +26491,19 @@
         },
         {
           "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "0.46"
+          "value": "11.88"
         },
         {
           "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "23.93"
+          "value": "23.02"
         },
         {
           "name": "cdx:cargo:releaseGapDays",
-          "value": "11.08"
+          "value": "273.41"
         },
         {
           "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "47"
+          "value": "48"
         },
         {
           "name": "cdx:cargo:rust_version",
@@ -26838,12 +26542,12 @@
     {
       "group": "",
       "name": "jni-macros",
-      "version": "0.22.4",
+      "version": "0.22.5",
       "description": "Procedural macros for the jni crate",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a00109accc170f0bdb141fed3e393c565b6f5e072365c3bd58f5b062591560a3"
+          "content": "672258ce91341391d5c8d2cea722d54890592df5f63c388d8316d01814fb38f9"
         }
       ],
       "licenses": [
@@ -26851,11 +26555,11 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/jni-macros@0.22.4",
+      "purl": "pkg:cargo/jni-macros@0.22.5",
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/jni-macros/0.22.4/download"
+          "url": "https://crates.io/api/v1/crates/jni-macros/0.22.5/download"
         },
         {
           "type": "vcs",
@@ -26863,19 +26567,19 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:cargo/jni-macros@0.22.4",
+      "bom-ref": "pkg:cargo/jni-macros@0.22.5",
       "properties": [
         {
           "name": "cdx:cargo:artifactDigestSha256",
-          "value": "a00109accc170f0bdb141fed3e393c565b6f5e072365c3bd58f5b062591560a3"
+          "value": "672258ce91341391d5c8d2cea722d54890592df5f63c388d8316d01814fb38f9"
         },
         {
           "name": "cdx:cargo:crateSize",
-          "value": "63557"
+          "value": "65475"
         },
         {
           "name": "cdx:cargo:crate_id",
-          "value": "2128918"
+          "value": "4208335"
         },
         {
           "name": "cdx:cargo:dependencyKind",
@@ -26903,7 +26607,7 @@
         },
         {
           "name": "cdx:cargo:priorPublishTime",
-          "value": "2026-03-01T17:20:33.527122Z"
+          "value": "2026-03-16T13:29:39.385205Z"
         },
         {
           "name": "cdx:cargo:priorPublisher",
@@ -26911,11 +26615,11 @@
         },
         {
           "name": "cdx:cargo:priorVersion",
-          "value": "0.22.2"
+          "value": "0.22.4"
         },
         {
           "name": "cdx:cargo:publishTime",
-          "value": "2026-03-16T13:29:39.385205Z"
+          "value": "2026-12-15T01:23:28.759449Z"
         },
         {
           "name": "cdx:cargo:publisher",
@@ -26939,15 +26643,15 @@
         },
         {
           "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "12.33"
+          "value": "13.58"
         },
         {
           "name": "cdx:cargo:releaseGapDays",
-          "value": "14.84"
+          "value": "273.50"
         },
         {
           "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "1"
+          "value": "2"
         },
         {
           "name": "cdx:cargo:scope",
@@ -29159,7 +28863,7 @@
         },
         {
           "name": "cdx:cargo:latest_version",
-          "value": "0.19.4"
+          "value": "0.19.5"
         },
         {
           "name": "cdx:cargo:ownerSetCount",
@@ -29231,7 +28935,7 @@
         },
         {
           "name": "cdx:cargo:versionCount",
-          "value": "32"
+          "value": "33"
         },
         {
           "name": "internal:SrcFile",
@@ -31297,7 +31001,7 @@
         },
         {
           "name": "cdx:cargo:latest_version",
-          "value": "0.22.2"
+          "value": "0.22.3"
         },
         {
           "name": "cdx:cargo:ownerSetCount",
@@ -31369,7 +31073,7 @@
         },
         {
           "name": "cdx:cargo:versionCount",
-          "value": "69"
+          "value": "70"
         },
         {
           "name": "internal:SrcFile",
@@ -32003,6 +31707,195 @@
         {
           "name": "cdx:cargo:versionCount",
           "value": "6"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.6,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.6,
+                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+              }
+            ],
+            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "nix",
+      "version": "0.31.4",
+      "description": "Rust friendly bindings to *nix APIs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "purl": "pkg:cargo/nix@0.31.4",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://crates.io/api/v1/crates/nix/0.31.4/download"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/nix-rust/nix"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:cargo/nix@0.31.4",
+      "properties": [
+        {
+          "name": "cdx:cargo:artifactDigestSha256",
+          "value": "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
+        },
+        {
+          "name": "cdx:cargo:compressedCadence",
+          "value": "true"
+        },
+        {
+          "name": "cdx:cargo:crateSize",
+          "value": "346581"
+        },
+        {
+          "name": "cdx:cargo:crate_id",
+          "value": "3848086"
+        },
+        {
+          "name": "cdx:cargo:dependencyKind",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:edition",
+          "value": "2021"
+        },
+        {
+          "name": "cdx:cargo:features",
+          "value": "{\"acct\":[],\"aio\":[\"pin-project-lite\"],\"default\":[],\"dir\":[\"fs\"],\"env\":[],\"event\":[\"poll\"],\"fanotify\":[],\"feature\":[],\"fs\":[],\"hostname\":[],\"inotify\":[],\"ioctl\":[],\"kmod\":[],\"mman\":[],\"mount\":[\"uio\"],\"mqueue\":[\"fs\"],\"net\":[\"socket\"],\"personality\":[],\"poll\":[],\"process\":[],\"pthread\":[],\"ptrace\":[\"process\"],\"quota\":[],\"reboot\":[],\"resource\":[],\"sched\":[\"process\"],\"signal\":[\"process\"],\"socket\":[\"memoffset\"],\"syslog\":[],\"term\":[],\"time\":[],\"ucontext\":[\"signal\"],\"uio\":[],\"user\":[\"feature\"],\"zerocopy\":[\"fs\",\"uio\"]}"
+        },
+        {
+          "name": "cdx:cargo:hasLib",
+          "value": "true"
+        },
+        {
+          "name": "cdx:cargo:latest_version",
+          "value": "0.31.4"
+        },
+        {
+          "name": "cdx:cargo:ownerSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:cargo:packageCreatedTime",
+          "value": "2014-11-11T22:15:48.599623Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublishTime",
+          "value": "2026-11-14T19:28:01.519938Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublisher",
+          "value": "asomers, Alan Somers"
+        },
+        {
+          "name": "cdx:cargo:priorVersion",
+          "value": "0.32.0"
+        },
+        {
+          "name": "cdx:cargo:publishTime",
+          "value": "2026-11-17T00:20:01.322894Z"
+        },
+        {
+          "name": "cdx:cargo:publisher",
+          "value": "asomers"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapRatio",
+          "value": "1.00"
+        },
+        {
+          "name": "cdx:cargo:publisherSet",
+          "value": "asomers, alan somers"
+        },
+        {
+          "name": "cdx:cargo:publisherSetCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:releaseCadenceCompressionRatio",
+          "value": "0.07"
+        },
+        {
+          "name": "cdx:cargo:releaseGapBaselineDays",
+          "value": "32.74"
+        },
+        {
+          "name": "cdx:cargo:releaseGapDays",
+          "value": "2.20"
+        },
+        {
+          "name": "cdx:cargo:releaseGapSampleSize",
+          "value": "79"
+        },
+        {
+          "name": "cdx:cargo:rust_version",
+          "value": "1.69"
+        },
+        {
+          "name": "cdx:cargo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:versionCount",
+          "value": "81"
         },
         {
           "name": "cdx:license:category",
@@ -41791,7 +41684,7 @@
         },
         {
           "name": "cdx:cargo:latest_version",
-          "value": "2.1.4"
+          "value": "2.1.5"
         },
         {
           "name": "cdx:cargo:ownerSetCount",
@@ -41851,7 +41744,7 @@
         },
         {
           "name": "cdx:cargo:versionCount",
-          "value": "10"
+          "value": "11"
         },
         {
           "name": "internal:SrcFile",
@@ -45364,10 +45257,6 @@
           "value": "runtime"
         },
         {
-          "name": "cdx:cargo:target",
-          "value": "cfg(windows)"
-        },
-        {
           "name": "cdx:cargo:versionCount",
           "value": "11"
         },
@@ -48509,166 +48398,6 @@
         {
           "name": "cdx:cargo:versionCount",
           "value": "61"
-        },
-        {
-          "name": "internal:SrcFile",
-          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
-        }
-      ],
-      "evidence": {
-        "identity": [
-          {
-            "field": "purl",
-            "confidence": 0.6,
-            "methods": [
-              {
-                "technique": "manifest-analysis",
-                "confidence": 0.6,
-                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
-              }
-            ],
-            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
-          }
-        ]
-      }
-    },
-    {
-      "group": "",
-      "name": "softbuffer",
-      "version": "0.4.8",
-      "description": "Cross-platform software buffer",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "aac18da81ebbf05109ab275b157c22a653bb3c12cf884450179942f81bcbf6c3"
-        }
-      ],
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/softbuffer@0.4.8",
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/softbuffer/0.4.8/download"
-        },
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-windowing/softbuffer"
-        }
-      ],
-      "type": "library",
-      "bom-ref": "pkg:cargo/softbuffer@0.4.8",
-      "properties": [
-        {
-          "name": "cdx:cargo:artifactDigestSha256",
-          "value": "aac18da81ebbf05109ab275b157c22a653bb3c12cf884450179942f81bcbf6c3"
-        },
-        {
-          "name": "cdx:cargo:compressedCadence",
-          "value": "true"
-        },
-        {
-          "name": "cdx:cargo:crateSize",
-          "value": "64637"
-        },
-        {
-          "name": "cdx:cargo:crate_id",
-          "value": "1878835"
-        },
-        {
-          "name": "cdx:cargo:dependencyKind",
-          "value": "runtime"
-        },
-        {
-          "name": "cdx:cargo:edition",
-          "value": "2021"
-        },
-        {
-          "name": "cdx:cargo:features",
-          "value": "{\"default\":[\"kms\",\"x11\",\"x11-dlopen\",\"wayland\",\"wayland-dlopen\"],\"kms\":[\"bytemuck\",\"drm\",\"rustix\"],\"wayland\":[\"wayland-backend\",\"wayland-client\",\"wayland-sys\",\"memmap2\",\"rustix\",\"fastrand\"],\"wayland-dlopen\":[\"wayland-sys/dlopen\"],\"x11\":[\"as-raw-xcb-connection\",\"bytemuck\",\"fastrand\",\"rustix\",\"tiny-xlib\",\"x11rb\"],\"x11-dlopen\":[\"tiny-xlib/dlopen\",\"x11rb/dl-libxcb\"]}"
-        },
-        {
-          "name": "cdx:cargo:hasLib",
-          "value": "true"
-        },
-        {
-          "name": "cdx:cargo:latest_version",
-          "value": "0.4.8"
-        },
-        {
-          "name": "cdx:cargo:ownerSetCount",
-          "value": "0"
-        },
-        {
-          "name": "cdx:cargo:packageCreatedTime",
-          "value": "2022-01-20T04:02:00.094079Z"
-        },
-        {
-          "name": "cdx:cargo:priorPublishTime",
-          "value": "2025-12-13T20:33:38.55238Z"
-        },
-        {
-          "name": "cdx:cargo:priorPublisher",
-          "value": "madsmtm, Mads Marquart"
-        },
-        {
-          "name": "cdx:cargo:priorVersion",
-          "value": "0.4.7"
-        },
-        {
-          "name": "cdx:cargo:publishTime",
-          "value": "2025-12-13T22:00:22.125107Z"
-        },
-        {
-          "name": "cdx:cargo:publisher",
-          "value": "madsmtm"
-        },
-        {
-          "name": "cdx:cargo:publisherOverlapCount",
-          "value": "2"
-        },
-        {
-          "name": "cdx:cargo:publisherOverlapRatio",
-          "value": "1.00"
-        },
-        {
-          "name": "cdx:cargo:publisherSet",
-          "value": "madsmtm, mads marquart"
-        },
-        {
-          "name": "cdx:cargo:publisherSetCount",
-          "value": "2"
-        },
-        {
-          "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "0.00"
-        },
-        {
-          "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "49.79"
-        },
-        {
-          "name": "cdx:cargo:releaseGapDays",
-          "value": "0.06"
-        },
-        {
-          "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "16"
-        },
-        {
-          "name": "cdx:cargo:rust_version",
-          "value": "1.71.0"
-        },
-        {
-          "name": "cdx:cargo:scope",
-          "value": "runtime"
-        },
-        {
-          "name": "cdx:cargo:versionCount",
-          "value": "18"
         },
         {
           "name": "internal:SrcFile",
@@ -51872,12 +51601,12 @@
     {
       "group": "",
       "name": "tar",
-      "version": "0.4.46",
+      "version": "0.4.47",
       "description": "A Rust implementation of a TAR file reader and writer. This library does not\ncurrently handle compression, but it is abstract over all I/O readers and\nwriters. Additionally, great lengths are taken to ensure that the entire\ncontents are never required to be entirely resident in memory all at once.\n",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840"
+          "content": "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
         }
       ],
       "licenses": [
@@ -51885,11 +51614,11 @@
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/tar@0.4.46",
+      "purl": "pkg:cargo/tar@0.4.47",
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/tar/0.4.46/download"
+          "url": "https://crates.io/api/v1/crates/tar/0.4.47/download"
         },
         {
           "type": "vcs",
@@ -51897,19 +51626,19 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:cargo/tar@0.4.46",
+      "bom-ref": "pkg:cargo/tar@0.4.47",
       "properties": [
         {
           "name": "cdx:cargo:artifactDigestSha256",
-          "value": "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840"
+          "value": "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
         },
         {
           "name": "cdx:cargo:crateSize",
-          "value": "70809"
+          "value": "77130"
         },
         {
           "name": "cdx:cargo:crate_id",
-          "value": "2419573"
+          "value": "4203596"
         },
         {
           "name": "cdx:cargo:dependencyKind",
@@ -51941,19 +51670,15 @@
         },
         {
           "name": "cdx:cargo:priorPublishTime",
-          "value": "2026-03-19T22:11:50.13241Z"
-        },
-        {
-          "name": "cdx:cargo:priorPublisher",
-          "value": "alexcrichton, Alex Crichton"
+          "value": "2026-05-18T19:12:11.033813Z"
         },
         {
           "name": "cdx:cargo:priorVersion",
-          "value": "0.4.45"
+          "value": "0.4.46"
         },
         {
           "name": "cdx:cargo:publishTime",
-          "value": "2026-05-18T19:12:11.033813Z"
+          "value": "2026-12-14T18:30:50.619268Z"
         },
         {
           "name": "cdx:cargo:publisherSetCount",
@@ -51961,23 +51686,23 @@
         },
         {
           "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "3.84"
+          "value": "12.86"
         },
         {
           "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "15.58"
+          "value": "16.32"
         },
         {
           "name": "cdx:cargo:releaseGapDays",
-          "value": "59.88"
+          "value": "209.97"
         },
         {
           "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "79"
+          "value": "80"
         },
         {
           "name": "cdx:cargo:rust_version",
-          "value": "1.63"
+          "value": "1.65"
         },
         {
           "name": "cdx:cargo:scope",
@@ -52164,12 +51889,12 @@
     {
       "group": "",
       "name": "tauri",
-      "version": "2.13.0",
+      "version": "2.13.1",
       "description": "Make tiny, secure apps for all desktop platforms with Tauri",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ad570590a6620bd7a767910958cdc581308bef2ccae4a2b794f0347aa5169b75"
+          "content": "f32140a0823ba467697848cbe41f0b5dd1f90daf82bcef4ac35f37c59ad220cf"
         }
       ],
       "licenses": [
@@ -52177,11 +51902,11 @@
           "expression": "Apache-2.0 OR MIT"
         }
       ],
-      "purl": "pkg:cargo/tauri@2.13.0",
+      "purl": "pkg:cargo/tauri@2.13.1",
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/tauri/2.13.0/download"
+          "url": "https://crates.io/api/v1/crates/tauri/2.13.1/download"
         },
         {
           "type": "vcs",
@@ -52193,19 +51918,19 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:cargo/tauri@2.13.0",
+      "bom-ref": "pkg:cargo/tauri@2.13.1",
       "properties": [
         {
           "name": "cdx:cargo:artifactDigestSha256",
-          "value": "ad570590a6620bd7a767910958cdc581308bef2ccae4a2b794f0347aa5169b75"
+          "value": "f32140a0823ba467697848cbe41f0b5dd1f90daf82bcef4ac35f37c59ad220cf"
         },
         {
           "name": "cdx:cargo:crateSize",
-          "value": "351377"
+          "value": "351115"
         },
         {
           "name": "cdx:cargo:crate_id",
-          "value": "3982571"
+          "value": "4177238"
         },
         {
           "name": "cdx:cargo:dependencyKind",
@@ -52237,7 +51962,7 @@
         },
         {
           "name": "cdx:cargo:priorPublishTime",
-          "value": "2026-11-18T12:37:28.432712Z"
+          "value": "2026-11-28T13:31:05.153435Z"
         },
         {
           "name": "cdx:cargo:priorPublisher",
@@ -52245,11 +51970,11 @@
         },
         {
           "name": "cdx:cargo:priorVersion",
-          "value": "2.12.7"
+          "value": "2.13.0"
         },
         {
           "name": "cdx:cargo:publishTime",
-          "value": "2026-11-28T13:31:05.153435Z"
+          "value": "2026-12-12T22:29:05.256403Z"
         },
         {
           "name": "cdx:cargo:publisher",
@@ -52273,19 +51998,19 @@
         },
         {
           "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "2.01"
+          "value": "2.87"
         },
         {
           "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "5.00"
+          "value": "5.01"
         },
         {
           "name": "cdx:cargo:releaseGapDays",
-          "value": "10.04"
+          "value": "14.37"
         },
         {
           "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "235"
+          "value": "236"
         },
         {
           "name": "cdx:cargo:rust_version",
@@ -52324,12 +52049,12 @@
     {
       "group": "",
       "name": "tauri-build",
-      "version": "2.8.0",
+      "version": "2.8.1",
       "description": "build time code to pair with https://crates.io/crates/tauri",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "97cc0781e9d66f684d7150507d5423fc05322312ddfd12f24c30e833cf183153"
+          "content": "a797d51e2e7e59c3679aa4b32019ce5c6c21769eaf05846364d41024c76ab9c1"
         }
       ],
       "licenses": [
@@ -52337,11 +52062,11 @@
           "expression": "Apache-2.0 OR MIT"
         }
       ],
-      "purl": "pkg:cargo/tauri-build@2.8.0",
+      "purl": "pkg:cargo/tauri-build@2.8.1",
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/tauri-build/2.8.0/download"
+          "url": "https://crates.io/api/v1/crates/tauri-build/2.8.1/download"
         },
         {
           "type": "vcs",
@@ -52353,19 +52078,19 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:cargo/tauri-build@2.8.0",
+      "bom-ref": "pkg:cargo/tauri-build@2.8.1",
       "properties": [
         {
           "name": "cdx:cargo:artifactDigestSha256",
-          "value": "97cc0781e9d66f684d7150507d5423fc05322312ddfd12f24c30e833cf183153"
+          "value": "a797d51e2e7e59c3679aa4b32019ce5c6c21769eaf05846364d41024c76ab9c1"
         },
         {
           "name": "cdx:cargo:crateSize",
-          "value": "45713"
+          "value": "44525"
         },
         {
           "name": "cdx:cargo:crate_id",
-          "value": "3982547"
+          "value": "4177226"
         },
         {
           "name": "cdx:cargo:dependencyKind",
@@ -52401,7 +52126,7 @@
         },
         {
           "name": "cdx:cargo:priorPublishTime",
-          "value": "2026-11-18T12:36:19.064737Z"
+          "value": "2026-11-28T13:29:48.813839Z"
         },
         {
           "name": "cdx:cargo:priorPublisher",
@@ -52409,11 +52134,11 @@
         },
         {
           "name": "cdx:cargo:priorVersion",
-          "value": "2.7.6"
+          "value": "2.8.0"
         },
         {
           "name": "cdx:cargo:publishTime",
-          "value": "2026-11-28T13:29:48.813839Z"
+          "value": "2026-12-12T22:28:22.563413Z"
         },
         {
           "name": "cdx:cargo:publisher",
@@ -52437,19 +52162,19 @@
         },
         {
           "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "1.20"
+          "value": "1.70"
         },
         {
           "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "8.35"
+          "value": "8.48"
         },
         {
           "name": "cdx:cargo:releaseGapDays",
-          "value": "10.04"
+          "value": "14.37"
         },
         {
           "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "129"
+          "value": "130"
         },
         {
           "name": "cdx:cargo:rust_version",
@@ -52967,13 +52692,13 @@
     },
     {
       "group": "",
-      "name": "tauri-plugin-updater",
-      "version": "2.13.3",
-      "description": "In-app updates for Tauri applications.",
+      "name": "tauri-plugin-store",
+      "version": "2.5.1",
+      "description": "Simple, persistent key-value store.",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "855a336eb389d2c1502244fd48fa2d8cb487a430f691bbaed025195f99a04489"
+          "content": "2981fb70ff65a4d2ffc4e366d8f3e45996a85fdb72af4f7ee274bcbda824fa37"
         }
       ],
       "licenses": [
@@ -52981,11 +52706,11 @@
           "expression": "Apache-2.0 OR MIT"
         }
       ],
-      "purl": "pkg:cargo/tauri-plugin-updater@2.13.3",
+      "purl": "pkg:cargo/tauri-plugin-store@2.5.1",
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/tauri-plugin-updater/2.13.3/download"
+          "url": "https://crates.io/api/v1/crates/tauri-plugin-store/2.5.1/download"
         },
         {
           "type": "vcs",
@@ -52993,19 +52718,171 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:cargo/tauri-plugin-updater@2.13.3",
+      "bom-ref": "pkg:cargo/tauri-plugin-store@2.5.1",
       "properties": [
         {
           "name": "cdx:cargo:artifactDigestSha256",
-          "value": "855a336eb389d2c1502244fd48fa2d8cb487a430f691bbaed025195f99a04489"
+          "value": "2981fb70ff65a4d2ffc4e366d8f3e45996a85fdb72af4f7ee274bcbda824fa37"
         },
         {
           "name": "cdx:cargo:crateSize",
-          "value": "78194"
+          "value": "53361"
         },
         {
           "name": "cdx:cargo:crate_id",
-          "value": "3459006"
+          "value": "3771001"
+        },
+        {
+          "name": "cdx:cargo:dependencyKind",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:edition",
+          "value": "2024"
+        },
+        {
+          "name": "cdx:cargo:hasLib",
+          "value": "true"
+        },
+        {
+          "name": "cdx:cargo:latest_version",
+          "value": "2.5.1"
+        },
+        {
+          "name": "cdx:cargo:ownerSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:cargo:packageCreatedTime",
+          "value": "2023-05-24T21:24:52.196599Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublishTime",
+          "value": "2026-10-14T21:51:34.781149Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublisher",
+          "value": "tauri-bot, tauri"
+        },
+        {
+          "name": "cdx:cargo:priorVersion",
+          "value": "3.0.0-alpha.3"
+        },
+        {
+          "name": "cdx:cargo:publishTime",
+          "value": "2026-11-10T10:08:25.836126Z"
+        },
+        {
+          "name": "cdx:cargo:publisher",
+          "value": "tauri-bot"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapRatio",
+          "value": "1.00"
+        },
+        {
+          "name": "cdx:cargo:publisherSet",
+          "value": "tauri-bot, tauri"
+        },
+        {
+          "name": "cdx:cargo:publisherSetCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:releaseCadenceCompressionRatio",
+          "value": "1.67"
+        },
+        {
+          "name": "cdx:cargo:releaseGapBaselineDays",
+          "value": "15.87"
+        },
+        {
+          "name": "cdx:cargo:releaseGapDays",
+          "value": "26.51"
+        },
+        {
+          "name": "cdx:cargo:releaseGapSampleSize",
+          "value": "40"
+        },
+        {
+          "name": "cdx:cargo:rust_version",
+          "value": "1.90"
+        },
+        {
+          "name": "cdx:cargo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:versionCount",
+          "value": "42"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.6,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.6,
+                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+              }
+            ],
+            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "tauri-plugin-updater",
+      "version": "2.14.1",
+      "description": "In-app updates for Tauri applications.",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d957abbcb3f9f6c76d22a3a0f012f30880640d0bccb5634d2b12a9937e4c872b"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR MIT"
+        }
+      ],
+      "purl": "pkg:cargo/tauri-plugin-updater@2.14.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://crates.io/api/v1/crates/tauri-plugin-updater/2.14.1/download"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/tauri-apps/plugins-workspace"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:cargo/tauri-plugin-updater@2.14.1",
+      "properties": [
+        {
+          "name": "cdx:cargo:artifactDigestSha256",
+          "value": "d957abbcb3f9f6c76d22a3a0f012f30880640d0bccb5634d2b12a9937e4c872b"
+        },
+        {
+          "name": "cdx:cargo:crateSize",
+          "value": "85603"
+        },
+        {
+          "name": "cdx:cargo:crate_id",
+          "value": "3629808"
         },
         {
           "name": "cdx:cargo:dependencyKind",
@@ -53037,7 +52914,7 @@
         },
         {
           "name": "cdx:cargo:priorPublishTime",
-          "value": "2026-10-07T20:46:32.466817Z"
+          "value": "2026-10-14T21:51:57.585615Z"
         },
         {
           "name": "cdx:cargo:priorPublisher",
@@ -53045,11 +52922,11 @@
         },
         {
           "name": "cdx:cargo:priorVersion",
-          "value": "2.13.2"
+          "value": "3.0.0-alpha.3"
         },
         {
           "name": "cdx:cargo:publishTime",
-          "value": "2026-10-10T16:56:40.251328Z"
+          "value": "2026-10-28T00:04:11.3201Z"
         },
         {
           "name": "cdx:cargo:publisher",
@@ -53073,19 +52950,19 @@
         },
         {
           "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "0.21"
+          "value": "1.03"
         },
         {
           "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "13.32"
+          "value": "12.73"
         },
         {
           "name": "cdx:cargo:releaseGapDays",
-          "value": "2.84"
+          "value": "13.09"
         },
         {
           "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "51"
+          "value": "54"
         },
         {
           "name": "cdx:cargo:rust_version",
@@ -53098,6 +52975,158 @@
         {
           "name": "cdx:cargo:versionCount",
           "value": "56"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.6,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.6,
+                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+              }
+            ],
+            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "tauri-plugin-window-state",
+      "version": "2.5.1",
+      "description": "Save window positions and sizes and restore them when the app is reopened.",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9c7ac6e8c4ace7deb355d922d1fb82cce3d5b9801b1b64ce0243f2f2d0040219"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "Apache-2.0 OR MIT"
+        }
+      ],
+      "purl": "pkg:cargo/tauri-plugin-window-state@2.5.1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://crates.io/api/v1/crates/tauri-plugin-window-state/2.5.1/download"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/tauri-apps/plugins-workspace"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:cargo/tauri-plugin-window-state@2.5.1",
+      "properties": [
+        {
+          "name": "cdx:cargo:artifactDigestSha256",
+          "value": "9c7ac6e8c4ace7deb355d922d1fb82cce3d5b9801b1b64ce0243f2f2d0040219"
+        },
+        {
+          "name": "cdx:cargo:crateSize",
+          "value": "44514"
+        },
+        {
+          "name": "cdx:cargo:crate_id",
+          "value": "4011134"
+        },
+        {
+          "name": "cdx:cargo:dependencyKind",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:edition",
+          "value": "2024"
+        },
+        {
+          "name": "cdx:cargo:hasLib",
+          "value": "true"
+        },
+        {
+          "name": "cdx:cargo:latest_version",
+          "value": "2.5.1"
+        },
+        {
+          "name": "cdx:cargo:ownerSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:cargo:packageCreatedTime",
+          "value": "2022-06-19T22:15:38.373663Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublishTime",
+          "value": "2026-09-30T15:55:44.596718Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublisher",
+          "value": "tauri-bot, tauri"
+        },
+        {
+          "name": "cdx:cargo:priorVersion",
+          "value": "3.0.0-alpha.2"
+        },
+        {
+          "name": "cdx:cargo:publishTime",
+          "value": "2026-11-30T22:54:03.851497Z"
+        },
+        {
+          "name": "cdx:cargo:publisher",
+          "value": "tauri-bot"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapRatio",
+          "value": "1.00"
+        },
+        {
+          "name": "cdx:cargo:publisherSet",
+          "value": "tauri-bot, tauri"
+        },
+        {
+          "name": "cdx:cargo:publisherSetCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:releaseCadenceCompressionRatio",
+          "value": "4.14"
+        },
+        {
+          "name": "cdx:cargo:releaseGapBaselineDays",
+          "value": "14.82"
+        },
+        {
+          "name": "cdx:cargo:releaseGapDays",
+          "value": "61.29"
+        },
+        {
+          "name": "cdx:cargo:releaseGapSampleSize",
+          "value": "41"
+        },
+        {
+          "name": "cdx:cargo:rust_version",
+          "value": "1.94"
+        },
+        {
+          "name": "cdx:cargo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:versionCount",
+          "value": "43"
         },
         {
           "name": "internal:SrcFile",
@@ -53284,12 +53313,12 @@
     {
       "group": "",
       "name": "tauri-runtime-wry",
-      "version": "2.13.0",
+      "version": "2.14.0",
       "description": "Wry bindings to the Tauri runtime",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "34a8d0c102664aaec2d2bfc4e8c4375e253a4192f574bb4352517c152643c6a8"
+          "content": "cb55eb3c9eb37c2da7a83e79444c96776cada9fb05e2bd800a17b65f11daf118"
         }
       ],
       "licenses": [
@@ -53297,11 +53326,11 @@
           "expression": "Apache-2.0 OR MIT"
         }
       ],
-      "purl": "pkg:cargo/tauri-runtime-wry@2.13.0",
+      "purl": "pkg:cargo/tauri-runtime-wry@2.14.0",
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/tauri-runtime-wry/2.13.0/download"
+          "url": "https://crates.io/api/v1/crates/tauri-runtime-wry/2.14.0/download"
         },
         {
           "type": "vcs",
@@ -53313,19 +53342,19 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:cargo/tauri-runtime-wry@2.13.0",
+      "bom-ref": "pkg:cargo/tauri-runtime-wry@2.14.0",
       "properties": [
         {
           "name": "cdx:cargo:artifactDigestSha256",
-          "value": "34a8d0c102664aaec2d2bfc4e8c4375e253a4192f574bb4352517c152643c6a8"
+          "value": "cb55eb3c9eb37c2da7a83e79444c96776cada9fb05e2bd800a17b65f11daf118"
         },
         {
           "name": "cdx:cargo:crateSize",
-          "value": "79954"
+          "value": "75774"
         },
         {
           "name": "cdx:cargo:crate_id",
-          "value": "3981706"
+          "value": "4177203"
         },
         {
           "name": "cdx:cargo:dependencyKind",
@@ -53357,7 +53386,7 @@
         },
         {
           "name": "cdx:cargo:priorPublishTime",
-          "value": "2026-11-18T12:34:42.95613Z"
+          "value": "2026-11-28T11:50:28.227764Z"
         },
         {
           "name": "cdx:cargo:priorPublisher",
@@ -53365,11 +53394,11 @@
         },
         {
           "name": "cdx:cargo:priorVersion",
-          "value": "2.12.5"
+          "value": "2.13.0"
         },
         {
           "name": "cdx:cargo:publishTime",
-          "value": "2026-11-28T11:50:28.227764Z"
+          "value": "2026-12-12T22:27:24.559771Z"
         },
         {
           "name": "cdx:cargo:publisher",
@@ -53393,19 +53422,19 @@
         },
         {
           "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "1.47"
+          "value": "2.13"
         },
         {
           "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "6.77"
+          "value": "6.78"
         },
         {
           "name": "cdx:cargo:releaseGapDays",
-          "value": "9.97"
+          "value": "14.44"
         },
         {
           "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "141"
+          "value": "142"
         },
         {
           "name": "cdx:cargo:rust_version",
@@ -55578,6 +55607,191 @@
     },
     {
       "group": "",
+      "name": "tokio-macros",
+      "version": "2.7.2",
+      "description": "Tokio's proc macros.\n",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "purl": "pkg:cargo/tokio-macros@2.7.2",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://crates.io/api/v1/crates/tokio-macros/2.7.2/download"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/tokio-rs/tokio"
+        },
+        {
+          "type": "website",
+          "url": "https://tokio.rs"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:cargo/tokio-macros@2.7.2",
+      "properties": [
+        {
+          "name": "cdx:cargo:artifactDigestSha256",
+          "value": "78773a2a397f451582ce068015985c33193cf6dea8b74d2a639fe457b2f07b0e"
+        },
+        {
+          "name": "cdx:cargo:crateSize",
+          "value": "16081"
+        },
+        {
+          "name": "cdx:cargo:crate_id",
+          "value": "2888710"
+        },
+        {
+          "name": "cdx:cargo:dependencyKind",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:edition",
+          "value": "2021"
+        },
+        {
+          "name": "cdx:cargo:hasLib",
+          "value": "true"
+        },
+        {
+          "name": "cdx:cargo:latest_version",
+          "value": "2.7.2"
+        },
+        {
+          "name": "cdx:cargo:ownerSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:cargo:packageCreatedTime",
+          "value": "2019-04-24T03:12:38.961545Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublishTime",
+          "value": "2026-07-17T08:15:18.210924Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublisher",
+          "value": "Darksonn, Alice Ryhl"
+        },
+        {
+          "name": "cdx:cargo:priorVersion",
+          "value": "2.7.1"
+        },
+        {
+          "name": "cdx:cargo:publishTime",
+          "value": "2026-07-29T13:15:27.042096Z"
+        },
+        {
+          "name": "cdx:cargo:publisher",
+          "value": "Darksonn"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapRatio",
+          "value": "1.00"
+        },
+        {
+          "name": "cdx:cargo:publisherSet",
+          "value": "darksonn, alice ryhl"
+        },
+        {
+          "name": "cdx:cargo:publisherSetCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:releaseCadenceCompressionRatio",
+          "value": "0.39"
+        },
+        {
+          "name": "cdx:cargo:releaseGapBaselineDays",
+          "value": "30.99"
+        },
+        {
+          "name": "cdx:cargo:releaseGapDays",
+          "value": "12.21"
+        },
+        {
+          "name": "cdx:cargo:releaseGapSampleSize",
+          "value": "39"
+        },
+        {
+          "name": "cdx:cargo:rust_version",
+          "value": "1.71"
+        },
+        {
+          "name": "cdx:cargo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:versionCount",
+          "value": "41"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.6,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.6,
+                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+              }
+            ],
+            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
       "name": "tokio-rustls",
       "version": "0.26.6",
       "description": "Asynchronous TLS/SSL streams for Tokio using Rustls.",
@@ -56301,7 +56515,7 @@
         },
         {
           "name": "cdx:cargo:latest_version",
-          "value": "0.25.21+spec-1.1.0"
+          "value": "0.25.22+spec-1.1.0"
         },
         {
           "name": "cdx:cargo:ownerSetCount",
@@ -56373,7 +56587,7 @@
         },
         {
           "name": "cdx:cargo:versionCount",
-          "value": "134"
+          "value": "135"
         },
         {
           "name": "internal:SrcFile",
@@ -57463,12 +57677,12 @@
     {
       "group": "",
       "name": "tracing",
-      "version": "0.1.44",
+      "version": "0.1.45",
       "description": "Application-level tracing for Rust.\n",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+          "content": "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
         }
       ],
       "licenses": [
@@ -57501,11 +57715,11 @@
           }
         }
       ],
-      "purl": "pkg:cargo/tracing@0.1.44",
+      "purl": "pkg:cargo/tracing@0.1.45",
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/tracing/0.1.44/download"
+          "url": "https://crates.io/api/v1/crates/tracing/0.1.45/download"
         },
         {
           "type": "vcs",
@@ -57517,19 +57731,19 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:cargo/tracing@0.1.44",
+      "bom-ref": "pkg:cargo/tracing@0.1.45",
       "properties": [
         {
           "name": "cdx:cargo:artifactDigestSha256",
-          "value": "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+          "value": "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
         },
         {
           "name": "cdx:cargo:crateSize",
-          "value": "463135"
+          "value": "91697"
         },
         {
           "name": "cdx:cargo:crate_id",
-          "value": "1888842"
+          "value": "4205676"
         },
         {
           "name": "cdx:cargo:dependencyKind",
@@ -57561,7 +57775,7 @@
         },
         {
           "name": "cdx:cargo:priorPublishTime",
-          "value": "2025-11-28T08:56:50.435219Z"
+          "value": "2025-12-18T14:26:12.360139Z"
         },
         {
           "name": "cdx:cargo:priorPublisher",
@@ -57569,11 +57783,11 @@
         },
         {
           "name": "cdx:cargo:priorVersion",
-          "value": "0.1.43"
+          "value": "0.1.44"
         },
         {
           "name": "cdx:cargo:publishTime",
-          "value": "2025-12-18T14:26:12.360139Z"
+          "value": "2026-12-14T21:02:45.707107Z"
         },
         {
           "name": "cdx:cargo:publisher",
@@ -57597,23 +57811,23 @@
         },
         {
           "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "0.88"
+          "value": "17.86"
         },
         {
           "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "22.88"
-        },
-        {
-          "name": "cdx:cargo:releaseGapDays",
           "value": "20.23"
         },
         {
+          "name": "cdx:cargo:releaseGapDays",
+          "value": "361.28"
+        },
+        {
           "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "44"
+          "value": "45"
         },
         {
           "name": "cdx:cargo:rust_version",
-          "value": "1.65.0"
+          "value": "1.71.0"
         },
         {
           "name": "cdx:cargo:scope",
@@ -57622,6 +57836,195 @@
         {
           "name": "cdx:cargo:versionCount",
           "value": "47"
+        },
+        {
+          "name": "cdx:license:category",
+          "value": "Permissive"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.6,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.6,
+                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+              }
+            ],
+            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "tracing-attributes",
+      "version": "0.1.32",
+      "description": "Procedural macro attributes for automatically instrumenting functions.\n",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://opensource.org/licenses/MIT",
+            "properties": [
+              {
+                "name": "cdx:license:category",
+                "value": "Permissive"
+              },
+              {
+                "name": "cdx:license:foss",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:osiApproved",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:fsfLibre",
+                "value": "true"
+              },
+              {
+                "name": "cdx:license:deprecated",
+                "value": "false"
+              }
+            ]
+          }
+        }
+      ],
+      "purl": "pkg:cargo/tracing-attributes@0.1.32",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://crates.io/api/v1/crates/tracing-attributes/0.1.32/download"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/tokio-rs/tracing"
+        },
+        {
+          "type": "website",
+          "url": "https://tokio.rs"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:cargo/tracing-attributes@0.1.32",
+      "properties": [
+        {
+          "name": "cdx:cargo:artifactDigestSha256",
+          "value": "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
+        },
+        {
+          "name": "cdx:cargo:crateSize",
+          "value": "39532"
+        },
+        {
+          "name": "cdx:cargo:crate_id",
+          "value": "4160349"
+        },
+        {
+          "name": "cdx:cargo:dependencyKind",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:edition",
+          "value": "2018"
+        },
+        {
+          "name": "cdx:cargo:features",
+          "value": "{\"async-await\":[]}"
+        },
+        {
+          "name": "cdx:cargo:hasLib",
+          "value": "true"
+        },
+        {
+          "name": "cdx:cargo:latest_version",
+          "value": "0.1.32"
+        },
+        {
+          "name": "cdx:cargo:ownerSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:cargo:packageCreatedTime",
+          "value": "2019-08-08T22:42:06.221385Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublishTime",
+          "value": "2025-11-26T11:23:01.80994Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublisher",
+          "value": "hds, Hayden Stainsby"
+        },
+        {
+          "name": "cdx:cargo:priorVersion",
+          "value": "0.1.31"
+        },
+        {
+          "name": "cdx:cargo:publishTime",
+          "value": "2026-12-11T17:02:19.555702Z"
+        },
+        {
+          "name": "cdx:cargo:publisher",
+          "value": "hds"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapRatio",
+          "value": "1.00"
+        },
+        {
+          "name": "cdx:cargo:publisherSet",
+          "value": "hds, hayden stainsby"
+        },
+        {
+          "name": "cdx:cargo:publisherSetCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:releaseCadenceCompressionRatio",
+          "value": "7.75"
+        },
+        {
+          "name": "cdx:cargo:releaseGapBaselineDays",
+          "value": "49.05"
+        },
+        {
+          "name": "cdx:cargo:releaseGapDays",
+          "value": "380.24"
+        },
+        {
+          "name": "cdx:cargo:releaseGapSampleSize",
+          "value": "31"
+        },
+        {
+          "name": "cdx:cargo:rust_version",
+          "value": "1.71.0"
+        },
+        {
+          "name": "cdx:cargo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:versionCount",
+          "value": "33"
         },
         {
           "name": "cdx:license:category",
@@ -58144,6 +58547,166 @@
         {
           "name": "cdx:license:category",
           "value": "Permissive"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.6,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.6,
+                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+              }
+            ],
+            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "typed-path",
+      "version": "0.13.0",
+      "description": "Provides typed variants of Path and PathBuf for Unix and Windows",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "purl": "pkg:cargo/typed-path@0.13.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://crates.io/api/v1/crates/typed-path/0.13.0/download"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/chipsenkbeil/typed-path"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:cargo/typed-path@0.13.0",
+      "properties": [
+        {
+          "name": "cdx:cargo:artifactDigestSha256",
+          "value": "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
+        },
+        {
+          "name": "cdx:cargo:compressedCadence",
+          "value": "true"
+        },
+        {
+          "name": "cdx:cargo:crateSize",
+          "value": "122136"
+        },
+        {
+          "name": "cdx:cargo:crate_id",
+          "value": "3546828"
+        },
+        {
+          "name": "cdx:cargo:dependencyKind",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:edition",
+          "value": "2021"
+        },
+        {
+          "name": "cdx:cargo:features",
+          "value": "{\"default\":[\"std\"],\"nightly-wasip2\":[\"std\"],\"serde\":[\"dep:serde_core\"],\"std\":[]}"
+        },
+        {
+          "name": "cdx:cargo:hasLib",
+          "value": "true"
+        },
+        {
+          "name": "cdx:cargo:latest_version",
+          "value": "0.13.0"
+        },
+        {
+          "name": "cdx:cargo:ownerSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:cargo:packageCreatedTime",
+          "value": "2022-08-25T03:16:36.760537Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublishTime",
+          "value": "2026-10-20T03:03:01.779242Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublisher",
+          "value": "chipsenkbeil, Chip Senkbeil"
+        },
+        {
+          "name": "cdx:cargo:priorVersion",
+          "value": "0.12.4"
+        },
+        {
+          "name": "cdx:cargo:publishTime",
+          "value": "2026-10-20T03:16:20.948151Z"
+        },
+        {
+          "name": "cdx:cargo:publisher",
+          "value": "chipsenkbeil"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapRatio",
+          "value": "1.00"
+        },
+        {
+          "name": "cdx:cargo:publisherSet",
+          "value": "chipsenkbeil, chip senkbeil"
+        },
+        {
+          "name": "cdx:cargo:publisherSetCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:releaseCadenceCompressionRatio",
+          "value": "0.00"
+        },
+        {
+          "name": "cdx:cargo:releaseGapBaselineDays",
+          "value": "30.49"
+        },
+        {
+          "name": "cdx:cargo:releaseGapDays",
+          "value": "0.01"
+        },
+        {
+          "name": "cdx:cargo:releaseGapSampleSize",
+          "value": "24"
+        },
+        {
+          "name": "cdx:cargo:rust_version",
+          "value": "1.65.0"
+        },
+        {
+          "name": "cdx:cargo:scope",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:versionCount",
+          "value": "26"
         },
         {
           "name": "internal:SrcFile",
@@ -59853,7 +60416,7 @@
         },
         {
           "name": "cdx:cargo:latest_version",
-          "value": "0.2.1"
+          "value": "0.2.2"
         },
         {
           "name": "cdx:cargo:ownerSetCount",
@@ -59925,7 +60488,7 @@
         },
         {
           "name": "cdx:cargo:versionCount",
-          "value": "17"
+          "value": "18"
         },
         {
           "name": "cdx:license:category",
@@ -65437,6 +66000,158 @@
         {
           "name": "cdx:cargo:target",
           "value": "cfg(windows)"
+        },
+        {
+          "name": "cdx:cargo:versionCount",
+          "value": "9"
+        },
+        {
+          "name": "internal:SrcFile",
+          "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+        }
+      ],
+      "evidence": {
+        "identity": [
+          {
+            "field": "purl",
+            "confidence": 0.6,
+            "methods": [
+              {
+                "technique": "manifest-analysis",
+                "confidence": 0.6,
+                "value": "apps/mother-desktop/src-tauri/Cargo.lock"
+              }
+            ],
+            "concludedValue": "apps/mother-desktop/src-tauri/Cargo.lock"
+          }
+        ]
+      }
+    },
+    {
+      "group": "",
+      "name": "windows-link",
+      "version": "0.100.0",
+      "description": "Linking for Windows",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9b39de7c7fe78858b0144c50c3fc000bab3be17d5e9b85b1053871693c7f7415"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "purl": "pkg:cargo/windows-link@0.100.0",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://crates.io/api/v1/crates/windows-link/0.100.0/download"
+        },
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/windows-rs"
+        }
+      ],
+      "type": "library",
+      "bom-ref": "pkg:cargo/windows-link@0.100.0",
+      "properties": [
+        {
+          "name": "cdx:cargo:artifactDigestSha256",
+          "value": "9b39de7c7fe78858b0144c50c3fc000bab3be17d5e9b85b1053871693c7f7415"
+        },
+        {
+          "name": "cdx:cargo:crateSize",
+          "value": "6746"
+        },
+        {
+          "name": "cdx:cargo:crate_id",
+          "value": "3145100"
+        },
+        {
+          "name": "cdx:cargo:dependencyKind",
+          "value": "runtime"
+        },
+        {
+          "name": "cdx:cargo:edition",
+          "value": "2024"
+        },
+        {
+          "name": "cdx:cargo:hasLib",
+          "value": "true"
+        },
+        {
+          "name": "cdx:cargo:latest_version",
+          "value": "0.101.0"
+        },
+        {
+          "name": "cdx:cargo:ownerSetCount",
+          "value": "0"
+        },
+        {
+          "name": "cdx:cargo:packageCreatedTime",
+          "value": "2024-07-17T14:18:37.425755Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublishTime",
+          "value": "2025-10-06T17:35:08.351469Z"
+        },
+        {
+          "name": "cdx:cargo:priorPublisher",
+          "value": "kennykerr, Kenny Kerr"
+        },
+        {
+          "name": "cdx:cargo:priorVersion",
+          "value": "0.2.1"
+        },
+        {
+          "name": "cdx:cargo:publishTime",
+          "value": "2026-09-03T16:39:03.349369Z"
+        },
+        {
+          "name": "cdx:cargo:publisher",
+          "value": "kennykerr"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:publisherOverlapRatio",
+          "value": "1.00"
+        },
+        {
+          "name": "cdx:cargo:publisherSet",
+          "value": "kennykerr, kenny kerr"
+        },
+        {
+          "name": "cdx:cargo:publisherSetCount",
+          "value": "2"
+        },
+        {
+          "name": "cdx:cargo:releaseCadenceCompressionRatio",
+          "value": "5.73"
+        },
+        {
+          "name": "cdx:cargo:releaseGapBaselineDays",
+          "value": "57.97"
+        },
+        {
+          "name": "cdx:cargo:releaseGapDays",
+          "value": "331.96"
+        },
+        {
+          "name": "cdx:cargo:releaseGapSampleSize",
+          "value": "6"
+        },
+        {
+          "name": "cdx:cargo:rust_version",
+          "value": "1.85"
+        },
+        {
+          "name": "cdx:cargo:scope",
+          "value": "runtime"
         },
         {
           "name": "cdx:cargo:versionCount",
@@ -73183,12 +73898,12 @@
     {
       "group": "",
       "name": "zip",
-      "version": "4.6.1",
+      "version": "9.4.1",
       "description": "Library to support the reading and writing of zip files.",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "caa8cd6af31c3b31c6631b8f483848b91589021b28fffe50adada48d4f4d2ed1"
+          "content": "23f17fbc870bfac28c6228aed7d6e6df352e26bf7015c4313727e16a7a01ce5e"
         }
       ],
       "licenses": [
@@ -73221,11 +73936,11 @@
           }
         }
       ],
-      "purl": "pkg:cargo/zip@4.6.1",
+      "purl": "pkg:cargo/zip@9.4.1",
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://crates.io/api/v1/crates/zip/4.6.1/download"
+          "url": "https://crates.io/api/v1/crates/zip/9.4.1/download"
         },
         {
           "type": "vcs",
@@ -73233,19 +73948,19 @@
         }
       ],
       "type": "library",
-      "bom-ref": "pkg:cargo/zip@4.6.1",
+      "bom-ref": "pkg:cargo/zip@9.4.1",
       "properties": [
         {
           "name": "cdx:cargo:artifactDigestSha256",
-          "value": "caa8cd6af31c3b31c6631b8f483848b91589021b28fffe50adada48d4f4d2ed1"
+          "value": "23f17fbc870bfac28c6228aed7d6e6df352e26bf7015c4313727e16a7a01ce5e"
         },
         {
           "name": "cdx:cargo:crateSize",
-          "value": "115842"
+          "value": "234315"
         },
         {
           "name": "cdx:cargo:crate_id",
-          "value": "1712515"
+          "value": "3726627"
         },
         {
           "name": "cdx:cargo:dependencyKind",
@@ -73253,11 +73968,11 @@
         },
         {
           "name": "cdx:cargo:edition",
-          "value": "2021"
+          "value": "2024"
         },
         {
           "name": "cdx:cargo:features",
-          "value": "{\"_all-features\":[],\"_deflate-any\":[],\"aes-crypto\":[\"dep:aes\",\"dep:constant_time_eq\",\"hmac\",\"pbkdf2\",\"sha1\",\"getrandom\",\"zeroize\"],\"chrono\":[\"dep:chrono\"],\"default\":[\"aes-crypto\",\"bzip2\",\"deflate64\",\"deflate\",\"lzma-static\",\"ppmd\",\"time\",\"zstd\",\"xz\"],\"deflate\":[\"deflate-zopfli\",\"deflate-flate2-zlib-rs\"],\"deflate-flate2\":[\"_deflate-any\",\"dep:flate2\"],\"deflate-flate2-zlib\":[\"deflate-flate2\",\"flate2/zlib\"],\"deflate-flate2-zlib-rs\":[\"deflate-flate2\",\"flate2/zlib-rs\"],\"deflate-zopfli\":[\"dep:zopfli\",\"_deflate-any\"],\"jiff-02\":[\"dep:jiff\"],\"lzma\":[\"dep:liblzma\"],\"lzma-static\":[\"lzma\",\"liblzma/static\"],\"nt-time\":[\"dep:nt-time\"],\"ppmd\":[\"dep:ppmd-rust\"],\"unreserved\":[],\"xz\":[\"dep:liblzma\"],\"xz-static\":[\"xz\",\"liblzma/static\"]}"
+          "value": "{\"_arbitrary\":[\"dep:arbitrary\"],\"_bzip2_any\":[],\"_deflate-any\":[],\"_miri_compatible_features\":[\"bzip2\",\"chrono\",\"deflate-flate2\",\"flate2/rust_backend\",\"deflate-zopfli\",\"jiff-02\",\"legacy-zip\",\"lzma\",\"nt-time\",\"ppmd\",\"unreserved\",\"xz\",\"time\"],\"aes-crypto\":[\"dep:aes\",\"dep:constant_time_eq\",\"getrandom/std\",\"dep:hmac\",\"dep:pbkdf2\",\"dep:sha1\",\"dep:zeroize\"],\"bzip2\":[\"dep:bzip2\",\"bzip2/default\",\"_bzip2_any\"],\"bzip2-rs\":[\"dep:bzip2\",\"bzip2/bzip2-sys\",\"_bzip2_any\"],\"chrono\":[\"dep:chrono\"],\"default\":[\"aes-crypto\",\"bzip2\",\"deflate64\",\"deflate\",\"lzma\",\"ppmd\",\"time\",\"zstd\",\"xz\"],\"deflate\":[\"deflate-zopfli\",\"deflate-flate2-zlib-rs\"],\"deflate-flate2\":[\"_deflate-any\",\"dep:flate2\"],\"deflate-flate2-zlib\":[\"deflate-flate2\",\"flate2/zlib\"],\"deflate-flate2-zlib-ng\":[\"deflate-flate2\",\"flate2/zlib-ng\"],\"deflate-flate2-zlib-ng-compat\":[\"deflate-flate2\",\"flate2/zlib-ng-compat\"],\"deflate-flate2-zlib-rs\":[\"deflate-flate2\",\"flate2/zlib-rs\"],\"deflate-zopfli\":[\"dep:zopfli\",\"_deflate-any\"],\"getrandom\":[],\"jiff-02\":[\"dep:jiff\"],\"legacy-zip\":[\"bitstream-io\"],\"lzma\":[\"dep:lzma-rust2\"],\"nt-time\":[\"dep:nt-time\"],\"ppmd\":[\"dep:ppmd-rust\"],\"rayon\":[\"dep:rayon\"],\"time\":[\"dep:time\"],\"unreserved\":[],\"xz\":[\"dep:lzma-rust2\"],\"zstd\":[\"dep:zstd\"]}"
         },
         {
           "name": "cdx:cargo:hasLib",
@@ -73265,7 +73980,7 @@
         },
         {
           "name": "cdx:cargo:latest_version",
-          "value": "9.9.0"
+          "value": "9.10.0"
         },
         {
           "name": "cdx:cargo:ownerSetCount",
@@ -73277,15 +73992,15 @@
         },
         {
           "name": "cdx:cargo:priorPublishTime",
-          "value": "2025-08-31T02:52:32.176091Z"
+          "value": "2026-11-05T14:48:14.759986Z"
         },
         {
           "name": "cdx:cargo:priorVersion",
-          "value": "4.6.0"
+          "value": "9.4.0"
         },
         {
           "name": "cdx:cargo:publishTime",
-          "value": "2025-09-03T08:17:46.519861Z"
+          "value": "2026-11-06T04:33:19.743219Z"
         },
         {
           "name": "cdx:cargo:publisherSetCount",
@@ -73293,23 +74008,23 @@
         },
         {
           "name": "cdx:cargo:releaseCadenceCompressionRatio",
-          "value": "0.26"
+          "value": "0.07"
         },
         {
           "name": "cdx:cargo:releaseGapBaselineDays",
-          "value": "12.54"
+          "value": "7.74"
         },
         {
           "name": "cdx:cargo:releaseGapDays",
-          "value": "3.23"
+          "value": "0.57"
         },
         {
           "name": "cdx:cargo:releaseGapSampleSize",
-          "value": "106"
+          "value": "146"
         },
         {
           "name": "cdx:cargo:rust_version",
-          "value": "1.82.0"
+          "value": "1.88"
         },
         {
           "name": "cdx:cargo:scope",
@@ -73317,7 +74032,7 @@
         },
         {
           "name": "cdx:cargo:versionCount",
-          "value": "161"
+          "value": "162"
         },
         {
           "name": "cdx:license:category",
@@ -73433,7 +74148,7 @@
         },
         {
           "name": "cdx:cargo:latest_version",
-          "value": "0.6.9"
+          "value": "0.6.10"
         },
         {
           "name": "cdx:cargo:ownerSetCount",
@@ -73505,7 +74220,7 @@
         },
         {
           "name": "cdx:cargo:versionCount",
-          "value": "26"
+          "value": "27"
         },
         {
           "name": "cdx:license:category",
@@ -73741,14 +74456,14 @@
       ]
     },
     {
-      "ref": "pkg:cargo/anyhow@1.0.105",
-      "dependsOn": []
+      "ref": "pkg:cargo/android_system_properties@0.1.7",
+      "dependsOn": [
+        "pkg:cargo/libc@0.2.191"
+      ]
     },
     {
-      "ref": "pkg:cargo/arbitrary@1.5.0",
-      "dependsOn": [
-        "pkg:cargo/derive_arbitrary@1.5.0"
-      ]
+      "ref": "pkg:cargo/anyhow@1.0.105",
+      "dependsOn": []
     },
     {
       "ref": "pkg:cargo/async-channel@2.5.0",
@@ -73786,10 +74501,6 @@
     },
     {
       "ref": "pkg:cargo/base64@0.21.7",
-      "dependsOn": []
-    },
-    {
-      "ref": "pkg:cargo/base64@0.22.1",
       "dependsOn": []
     },
     {
@@ -73847,10 +74558,6 @@
     },
     {
       "ref": "pkg:cargo/bumpalo@3.20.4",
-      "dependsOn": []
-    },
-    {
-      "ref": "pkg:cargo/bytemuck@1.25.2",
       "dependsOn": []
     },
     {
@@ -73940,6 +74647,10 @@
     },
     {
       "ref": "pkg:cargo/cfg-if@1.0.5",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:cargo/cfg_aliases@0.2.2",
       "dependsOn": []
     },
     {
@@ -74050,7 +74761,7 @@
       "ref": "pkg:cargo/cssparser-macros@0.7.1",
       "dependsOn": [
         "pkg:cargo/quote@1.0.47",
-        "pkg:cargo/syn@2.0.119"
+        "pkg:cargo/syn@3.0.10"
       ]
     },
     {
@@ -74095,14 +74806,6 @@
     {
       "ref": "pkg:cargo/deranged@0.5.9",
       "dependsOn": []
-    },
-    {
-      "ref": "pkg:cargo/derive_arbitrary@1.5.0",
-      "dependsOn": [
-        "pkg:cargo/proc-macro2@1.0.107",
-        "pkg:cargo/quote@1.0.47",
-        "pkg:cargo/syn@3.0.10"
-      ]
     },
     {
       "ref": "pkg:cargo/derive_more@2.1.1",
@@ -74494,8 +75197,10 @@
       "ref": "pkg:cargo/getrandom@0.4.4",
       "dependsOn": [
         "pkg:cargo/cfg-if@1.0.5",
+        "pkg:cargo/js-sys@0.3.107",
         "pkg:cargo/libc@0.2.191",
-        "pkg:cargo/r-efi@7.2.0"
+        "pkg:cargo/r-efi@7.2.0",
+        "pkg:cargo/wasm-bindgen@0.2.130"
       ]
     },
     {
@@ -74530,9 +75235,11 @@
         "pkg:cargo/serde@1.0.230",
         "pkg:cargo/serde_json@1.0.157",
         "pkg:cargo/sha2@0.10.9",
-        "pkg:cargo/tauri-build@2.8.0",
-        "pkg:cargo/tauri-plugin-updater@2.13.3",
-        "pkg:cargo/tauri@2.13.0",
+        "pkg:cargo/tauri-build@2.8.1",
+        "pkg:cargo/tauri-plugin-store@2.5.1",
+        "pkg:cargo/tauri-plugin-updater@2.14.1",
+        "pkg:cargo/tauri-plugin-window-state@2.5.1",
+        "pkg:cargo/tauri@2.13.1",
         "pkg:cargo/windows-sys@0.61.2",
         "pkg:cargo/zeroize@1.8.2"
       ]
@@ -74733,7 +75440,7 @@
         "pkg:cargo/system-configuration@0.8.0",
         "pkg:cargo/tokio@1.54.2",
         "pkg:cargo/tower-service@0.3.3",
-        "pkg:cargo/tracing@0.1.44",
+        "pkg:cargo/tracing@0.1.45",
         "pkg:cargo/windows-registry@0.101.0"
       ]
     },
@@ -74887,27 +75594,26 @@
       ]
     },
     {
-      "ref": "pkg:cargo/jni@0.22.4",
+      "ref": "pkg:cargo/jni@0.22.5",
       "dependsOn": [
+        "pkg:cargo/android_system_properties@0.1.7",
         "pkg:cargo/cfg-if@1.0.5",
-        "pkg:cargo/combine@4.6.10",
-        "pkg:cargo/jni-macros@0.22.4",
+        "pkg:cargo/jni-macros@0.22.5",
         "pkg:cargo/jni-sys@0.4.1",
         "pkg:cargo/log@0.4.35",
         "pkg:cargo/simd_cesu8@1.2.1",
         "pkg:cargo/thiserror@2.0.21",
-        "pkg:cargo/walkdir@2.5.1",
-        "pkg:cargo/windows-link@0.2.1"
+        "pkg:cargo/windows-link@0.100.0"
       ]
     },
     {
-      "ref": "pkg:cargo/jni-macros@0.22.4",
+      "ref": "pkg:cargo/jni-macros@0.22.5",
       "dependsOn": [
         "pkg:cargo/proc-macro2@1.0.107",
         "pkg:cargo/quote@1.0.47",
         "pkg:cargo/rustc_version@0.4.1",
         "pkg:cargo/simd_cesu8@1.2.1",
-        "pkg:cargo/syn@2.0.119"
+        "pkg:cargo/syn@3.0.10"
       ]
     },
     {
@@ -75112,6 +75818,15 @@
     {
       "ref": "pkg:cargo/new_debug_unreachable@1.0.6",
       "dependsOn": []
+    },
+    {
+      "ref": "pkg:cargo/nix@0.31.4",
+      "dependsOn": [
+        "pkg:cargo/bitflags@2.13.2",
+        "pkg:cargo/cfg-if@1.0.5",
+        "pkg:cargo/cfg_aliases@0.2.2",
+        "pkg:cargo/libc@0.2.191"
+      ]
     },
     {
       "ref": "pkg:cargo/num-conv@0.2.2",
@@ -75620,7 +76335,7 @@
       "dependsOn": [
         "pkg:cargo/core-foundation-sys@0.8.7",
         "pkg:cargo/core-foundation@0.10.1",
-        "pkg:cargo/jni@0.22.4",
+        "pkg:cargo/jni@0.22.5",
         "pkg:cargo/log@0.4.35",
         "pkg:cargo/once_cell@1.21.4",
         "pkg:cargo/rustls-native-certs@0.8.5",
@@ -75876,25 +76591,6 @@
       ]
     },
     {
-      "ref": "pkg:cargo/softbuffer@0.4.8",
-      "dependsOn": [
-        "pkg:cargo/bytemuck@1.25.2",
-        "pkg:cargo/js-sys@0.3.107",
-        "pkg:cargo/ndk@0.9.0",
-        "pkg:cargo/objc2-core-foundation@0.3.2",
-        "pkg:cargo/objc2-core-graphics@0.3.2",
-        "pkg:cargo/objc2-foundation@0.3.2",
-        "pkg:cargo/objc2-quartz-core@0.3.2",
-        "pkg:cargo/objc2@0.6.5",
-        "pkg:cargo/raw-window-handle@0.6.2",
-        "pkg:cargo/redox_syscall@0.5.18",
-        "pkg:cargo/tracing@0.1.44",
-        "pkg:cargo/wasm-bindgen@0.2.130",
-        "pkg:cargo/web-sys@0.3.107",
-        "pkg:cargo/windows-sys@0.61.2"
-      ]
-    },
-    {
       "ref": "pkg:cargo/soup3@0.9.0",
       "dependsOn": [
         "pkg:cargo/futures-channel@0.3.34",
@@ -76068,7 +76764,7 @@
       ]
     },
     {
-      "ref": "pkg:cargo/tar@0.4.46",
+      "ref": "pkg:cargo/tar@0.4.47",
       "dependsOn": [
         "pkg:cargo/filetime@0.2.30",
         "pkg:cargo/libc@0.2.191",
@@ -76080,7 +76776,7 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:cargo/tauri@2.13.0",
+      "ref": "pkg:cargo/tauri@2.13.1",
       "dependsOn": [
         "pkg:cargo/anyhow@1.0.105",
         "pkg:cargo/bytes@1.12.2",
@@ -76112,9 +76808,9 @@
         "pkg:cargo/serde_repr@0.1.21",
         "pkg:cargo/serialize-to-javascript@0.1.2",
         "pkg:cargo/swift-rs@1.0.9",
-        "pkg:cargo/tauri-build@2.8.0",
+        "pkg:cargo/tauri-build@2.8.1",
         "pkg:cargo/tauri-macros@2.8.1",
-        "pkg:cargo/tauri-runtime-wry@2.13.0",
+        "pkg:cargo/tauri-runtime-wry@2.14.0",
         "pkg:cargo/tauri-runtime@2.13.1",
         "pkg:cargo/tauri-utils@2.11.1",
         "pkg:cargo/thiserror@2.0.21",
@@ -76128,7 +76824,7 @@
       ]
     },
     {
-      "ref": "pkg:cargo/tauri-build@2.8.0",
+      "ref": "pkg:cargo/tauri-build@2.8.1",
       "dependsOn": [
         "pkg:cargo/anyhow@1.0.105",
         "pkg:cargo/cargo_toml@1.0.1",
@@ -76190,9 +76886,22 @@
       ]
     },
     {
-      "ref": "pkg:cargo/tauri-plugin-updater@2.13.3",
+      "ref": "pkg:cargo/tauri-plugin-store@2.5.1",
       "dependsOn": [
-        "pkg:cargo/base64@0.22.1",
+        "pkg:cargo/dunce@1.0.5",
+        "pkg:cargo/serde@1.0.230",
+        "pkg:cargo/serde_json@1.0.157",
+        "pkg:cargo/tauri-plugin@2.8.1",
+        "pkg:cargo/tauri@2.13.1",
+        "pkg:cargo/thiserror@2.0.21",
+        "pkg:cargo/tokio@1.54.2",
+        "pkg:cargo/tracing@0.1.45"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/tauri-plugin-updater@2.14.1",
+      "dependsOn": [
+        "pkg:cargo/base64@0.23.1",
         "pkg:cargo/dirs@7.0.0",
         "pkg:cargo/flate2@1.1.11",
         "pkg:cargo/futures-util@0.3.34",
@@ -76208,16 +76917,28 @@
         "pkg:cargo/semver@1.0.28",
         "pkg:cargo/serde@1.0.230",
         "pkg:cargo/serde_json@1.0.157",
-        "pkg:cargo/tar@0.4.46",
+        "pkg:cargo/tar@0.4.47",
         "pkg:cargo/tauri-plugin@2.8.1",
-        "pkg:cargo/tauri@2.13.0",
+        "pkg:cargo/tauri@2.13.1",
         "pkg:cargo/tempfile@3.27.0",
         "pkg:cargo/thiserror@2.0.21",
         "pkg:cargo/time@0.3.55",
         "pkg:cargo/tokio@1.54.2",
         "pkg:cargo/url@2.5.9",
         "pkg:cargo/windows-sys@0.61.2",
-        "pkg:cargo/zip@4.6.1"
+        "pkg:cargo/zip@9.4.1"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/tauri-plugin-window-state@2.5.1",
+      "dependsOn": [
+        "pkg:cargo/bitflags@2.13.2",
+        "pkg:cargo/log@0.4.35",
+        "pkg:cargo/serde@1.0.230",
+        "pkg:cargo/serde_json@1.0.157",
+        "pkg:cargo/tauri-plugin@2.8.1",
+        "pkg:cargo/tauri@2.13.1",
+        "pkg:cargo/thiserror@2.0.21"
       ]
     },
     {
@@ -76243,7 +76964,7 @@
       ]
     },
     {
-      "ref": "pkg:cargo/tauri-runtime-wry@2.13.0",
+      "ref": "pkg:cargo/tauri-runtime-wry@2.14.0",
       "dependsOn": [
         "pkg:cargo/gtk@0.19.0",
         "pkg:cargo/http@1.6.0",
@@ -76253,7 +76974,6 @@
         "pkg:cargo/objc2@0.6.5",
         "pkg:cargo/percent-encoding@2.3.2",
         "pkg:cargo/raw-window-handle@0.6.2",
-        "pkg:cargo/softbuffer@0.4.8",
         "pkg:cargo/tao@0.38.0",
         "pkg:cargo/tauri-runtime@2.13.1",
         "pkg:cargo/tauri-utils@2.11.1",
@@ -76388,7 +77108,16 @@
         "pkg:cargo/mio@1.2.6",
         "pkg:cargo/pin-project-lite@0.2.19",
         "pkg:cargo/socket2@0.6.7",
+        "pkg:cargo/tokio-macros@2.7.2",
         "pkg:cargo/windows-sys@0.61.2"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/tokio-macros@2.7.2",
+      "dependsOn": [
+        "pkg:cargo/proc-macro2@1.0.107",
+        "pkg:cargo/quote@1.0.47",
+        "pkg:cargo/syn@3.0.10"
       ]
     },
     {
@@ -76481,10 +77210,19 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:cargo/tracing@0.1.44",
+      "ref": "pkg:cargo/tracing@0.1.45",
       "dependsOn": [
         "pkg:cargo/pin-project-lite@0.2.19",
+        "pkg:cargo/tracing-attributes@0.1.32",
         "pkg:cargo/tracing-core@0.1.37"
+      ]
+    },
+    {
+      "ref": "pkg:cargo/tracing-attributes@0.1.32",
+      "dependsOn": [
+        "pkg:cargo/proc-macro2@1.0.107",
+        "pkg:cargo/quote@1.0.47",
+        "pkg:cargo/syn@3.0.10"
       ]
     },
     {
@@ -76511,6 +77249,10 @@
     },
     {
       "ref": "pkg:cargo/try-lock@0.2.5",
+      "dependsOn": []
+    },
+    {
+      "ref": "pkg:cargo/typed-path@0.13.0",
       "dependsOn": []
     },
     {
@@ -76846,6 +77588,10 @@
       "dependsOn": []
     },
     {
+      "ref": "pkg:cargo/windows-link@0.100.0",
+      "dependsOn": []
+    },
+    {
       "ref": "pkg:cargo/windows-link@0.101.0",
       "dependsOn": []
     },
@@ -77159,12 +77905,16 @@
       ]
     },
     {
-      "ref": "pkg:cargo/zip@4.6.1",
+      "ref": "pkg:cargo/zip@9.4.1",
       "dependsOn": [
-        "pkg:cargo/arbitrary@1.5.0",
         "pkg:cargo/crc32fast@1.5.6",
+        "pkg:cargo/getrandom@0.4.4",
         "pkg:cargo/indexmap@2.15.0",
-        "pkg:cargo/memchr@2.8.4"
+        "pkg:cargo/libc@0.2.191",
+        "pkg:cargo/memchr@2.8.4",
+        "pkg:cargo/nix@0.31.4",
+        "pkg:cargo/typed-path@0.13.0",
+        "pkg:cargo/windows-sys@0.61.2"
       ]
     },
     {
@@ -77178,30 +77928,30 @@
   ],
   "formulation": [
     {
-      "bom-ref": "b7e2bf7e-fe76-4579-b603-5d57f57b0818",
+      "bom-ref": "8b39cc45-c224-458f-9b59-dd1970b04539",
       "components": [
         {
           "type": "file",
           "name": "git-parent",
           "description": "Git Parent Node.",
-          "bom-ref": "gitoid:commit:sha1:ce74a5191035a1d3a0e0f8be08cdc6696d7db14d",
+          "bom-ref": "gitoid:commit:sha1:a8881c61a95571a08e8a376b718474e2f052b810",
           "omniborId": [
-            "gitoid:commit:sha1:ce74a5191035a1d3a0e0f8be08cdc6696d7db14d"
+            "gitoid:commit:sha1:a8881c61a95571a08e8a376b718474e2f052b810"
           ],
           "swhid": [
-            "swh:1:rev:ce74a5191035a1d3a0e0f8be08cdc6696d7db14d"
+            "swh:1:rev:a8881c61a95571a08e8a376b718474e2f052b810"
           ]
         },
         {
           "type": "file",
           "name": "git-tree",
           "description": "Git Tree Node.",
-          "bom-ref": "gitoid:tree:sha1:973caf176c3978cd35528c2410b0bd22c06e74e7",
+          "bom-ref": "gitoid:tree:sha1:6e88cd70f2076f52ee595a0ee268b45f2644e1da",
           "omniborId": [
-            "gitoid:tree:sha1:973caf176c3978cd35528c2410b0bd22c06e74e7"
+            "gitoid:tree:sha1:6e88cd70f2076f52ee595a0ee268b45f2644e1da"
           ],
           "swhid": [
-            "swh:1:dir:973caf176c3978cd35528c2410b0bd22c06e74e7"
+            "swh:1:dir:6e88cd70f2076f52ee595a0ee268b45f2644e1da"
           ]
         },
         {
@@ -77218,14 +77968,26 @@
         },
         {
           "type": "file",
-          "name": "Cargo.toml",
-          "version": "2c9e6d35a1f20507de0821d791936a5d02237dd5",
-          "bom-ref": "gitoid:blob:sha1:2c9e6d35a1f20507de0821d791936a5d02237dd5",
+          "name": "Cargo.lock",
+          "version": "95232aac022d5770fca41936c80ac13099095875",
+          "bom-ref": "gitoid:blob:sha1:95232aac022d5770fca41936c80ac13099095875",
           "omniborId": [
-            "gitoid:blob:sha1:2c9e6d35a1f20507de0821d791936a5d02237dd5"
+            "gitoid:blob:sha1:95232aac022d5770fca41936c80ac13099095875"
           ],
           "swhid": [
-            "swh:1:rev:2c9e6d35a1f20507de0821d791936a5d02237dd5"
+            "swh:1:rev:95232aac022d5770fca41936c80ac13099095875"
+          ]
+        },
+        {
+          "type": "file",
+          "name": "Cargo.toml",
+          "version": "05a993388cc78fef0f50c63bf912151f9a24fa12",
+          "bom-ref": "gitoid:blob:sha1:05a993388cc78fef0f50c63bf912151f9a24fa12",
+          "omniborId": [
+            "gitoid:blob:sha1:05a993388cc78fef0f50c63bf912151f9a24fa12"
+          ],
+          "swhid": [
+            "swh:1:rev:05a993388cc78fef0f50c63bf912151f9a24fa12"
           ]
         },
         {
@@ -77279,13 +78041,13 @@
         {
           "type": "file",
           "name": "src/main.rs",
-          "version": "5496a9290b682b253f1add8819e1f38958eeb78c",
-          "bom-ref": "gitoid:blob:sha1:5496a9290b682b253f1add8819e1f38958eeb78c",
+          "version": "6795346629a5c2cd295e99b0f2aa66d9ca0fd37b",
+          "bom-ref": "gitoid:blob:sha1:6795346629a5c2cd295e99b0f2aa66d9ca0fd37b",
           "omniborId": [
-            "gitoid:blob:sha1:5496a9290b682b253f1add8819e1f38958eeb78c"
+            "gitoid:blob:sha1:6795346629a5c2cd295e99b0f2aa66d9ca0fd37b"
           ],
           "swhid": [
-            "swh:1:rev:5496a9290b682b253f1add8819e1f38958eeb78c"
+            "swh:1:rev:6795346629a5c2cd295e99b0f2aa66d9ca0fd37b"
           ]
         },
         {
@@ -77298,6 +78060,18 @@
           ],
           "swhid": [
             "swh:1:rev:f527e651933431f0e66b9cde700fdcbe31d4097c"
+          ]
+        },
+        {
+          "type": "file",
+          "name": "src/ui_preferences.rs",
+          "version": "6eec30045800d9b909f4ebe8491473f4ad6c9512",
+          "bom-ref": "gitoid:blob:sha1:6eec30045800d9b909f4ebe8491473f4ad6c9512",
+          "omniborId": [
+            "gitoid:blob:sha1:6eec30045800d9b909f4ebe8491473f4ad6c9512"
+          ],
+          "swhid": [
+            "swh:1:rev:6eec30045800d9b909f4ebe8491473f4ad6c9512"
           ]
         },
         {
@@ -78367,7 +79141,7 @@
             },
             {
               "name": "cdx:cargo:rustVersion",
-              "value": "1.92"
+              "value": "1.94"
             },
             {
               "name": "cdx:cargo:nativeBuildIndicators",
@@ -78386,8 +79160,8 @@
       ],
       "workflows": [
         {
-          "bom-ref": "a9166740-1093-46ad-a775-0e9927cfa33b",
-          "uid": "27fec3d4-d9c1-4301-9a76-3dffa5eb472e",
+          "bom-ref": "ae8a33db-009e-4b36-a627-21bc0321df1d",
+          "uid": "2c3ff15b-8aaf-489b-a4e1-759e4fedc35e",
           "taskTypes": [
             "build",
             "clone"
@@ -78492,8 +79266,8 @@
           ]
         }
       },
-      "timestamp": "2026-12-15T19:15:23Z",
-      "text": "This Software Bill-of-Materials (SBOM) document was created on Tuesday, December 15, 2026 with cdxgen. The data was captured during the pre-build lifecycle phase without building the application. The document describes an application named 'glafira-mother-desktop' with version '0.1.0'. Trusted publishing metadata is present for 0 npm component(s) and 0 PyPI component(s). Further, there is a formulation section with components, workflows and steps for reproducibility."
+      "timestamp": "2026-12-18T07:42:58Z",
+      "text": "This Software Bill-of-Materials (SBOM) document was created on Friday, December 18, 2026 with cdxgen. The data was captured during the pre-build lifecycle phase without building the application. The document describes an application named 'glafira-mother-desktop' with version '0.1.0'. Trusted publishing metadata is present for 0 npm component(s) and 0 PyPI component(s). Further, there is a formulation section with components, workflows and steps for reproducibility."
     }
   ],
   "citations": [
@@ -78503,7 +79277,7 @@
       ],
       "attributedTo": "pkg:npm/@cdxgen/cdxgen@13.7.0",
       "note": "Component inventory collected by cdxgen 13.7.0.",
-      "timestamp": "2026-12-15T19:15:23Z"
+      "timestamp": "2026-12-18T07:42:58Z"
     }
   ]
 }

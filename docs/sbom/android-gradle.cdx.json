@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:887a7e8f-0777-4741-80c0-235626a92f4a",
+  "serialNumber": "urn:uuid:cc54b05a-164d-4896-86e0-1f746d899781",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-15T19:15:36Z",
+    "timestamp": "2026-12-18T07:43:12Z",
     "tools": {
       "components": [
         {
@@ -10125,7 +10125,7 @@
         },
         {
           "name": "internal:licenseEvidence",
-          "value": "Maven Central POM declares Apache 2.0; verified 2026-12-15"
+          "value": "Maven Central POM for com.google.android:annotations:4.1.1.4 declares Apache 2.0."
         }
       ],
       "evidence": {
@@ -10147,8 +10147,7 @@
       "licenses": [
         {
           "license": {
-            "id": "Apache-2.0",
-            "url": "https://repo1.maven.org/maven2/com/google/android/annotations/4.1.1.4/annotations-4.1.1.4.pom"
+            "id": "Apache-2.0"
           }
         }
       ]
@@ -18065,30 +18064,30 @@
   "dependencies": [],
   "formulation": [
     {
-      "bom-ref": "ff1e1d5b-d5e2-49fe-a117-aec6e689807a",
+      "bom-ref": "20212b04-139d-4746-a632-82657a3dee2a",
       "components": [
         {
           "type": "file",
           "name": "git-parent",
           "description": "Git Parent Node.",
-          "bom-ref": "gitoid:commit:sha1:ce74a5191035a1d3a0e0f8be08cdc6696d7db14d",
+          "bom-ref": "gitoid:commit:sha1:a8881c61a95571a08e8a376b718474e2f052b810",
           "omniborId": [
-            "gitoid:commit:sha1:ce74a5191035a1d3a0e0f8be08cdc6696d7db14d"
+            "gitoid:commit:sha1:a8881c61a95571a08e8a376b718474e2f052b810"
           ],
           "swhid": [
-            "swh:1:rev:ce74a5191035a1d3a0e0f8be08cdc6696d7db14d"
+            "swh:1:rev:a8881c61a95571a08e8a376b718474e2f052b810"
           ]
         },
         {
           "type": "file",
           "name": "git-tree",
           "description": "Git Tree Node.",
-          "bom-ref": "gitoid:tree:sha1:973caf176c3978cd35528c2410b0bd22c06e74e7",
+          "bom-ref": "gitoid:tree:sha1:6e88cd70f2076f52ee595a0ee268b45f2644e1da",
           "omniborId": [
-            "gitoid:tree:sha1:973caf176c3978cd35528c2410b0bd22c06e74e7"
+            "gitoid:tree:sha1:6e88cd70f2076f52ee595a0ee268b45f2644e1da"
           ],
           "swhid": [
-            "swh:1:dir:973caf176c3978cd35528c2410b0bd22c06e74e7"
+            "swh:1:dir:6e88cd70f2076f52ee595a0ee268b45f2644e1da"
           ]
         },
         {
@@ -19917,8 +19916,8 @@
       ],
       "workflows": [
         {
-          "bom-ref": "5b1f1e0d-c789-4502-9d10-63cf6d6c76d1",
-          "uid": "e2db1406-df2b-4a7c-816d-2a57e1ddce17",
+          "bom-ref": "4949d3ad-b558-436f-ba95-e579020bcc69",
+          "uid": "cf2cda57-192b-44ec-a603-cd078764e53b",
           "taskTypes": [
             "build",
             "clone"
@@ -20027,8 +20026,8 @@
           ]
         }
       },
-      "timestamp": "2026-12-15T19:15:36Z",
-      "text": "This Software Bill-of-Materials (SBOM) document was created on Tuesday, December 15, 2026. The xBOM tools used are: gradle and cdxgen. The data was captured during the pre-build lifecycle phase without building the application. The document describes an application named 'GlafiraAndroid'. The package type in this SBOM is maven with 64 purl namespaces described under components. The components were identified from the source files: apps/android/app/gradle.lockfile. Further, there is a formulation section with components, workflows and steps for reproducibility."
+      "timestamp": "2026-12-18T07:43:12Z",
+      "text": "This Software Bill-of-Materials (SBOM) document was created on Friday, December 18, 2026. The xBOM tools used are: gradle and cdxgen. The data was captured during the pre-build lifecycle phase without building the application. The document describes an application named 'GlafiraAndroid'. The package type in this SBOM is maven with 64 purl namespaces described under components. The components were identified from the source files: apps/android/app/gradle.lockfile. Further, there is a formulation section with components, workflows and steps for reproducibility."
     }
   ],
   "citations": [
@@ -20038,7 +20037,7 @@
       ],
       "attributedTo": "pkg:npm/@cdxgen/cdxgen@13.7.0",
       "note": "Component inventory collected by cdxgen 13.7.0.",
-      "timestamp": "2026-12-15T19:15:36Z"
+      "timestamp": "2026-12-18T07:43:12Z"
     }
   ]
 }
