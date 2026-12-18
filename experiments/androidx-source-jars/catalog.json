@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-18",
+  "source": "Google Maven repository",
+  "stable_versions_reference": "https://developer.android.com/jetpack/androidx/versions/stable-channel",
+  "purpose": "Pinned source-JAR acquisition for AndroidX native integration review; no runtime adoption.",
+  "artifacts": [
+    {
+      "group": "androidx.biometric",
+      "artifact": "biometric",
+      "version": "1.4.0",
+      "family": "Biometric",
+      "purpose": "BiometricPrompt API source for future device authentication review."
+    },
+    {
+      "group": "androidx.camera",
+      "artifact": "camera-core",
+      "version": "1.7.0",
+      "family": "CameraX",
+      "purpose": "CameraX core source for future image/video capture review."
+    },
+    {
+      "group": "androidx.camera",
+      "artifact": "camera-camera2",
+      "version": "1.7.0",
+      "family": "CameraX",
+      "purpose": "Camera2 backend source."
+    },
+    {
+      "group": "androidx.camera",
+      "artifact": "camera-lifecycle",
+      "version": "1.7.0",
+      "family": "CameraX",
+      "purpose": "Lifecycle integration source."
+    },
+    {
+      "group": "androidx.camera",
+      "artifact": "camera-view",
+      "version": "1.7.0",
+      "family": "CameraX",
+      "purpose": "Camera viewfinder and UI source."
+    },
+    {
+      "group": "androidx.camera",
+      "artifact": "camera-video",
+      "version": "1.7.0",
+      "family": "CameraX",
+      "purpose": "CameraX video capture source."
+    },
+    {
+      "group": "androidx.room",
+      "artifact": "room-runtime",
+      "version": "2.8.5",
+      "family": "Room",
+      "purpose": "Room persistence runtime source."
+    },
+    {
+      "group": "androidx.room",
+      "artifact": "room-ktx",
+      "version": "2.8.5",
+      "family": "Room",
+      "purpose": "Room Kotlin extensions source."
+    },
+    {
+      "group": "androidx.room",
+      "artifact": "room-compiler",
+      "version": "2.8.5",
+      "family": "Room",
+      "purpose": "Room compiler/processor source; no execution."
+    },
+    {
+      "group": "androidx.work",
+      "artifact": "work-runtime-ktx",
+      "version": "2.12.0",
+      "family": "WorkManager",
+      "purpose": "WorkManager scheduling/runtime source."
+    },
+    {
+      "group": "androidx.datastore",
+      "artifact": "datastore-core",
+      "version": "1.3.0",
+      "family": "DataStore",
+      "purpose": "DataStore core persistence source."
+    },
+    {
+      "group": "androidx.datastore",
+      "artifact": "datastore-preferences",
+      "version": "1.3.0",
+      "family": "DataStore",
+      "purpose": "Preferences DataStore source."
+    },
+    {
+      "group": "androidx.health.connect",
+      "artifact": "connect-client",
+      "version": "1.1.0",
+      "family": "Health Connect",
+      "purpose": "Health Connect client API source; no personal health data or permissions."
+    },
+    {
+      "group": "androidx.core",
+      "artifact": "core-ktx",
+      "version": "1.20.0",
+      "family": "Core KTX",
+      "purpose": "AndroidX core Kotlin extensions source."
+    },
+    {
+      "group": "androidx.lifecycle",
+      "artifact": "lifecycle-runtime-ktx",
+      "version": "2.11.1",
+      "family": "Lifecycle",
+      "purpose": "Lifecycle runtime Kotlin extensions source."
+    }
+  ]
+}
