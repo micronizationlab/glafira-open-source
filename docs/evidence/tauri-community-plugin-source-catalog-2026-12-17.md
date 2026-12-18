@@ -18,3 +18,6 @@ No package is installed, compiled or executed. No Tauri application, Android cli
 - Git archive creation is wall-clock bounded, size capped and does not read from a blocking stderr pipe. Repositories with export-ignore/export-subst rules are rejected to avoid a digest for a modified tree.
 - Metadata scanning has member-count, decompressed-byte, license-file and metadata-file limits.
 - The earlier source-cache artifact (run 50188362356; artifact 17179105466; SHA-256 d990955bdc15e797e4d4067091813a341237f66ab976946032e1da019970980d) predates these safeguards and included nine UNKNOWN-license repositories. It is historical evidence only and is not treated as license-cleared distribution.
+
+- Every non-empty monorepo package_subpath is checked against the exact pinned Git tree using git cat-file; missing or unsafe paths fail acquisition.
+- Proxy transport accepts only an owner-approved http:// CONNECT endpoint without embedded credentials. urllib cannot provide TLS-to-proxy in this implementation, so https:// proxy URLs are rejected and NO_PROXY bypasses are cleared.
