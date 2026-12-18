@@ -274,5 +274,117 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         self.assertEqual(replacement_session["scopes"], ["device:session:self"])
 
 
+
+    def test_owner_planned_device_key_rotation_requires_both_keys_and_revokes_old_sessions(self) -> None:
+        old_key = Ed25519PrivateKey.generate()
+        new_key = Ed25519PrivateKey.generate()
+        pairing = self.client.post("/devices/pairing", headers=self.owner_headers)
+        self.assertEqual(pairing.status_code, 201, pairing.text)
+        pairing_data = pairing.json()
+        old_public = base64.b64encode(self._public_key(old_key)).decode("ascii")
+        claim = self.client.post(
+            "/devices/claim",
+            json={
+                "pairing_code": pairing_data["pairing_code"],
+                "device_name": "Rotation test device",
+                "public_key": old_public,
+                "signature": self._signature(old_key, pairing_data["challenge"]),
+            },
+        )
+        self.assertEqual(claim.status_code, 202, claim.text)
+        device_id = claim.json()["device_id"]
+        approved = self.client.post(
+            f"/devices/{device_id}/approve", headers=self.owner_headers
+        )
+        self.assertEqual(approved.status_code, 200, approved.text)
+        old_session = self._issue_device_session(device_id, old_key)
+
+        operations = self.client.post(
+            f"/devices/{device_id}/operations-write",
+            json={"enabled": True}, headers=self.owner_headers,
+        )
+        self.assertEqual(operations.status_code, 200, operations.text)
+        shared_read = self.client.post(
+            f"/devices/{device_id}/projects-read",
+            json={"enabled": True}, headers=self.owner_headers,
+        )
+        self.assertEqual(shared_read.status_code, 200, shared_read.text)
+
+        new_public = base64.b64encode(self._public_key(new_key)).decode("ascii")
+        started = self.client.post(
+            f"/devices/{device_id}/key-rotation",
+            json={"new_public_key": new_public},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(started.status_code, 201, started.text)
+        rotation = started.json()
+        self.assertEqual(rotation["status"], "pending")
+        self.assertEqual(rotation["device_id"], device_id)
+        self.assertEqual(rotation["expires_in_seconds"], 86400)
+
+        wrong_key = Ed25519PrivateKey.generate()
+        rejected = self.client.post(
+            f"/devices/{device_id}/key-rotation/{rotation['rotation_id']}/proof",
+            json={
+                "old_signature": self._signature(old_key, rotation["signing_message"]),
+                "new_signature": self._signature(wrong_key, rotation["signing_message"]),
+            },
+            headers=self.owner_headers,
+        )
+        self.assertEqual(rejected.status_code, 409, rejected.text)
+
+        proof = self.client.post(
+            f"/devices/{device_id}/key-rotation/{rotation['rotation_id']}/proof",
+            json={
+                "old_signature": self._signature(old_key, rotation["signing_message"]),
+                "new_signature": self._signature(new_key, rotation["signing_message"]),
+            },
+            headers=self.owner_headers,
+        )
+        self.assertEqual(proof.status_code, 200, proof.text)
+        self.assertEqual(proof.json()["status"], "proofed")
+
+        committed = self.client.post(
+            f"/devices/{device_id}/key-rotation/{rotation['rotation_id']}/commit",
+            headers=self.owner_headers,
+        )
+        self.assertEqual(committed.status_code, 200, committed.text)
+        self.assertEqual(committed.json()["status"], "committed")
+        self.assertEqual(committed.json()["device_id"], device_id)
+        self.assertEqual(committed.json()["sessions_revoked"], 1)
+        self.assertTrue(committed.json()["critical_grant_reapproval_required"])
+        self.assertTrue(committed.json()["shared_read_grant_preserved"])
+
+        stale = self.client.get(
+            "/devices/session",
+            headers={"Authorization": f"Bearer {old_session['access_token']}"},
+        )
+        self.assertEqual(stale.status_code, 401)
+
+        new_session = self._issue_device_session(device_id, new_key)
+        self.assertEqual(new_session["device_id"], device_id)
+        self.assertEqual(
+            new_session["scopes"],
+            ["device:session:self", "device:projects:read"],
+        )
+        old_key_challenge = self.client.post(f"/devices/{device_id}/session/challenge")
+        self.assertEqual(old_key_challenge.status_code, 201, old_key_challenge.text)
+        old_key_replay = self.client.post(
+            "/devices/session",
+            json={
+                "challenge_id": old_key_challenge.json()["challenge_id"],
+                "signature": self._signature(
+                    old_key, old_key_challenge.json()["signing_message"]
+                ),
+            },
+        )
+        self.assertEqual(old_key_replay.status_code, 401)
+
+        replay = self.client.post(
+            f"/devices/{device_id}/key-rotation/{rotation['rotation_id']}/commit",
+            headers=self.owner_headers,
+        )
+        self.assertEqual(replay.status_code, 409, replay.text)
+
 if __name__ == "__main__":
     unittest.main()
