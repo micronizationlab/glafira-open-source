@@ -3618,10 +3618,10 @@ class IdentityStore:
             """UPDATE device_grant_step_up_proofs SET consumed_at=?
                WHERE proof_hash=? AND owner_session_token_hash=? AND action=?
                  AND device_id=? AND policy_revision=? AND consumed_at IS NULL
-                 AND expires_at > ?""",
+                 AND expires_at > ? AND monotonic_expires_at > ?""",
             (
                 occurred_at, _token_hash(proof), _token_hash(owner_session_token),
-                action, device_id, int(policy["revision"]), occurred_at,
+                action, device_id, int(policy["revision"]), occurred_at, time.monotonic(),
             ),
         ).rowcount
         if consumed != 1:
@@ -3896,12 +3896,14 @@ class IdentityStore:
                             connection.execute(
                                 """INSERT INTO device_grant_step_up_proofs(
                                        proof_hash, owner_session_token_hash, action, device_id,
-                                       policy_revision, created_at, expires_at, consumed_at
-                                   ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)""",
+                                       policy_revision, created_at, expires_at,
+                                       monotonic_expires_at, consumed_at
+                                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)""",
                                 (
                                     _token_hash(proof), session_hash, action, device_id,
                                     int(policy["revision"]), now_stamp,
                                     _stamp(now + _DEVICE_GRANT_STEP_UP_LIFETIME),
+                                    time.monotonic() + _DEVICE_GRANT_STEP_UP_LIFETIME.total_seconds(),
                                 ),
                             )
                     else:
