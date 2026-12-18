@@ -11,21 +11,37 @@ from unittest.mock import patch
 
 from scripts.fetch_windows_native_source_catalog import (
     SameOriginRedirectHandler,
+    acquire_one,
+    parse_cargo_license_expression,
     build_opener,
     extract_metadata,
     metadata_kind,
     metadata_member_priority,
+    resolve_source_revision,
     safe_metadata_path,
+    verify_archive_checksum,
     verify_gzip_integrity,
     validate_proxy_url,
+    validate_selection_catalog,
     write_source_api_index,
 )
 
 
 class WindowsNativeSourceCatalogTests(unittest.TestCase):
-    def test_acquisition_catalog_contains_only_selected_windows_archives(self):
+    def test_acquisition_catalog_contains_only_five_selected_windows_archives(self):
         catalog = json.loads(
             Path("experiments/windows-native-source-catalog/catalog.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(len(catalog["sources"]), 5)
+        self.assertEqual(
+            {item["source_id"] for item in catalog["sources"]},
+            {
+                "windows-sys-0.52.0",
+                "windows-sys-0.59.0",
+                "windows-sys-0.61.2",
+                "windows-sys-0.101.0",
+                "win32metadata-v71.0.52-preview",
+            },
         )
         self.assertEqual(
             {item["repository"] for item in catalog["sources"]},
@@ -40,6 +56,159 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
                 "microsoft/CsWin32",
             },
         )
+        self.assertNotIn("windows-sys-0.45.0", {item["source_id"] for item in catalog["sources"]})
+
+    def test_catalog_pins_exact_windows_sys_checksums_and_metadata_release(self):
+        catalog = json.loads(
+            Path("experiments/windows-native-source-catalog/catalog.json").read_text(encoding="utf-8")
+        )
+        pins = {
+            item["source_id"]: (item["source_type"], item["version"], item.get("archive_sha256"), item.get("commit_sha"))
+            for item in catalog["sources"]
+        }
+        self.assertEqual(
+            pins,
+            {
+                "windows-sys-0.52.0": ("crates_io", "0.52.0", "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d", None),
+                "windows-sys-0.59.0": ("crates_io", "0.59.0", "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b", None),
+                "windows-sys-0.61.2": ("crates_io", "0.61.2", "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc", None),
+                "windows-sys-0.101.0": ("crates_io", "0.101.0", "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c", None),
+                "win32metadata-v71.0.52-preview": ("github", "v71.0.52-preview", None, "91b85c95305645db8495f88c016dde0a1f324aab"),
+            },
+        )
+
+    def test_selection_validator_rejects_any_unselected_windows_source(self):
+        catalog = json.loads(
+            Path("experiments/windows-native-source-catalog/catalog.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(len(validate_selection_catalog(catalog)), 5)
+        modified = json.loads(json.dumps(catalog))
+        modified["sources"].append({
+            "source_id": "windows-sys-0.45.0",
+            "source_type": "crates_io",
+            "repository": "microsoft/windows-rs",
+            "crate": "windows-sys",
+            "version": "0.45.0",
+            "archive_url": "https://static.crates.io/crates/windows-sys/windows-sys-0.45.0.crate",
+            "archive_sha256": "0" * 64,
+        })
+        with self.assertRaisesRegex(ValueError, "five selected Windows source archives"):
+            validate_selection_catalog(modified)
+
+    def test_crates_io_archive_is_checksum_verified_and_license_expression_extracted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "windows-sys.crate"
+            self._write_tar_gz(archive, [
+                ("windows-sys-9.9.9/Cargo.toml", b'[package]\nname = "windows-sys"\nversion = "9.9.9"\nlicense = "MIT OR Apache-2.0"\n'),
+                ("windows-sys-9.9.9/LICENSE-MIT", b"MIT license"),
+                ("windows-sys-9.9.9/src/lib.rs", b"pub fn CryptProtectData() {}"),
+            ])
+            payload = archive.read_bytes()
+            checksum = __import__("hashlib").sha256(payload).hexdigest()
+            source_id = "test-windows-sys-9.9.9"
+            pin = {
+                "repository": "microsoft/windows-rs",
+                "crate": "windows-sys",
+                "version": "9.9.9",
+                "archive_url": "https://static.crates.io/crates/windows-sys/windows-sys-9.9.9.crate",
+                "archive_sha256": checksum,
+            }
+
+            class FakeResponse:
+                def __init__(self, data):
+                    self.stream = io.BytesIO(data)
+                def read(self, size=-1):
+                    return self.stream.read(size)
+                def __enter__(self):
+                    return self
+                def __exit__(self, *_args):
+                    return False
+
+            class FakeOpener:
+                def open(self, request, timeout):
+                    self.url = request.full_url
+                    self.timeout = timeout
+                    return FakeResponse(payload)
+
+            opener = FakeOpener()
+            candidate = {
+                "source_id": source_id,
+                "source_type": "crates_io",
+                "repository": "microsoft/windows-rs",
+                "crate": "windows-sys",
+                "version": "9.9.9",
+                "archive_url": pin["archive_url"],
+                "archive_sha256": checksum,
+            }
+            with patch.dict(
+                "scripts.fetch_windows_native_source_catalog.PINNED_CRATE_ARCHIVES",
+                {source_id: pin},
+            ), patch(
+                "scripts.fetch_windows_native_source_catalog.build_opener",
+                return_value=opener,
+            ):
+                result = acquire_one(candidate, root / "output", "unused-token")
+
+            self.assertEqual(opener.url, pin["archive_url"])
+            self.assertEqual(result["archive_sha256"], checksum)
+            self.assertEqual(result["license_expression"], "MIT OR Apache-2.0")
+            self.assertEqual(result["license_status"], "license_file_present_unreviewed")
+            self.assertEqual(result["archive_file"], "sources/test-windows-sys-9.9.9.crate")
+
+    def test_cargo_license_expression_parser_rejects_missing_license(self):
+        self.assertEqual(
+            parse_cargo_license_expression('[package]\nlicense = "MIT OR Apache-2.0"\n'),
+            "MIT OR Apache-2.0",
+        )
+        with self.assertRaisesRegex(ValueError, "no license expression"):
+            parse_cargo_license_expression("[package]\nname = \"windows-sys\"\n")
+
+    def test_cargo_lock_archive_checksum_is_verified(self):
+        verify_archive_checksum("windows-sys-0.61.2", "a" * 64, "a" * 64)
+        with self.assertRaisesRegex(ValueError, "differs from Cargo.lock"):
+            verify_archive_checksum("windows-sys-0.61.2", "a" * 64, "b" * 64)
+
+    def test_release_tag_must_resolve_to_exact_pinned_commit(self):
+        tag = "v71.0.52-preview"
+        sha = "91b85c95305645db8495f88c016dde0a1f324aab"
+        with patch(
+            "scripts.fetch_windows_native_source_catalog.request_json",
+            side_effect=[
+                {"ref": f"refs/tags/{tag}", "object": {"type": "commit", "sha": sha}},
+                {"sha": sha, "html_url": f"https://github.com/microsoft/win32metadata/commit/{sha}"},
+            ],
+        ) as request:
+            commit = resolve_source_revision(
+                "microsoft/win32metadata", {"ref": tag, "commit_sha": sha}, "token"
+            )
+        self.assertEqual(commit["sha"], sha)
+        self.assertEqual(request.call_count, 2)
+        self.assertIn(f"/git/ref/tags/{tag}", request.call_args_list[0].args[0])
+
+    def test_tag_or_commit_sha_mismatch_fails_closed(self):
+        expected = "91b85c95305645db8495f88c016dde0a1f324aab"
+        with patch(
+            "scripts.fetch_windows_native_source_catalog.request_json",
+            return_value={
+                "ref": "refs/tags/v71.0.52-preview",
+                "object": {"type": "commit", "sha": "a" * 40},
+            },
+        ):
+            with self.assertRaisesRegex(ValueError, "immutable commit SHA mismatch"):
+                resolve_source_revision(
+                    "microsoft/win32metadata",
+                    {"ref": "v71.0.52-preview", "commit_sha": expected},
+                    "token",
+                )
+
+    def test_missing_or_unpinned_source_revision_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "fixed allowlist"):
+            resolve_source_revision(
+                "microsoft/win32metadata", {"ref": "main", "commit_sha": "a" * 40}, "token"
+            )
+        with self.assertRaisesRegex(ValueError, "fixed allowlist"):
+            resolve_source_revision("microsoft/win32metadata", {}, "token")
 
     def test_acquisition_runs_only_on_trusted_main_push_or_manual_dispatch(self):
         workflow = Path(".github/workflows/windows-native-source-catalog.yml").read_text(encoding="utf-8")
@@ -162,25 +331,6 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             self.assertNotIn("pub unsafe fn", serialized)
             self.assertNotIn("pub fn CreateJobObjectW", serialized)
 
-    def test_acquisition_catalog_contains_only_two_selected_windows_archives(self):
-        catalog = json.loads(
-            Path("experiments/windows-native-source-catalog/catalog.json").read_text(encoding="utf-8")
-        )
-        self.assertEqual(
-            {item["repository"] for item in catalog["sources"]},
-            {"microsoft/windows-rs", "microsoft/win32metadata"},
-        )
-        self.assertEqual(len(catalog["sources"]), 2)
-        self.assertEqual(
-            {item["repository"] for item in catalog["deferred_sources"]},
-            {
-                "microsoft/WindowsAppSDK",
-                "microsoft/WindowsAppSDK-Samples",
-                "microsoft/Windows-classic-samples",
-                "microsoft/CsWin32",
-            },
-        )
-
     def test_unsafe_source_path_marks_api_index_incomplete(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -241,8 +391,12 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             write_source_api_index(
                 root,
                 [{
+                    "source_id": "windows-sys-0.61.2",
+                    "source_type": "crates_io",
                     "repository": "microsoft/windows-rs",
-                    "commit_sha": "a" * 40,
+                    "source_ref": "0.61.2",
+                    "version": "0.61.2",
+                    "commit_sha": None,
                     "archive_sha256": "b" * 64,
                     "source_api_index": {
                         "source_file_candidates": 1,
@@ -267,9 +421,40 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             markdown = (root / "source-api-index.md").read_text(encoding="utf-8")
             self.assertFalse(report["source_code_excerpts_published"])
             self.assertFalse(report["source_archives_published"])
+            self.assertEqual(report["repositories"][0]["source_id"], "windows-sys-0.61.2")
+            self.assertEqual(report["capabilities"][0]["source_ids"], ["windows-sys-0.61.2"])
+            self.assertIn("windows-sys-0.61.2", markdown)
             self.assertIn("CryptProtectData", markdown)
             self.assertIn("src/cryptography.rs", markdown)
             self.assertNotIn("pub unsafe fn", markdown)
+
+    def test_source_api_index_is_incomplete_when_a_selected_archive_has_no_scanned_source(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            write_source_api_index(
+                root,
+                [{
+                    "source_id": "windows-sys-0.61.2",
+                    "source_type": "crates_io",
+                    "repository": "microsoft/windows-rs",
+                    "source_ref": "0.61.2",
+                    "version": "0.61.2",
+                    "commit_sha": None,
+                    "archive_sha256": "b" * 64,
+                    "metadata_truncated": False,
+                    "license_truncated": False,
+                    "manifest_truncated": False,
+                    "source_api_index": {
+                        "source_file_candidates": 0,
+                        "source_files_scanned": 0,
+                        "source_scan_truncated": False,
+                        "capabilities": {},
+                    },
+                }],
+                [],
+            )
+            report = json.loads((root / "source-api-index.json").read_text(encoding="utf-8"))
+            self.assertFalse(report["analysis_complete"])
 
     def test_metadata_extraction_is_bounded_hidden_file_aware_and_replaces_atomically(self):
         with tempfile.TemporaryDirectory() as temporary:
