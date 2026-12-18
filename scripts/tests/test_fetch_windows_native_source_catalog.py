@@ -51,7 +51,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         self.assertIn("guard-non-main-push", workflow)
         self.assertIn("Non-main push/dispatch; source acquisition intentionally skipped.", workflow)
         self.assertIn("ref: refs/heads/main", workflow)
-        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 2)
+        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 3)
         tests_job = workflow.split("  tests:", 1)[1].split("  acquire:", 1)[0]
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         acquire_job = workflow.split("  acquire:", 1)[1]
