@@ -9,6 +9,37 @@ export type Device = {
   shared_read_enabled: boolean;
 };
 
+export type DeviceGrantScope =
+  | "device:projects:read"
+  | "device:operations:write";
+
+export type DeviceGrantStepUpAction =
+  | "device.shared_read"
+  | "device.operations_write";
+
+export function deviceGrantStepUpAction(scope: DeviceGrantScope): DeviceGrantStepUpAction {
+  switch (scope) {
+    case "device:projects:read":
+      return "device.shared_read";
+    case "device:operations:write":
+      return "device.operations_write";
+    default:
+      throw new Error("Unsupported device permission");
+  }
+}
+
+export function buildDeviceGrantChangeRequest(
+  deviceId: string,
+  scope: DeviceGrantScope,
+  enabled: boolean,
+  password: string,
+): { deviceId: string; scope: DeviceGrantScope; enabled: boolean; password: string } {
+  if (!deviceId || deviceId.length > 80 || Array.from(password).length < 12 || Array.from(password).length > 1024) {
+    throw new Error("A valid Device ID and Owner password are required.");
+  }
+  return { deviceId, scope, enabled, password };
+}
+
 export type DevicePage = {
   devices: Device[];
   next_cursor?: string | null;
