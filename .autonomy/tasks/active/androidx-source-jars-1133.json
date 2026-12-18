@@ -34,7 +34,8 @@
     "No personal health data is accessed; Health Connect is source-only and does not imply permission or product adoption.",
     "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled.",
     "Publish exact POM files and extracted LICENSE/NOTICE files as a metadata-only artifact; keep full source JARs ephemeral.",
-    "Record source-JAR license candidate counts, per-file digests and truncation status (200-file cap)."
+    "Record source-JAR license candidate counts, per-file digests and truncation status (200-file cap).",
+    "Trigger acquisition after a merged same-repository PR via pull_request_target closed, guarded by merged/base/head repository and explicit checkout of refs/heads/main; never execute PR-head code with proxy secrets."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/androidx-source-jars-1133.json",
