@@ -25,6 +25,8 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
         self.assertIn("if: github.event_name == 'pull_request'", validation_job)
         self.assertIn("github.event_name != 'pull_request'", acquisition_job)
         self.assertIn("github.ref == 'refs/heads/main'", acquisition_job)
+        self.assertIn("guard-non-main-push", workflow)
+        self.assertIn("Non-main push/dispatch; source acquisition intentionally skipped.", workflow)
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn("push:", workflow)
         self.assertNotIn("pull_request_target", workflow)
