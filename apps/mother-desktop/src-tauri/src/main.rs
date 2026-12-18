@@ -3126,7 +3126,15 @@ fn owner_device_id_path(device_id: &str, suffix: &str) -> Result<String, String>
     {
         return Err("Invalid device identifier".to_string());
     }
-    if !matches!(suffix, "approve" | "revoke" | "revoke-proof") {
+    if !matches!(
+        suffix,
+        "approve"
+            | "revoke"
+            | "revoke-proof"
+            | "grant-step-up"
+            | "operations-write"
+            | "projects-read"
+    ) {
         return Err("Invalid device administration action".to_string());
     }
     Ok(format!("/devices/{device_id}/{suffix}"))
@@ -3200,6 +3208,69 @@ fn owner_device_admin_request(
     parsed
 }
 
+fn device_grant_step_up_action(scope: &str) -> Result<&'static str, String> {
+    match scope {
+        "device:operations:write" => Ok("device.operations_write"),
+        "device:projects:read" => Ok("device.shared_read"),
+        _ => Err("Unsupported device permission".to_string()),
+    }
+}
+
+fn owner_device_set_scope_with_step_up(
+    state: &CoreState,
+    device_id: &str,
+    scope: &str,
+    enabled: bool,
+    password: String,
+) -> Result<serde_json::Value, String> {
+    let password = Zeroizing::new(password);
+    let action = device_grant_step_up_action(scope)?;
+    let proof_path = owner_device_id_path(device_id, "grant-step-up")?;
+    let password_body = Zeroizing::new(
+        serde_json::to_vec(&serde_json::json!({
+            "action": action,
+            "password": password.as_str()
+        }))
+        .map_err(|_| "Unable to prepare owner step-up request".to_string())?,
+    );
+    let mut proof_response =
+        owner_device_admin_request(state, "POST", &proof_path, Some(password_body.as_slice()))?;
+    let response_action = proof_response
+        .get("action")
+        .and_then(serde_json::Value::as_str);
+    if response_action != Some(action) {
+        return Err("Core Lite returned a misbound owner step-up proof".to_string());
+    }
+    let proof = match proof_response
+        .as_object_mut()
+        .and_then(|response| response.remove("proof"))
+    {
+        Some(serde_json::Value::String(proof)) => Zeroizing::new(proof),
+        _ => return Err("Core Lite returned an invalid owner step-up proof".to_string()),
+    };
+    let expires_in_seconds = proof_response
+        .get("expires_in_seconds")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or_default();
+    if !(1..=60).contains(&expires_in_seconds) {
+        return Err("Core Lite returned an invalid owner step-up proof lifetime".to_string());
+    }
+    let suffix = match scope {
+        "device:operations:write" => "operations-write",
+        "device:projects:read" => "projects-read",
+        _ => return Err("Unsupported device permission".to_string()),
+    };
+    let grant_path = owner_device_id_path(device_id, suffix)?;
+    let grant_body = Zeroizing::new(
+        serde_json::to_vec(&serde_json::json!({
+            "enabled": enabled,
+            "proof": proof.as_str()
+        }))
+        .map_err(|_| "Unable to prepare device permission request".to_string())?,
+    );
+    owner_device_admin_request(state, "POST", &grant_path, Some(grant_body.as_slice()))
+}
+
 fn owner_device_revoke_with_step_up(
     state: &CoreState,
     device_id: &str,
@@ -3269,18 +3340,11 @@ async fn owner_set_device_scope(
     device_id: String,
     scope: String,
     enabled: bool,
+    password: String,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
-        let suffix = match scope.as_str() {
-            "device:operations:write" => "operations-write",
-            "device:projects:read" => "projects-read",
-            _ => return Err("Unsupported device permission".to_string()),
-        };
-        let path = owner_device_id_path(&device_id, suffix)?;
-        let body = serde_json::to_vec(&serde_json::json!({ "enabled": enabled }))
-            .map_err(|_| "Unable to prepare device permission request".to_string())?;
-        owner_device_admin_request(&state, "POST", &path, Some(&body))
+        owner_device_set_scope_with_step_up(&state, &device_id, &scope, enabled, password)
     })
     .await
     .map_err(|_| "Core device-permission worker failed".to_string())?
@@ -5923,12 +5987,12 @@ mod bridge_tls_file_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        cancel_active_model_generation, generate_random_secret, owner_device_id_path,
-        owner_device_list_path, parse_cancelled_pairings, parse_model_generation_response,
-        parse_owner_initialized, parse_owner_pairing_challenge, password_request_body,
-        protect_session_token, tray_action, validate_model_generation_request_id,
-        ActiveModelGeneration, CoreHttpResponse, CoreState, ModelGenerationMessage,
-        ModelGenerationRequest, ProtectedSessionToken, Secret, TrayAction,
+        cancel_active_model_generation, device_grant_step_up_action, generate_random_secret,
+        owner_device_id_path, owner_device_list_path, parse_cancelled_pairings,
+        parse_model_generation_response, parse_owner_initialized, parse_owner_pairing_challenge,
+        password_request_body, protect_session_token, tray_action,
+        validate_model_generation_request_id, ActiveModelGeneration, CoreHttpResponse, CoreState,
+        ModelGenerationMessage, ModelGenerationRequest, ProtectedSessionToken, Secret, TrayAction,
     };
     use std::{
         net::SocketAddr,
@@ -6090,10 +6154,35 @@ mod tests {
             owner_device_id_path("android_0123456789", "revoke-proof").unwrap(),
             "/devices/android_0123456789/revoke-proof"
         );
+        assert_eq!(
+            owner_device_id_path("android_0123456789", "grant-step-up").unwrap(),
+            "/devices/android_0123456789/grant-step-up"
+        );
+        assert_eq!(
+            owner_device_id_path("android_0123456789", "operations-write").unwrap(),
+            "/devices/android_0123456789/operations-write"
+        );
+        assert_eq!(
+            owner_device_id_path("android_0123456789", "projects-read").unwrap(),
+            "/devices/android_0123456789/projects-read"
+        );
         assert!(owner_device_id_path("../other", "approve").is_err());
         assert!(owner_device_id_path("device/id", "revoke").is_err());
         assert!(owner_device_id_path("", "approve").is_err());
         assert!(owner_device_id_path("android_0123456789", "delete").is_err());
+    }
+
+    #[test]
+    fn device_grant_step_up_action_maps_only_the_two_r2_grants() {
+        assert_eq!(
+            device_grant_step_up_action("device:operations:write").unwrap(),
+            "device.operations_write"
+        );
+        assert_eq!(
+            device_grant_step_up_action("device:projects:read").unwrap(),
+            "device.shared_read"
+        );
+        assert!(device_grant_step_up_action("device:unknown").is_err());
     }
 
     #[test]

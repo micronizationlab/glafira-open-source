@@ -12,7 +12,7 @@ from typing import Iterator
 
 
 POLICY_RULESET_REVISION = 1
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -954,6 +954,38 @@ class Database:
         connection.execute("PRAGMA user_version = 24")
 
     @staticmethod
+    def _migrate_v24_to_v25(connection: sqlite3.Connection) -> None:
+        """Persist bounded one-use Owner Step-up proofs for the two R2 Device grants."""
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS device_grant_step_up_proofs (
+                proof_hash TEXT PRIMARY KEY CHECK (length(proof_hash) = 64),
+                owner_session_token_hash TEXT NOT NULL CHECK (length(owner_session_token_hash) = 64),
+                action TEXT NOT NULL CHECK (action IN
+                    ('device.operations_write', 'device.shared_read')),
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                policy_revision INTEGER NOT NULL CHECK (policy_revision >= 1),
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                consumed_at TEXT,
+                CHECK (expires_at > created_at),
+                CHECK (consumed_at IS NULL OR consumed_at >= created_at)
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_device_grant_step_up_expiry "
+            "ON device_grant_step_up_proofs(expires_at, consumed_at)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_device_grant_step_up_scope "
+            "ON device_grant_step_up_proofs(owner_session_token_hash, action, device_id, consumed_at)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "25"),
+        )
+        connection.execute("PRAGMA user_version = 25")
+
+    @staticmethod
     def _ensure_policy_revision_state(connection: sqlite3.Connection) -> None:
         """Advance the local policy epoch when the code-owned ruleset version changes."""
         row = connection.execute(
@@ -1116,6 +1148,9 @@ class Database:
                     if current_version == 23:
                         self._migrate_v23_to_v24(connection)
                         current_version = 24
+                    if current_version == 24:
+                        self._migrate_v24_to_v25(connection)
+                        current_version = 25
 
                     self._ensure_policy_revision_state(connection)
 
@@ -1171,6 +1206,11 @@ class Database:
                     ).fetchone()
                     if incomplete_expiry is not None:
                         return False
+                proof_store = connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='device_grant_step_up_proofs'"
+                ).fetchone()
+                if proof_store is None:
+                    return False
                 memory_integrity = connection.execute(
                     """SELECT 1
                        FROM owner_memory_entries AS entry
