@@ -597,8 +597,9 @@ def main() -> int:
         json.dumps(inventory, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     os.replace(temporary_inventory, inventory_path)
+    write_source_api_index(args.output, results, errors)
     if errors:
-        raise SystemExit(f"{len(errors)} source acquisitions failed; see inventory.json")
+        raise SystemExit(f"{len(errors)} source acquisitions failed; see inventory.json and source-api-index.md")
     return 0
 
 
