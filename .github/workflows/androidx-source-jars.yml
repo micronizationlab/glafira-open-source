@@ -1,0 +1,74 @@
+name: AndroidX source-JAR acquisition
+
+on:
+  pull_request:
+    paths:
+      - ".autonomy/tasks/active/androidx-source-jars-1133.json"
+      - "experiments/androidx-source-jars/**"
+      - "scripts/fetch_androidx_source_jars.py"
+      - "scripts/tests/test_fetch_androidx_source_jars.py"
+      - "docs/evidence/androidx-source-jars-2026-12-18.md"
+      - ".github/workflows/androidx-source-jars.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".autonomy/tasks/active/androidx-source-jars-1133.json"
+      - "experiments/androidx-source-jars/**"
+      - "scripts/fetch_androidx_source_jars.py"
+      - ".github/workflows/androidx-source-jars.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.16"
+      - name: Run source-JAR acquisition tests
+        run: python -m unittest scripts/tests/test_fetch_androidx_source_jars.py -v
+
+  acquire:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.16"
+      - name: Acquire pinned Google Maven sources through the owner-approved proxy
+        env:
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          NO_PROXY: ""
+          no_proxy: ""
+        run: |
+          python scripts/fetch_androidx_source_jars.py \
+            --catalog experiments/androidx-source-jars/catalog.json \
+            --output "$RUNNER_TEMP/androidx-source-jars" \
+            --workers 3
+      - name: Verify inventory and metadata bundle
+        if: always()
+        run: |
+          test -s "$RUNNER_TEMP/androidx-source-jars/inventory.json"
+          test -d "$RUNNER_TEMP/androidx-source-jars/poms"
+          find "$RUNNER_TEMP/androidx-source-jars/poms" -type f -print -quit | grep -q .
+          test -d "$RUNNER_TEMP/androidx-source-jars/metadata"
+          find "$RUNNER_TEMP/androidx-source-jars/metadata" -type f -print -quit | grep -q .
+      - name: Publish inventory and metadata-only bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLAFIRA-AndroidX-Source-JAR-Inventory
+          path: |
+            ${{ runner.temp }}/androidx-source-jars/inventory.json
+            ${{ runner.temp }}/androidx-source-jars/poms/
+            ${{ runner.temp }}/androidx-source-jars/metadata/
+          if-no-files-found: warn
+          retention-days: 90
