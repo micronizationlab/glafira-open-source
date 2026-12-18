@@ -328,21 +328,16 @@ def create_owner_memory_router() -> APIRouter:
         response: Response,
         authorization: str | None = Header(default=None),
     ):
-        token = await _authorize_and_rate_limit(request, authorization, limiter)
-        body = _parse_body(MemoryPurgeBody, await _read_bounded_body(request))
-        repository = OwnerMemoryRepository(_database(request))
-        try:
-            await _execute_owner_task(
-                request, token,
-                lambda connection: repository.purge(
-                    memory_id, expected_version=body.expected_version,
-                    confirmation=body.confirmation, connection=connection,
-                ),
-                write=True,
-            )
-        except (MemoryNotFound, MemoryConflict, ValueError) as error:
-            _raise_memory_error(error)
+        await _authorize_and_rate_limit(request, authorization, limiter)
+        _parse_body(MemoryPurgeBody, await _read_bounded_body(request))
         response.headers["Cache-Control"] = "no-store"
-        return {"memory_id": memory_id, "status": "permanently_purged"}
+        # The accepted R0-R3 matrix classifies irreversible memory purge as R3.
+        # Owner-session authentication and typed confirmation are not an
+        # independent second factor; keep the operation unavailable until an
+        # action-bound R3 provider is implemented and verified.
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "R3_SECOND_FACTOR_UNAVAILABLE"},
+        )
 
     return router
