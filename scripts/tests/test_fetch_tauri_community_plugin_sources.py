@@ -62,7 +62,7 @@ class SourceCatalogTests(unittest.TestCase):
 
     def test_official_workspace_packages_are_pinned_and_platform_scoped(self):
         catalog = json.loads(Path("experiments/tauri-community-plugin-catalog/catalog.json").read_text(encoding="utf-8"))
-        entries = {entry["id"]: entry for entry in catalog["entries"]}
+        entries = {entry["id"]: entry for entry in catalog["entries"] if entry.get("id")}
         self.assertEqual(entries["official-tauri-store"]["version_marker"], "2.5.1")
         self.assertEqual(entries["official-tauri-window-state"]["platforms"], ["windows", "macos", "linux"])
         self.assertEqual(entries["official-tauri-updater"]["version_marker"], "2.14.1")
