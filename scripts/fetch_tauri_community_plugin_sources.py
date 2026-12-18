@@ -114,12 +114,26 @@ class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def validate_proxy_url(proxy_url: str) -> str:
+    parsed = urllib.parse.urlsplit(proxy_url)
+    if (
+        parsed.scheme != "http" or not parsed.hostname
+        or parsed.username or parsed.password or parsed.query or parsed.fragment
+    ):
+        raise ValueError(
+            "urllib requires an owner-approved http:// CONNECT proxy without embedded credentials; "
+            "TLS-to-proxy URLs are not supported by this transport"
+        )
+    return proxy_url
+
+
 def build_source_opener() -> urllib.request.OpenerDirector:
     proxy_url = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
     if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy_url:
-        raise RuntimeError("approved HTTPS proxy is required but not configured")
+        raise RuntimeError("approved proxy is required but not configured")
     handlers: list[Any] = [SameOriginRedirectHandler()]
     if proxy_url:
+        validate_proxy_url(proxy_url)
         handlers.insert(0, urllib.request.ProxyHandler({"https": proxy_url}))
     return urllib.request.build_opener(*handlers)
 
@@ -201,7 +215,19 @@ def extract_metadata(archive_path: Path, destination: Path) -> dict[str, list[st
     return extracted
 
 
-def acquire_repository(remote_url: str, output: Path, token: str | None) -> dict[str, Any]:
+def validate_package_subpath(subpath: str | None) -> str | None:
+    if not subpath:
+        return None
+    path = PurePosixPath(subpath)
+    windows = PureWindowsPath(subpath)
+    if path.is_absolute() or windows.drive or "\\" in subpath or ".." in path.parts or ".." in windows.parts:
+        raise ValueError(f"unsafe package subpath: {subpath}")
+    return path.as_posix()
+
+
+def acquire_repository(
+    remote_url: str, output: Path, token: str | None, entries: list[dict[str, Any]]
+) -> dict[str, Any]:
     key = hashlib.sha256(remote_url.encode("utf-8")).hexdigest()[:16]
     slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", remote_url.rstrip("/").split("/")[-1].removesuffix(".git"))[:60] or "source"
     archive_path = output / "sources" / f"{slug}-{key}.tar"
@@ -233,6 +259,18 @@ def acquire_repository(remote_url: str, output: Path, token: str | None) -> dict
             commit_sha = _run_git(["rev-parse", "FETCH_HEAD^{commit}"], git_dir, env).strip().lower()
             if commit_sha != advertised_sha:
                 raise RuntimeError("default branch moved during acquisition; exact advertised commit could not be fetched")
+
+        verified_subpaths: list[str] = []
+        for entry in entries:
+            subpath = validate_package_subpath(entry.get("parsed_package_subpath"))
+            if subpath:
+                object_spec = f"{commit_sha}:{subpath}"
+                _run_git(["cat-file", "-e", object_spec], git_dir, env)
+                object_type = _run_git(["cat-file", "-t", object_spec], git_dir, env).strip()
+                if object_type not in {"tree", "blob"}:
+                    raise RuntimeError(f"package_subpath does not resolve to a tree/blob at pinned commit: {subpath}")
+                verified_subpaths.append(subpath)
+
         # git archive applies export-ignore/export-subst from tracked .gitattributes.
         # Refuse such trees rather than recording a digest for a non-exact snapshot.
         tracked_paths = _run_git(["ls-tree", "-r", "--name-only", commit_sha], git_dir, env).splitlines()
@@ -294,6 +332,7 @@ def acquire_repository(remote_url: str, output: Path, token: str | None) -> dict
         "extracted_manifest_files": extracted["manifest"],
         "extracted_readme_files": extracted["readme"],
         "license_status": license_state,
+        "verified_package_subpaths": sorted(set(verified_subpaths)),
     }
 
 
@@ -308,6 +347,7 @@ def main() -> int:
     if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy_url:
         raise SystemExit("GLAFIRA_APPROVED_HTTPS_PROXY is required for this task")
     if proxy_url:
+        validate_proxy_url(proxy_url)
         os.environ["HTTPS_PROXY"] = proxy_url
         os.environ["https_proxy"] = proxy_url
         os.environ["NO_PROXY"] = ""
@@ -328,13 +368,25 @@ def main() -> int:
     results: list[dict[str, Any]] = []
     errors: list[str] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(args.workers, 4))) as pool:
-        futures = {pool.submit(acquire_repository, remote, args.output, token): remote for remote in repositories}
+        futures = {
+            pool.submit(acquire_repository, remote, args.output, token, repositories[remote]): remote
+            for remote in repositories
+        }
         for future in concurrent.futures.as_completed(futures):
             remote = futures[future]
             try:
                 result = future.result()
                 result["entries"] = [
-                    {"name": e["name"], "source_url": e["source_url"], "package_subpath": e["parsed_package_subpath"], "version_marker": e["version_marker"]}
+                    {
+                        "name": e["name"],
+                        "source_url": e["source_url"],
+                        "package_subpath": e["parsed_package_subpath"],
+                        "package_subpath_verified": (
+                            not e["parsed_package_subpath"]
+                            or validate_package_subpath(e["parsed_package_subpath"]) in result["verified_package_subpaths"]
+                        ),
+                        "version_marker": e["version_marker"],
+                    }
                     for e in sorted(repositories[remote], key=lambda x: x["name"])
                 ]
                 results.append(result)
