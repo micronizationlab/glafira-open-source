@@ -83,9 +83,16 @@ def decode_source_text(payload: bytes) -> str | None:
     """Decode text source files without silently dropping UTF-16 Windows source."""
     for encoding in ("utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "cp1252"):
         try:
-            return payload.decode(encoding, errors="strict")
+            decoded = payload.decode(encoding, errors="strict")
         except UnicodeDecodeError:
             continue
+        if encoding == "cp1252" and any(
+            (ord(character) < 32 and character not in "\\t\\n\\r\\f")
+            or 0x7F <= ord(character) <= 0x9F
+            for character in decoded
+        ):
+            continue
+        return decoded
     return None
 
 
