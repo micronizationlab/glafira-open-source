@@ -198,7 +198,9 @@ def extract_metadata(archive_path: Path, destination: Path) -> dict[str, list[st
             kind = metadata_kind(relative)
             if not kind:
                 continue
-            if kind == "license" and len(extracted["license"]) >= MAX_LICENSE_FILES:
+            if kind == "license" and (
+                len(extracted["license"]) >= MAX_LICENSE_FILES or len(relative.parts) > 2
+            ):
                 continue
             if kind != "license" and count >= MAX_METADATA_FILES:
                 continue
