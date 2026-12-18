@@ -1,11 +1,13 @@
 import io
 import unittest
+import tempfile
 import zipfile
 from pathlib import PurePosixPath
 from unittest.mock import patch
 
 from scripts.fetch_androidx_source_jars import (
     artifact_urls,
+    inspect_source_jar,
     build_opener,
     pom_licenses,
     safe_zip_path,
@@ -38,6 +40,22 @@ class AndroidXSourceJarTests(unittest.TestCase):
         pom = b"""<project xmlns="http://maven.apache.org/POM/4.0.0"><licenses><license><name>Apache License, Version 2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license></licenses></project>"""
         result = pom_licenses(pom)
         self.assertEqual(result[0]["name"], "Apache License, Version 2.0")
+
+    def test_source_jar_license_files_are_extracted_with_digests(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source.jar"
+            destination = root / "metadata"
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("LICENSE", "Apache License, Version 2.0")
+                archive.writestr("META-INF/NOTICE", "Third-party notices")
+                archive.writestr("src/example/Thing.kt", "package example")
+            result = inspect_source_jar(source, destination)
+            self.assertEqual(result["license_candidate_count"], 2)
+            self.assertFalse(result["license_truncated"])
+            self.assertEqual(len(result["license_file_digests"]), 2)
+            self.assertTrue((destination / "LICENSE").is_file())
+            self.assertTrue((destination / "META-INF/NOTICE").is_file())
 
     def test_proxy_validation_rejects_tls_scheme_and_credentials(self):
         self.assertEqual(validate_proxy_url("http://proxy.internal:3128"), "http://proxy.internal:3128")
