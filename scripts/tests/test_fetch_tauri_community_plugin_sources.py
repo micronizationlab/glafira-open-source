@@ -54,10 +54,18 @@ class SourceCatalogTests(unittest.TestCase):
     def test_catalog_has_exact_official_entry_and_deduplicated_repo_counts(self):
         catalog_path = Path("experiments/tauri-community-plugin-catalog/catalog.json")
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-        self.assertEqual(catalog["entry_count"], 51)
-        self.assertEqual(len(catalog["entries"]), 51)
-        self.assertEqual(catalog["unique_repository_count"], 48)
-        self.assertEqual(len({entry["repository_url"] for entry in catalog["entries"]}), 48)
+        self.assertEqual(catalog["entry_count"], 55)
+        self.assertEqual(len(catalog["entries"]), 55)
+        self.assertEqual(catalog["unique_repository_count"], 49)
+        self.assertEqual(len({entry["repository_url"] for entry in catalog["entries"]}), 49)
+
+    def test_official_workspace_packages_are_pinned_and_platform_scoped(self):
+        catalog = json.loads(Path("experiments/tauri-community-plugin-catalog/catalog.json").read_text(encoding="utf-8"))
+        entries = {entry["id"]: entry for entry in catalog["entries"]}
+        self.assertEqual(entries["official-tauri-store"]["version_marker"], "2.5.1")
+        self.assertEqual(entries["official-tauri-window-state"]["platforms"], ["windows", "macos", "linux"])
+        self.assertEqual(entries["official-tauri-updater"]["version_marker"], "2.14.1")
+        self.assertEqual(entries["official-tauri-plugin-workspace"]["license"], "Apache-2.0 OR MIT")
 
     def test_package_subpath_is_safe_and_verifiable_path(self):
         self.assertEqual(validate_package_subpath("packages/plugin"), "packages/plugin")
