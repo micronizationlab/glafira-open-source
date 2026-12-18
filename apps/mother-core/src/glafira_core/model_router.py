@@ -497,3 +497,236 @@ class LlamaCppRouter:
             )
         except ValueError:
             raise ModelInvalidResponse("Local llama.cpp completion metadata is invalid.") from None
+
+
+# The model tags below are the owner-selected ADR-0001 profiles. Prefixes are
+# the currently recorded upstream digests; full immutable release digests are
+# still required before a production deployment is declared reproducible.
+OLLAMA_APPROVED_PROFILES: dict[str, tuple[str, str]] = {
+    "general": ("qwen2.5:14b-instruct-q4_K_M", "7cdf5a0187d5"),
+    "coder-14b": ("qwen2.5-coder:14b", "9ec8897f747e"),
+    "coder-7b": ("qwen2.5-coder:7b-instruct", "dae161e27b0e"),
+}
+
+
+def validate_ollama_url(value: str) -> str:
+    """Return a canonical HTTP URL for an Ollama process bound to IPv4 loopback."""
+    if not isinstance(value, str) or not value or len(value) > 256:
+        raise ValueError("Ollama URL must be a non-empty bounded string")
+    if any(ord(character) < 0x20 or ord(character) == 0x7F for character in value):
+        raise ValueError("Ollama URL contains invalid characters")
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError as error:
+        raise ValueError("Ollama URL is invalid") from error
+    if (
+        parsed.scheme != "http"
+        or parsed.hostname != "127.0.0.1"
+        or port is None
+        or not 1 <= port <= 65535
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path not in ("", "/")
+        or parsed.netloc != f"127.0.0.1:{port}"
+    ):
+        raise ValueError("Ollama URL must be an explicit HTTP 127.0.0.1 endpoint")
+    return f"http://127.0.0.1:{port}"
+
+
+class OllamaRouter:
+    """Loopback-only Ollama adapter for the three owner-selected Qwen profiles.
+
+    The adapter never invokes Ollama's /api/pull endpoint. A model is usable
+    only when its installed tag and currently recorded digest prefix match the
+    approved profile. Model output remains untrusted data.
+    """
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        timeout_seconds: int = 120,
+        max_concurrent: int = 2,
+    ) -> None:
+        self.base_url = validate_ollama_url(base_url)
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, int)
+            or not 1 <= timeout_seconds <= 600
+        ):
+            raise ValueError("Ollama timeout must be between 1 and 600 seconds")
+        if (
+            isinstance(max_concurrent, bool)
+            or not isinstance(max_concurrent, int)
+            or not 1 <= max_concurrent <= 2
+        ):
+            raise ValueError("Ollama concurrency must be between 1 and 2")
+        self.timeout_seconds = timeout_seconds
+        self._request_slots = threading.BoundedSemaphore(max_concurrent)
+        self._opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            _RejectRedirects(),
+        )
+
+    def _open(self, path: str, *, body: bytes | None, max_bytes: int) -> tuple[int, bytes]:
+        request = urllib.request.Request(
+            self.base_url + path,
+            data=body,
+            headers={
+                "Accept": "application/json",
+                **({"Content-Type": "application/json"} if body is not None else {}),
+            },
+            method="POST" if body is not None else "GET",
+        )
+        try:
+            with self._opener.open(request, timeout=self.timeout_seconds) as response:
+                status = int(response.status)
+                payload = response.read(max_bytes + 1)
+        except urllib.error.HTTPError as error:
+            try:
+                status = int(error.code)
+                payload = error.read(max_bytes + 1)
+            finally:
+                error.close()
+        except urllib.error.URLError as error:
+            if isinstance(error.reason, (TimeoutError, socket.timeout)):
+                raise ModelTimeout("Ollama request timed out.") from None
+            raise ModelUnavailable("Ollama server is unavailable.") from None
+        except (TimeoutError, socket.timeout):
+            raise ModelTimeout("Ollama request timed out.") from None
+        except http.client.HTTPException:
+            raise ModelUnavailable("Ollama returned an invalid HTTP response.") from None
+        except OSError:
+            raise ModelUnavailable("Ollama server is unavailable.") from None
+        if len(payload) > max_bytes:
+            raise ModelInvalidResponse("Ollama response exceeded the size limit.")
+        if status in (301, 302, 303, 307, 308, 401, 403):
+            raise ModelPolicyDenied("Ollama endpoint was redirected or denied.")
+        if status == 404:
+            raise ModelUnavailable("Ollama endpoint is unavailable.")
+        if status == 408:
+            raise ModelTimeout("Ollama request timed out.")
+        if status == 429 or status >= 500:
+            raise ModelAdapterFailure("Ollama returned a temporary HTTP failure.", retryable=True)
+        if status != 200:
+            raise ModelAdapterFailure("Ollama rejected the request.")
+        return status, payload
+
+    def _installed_models(self) -> dict[str, str]:
+        _, raw = self._open("/api/tags", body=None, max_bytes=64 * 1024)
+        try:
+            payload = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ModelInvalidResponse("Ollama model inventory is invalid.") from None
+        if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
+            raise ModelInvalidResponse("Ollama model inventory is invalid.")
+        installed: dict[str, str] = {}
+        for item in payload["models"]:
+            if not isinstance(item, dict):
+                raise ModelInvalidResponse("Ollama model inventory is invalid.")
+            name, digest = item.get("name"), item.get("digest")
+            if (
+                isinstance(name, str)
+                and isinstance(digest, str)
+                and len(name) <= 128
+                and re.fullmatch(r"[a-fA-F0-9]{32,128}", digest)
+            ):
+                installed[name] = digest.lower()
+        return installed
+
+    def _resolve_profile(self, profile: str | None) -> tuple[str, str, str]:
+        selected = "general" if profile is None else profile
+        if selected not in OLLAMA_APPROVED_PROFILES:
+            raise ModelPolicyDenied("Requested Ollama model profile is not approved.")
+        model_id, digest_prefix = OLLAMA_APPROVED_PROFILES[selected]
+        installed = self._installed_models()
+        digest = installed.get(model_id)
+        if digest is None:
+            raise ModelUnavailable("The approved Ollama model is not installed.")
+        if not digest.startswith(digest_prefix):
+            raise ModelPolicyDenied("Installed Ollama model digest does not match the approved profile.")
+        return selected, model_id, digest
+
+    def health_check(self) -> ModelHealth:
+        try:
+            installed = self._installed_models()
+        except ModelTimeout:
+            return ModelHealth("not_ready", "Ollama health check timed out.")
+        except ModelUnavailable:
+            return ModelHealth("unavailable", "Ollama server is not reachable.")
+        except ModelRouterError:
+            return ModelHealth("error", "Ollama model inventory was rejected.")
+        ready = sum(
+            1
+            for model_id, prefix in OLLAMA_APPROVED_PROFILES.values()
+            if model_id in installed and installed[model_id].startswith(prefix)
+        )
+        if ready:
+            return ModelHealth("ready", f"{ready}/3 approved Ollama profiles are installed.")
+        return ModelHealth("not_ready", "No approved Qwen model profile is installed.")
+
+    async def generate(self, request: ModelRequest) -> ModelResult:
+        if not isinstance(request, ModelRequest):
+            raise ValueError("Ollama router requires a validated ModelRequest")
+        return await asyncio.to_thread(self._generate_with_slot, request)
+
+    def _generate_with_slot(self, request: ModelRequest) -> ModelResult:
+        if not self._request_slots.acquire(blocking=False):
+            raise ModelAdapterFailure("Ollama concurrency limit reached.", retryable=True)
+        try:
+            return self._generate_sync(request)
+        finally:
+            self._request_slots.release()
+
+    def _generate_sync(self, request: ModelRequest) -> ModelResult:
+        started = time.perf_counter()
+        profile, model_id, _ = self._resolve_profile(request.profile)
+        payload = {
+            "model": model_id,
+            "messages": [
+                {"role": message.role, "content": message.content}
+                for message in request.messages
+            ],
+            "stream": False,
+            "options": {"num_predict": request.max_output_tokens},
+        }
+        try:
+            encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        except (TypeError, UnicodeEncodeError):
+            raise ModelInvalidResponse("Ollama request could not be encoded safely.") from None
+        if len(encoded) > MAX_MODEL_REQUEST_BYTES:
+            raise ModelRequestTooLarge()
+        _, raw = self._open("/api/chat", body=encoded, max_bytes=MAX_RESPONSE_BYTES)
+        try:
+            response = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ModelInvalidResponse("Ollama returned invalid JSON.") from None
+        if not isinstance(response, dict):
+            raise ModelInvalidResponse("Ollama response must be an object.")
+        message = response.get("message")
+        if not isinstance(message, dict) or message.get("role") != "assistant":
+            raise ModelInvalidResponse("Ollama response has no assistant message.")
+        content = message.get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise ModelInvalidResponse("Ollama returned empty assistant content.")
+        if response.get("model") != model_id or response.get("done") is not True:
+            raise ModelInvalidResponse("Ollama response model or completion state is invalid.")
+        counts: dict[str, int | None] = {}
+        for field, key in (("input_tokens", "prompt_eval_count"), ("output_tokens", "eval_count")):
+            value = response.get(key)
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 0
+            ):
+                raise ModelInvalidResponse("Ollama token usage metadata is invalid.")
+            counts[field] = value
+        return ModelResult(
+            content=content,
+            profile=profile,
+            model_id=model_id,
+            input_tokens=counts["input_tokens"],
+            output_tokens=counts["output_tokens"],
+            latency_ms=max(0, int((time.perf_counter() - started) * 1000)),
+        )
