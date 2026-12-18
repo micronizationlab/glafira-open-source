@@ -101,10 +101,7 @@ jobs:
           python-version: "3.12.16"
       - name: Download only four exact selected source snapshots and extract license/build metadata
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
-          NO_PROXY: ""
+          GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES: "1"
         run: |
           python scripts/fetch_portfolio_source_catalog.py \
             --catalog experiments/portfolio-source-catalog/acquisition-selection.json \
