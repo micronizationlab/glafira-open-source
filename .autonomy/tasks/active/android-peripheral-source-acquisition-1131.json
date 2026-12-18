@@ -1,0 +1,129 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "android-peripheral-source-acquisition-1131",
+  "title": "Acquire Android BLE and USB-serial library source snapshots",
+  "module": "android-peripheral-source-discovery",
+  "goal": "Acquire bounded, pinned source archives and license metadata for two Android peripheral integration candidates without adding runtime dependencies.",
+  "inputs": [
+    "Issue #1131",
+    "nordicsemi/Android-BLE-Library",
+    "mik3y/usb-serial-for-android"
+  ],
+  "outputs": [
+    "Pinned source archives acquired and validated in an ephemeral runner; publication remains gated pending exact license and redistribution review.",
+    "Source inventory and license evidence"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/android-peripheral-source-acquisition-1131.json",
+    "experiments/android-peripheral-source-catalog/manifest.json",
+    "scripts/acquire_android_peripheral_sources.py",
+    "scripts/tests/test_acquire_android_peripheral_sources.py",
+    "docs/evidence/android-peripheral-source-acquisition-2026-12-18.md",
+    ".github/workflows/android-peripheral-source-cache.yml"
+  ],
+  "acceptance_criteria": [
+    "Resolve and record exact default branch and commit SHA for both repositories.",
+    "Download source archives with per-repository size caps, SHA-256 digests and timeouts.",
+    "Inventory root license/notice paths and GitHub SPDX metadata without inferring licenses.",
+    "Publish only the machine-readable inventory; keep source archive bytes ephemeral until exact license terms, notices and intended redistribution are reviewed and recorded.",
+    "Run unit tests for archive bounds, path safety, digest and license path inventory.",
+    "Do not execute source, Gradle scripts, binaries or install scripts.",
+    "No Android dependency, Gradle lockfile, capability, permission, manifest or runtime change.",
+    "Authenticated GitHub API requests send GITHUB_TOKEN only to the validated api.github.com HTTPS origin; cross-origin redirects are rejected.",
+    "Workflow dispatch requires the GLAFIRA_APPROVED_HTTPS_PROXY secret and fails closed when it is absent; pull-request CI runs local regression tests without outbound acquisition.",
+    "Archive path validation rejects POSIX and Windows traversal/drive paths independently of runner operating system.",
+    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed, and NO_PROXY/no_proxy bypasses are disabled."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-peripheral-source-acquisition-1131.json",
+    "experiments/android-peripheral-source-catalog/manifest.json",
+    "scripts/acquire_android_peripheral_sources.py",
+    "scripts/tests/test_acquire_android_peripheral_sources.py",
+    "docs/evidence/android-peripheral-source-acquisition-2026-12-18.md",
+    ".github/workflows/android-peripheral-source-cache.yml"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "gradle/**",
+    "**/*.gradle",
+    "**/*.gradle.kts",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Issue #1131"
+  ],
+  "spec_refs": [
+    "Issue #1131"
+  ],
+  "required_checks": [
+    "python scripts/tests/test_acquire_android_peripheral_sources.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "android-peripheral-source-acquisition-1131-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "The cross-stage 54-source portfolio contains general Android/Kotlin libraries; these two peripheral-specific repositories are additional, non-overlapping source candidates.",
+      "Reviewed the existing source-acquisition tooling: the script uses Python standard-library urllib and ZIP metadata inspection; urllib's proxy transport does not provide TLS-to-proxy support, so the approved proxy endpoint must be an HTTP CONNECT URL without embedded credentials or the task must use a separately reviewed transport."
+    ],
+    "platform_api_review": [
+      "No Android platform API or runtime integration is changed."
+    ],
+    "approved_dependency_review": [
+      "No Android dependency or Gradle lockfile is changed."
+    ],
+    "external_candidates": [
+      {
+        "name": "Nordic Android BLE Library",
+        "upstream": "https://github.com/nordicsemi/Android-BLE-Library",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "Root LICENSE file uses the three-clause BSD terms; exact commit and archive digest will be captured by the acquisition workflow.",
+        "fit": "fit",
+        "disposition": "deferred",
+        "license_provenance": "Exact commit da698f297c75784ca3932bc19777cde93ec7c975; root LICENSE reviewed as BSD-3-Clause. Pre-screened for source-only discovery; obligations summarized in docs/evidence/android-peripheral-source-acquisition-2026-12-18.md. Owner/legal approval remains pending before bundling.",
+        "maintenance_security": "Repository is active and not archived; cadence and advisories not yet audited.",
+        "platform_compatibility": "Android BLE peripheral integration candidate; minSdk and target compatibility not yet audited.",
+        "resource_impact": "Source archive only; no runtime impact.",
+        "architecture_data_boundary_fit": "No runtime link, no Mother Core or user-data access.",
+        "integration_effort": "Not estimated; source acquisition only.",
+        "migration_exit": "Exclude if license, maintenance, security or platform review fails."
+      },
+      {
+        "name": "USB Serial for Android",
+        "upstream": "https://github.com/mik3y/usb-serial-for-android",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "Root LICENSE.txt declares MIT; exact commit and archive digest will be captured by the acquisition workflow.",
+        "fit": "fit",
+        "disposition": "deferred",
+        "license_provenance": "Exact commit 18be5076eac9609e05fc6f8eb8364c4c97a34695; root LICENSE.txt reviewed as MIT. Pre-screened for source-only discovery; obligations summarized in docs/evidence/android-peripheral-source-acquisition-2026-12-18.md. Owner/legal approval remains pending before bundling.",
+        "maintenance_security": "Repository is active and not archived; cadence and advisories not yet audited.",
+        "platform_compatibility": "Android USB host/serial integration candidate; device and OS compatibility not yet audited.",
+        "resource_impact": "Source archive only; no runtime impact.",
+        "architecture_data_boundary_fit": "No runtime link, no Mother Core or user-data access.",
+        "integration_effort": "Not estimated; source acquisition only.",
+        "migration_exit": "Exclude if license, maintenance, security or platform review fails."
+      }
+    ],
+    "decision": "no_new_code",
+    "selected_component": "none — source-only acquisition; no runtime library selected.",
+    "integration_boundary": "Inventory and source acquisition only. Source archive bytes remain ephemeral pending license review; no Android app, permissions, USB/Bluetooth capability or Mother Core link.",
+    "rationale": "The two source snapshots have exact commit and digest provenance and their root license texts have been pre-screened. BLE/USB device support remains deferred until an explicit device feature is selected and owner/legal license acceptance is recorded.",
+    "reviewed_at": "2026-12-18T00:04:00Z"
+  }
+}
