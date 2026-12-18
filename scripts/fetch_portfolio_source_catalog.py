@@ -33,6 +33,12 @@ LICENSE_NAMES = {"LICENSE", "COPYING", "NOTICE", "COPYRIGHT", "PATENTS"}
 MAX_METADATA_FILE = 2 * 1024 * 1024
 MAX_METADATA_FILES_PER_REPO = 400
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
+SELECTED_REPOSITORIES = frozenset({
+    "tauri-apps/tauri",
+    "bytecodealliance/wasmtime",
+    "modelcontextprotocol/python-sdk",
+    "journeyapps/zxing-android-embedded",
+})
 
 
 class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
