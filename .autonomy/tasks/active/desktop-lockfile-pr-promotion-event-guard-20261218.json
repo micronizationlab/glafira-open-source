@@ -1,0 +1,113 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "desktop-lockfile-pr-promotion-event-guard-20261218",
+  "title": "Make Desktop lockfile PR promotion skip irrelevant completed PR Gate runs",
+  "module": "desktop-ci-supply-chain",
+  "goal": "Prevent the workflow_run lockfile promoter from failing on unrelated PR Gate runs, already-closed PRs, or PRs that did not produce a Desktop lockfile artifact. Preserve exact-head, digest, base-SHA and least-privilege write validation for applicable Desktop dependency runs.",
+  "inputs": [
+    ".github/workflows/desktop-lockfile-pr-promotion.yml",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "scripts/tests/test_desktop_lockfile_promotion_workflow.py",
+    "AGENTS.md Stage 1 CI policy",
+    "Observed completed workflow_run 50387749979 for merged PR #1290"
+  ],
+  "outputs": [
+    "Read-only validation marks closed PRs and runs without a Desktop lockfile artifact as not applicable rather than failing.",
+    "Artifact download and branch writer steps execute only when validation explicitly marks the run applicable.",
+    "Read-only GitHub API checks use the workflow GITHUB_TOKEN; the GLAFIRA_GITHUB_TOKEN secret is required only for an actual branch write.",
+    "Focused regression tests cover irrelevant, closed and applicable promotion runs."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-pr-promotion-event-guard-20261218.json",
+    ".github/workflows/desktop-lockfile-pr-promotion.yml",
+    "scripts/tests/test_desktop_lockfile_pr_promotion.py"
+  ],
+  "acceptance_criteria": [
+    "A successful PR Gate workflow_run for an already-closed PR exits as a successful no-op and never reaches artifact download or branch write.",
+    "An open PR Gate run without GLAFIRA-Desktop-Dependency-Lock-Baseline exits as a successful no-op.",
+    "An applicable open same-repository PR with exactly one valid artifact continues through existing exact head/base/merge SHA and artifact digest checks.",
+    "Artifact download and privileged writer steps are guarded by the validation skip output.",
+    "Read-only validation and artifact download use github.token with existing read permissions; the repository PAT is used only by the privileged write step.",
+    "No write is made to main; only the exact validated PR head branch may receive the two lockfiles.",
+    "Existing digest, exact-file-set, manifest parity, branch lease and live-PR revalidation protections remain intact.",
+    "The focused workflow regression test passes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-pr-promotion-event-guard-20261218.json",
+    ".github/workflows/desktop-lockfile-pr-promotion.yml",
+    "scripts/tests/test_desktop_lockfile_pr_promotion.py"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Existing Desktop lockfile artifact generation and branch promotion contract"
+  ],
+  "spec_refs": [
+    ".github/workflows/desktop-lockfile-pr-promotion.yml",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "AGENTS.md Stage 1 CI policy"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Contract Compatibility",
+    "python -m unittest scripts.tests.test_desktop_lockfile_pr_promotion -v"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "desktop-lockfile-pr-promotion-event-guard-20261218-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed the existing PR promotion workflow and its separate desktop baseline workflow. The latter is not a replacement for the workflow_run path; the current promoter is a separate exact-PR writer.",
+      "Reviewed existing regression tests for desktop lockfile promotion and lockfile PR triggers. They cover the maintenance-branch workflow but not the workflow_run PR promoter, so a focused separate test is required.",
+      "Inspected failed run 50387749979: it was triggered by a successful PR Gate run for PR #1290 after that PR had merged; the promoter failed because it unconditionally required the PR to remain open before checking applicability.",
+      "The current workflow also treats absence of the desktop lockfile artifact as a failure, despite being triggered by every successful PR Gate run."
+    ],
+    "platform_api_review": [
+      "GitHub Actions workflow_run event supplies the completed workflow metadata and associated PR; GitHub REST pull-request and artifact APIs can determine live PR state and artifact applicability.",
+      "The built-in github.token already has actions:read and pull-requests:read for validation and artifact download; the repository PAT is only needed for the final branch push."
+    ],
+    "approved_dependency_review": [
+      "No runtime or CI dependency changes are required."
+    ],
+    "external_candidates": [
+      {
+        "name": "GitHub Actions workflow_run event and GitHub REST API",
+        "upstream": "https://docs.github.com/en/actions/using-workflows/events-that-trigger-workflows#workflow_run",
+        "version": "GitHub Actions platform API",
+        "evidence": "The existing workflow already uses workflow_run, pull request REST lookups, artifact metadata and digest verification.",
+        "fit": "selected",
+        "disposition": "adapt",
+        "license_provenance": "GitHub-hosted platform API; no third-party code or package is added.",
+        "maintenance_security": "Platform-maintained API; retain exact event, PR, SHA, digest and write-boundary checks.",
+        "platform_compatibility": "Existing ubuntu-24.04 GitHub Actions runner and gh CLI.",
+        "resource_impact": "No material additional runtime or build cost.",
+        "architecture_data_boundary_fit": "Read-only validation precedes the existing narrowly scoped PR-branch writer; main remains non-writable.",
+        "integration_effort": "Add explicit not-applicable outcomes and gate downstream steps on a validation output.",
+        "migration_exit": "Revert the workflow and focused test if the PR promotion mechanism is retired."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing GitHub Actions workflow_run PR lockfile promotion workflow",
+    "integration_boundary": "Only the Desktop lockfile PR promotion workflow and its focused regression test; no application, lockfile or production authority changes.",
+    "rationale": "The failure is an applicability/guard defect in the existing workflow. Reuse its existing exact-head and digest validation rather than introduce another promotion mechanism.",
+    "reviewed_at": "2026-12-18T21:10:00Z"
+  }
+}
