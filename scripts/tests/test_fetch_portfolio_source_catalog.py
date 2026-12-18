@@ -54,37 +54,95 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
             self.assertTrue(item["ref"])
             self.assertRegex(item["commit_sha"], r"^[0-9a-f]{40}$")
 
-    def test_selected_ref_must_resolve_to_the_recorded_immutable_sha(self) -> None:
+    def test_selected_tag_must_resolve_to_the_recorded_immutable_sha(self) -> None:
         expected = "a" * 40
         candidate = {"ref": "v1.2.3", "commit_sha": expected}
         with patch.object(
             source_catalog,
             "request_json",
-            return_value={"sha": expected, "html_url": "https://github.com/example/repo/commit/" + expected},
+            side_effect=[
+                {"ref": "refs/tags/v1.2.3", "object": {"type": "commit", "sha": expected}},
+                {"sha": expected, "html_url": "https://github.com/example/repo/commit/" + expected},
+            ],
         ) as request:
             branch, ref, sha, commit = source_catalog.resolve_source_revision(
                 "example/repo", candidate, {"default_branch": "main"}, "token"
             )
         self.assertEqual((branch, ref, sha), ("main", "v1.2.3", expected))
         self.assertEqual(commit["sha"], expected)
-        request.assert_called_once_with(
-            "https://api.github.com/repos/example/repo/commits/v1.2.3", "token"
+        self.assertEqual(
+            [call.args[0] for call in request.call_args_list],
+            [
+                "https://api.github.com/repos/example/repo/git/ref/tags/v1.2.3",
+                "https://api.github.com/repos/example/repo/commits/" + expected,
+            ],
         )
 
-    def test_selected_ref_mismatch_fails_closed(self) -> None:
-        candidate = {"ref": "v1.2.3", "commit_sha": "a" * 40}
-        with patch.object(source_catalog, "request_json", return_value={"sha": "b" * 40}):
-            with self.assertRaisesRegex(RuntimeError, "immutable SHA mismatch"):
+    def test_annotated_tag_is_dereferenced_to_the_exact_commit(self) -> None:
+        tag_object_sha = "b" * 40
+        expected = "a" * 40
+        with patch.object(
+            source_catalog,
+            "request_json",
+            side_effect=[
+                {"ref": "refs/tags/v1.2.3", "object": {"type": "tag", "sha": tag_object_sha}},
+                {"object": {"type": "commit", "sha": expected}},
+                {"sha": expected},
+            ],
+        ):
+            _branch, _ref, sha, _commit = source_catalog.resolve_source_revision(
+                "example/repo",
+                {"ref": "v1.2.3", "commit_sha": expected},
+                {"default_branch": "main"},
+                "token",
+            )
+        self.assertEqual(sha, expected)
+
+    def test_branch_ref_and_tag_sha_mismatch_fail_closed(self) -> None:
+        candidate = {"ref": "main", "commit_sha": "a" * 40}
+        with patch.object(source_catalog, "request_json", side_effect=RuntimeError("Not Found")):
+            with self.assertRaisesRegex(RuntimeError, "Not Found"):
                 source_catalog.resolve_source_revision(
                     "example/repo", candidate, {"default_branch": "main"}, "token"
                 )
+        with patch.object(
+            source_catalog,
+            "request_json",
+            return_value={"ref": "refs/tags/v1.2.3", "object": {"type": "commit", "sha": "b" * 40}},
+        ):
+            with self.assertRaisesRegex(RuntimeError, "immutable SHA mismatch"):
+                source_catalog.resolve_source_revision(
+                    "example/repo",
+                    {"ref": "v1.2.3", "commit_sha": "a" * 40},
+                    {"default_branch": "main"},
+                    "token",
+                )
 
     def test_unpinned_source_candidate_is_rejected(self) -> None:
-        with self.assertRaisesRegex(RuntimeError, "exact upstream ref"):
+        with self.assertRaisesRegex(RuntimeError, "exact tag name"):
             source_catalog.resolve_source_revision(
                 "example/repo", {"repository": "example/repo"},
                 {"default_branch": "main"}, "token"
             )
+
+    def test_selection_catalog_rejects_any_repository_outside_fixed_allowlist(self) -> None:
+        manifest = json.loads(
+            Path("experiments/portfolio-source-catalog/acquisition-selection.json").read_text(encoding="utf-8")
+        )
+        candidates = list(manifest["sources"])
+        candidates.append({
+            "repository": "example/extra",
+            "ref": "v1.0.0",
+            "commit_sha": "a" * 40,
+        })
+        manifest["sources"] = candidates
+        with self.assertRaisesRegex(ValueError, "four-repository allowlist"):
+            validate_selection_catalog(manifest)
+
+    def test_selection_catalog_rejects_research_inventory(self) -> None:
+        with self.assertRaisesRegex(ValueError, "research catalogue"):
+            validate_selection_catalog({"sources": []})
+
 
     def test_authenticated_api_redirect_rejects_cross_origin(self) -> None:
         handler = source_catalog.SameOriginRedirectHandler()
