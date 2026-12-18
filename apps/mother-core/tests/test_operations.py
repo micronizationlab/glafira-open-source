@@ -46,7 +46,7 @@ class OperationJournalTests(unittest.TestCase):
         return self.journal.record(**values)
 
     def test_schema_v19_preserves_bridge_feed_generation(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 23)
+        self.assertEqual(SCHEMA_VERSION, 24)
         with self.database.connection() as connection:
             tables = {
                 row["name"]
