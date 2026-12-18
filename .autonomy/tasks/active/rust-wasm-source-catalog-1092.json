@@ -13,7 +13,7 @@
   "outputs": [
     "Pinned source snapshots for seven Rust/Wasm ecosystem repositories.",
     "Inventory of exact commit SHAs, archive SHA-256 digests/sizes, SPDX metadata, license/notice files and build manifests.",
-    "Separate source archive and small inventory artifacts for later sandbox/license/platform audit.",
+    "Machine-readable inventory artifact; source archives remain ephemeral until exact license and redistribution review is recorded.",
     "Self-contained bounded GitHub source acquisition script and unit tests; no dependency on another unmerged PR."
   ],
   "required_output_paths": [
@@ -29,10 +29,15 @@
   "acceptance_criteria": [
     "Acquire exact default-branch commit snapshots for all seven listed repositories and record immutable commit SHAs and SHA-256 archive digests.",
     "Record GitHub SPDX metadata and extracted license/notice/build manifests; unknown or non-standard licenses remain unknown and require manual review.",
-    "Publish a compressed source archive artifact and a separate small inventory JSON artifact.",
+    "Publish only the inventory JSON; keep source archives ephemeral until exact license terms and intended redistribution are reviewed and recorded.",
     "No package is installed, compiled, executed or added to any GLAFIRA runtime dependency.",
     "No Mother Core, Core Lite, Bridge, identity/session/permission, database or user data connection is introduced.",
-    "The catalog compares candidates only for later audit; it does not select a runtime or authorize production plugin execution."
+    "The catalog compares candidates only for later audit; it does not select a runtime or authorize production plugin execution.",
+    "Manual acquisition requires GLAFIRA_APPROVED_HTTPS_PROXY and fails closed without it; pull-request CI runs local tests only.",
+    "Authenticated GitHub API requests attach GITHUB_TOKEN only to api.github.com and reject cross-origin redirects.",
+    "Canonical owner/repository identities are deduplicated before concurrent acquisition; duplicate case variants fail closed.",
+    "License status distinguishes SPDX metadata from a present but unreviewed license file; NOASSERTION is never treated as an identified license.",
+    "Archive metadata scanning enforces member-count, decompressed-byte and metadata-file quotas and validates the complete gzip stream."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/rust-wasm-source-catalog-1092.json",
@@ -102,7 +107,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
@@ -117,7 +122,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
@@ -132,7 +137,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
@@ -147,7 +152,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
@@ -162,7 +167,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
@@ -177,7 +182,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
@@ -192,7 +197,7 @@
         "license_provenance": "GitHub SPDX metadata and extracted license/notice files will be captured; unknown or non-standard licenses remain unknown.",
         "maintenance_security": "Maintenance cadence, archived status and security advisories will be captured for later manual review.",
         "platform_compatibility": "Rust/Wasm ecosystem source candidate; Windows, Linux, macOS, Android and server compatibility must be verified separately.",
-        "resource_impact": "Source archive only; no runtime memory, CPU, network or storage impact.",
+        "resource_impact": "Temporary CI runner network, CPU and disk use for bounded archive download and metadata extraction; no GLAFIRA runtime resource impact.",
         "architecture_data_boundary_fit": "No runtime link; later audit must confirm sandbox, capability and Mother Core boundary compatibility before any integration.",
         "integration_effort": "Not estimated; this task only acquires source and metadata.",
         "migration_exit": "Reject or delete if license, maintenance, security, sandbox maturity, platform, resource or architecture review fails."
@@ -200,7 +205,7 @@
     ],
     "decision": "no_new_code",
     "selected_component": "none — source-only inventory; no runtime component selected",
-    "integration_boundary": "CI-only source acquisition artifacts. No runtime package, host, capability or Mother Core integration.",
+    "integration_boundary": "experiments/rust-wasm-source-catalog only; source archives are downloaded and inspected in an ephemeral CI runner, while only inventory metadata is published pending exact license review.",
     "rationale": "All seven candidates are public GitHub repositories. A local standard-library fetcher avoids a dependency on another open PR while preserving exact commit/archive/license provenance.",
     "reviewed_at": "2026-12-17T23:04:00Z",
     "reviewed_before_implementation": true
