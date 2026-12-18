@@ -66,3 +66,10 @@ Component roles and non-duplication:
 - wasmCloud: distributed actor/platform stack; its large workspace is not a Stage 1 runtime dependency and remains deferred (no Kubernetes/microservices expansion).
 
 This is a source/dependency/license screen, not runtime integration approval. Any selected runtime must be isolated behind the Owner → Device → Session → Permission → Operation chain, with bounded fuel/memory, no ambient filesystem/network authority, explicit capability grants, audit-before-success and kill/revocation semantics.
+
+
+## Nested metadata and trusted post-merge acquisition
+
+The acquisition script extracts up to 200 LICENSE/NOTICE files and 400 build/lock manifests/readmes per repository (individual metadata file limit 1 MiB; archive scan limit 10,000 members and 256 MiB uncompressed). Root and first-level manifests are prioritized before deep vendored notices. The inventory records candidate counts and explicit license/manifest/overall truncation flags. The workflow publishes inventory plus a metadata-only bundle; full source archives remain ephemeral pending exact license/NOTICE and redistribution review.
+
+PR events run local regression tests only. A merged same-repository PR targeting main triggers the acquisition job via `pull_request_target: closed`; the job explicitly checks out `refs/heads/main`, requires `merged == true`, `base.ref == main` and same-repository head, and never checks out or executes PR-head code with the approved proxy secret.
