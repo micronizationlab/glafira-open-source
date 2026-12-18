@@ -1,0 +1,176 @@
+name: Desktop PR lockfile promotion
+
+on:
+  workflow_run:
+    workflows: ["PR Gate"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: desktop-lockfile-promotion-${{ github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Validate triggering PR and exact workflow run
+        id: validate
+        env:
+          GH_TOKEN: ${{ secrets.GLAFIRA_GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          PR_PAYLOAD: ${{ toJson(github.event.workflow_run.pull_requests) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "GLAFIRA_GITHUB_TOKEN repository secret is required to trigger exact-head checks after lockfile promotion."; exit 1; }
+          test "$RUN_HEAD_REPO" = "$GH_REPO"
+          test "$(jq 'length' <<<"$PR_PAYLOAD")" = "1"
+          pr_number="$(jq -r '.[0].number' <<<"$PR_PAYLOAD")"
+          pr_head_sha="$(jq -r '.[0].head.sha' <<<"$PR_PAYLOAD")"
+          pr_head_ref="$(jq -r '.[0].head.ref' <<<"$PR_PAYLOAD")"
+          pr_head_repo="$(jq -r '.[0].head.repo.full_name // ""' <<<"$PR_PAYLOAD")"
+          pr_base_ref="$(jq -r '.[0].base.ref' <<<"$PR_PAYLOAD")"
+          pr_base_sha="$(jq -r '.[0].base.sha' <<<"$PR_PAYLOAD")"
+          [[ "$pr_number" =~ ^[0-9]+$ ]]
+          [[ "$pr_head_sha" =~ ^[0-9a-f]{40}$ ]]
+          test "$pr_head_sha" = "$RUN_HEAD_SHA"
+          test "$pr_head_ref" = "$RUN_HEAD_BRANCH"
+          test "$pr_head_repo" = "$GH_REPO"
+          test "$pr_base_ref" = "main"
+          [[ "$pr_base_sha" =~ ^[0-9a-f]{40}$ ]]
+          git check-ref-format "refs/heads/$pr_head_ref"
+          gh api "repos/$GH_REPO/pulls/$pr_number" > "$RUNNER_TEMP/pr.json"
+          test "$(jq -r '.state' "$RUNNER_TEMP/pr.json")" = "open"
+          test "$(jq -r '.head.sha' "$RUNNER_TEMP/pr.json")" = "$RUN_HEAD_SHA"
+          test "$(jq -r '.head.ref' "$RUNNER_TEMP/pr.json")" = "$RUN_HEAD_BRANCH"
+          test "$(jq -r '.head.repo.full_name // ""' "$RUNNER_TEMP/pr.json")" = "$GH_REPO"
+          test "$(jq -r '.base.ref' "$RUNNER_TEMP/pr.json")" = "main"
+          test "$(jq -r '.base.sha' "$RUNNER_TEMP/pr.json")" = "$pr_base_sha"
+          live_base_sha="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')"
+          test "$live_base_sha" = "$pr_base_sha"
+          merge_sha="$(gh api "repos/$GH_REPO/git/ref/pull/$pr_number/merge" --jq '.object.sha')"
+          [[ "$merge_sha" =~ ^[0-9a-f]{40}$ ]]
+          merge_json="$(gh api "repos/$GH_REPO/git/commits/$merge_sha")"
+          test "$(jq -r '.parents[0].sha' <<<"$merge_json")" = "$pr_base_sha"
+          test "$(jq -r '.parents[1].sha' <<<"$merge_json")" = "$RUN_HEAD_SHA"
+          run_json="$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")"
+          test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+          test "$(jq -r '.head_sha' <<<"$run_json")" = "$RUN_HEAD_SHA"
+          test "$(jq -r '.head_repository.full_name // ""' <<<"$run_json")" = "$GH_REPO"
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" > "$RUNNER_TEMP/artifacts.json"
+          artifact_count="$(jq '[.artifacts[] | select(.name == "GLAFIRA-Desktop-Dependency-Lock-Baseline" and .expired == false)] | length' "$RUNNER_TEMP/artifacts.json")"
+          test "$artifact_count" = "1"
+          artifact_id="$(jq -r '.artifacts[] | select(.name == "GLAFIRA-Desktop-Dependency-Lock-Baseline" and .expired == false) | .id' "$RUNNER_TEMP/artifacts.json")"
+          artifact_digest="$(jq -r '.artifacts[] | select(.id == ('"$artifact_id"') and .expired == false) | .digest' "$RUNNER_TEMP/artifacts.json")"
+          [[ "$artifact_id" =~ ^[0-9]+$ ]]
+          [[ "$artifact_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          {
+            echo "pr_number=$pr_number"
+            echo "head_sha=$RUN_HEAD_SHA"
+            echo "head_ref=$RUN_HEAD_BRANCH"
+            echo "base_sha=$pr_base_sha"
+            echo "merge_sha=$merge_sha"
+            echo "artifact_id=$artifact_id"
+            echo "artifact_digest=$artifact_digest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download and verify exact lockfile artifact
+        env:
+          GH_TOKEN: ${{ secrets.GLAFIRA_GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          ARTIFACT_ID: ${{ steps.validate.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ steps.validate.outputs.artifact_digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/desktop-lockfiles.zip"
+          gh api --method GET -H "Accept: application/vnd.github+json" "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
+          printf '%s  %s\n' "${ARTIFACT_DIGEST#sha256:}" "$archive" | sha256sum --check --status
+          mkdir -p "$RUNNER_TEMP/lockfiles"
+          unzip -q "$archive" -d "$RUNNER_TEMP/lockfiles"
+          expected="$(printf '%s\n' package-lock.json src-tauri/Cargo.lock | LC_ALL=C sort)"
+          actual="$(find "$RUNNER_TEMP/lockfiles" -type f -printf '%P\n' | LC_ALL=C sort)"
+          test "$actual" = "$expected"
+          test -s "$RUNNER_TEMP/lockfiles/package-lock.json"
+          test -s "$RUNNER_TEMP/lockfiles/src-tauri/Cargo.lock"
+          sed -i 's/\r$//' "$RUNNER_TEMP/lockfiles/package-lock.json"
+          python -m json.tool "$RUNNER_TEMP/lockfiles/package-lock.json" >/dev/null
+
+      - name: Commit only lockfiles to the exact PR head (no checkout or PR code execution)
+        env:
+          GH_TOKEN: ${{ secrets.GLAFIRA_GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.validate.outputs.pr_number }}
+          HEAD_SHA: ${{ steps.validate.outputs.head_sha }}
+          HEAD_REF: ${{ steps.validate.outputs.head_ref }}
+          BASE_SHA: ${{ steps.validate.outputs.base_sha }}
+          MERGE_SHA: ${{ steps.validate.outputs.merge_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/pulls/$PR_NUMBER" > "$RUNNER_TEMP/live-pr.json"
+          test "$(jq -r '.state' "$RUNNER_TEMP/live-pr.json")" = "open"
+          test "$(jq -r '.head.sha' "$RUNNER_TEMP/live-pr.json")" = "$HEAD_SHA"
+          test "$(jq -r '.head.ref' "$RUNNER_TEMP/live-pr.json")" = "$HEAD_REF"
+          test "$(jq -r '.head.repo.full_name // ""' "$RUNNER_TEMP/live-pr.json")" = "$GH_REPO"
+          test "$(jq -r '.base.ref' "$RUNNER_TEMP/live-pr.json")" = "main"
+          git init "$RUNNER_TEMP/git-writer"
+          cd "$RUNNER_TEMP/git-writer"
+          git remote add origin "https://github.com/$GH_REPO.git"
+          git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA" "$MERGE_SHA"
+          git cat-file -e "$HEAD_SHA^{commit}"
+          git cat-file -e "$MERGE_SHA^{commit}"
+          for manifest in apps/mother-desktop/package.json apps/mother-desktop/src-tauri/Cargo.toml; do
+            if ! cmp -s <(git show "$MERGE_SHA:$manifest") <(git show "$HEAD_SHA:$manifest"); then
+              echo "Refusing lockfiles resolved from a different manifest tree: $manifest"
+              exit 1
+            fi
+          done
+          git read-tree "$HEAD_SHA"
+          npm_blob="$(git hash-object -w "$RUNNER_TEMP/lockfiles/package-lock.json")"
+          cargo_blob="$(git hash-object -w "$RUNNER_TEMP/lockfiles/src-tauri/Cargo.lock")"
+          for entry in "apps/mother-desktop/package-lock.json:$npm_blob" "apps/mother-desktop/src-tauri/Cargo.lock:$cargo_blob"; do
+            path="${entry%%:*}"
+            artifact_blob="${entry#*:}"
+            if git cat-file -e "$HEAD_SHA:$path" 2>/dev/null; then
+              if ! git cat-file -e "$BASE_SHA:$path" 2>/dev/null; then
+                echo "Refusing to replace a PR-created lockfile not present in base: $path"
+                exit 1
+              fi
+              head_blob="$(git rev-parse "$HEAD_SHA:$path")"
+              base_blob="$(git rev-parse "$BASE_SHA:$path")"
+              if [[ "$head_blob" != "$base_blob" && "$head_blob" != "$artifact_blob" ]]; then
+                echo "Refusing to overwrite a lockfile changed independently on the PR branch: $path"
+                exit 1
+              fi
+            fi
+          done
+          git update-index --add --cacheinfo "100644,$npm_blob,apps/mother-desktop/package-lock.json"
+          git update-index --add --cacheinfo "100644,$cargo_blob,apps/mother-desktop/src-tauri/Cargo.lock"
+          tree="$(git write-tree)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          commit_message="$(printf '%s\n\nSigned-off-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>' "chore(desktop): promote exact PR lockfiles")"
+          commit="$(printf '%s\n' "$commit_message" | git commit-tree "$tree" -p "$HEAD_SHA")"
+          gh api "repos/$GH_REPO/pulls/$PR_NUMBER" > "$RUNNER_TEMP/final-pr.json"
+          test "$(jq -r '.state' "$RUNNER_TEMP/final-pr.json")" = "open"
+          test "$(jq -r '.head.sha' "$RUNNER_TEMP/final-pr.json")" = "$HEAD_SHA"
+          test "$(jq -r '.base.ref' "$RUNNER_TEMP/final-pr.json")" = "main"
+          test "$(jq -r '.base.sha' "$RUNNER_TEMP/final-pr.json")" = "$BASE_SHA"
+          live_base_sha="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')"
+          test "$live_base_sha" = "$BASE_SHA"
+          branch_sha="$(gh api "repos/$GH_REPO/git/ref/heads/$HEAD_REF" --jq '.object.sha')"
+          test "$branch_sha" = "$HEAD_SHA"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push --force-with-lease="refs/heads/$HEAD_REF:$HEAD_SHA" origin "$commit:refs/heads/$HEAD_REF"

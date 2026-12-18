@@ -16,6 +16,7 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
             "tauri-plugin-store": "=2.5.1",
             "tauri-plugin-updater": "=2.14.1",
             "tauri-plugin-window-state": "=2.5.1",
+            "tauri-plugin-notification": "=2.8.1",
         }
         def pinned_version(value):
             return value["version"] if isinstance(value, dict) else value
@@ -48,11 +49,12 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(catalog["dependencies"], expected)
 
-    def test_all_three_selected_plugins_are_registered_in_desktop_builder(self):
+    def test_all_four_selected_plugins_are_registered_in_desktop_builder(self):
         source = Path("apps/mother-desktop/src-tauri/src/main.rs").read_text(encoding="utf-8")
         self.assertIn("tauri_plugin_store::Builder::default().build()", source)
         self.assertIn("tauri_plugin_window_state::Builder::default()", source)
         self.assertIn("tauri_plugin_updater::Builder::new().build()", source)
+        self.assertIn("tauri_plugin_notification::init()", source)
 
     def test_workflow_acquires_only_on_trusted_main_and_keeps_pr_secret_free(self):
         workflow = Path(".github/workflows/tauri-plugin-source-cache.yml").read_text(encoding="utf-8")

@@ -39,12 +39,13 @@ class TauriCommunityCatalogueResearchOnlyTests(unittest.TestCase):
         }
         self.assertEqual(
             plugin_names,
-            {"tauri-plugin-updater", "tauri-plugin-store", "tauri-plugin-window-state"},
+            {"tauri-plugin-updater", "tauri-plugin-store", "tauri-plugin-window-state", "tauri-plugin-notification"},
         )
         source = Path("apps/mother-desktop/src-tauri/src/main.rs").read_text(encoding="utf-8")
         self.assertIn("tauri_plugin_updater::Builder", source)
         self.assertIn("tauri_plugin_store::Builder", source)
         self.assertIn("tauri_plugin_window_state::Builder", source)
+        self.assertIn("tauri_plugin_notification::init()", source)
 
 
 if __name__ == "__main__":
