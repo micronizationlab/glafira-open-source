@@ -12,21 +12,21 @@ from glafira_plugin_host.worker import WorkerError, invoke_worker
 
 def test_worker_runs_out_of_process_with_bounded_protocol(tmp_path):
     worker = tmp_path / "worker.py"
-    worker.write_text("import json,sys\\nrequest=json.loads(sys.stdin.readline())\\nprint(json.dumps({'result': {'echo': request['tool']}}))\\n")
+    worker.write_text("import json,sys\nrequest=json.loads(sys.stdin.readline())\nprint(json.dumps({'result': {'echo': request['tool']}}))\n")
     result = invoke_worker(worker, tmp_path, "ping", {})
     assert result == {"echo": "ping"}
 
 
 def test_worker_timeout_is_enforced(tmp_path):
     worker = tmp_path / "slow.py"
-    worker.write_text("import time\\ntime.sleep(10)\\n")
+    worker.write_text("import time\ntime.sleep(10)\n")
     with pytest.raises(WorkerError):
         invoke_worker(worker, tmp_path, "slow", {})
 
 
 def test_worker_output_limit_is_enforced(tmp_path):
     worker = tmp_path / "large.py"
-    worker.write_text("print('x' * 70000)\\n")
+    worker.write_text("print('x' * 70000)\n")
     with pytest.raises(WorkerError):
         invoke_worker(worker, tmp_path, "large", {})
 
@@ -40,9 +40,9 @@ def test_timeout_kills_worker_descendants(tmp_path, monkeypatch):
     )
     worker = tmp_path / "spawner.py"
     worker.write_text(
-        "import subprocess,sys,time\\n"
-        f"subprocess.Popen([sys.executable, '-c', {child_code!r}])\\n"
-        "time.sleep(30)\\n"
+        "import subprocess,sys,time\n"
+        f"subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
+        "time.sleep(30)\n"
     )
     monkeypatch.setattr(worker_module, "WORKER_TIMEOUT_SECONDS", 0.2)
 
