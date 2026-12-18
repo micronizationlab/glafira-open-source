@@ -10,12 +10,10 @@
     "PR #1142 accepted lost-old-key Option A policy"
   ],
   "outputs": [
-    "Updated critical-grant evidence marked Owner-accepted",
-    "Updated prior task contract marked completed by Owner merge"
+    "Owner-accepted Device grant classification evidence 1128"
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/glf-041-device-critical-grant-owner-acceptance-015.json",
-    ".autonomy/tasks/active/glf-041-device-critical-grant-map-1128.json",
     "docs/evidence/glf-041-device-critical-grant-map-1128.md"
   ],
   "acceptance_criteria": [
@@ -30,7 +28,6 @@
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/glf-041-device-critical-grant-owner-acceptance-015.json",
-    ".autonomy/tasks/active/glf-041-device-critical-grant-map-1128.json",
     "docs/evidence/glf-041-device-critical-grant-map-1128.md"
   ],
   "forbidden_paths": [
