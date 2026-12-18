@@ -34,7 +34,10 @@ class TaskWorkerRuntimeTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         for runtime in self.runtimes:
-            runtime.shutdown(1.0)
+            self.assertTrue(
+                runtime.shutdown(5.0),
+                "worker and lease-guard threads must drain before SQLite fixture cleanup",
+            )
         self.directory.cleanup()
 
     def _create_task(self, task_type: str = "test.local") -> str:
@@ -103,6 +106,23 @@ class TaskWorkerRuntimeTests(unittest.TestCase):
         self.assertTrue(self._wait(lambda: self.repository.get(supported_id).status is TaskStatus.COMPLETED))
         self.assertEqual(self.repository.get(unsupported_id).status, TaskStatus.PENDING)
         self.assertEqual(runtime.diagnostics()["registered_task_types"], ["test.supported"])
+
+    def test_shutdown_drains_lease_guard_threads_after_handler_completion(self) -> None:
+        task_id = self._create_task()
+        completed = threading.Event()
+
+        def handler(_context):
+            completed.set()
+
+        runtime = self._runtime({
+            "test.local": TaskHandlerSpec("test.local", handler)
+        })
+        runtime.start()
+        self.assertTrue(completed.wait(3.0))
+        self.assertTrue(self._wait(lambda: self.repository.get(task_id).status is TaskStatus.COMPLETED))
+
+        self.assertTrue(runtime.shutdown(5.0))
+        self.assertEqual(runtime._guard_threads, set())
 
     def test_duplicate_delivery_does_not_execute_same_task_twice(self) -> None:
         task_id = self._create_task()
