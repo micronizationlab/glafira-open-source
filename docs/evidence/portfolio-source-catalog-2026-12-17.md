@@ -105,3 +105,8 @@ Seven repositories hit the initial 160-file metadata cap in artifact 17183877689
 ## Network boundary correction
 
 The source downloader now requires `GLAFIRA_APPROVED_HTTPS_PROXY` whenever the trusted acquisition workflow runs. It accepts only the owner-approved `http://` CONNECT proxy form without embedded credentials, rejects TLS-to-proxy URLs unsupported by the standard-library transport, clears `NO_PROXY/no_proxy` bypasses, and uses the proxy for both GitHub API metadata and archive requests. The workflow passes only a read-only GitHub API token plus the approved proxy secret. Task external-egress classification is `approved_proxy_only`; no direct-network fallback is allowed in the acquisition workflow.
+
+
+## Trusted acquisition boundary
+
+A PR run exposed that the source-acquisition job was being scheduled on `pull_request`, where the approved proxy secret is intentionally unavailable. The workflow is corrected: PR events execute only local regression tests; the source-acquisition job has an explicit `github.event_name != 'pull_request'` guard and runs only on trusted pushes to main or manual dispatch. A regression test enforces this boundary. No proxy requirement is weakened and no source archive is downloaded from an untrusted PR event.
