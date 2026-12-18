@@ -1,0 +1,84 @@
+name: Tauri community plugin source-cache acquisition
+
+on:
+  pull_request:
+    paths:
+      - "experiments/tauri-community-plugin-catalog/**"
+      - "scripts/fetch_tauri_community_plugin_sources.py"
+      - "scripts/tests/test_fetch_tauri_community_plugin_sources.py"
+      - ".github/workflows/tauri-community-plugin-source-catalog.yml"
+  push:
+    branches: [main]
+    paths:
+      - "experiments/tauri-community-plugin-catalog/**"
+      - "scripts/fetch_tauri_community_plugin_sources.py"
+      - "scripts/tests/test_fetch_tauri_community_plugin_sources.py"
+      - ".github/workflows/tauri-community-plugin-source-catalog.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tauri-community-plugin-source-cache-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: source-acquisition-unit-tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.16"
+      - name: Run bounded parser, provenance and archive safety tests
+        run: |
+          python -m unittest discover -s scripts/tests -p 'test_fetch_tauri_community_plugin_sources.py' -v
+
+  acquire:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    name: acquire-all-55-tauri-plugin-entries
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.16"
+      - name: Acquire deduplicated public repository snapshots through the owner-approved proxy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          NO_PROXY: ""
+          no_proxy: ""
+        run: |
+          python scripts/fetch_tauri_community_plugin_sources.py \
+            --catalog experiments/tauri-community-plugin-catalog/catalog.json \
+            --output "$GITHUB_WORKSPACE/tauri-community-plugin-cache" \
+            --workers 4
+      - name: Verify acquisition output directory
+        if: always()
+        run: |
+          test -s tauri-community-plugin-cache/inventory.json
+          test -d tauri-community-plugin-cache/metadata
+          find tauri-community-plugin-cache/metadata -type f -print -quit | grep -q .
+
+      # Source archives remain ephemeral until exact license terms and intended
+      # redistribution have been reviewed and recorded for each pinned revision.
+      - name: Publish inventory and metadata-only bundle for license and dependency review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLAFIRA-Tauri-Community-Plugin-Inventory
+          path: |
+            ${{ github.workspace }}/tauri-community-plugin-cache/inventory.json
+            ${{ github.workspace }}/tauri-community-plugin-cache/metadata/
+          if-no-files-found: warn
+          retention-days: 90
