@@ -6,6 +6,8 @@
 
 > The legacy local Windows Core Lite + SQLite Stage 1 passages retained below are historical design material. They are superseded wherever they describe Core Lite as product authority, PostgreSQL as a later migration, or Server Desktop as a production Core host. Do not use those passages to guide current implementation or dependency selection. Core Lite remains a development/test harness; no production Mother Core/PostgreSQL implementation is claimed complete by this proposal.
 
+> **Legacy-content boundary:** every architecture section below this notice is retained as historical proposal material. Any Windows Core Lite + SQLite Stage 1 authority, PostgreSQL Stage 2 migration, or local Core hosting statement is superseded by ADR-0010/0011. Use the current Product Topology and Implementation Register for implementation and dependency decisions.
+
 ## Logical layers
 1. **Clients:** Android, Windows Desktop Hub, Windows Agent and iOS.
 2. **Access and integration:** authenticated APIs, event transport, MCP/tool adapters and external connectors.
