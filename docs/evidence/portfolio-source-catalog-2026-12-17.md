@@ -99,4 +99,4 @@ Nested license findings:
 
 The nested package-manifest scan also found 166 MIT, 154 Apache-2.0, 30 ISC, 107 n8n Sustainable Use License references, and several package-specific `SEE LICENSE` declarations. A root SPDX value is not enough to approve a monorepo.
 
-Seven repositories hit the initial 400-file metadata cap: JetBrains/koog, androidx/androidx, k2-fsa/sherpa-onnx, n8n-io/n8n, rabbitmq/rabbitmq-server, TanStack/table and ktorio/ktor. The dependency counts above are therefore incomplete for those repositories. The extraction cap is being increased and candidate counts will be recorded before declaring metadata coverage complete.
+Seven repositories hit the initial 160-file metadata cap in artifact 17183877689: JetBrains/koog, androidx/androidx, k2-fsa/sherpa-onnx, n8n-io/n8n, rabbitmq/rabbitmq-server, TanStack/table and ktorio/ktor. The dependency counts above are therefore incomplete for those repositories. The next acquisition raises the cap to 400 and records the eligible candidate count per repository; coverage remains unverified until the new artifact is inspected.
