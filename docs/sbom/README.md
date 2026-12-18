@@ -54,3 +54,14 @@ See [the dependency vulnerability report](../security/DEPENDENCY_VULNERABILITY_R
 An SBOM inventories package identity and dependency information available in its source lockfiles. It does not certify license compatibility, security, provenance of every upstream artifact, or production readiness. The third-party dependency and NOTICE audit remains in progress; see [LICENSE_POLICY.md](../../LICENSE_POLICY.md).
 
 Refresh is automated by [sbom-generate.yml](../../.github/workflows/sbom-generate.yml). The workflow pushes a generated branch; the current GitHub Actions token is not permitted to create pull requests, so an authorized actor must open the PR manually. It does not commit SBOM changes directly to `main`.
+
+
+## Current lockfile refresh trigger — 2026-12-18
+
+The Desktop lockfiles are now committed on `main` at `apps/mother-desktop/package-lock.json` and `apps/mother-desktop/src-tauri/Cargo.lock`. The earlier artifact-only fallback above describes the pre-promotion baseline and is no longer the current input path.
+
+The checked-in SBOMs were generated on 2026-12-15 and are stale relative to the current Desktop Rust lockfile. A direct comparison found 448 Cargo package records in the lockfile versus 444 Cargo components in the SBOM; in particular, the lockfile pins `zip 9.4.1` while the SBOM reports `zip 4.6.1`, and the Tauri/plugin package versions also differ.
+
+This README update intentionally triggers the existing `sbom-generate.yml` workflow after it is merged to `main`. The workflow uses the committed Python, Android, Desktop Node and Desktop Rust lockfiles, pinned cdxgen 13.7.0, and disables dependency installation/resolution. It generates a separate branch for a follow-on SBOM PR; it does not write generated inventories directly to `main`.
+
+Do not treat this refresh as vulnerability remediation. After the regenerated four-file SBOM PR is merged, run a fresh OSV scan against the updated lockfile-derived inventories and record its exact commit and artifact evidence.
