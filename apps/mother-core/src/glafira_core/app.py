@@ -29,7 +29,7 @@ from .bridge_certificates import BridgeCertificateStore
 from .bridge_tls_saga import BridgeTlsSaga
 from .database import Database
 from .operations import OperationJournal
-from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
+from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter, OllamaRouter
 from .model_api import create_model_router
 from .tasks_api import create_task_router
 from .tasks import TaskRepository
@@ -452,6 +452,11 @@ def create_app(
     # path that enables llama.cpp. No cloud or implicit runtime fallback exists.
     if model_router is not None:
         app.state.model_router = model_router
+    elif active_settings.ollama_url is not None:
+        app.state.model_router = OllamaRouter(
+            active_settings.ollama_url,
+            timeout_seconds=active_settings.ollama_timeout_seconds,
+        )
     elif active_settings.llama_cpp_url is not None:
         app.state.model_router = LlamaCppRouter(
             active_settings.llama_cpp_url,
