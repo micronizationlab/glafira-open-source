@@ -960,11 +960,11 @@ This section supersedes prior pending-status statements only where explicitly up
 
 PR #1174 reconciles the accepted classification in the repository evidence. The Owner has explicitly reconfirmed the same mapping on 2026-12-18.
 
-### 36.2 Step-up route coverage — INVENTORY UPDATED, POLICY NOT ACCEPTED
+### 36.2 Step-up route coverage — INVENTORY UPDATED, MODEL ROUTE DECIDED
 
-Merged PR #1175 reconciles route coverage across all seven current Mother Core API modules. It adds `owner.model.generate` (`POST /owner/v1/model/generate`) to the action register as **UNCLASSIFIED / OWNER_DISPOSITION_REQUIRED** because the route currently has Owner-session authentication but no action-bound fresh proof.
+Merged PR #1175 reconciles route coverage across all seven current Mother Core API modules. The Owner subsequently decided that `owner.model.generate` (`POST /owner/v1/model/generate`) remains under existing Owner-session authentication only and is **OUT OF STEP-UP SCOPE**. No R0–R3 tier or action-bound fresh proof is assigned to this route. Existing session validity, expiry and revocation checks, bounded request handling and Model Router controls remain in force.
 
-Risk model C remains accepted. Per-action tiers, factors, freshness, TTL, target binding, replay/consumption and failure semantics remain unaccepted. No generic Step-up runtime is authorized.
+Risk model C remains accepted. Per-action tiers, factors, freshness, TTL, target binding, replay/consumption and failure semantics for the remaining actions remain unaccepted. No generic Step-up runtime is authorized.
 
 ### 36.3 Dependency security — PLAN RECORDED, VULNERABILITIES NOT REMEDIATED
 

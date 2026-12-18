@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-step-up-decision-reconciliation-023",
+  "title": "Reconcile Step-up residual evidence with Owner's model.generate decision",
+  "module": "glafira-041-evidence",
+  "goal": "Remove superseded statements that owner.model.generate remains unclassified and make the controlling GLAFIRA 041 residual records consistently reflect the Owner's session-only decision.",
+  "inputs": [
+    "Merged PR #1175 route coverage inventory",
+    "Merged PR #1184 Owner decision recording",
+    "Owner decision on 2026-12-18: owner.model.generate remains under Owner-session authentication only and is excluded from mandatory Step-up",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md"
+  ],
+  "outputs": [
+    "Consistent residual assessment and reconciliation documents with no contradictory pending Owner disposition for owner.model.generate"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-decision-reconciliation-023.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md"
+  ],
+  "acceptance_criteria": [
+    "Update residual assessment §36.2 so owner.model.generate is Owner-decided OUT OF STEP-UP SCOPE and uses existing Owner-session authentication only.",
+    "Update residual reconciliation references that still describe owner.model.generate as unclassified or pending Owner disposition.",
+    "Preserve the Owner decision that no R0-R3 tier or action-bound Step-up factor is assigned to owner.model.generate.",
+    "Preserve valid-session, expiry and revocation checks and existing bounded request/Model Router controls.",
+    "Do not infer acceptance of any other Step-up action tier/factor/TTL or authorize generic Step-up runtime.",
+    "Documentation and task-contract files only; no runtime, API, schema, dependency, database or workflow changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-step-up-decision-reconciliation-023.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "*.lock",
+    "secrets/**",
+    ".env*",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #1175 merged",
+    "PR #1184 merged",
+    "Owner decision recorded"
+  ],
+  "spec_refs": [
+    "PR #1175",
+    "PR #1184",
+    "docs/evidence/glf-041-step-up-action-register-draft-012.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-step-up-decision-reconciliation-023-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Existing residual docs contain historical statements in §36.2 and reconciliation-014 that predate the Owner's session-only decision.",
+      "The Step-up action register already records the Owner decision; the residual documents need alignment only."
+    ],
+    "platform_api_review": [
+      "No platform API or runtime behavior changes."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [
+      {
+        "name": "Third-party Step-up provider",
+        "upstream": "not applicable — no external provider proposed",
+        "version": "not applicable",
+        "evidence": "The task only reconciles repository evidence to an existing Owner decision; it does not add or evaluate an external Step-up provider.",
+        "fit": "unfit",
+        "disposition": "rejected",
+        "license_provenance": "No third-party component is selected or introduced.",
+        "maintenance_security": "No new runtime component or security dependency is introduced.",
+        "platform_compatibility": "Not applicable because no provider integration is proposed.",
+        "resource_impact": "No runtime or build footprint change.",
+        "architecture_data_boundary_fit": "No external data boundary is added.",
+        "integration_effort": "No integration work; edit existing evidence only.",
+        "migration_exit": "No migration or component exit path is needed."
+      }
+    ],
+    "decision": "no_new_code",
+    "selected_component": "Existing GLAFIRA 041 residual evidence documents",
+    "integration_boundary": "Two evidence documents and one task contract only.",
+    "rationale": "The controlling Step-up decision is already recorded in PR #1184; this PR removes only contradictory pending-decision wording.",
+    "reviewed_at": "2026-12-18T05:26:00Z"
+  }
+}
