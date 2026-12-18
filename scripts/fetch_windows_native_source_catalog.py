@@ -132,9 +132,12 @@ def metadata_kind(path: PurePosixPath) -> str | None:
 
 
 def verify_gzip_integrity(path: Path) -> None:
+    total = 0
     with gzip.open(path, "rb") as stream:
-        while stream.read(1024 * 1024):
-            pass
+        while chunk := stream.read(1024 * 1024):
+            total += len(chunk)
+            if total > MAX_UNCOMPRESSED_BYTES:
+                raise ValueError("gzip stream exceeds decompressed-byte limit")
 
 
 def metadata_member_priority(member: tarfile.TarInfo) -> tuple[int, int, str]:
