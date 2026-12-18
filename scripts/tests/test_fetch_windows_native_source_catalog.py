@@ -52,6 +52,9 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         self.assertIn("if: github.event_name != 'pull_request_target'", workflow)
         self.assertIn("source-api-index.json", workflow)
         self.assertIn("source-api-index.md", workflow)
+        self.assertIn('inventory["sources"]', workflow)
+        self.assertIn("metadata_file_count", workflow)
+        self.assertNotIn("find \"$RUNNER_TEMP/windows-native-source-catalog/metadata\"", workflow)
         artifact_step = workflow.split("- name: Publish inventory, metadata and API index only", 1)[1]
         artifact_step = artifact_step.split("retention-days:", 1)[0]
         self.assertNotIn("windows-native-source-catalog/sources/", artifact_step)
