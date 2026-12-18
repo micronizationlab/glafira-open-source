@@ -10,6 +10,7 @@ from scripts.fetch_androidx_source_jars import (
     pom_licenses,
     safe_zip_path,
     validate_coordinate,
+    validate_proxy_url,
 )
 
 
@@ -37,6 +38,12 @@ class AndroidXSourceJarTests(unittest.TestCase):
         pom = b"""<project xmlns="http://maven.apache.org/POM/4.0.0"><licenses><license><name>Apache License, Version 2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license></licenses></project>"""
         result = pom_licenses(pom)
         self.assertEqual(result[0]["name"], "Apache License, Version 2.0")
+
+    def test_proxy_validation_rejects_tls_scheme_and_credentials(self):
+        self.assertEqual(validate_proxy_url("http://proxy.internal:3128"), "http://proxy.internal:3128")
+        for invalid in ("https://proxy.internal:3128", "http://user:pass@proxy.internal:3128"):
+            with self.subTest(proxy=invalid), self.assertRaises(ValueError):
+                validate_proxy_url(invalid)
 
     def test_proxy_requirement_fails_closed(self):
         with patch.dict("os.environ", {"GLAFIRA_REQUIRE_APPROVED_PROXY": "1"}, clear=True):
