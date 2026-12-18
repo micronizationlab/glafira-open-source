@@ -7,8 +7,8 @@
   "inputs": [
     "Issue #1129",
     "docs/evidence/glf-041-residual-oq-od-assessment.md",
-    "docs/architecture/ANDROID_BACKEND_BOUNDARY.md",
-    "docs/evidence/glf-041-core-lite-isolation-assessment.md"
+    "docs/evidence/glf-041-core-lite-isolation-assessment.md",
+    "docs/architecture/ANDROID_BACKEND_BOUNDARY.md (historical/conflicting context only; not normative)"
   ],
   "outputs": [
     "Production authority and persistence Owner decision packet"
@@ -18,10 +18,14 @@
     "docs/evidence/glf-041-production-authority-persistence-decision-1129.md"
   ],
   "acceptance_criteria": [
-    "Preserve server-authoritative Mother Core and authenticated Android/Server Desktop client boundary.",
-    "State Core Lite remains dev/test and non-authoritative.",
-    "Compare production persistence and authority/topology options neutrally without selecting SQLite, PostgreSQL or another engine.",
-    "Identify exact unresolved lease/epoch/fencing, stale-writer, backup/restore, migration and rollback evidence.",
+    "Preserve the accepted Stage 1 server-authoritative Mother Core boundary and authenticated Android/Server Desktop client boundary.",
+    "State Core Lite remains dev/test and non-authoritative; identify conflicting historical boundary documents as non-normative.",
+    "Record ADR-0010 PostgreSQL as the current architectural baseline while keeping any departure and production implementation decision subject to explicit Owner review; do not silently treat SQLite as an equal baseline.",
+    "Compare persistence and writer-topology options without selecting a new engine or deployment topology.",
+    "Keep fencing mechanism, epoch representation/monotonicity and stale-writer rejection details open until Owner selection; require proof that stale writers cannot commit after handoff, restart or partition.",
+    "Include fail-closed audit durability: no protected state mutation, success receipt or success response if its required audit record cannot durably commit.",
+    "Include commit authority transaction model (single transaction boundary versus cross-resource saga) in the Owner checklist and authorization gate.",
+    "Identify backup/restore, migration and rollback evidence required for the selected engine and topology.",
     "No code, schema, adapter, migration, deployment or runtime change.",
     "Keep GLAFIRA 041 INCOMPLETE and 047/042 paused."
   ],
@@ -52,8 +56,9 @@
   ],
   "spec_refs": [
     "Issue #1129",
-    "docs/architecture/ANDROID_BACKEND_BOUNDARY.md",
-    "GLAFIRA 041 residual assessment"
+    "docs/architecture/adr/0010-stage1-authority-model.md",
+    "docs/evidence/glf-041-core-lite-isolation-assessment.md",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md"
   ],
   "required_checks": [
     "python scripts/validate_active_tasks.py",
