@@ -100,9 +100,9 @@
         "license_provenance": "License provenance is not approved by source acquisition; capture SPDX metadata and root license/notice files, then manually verify.",
         "maintenance_security": "Maintenance cadence, security advisories and publisher trust have not yet been audited.",
         "platform_compatibility": "Platform compatibility is not yet audited; acquisition does not imply support for any GLAFIRA target.",
-        "resource_impact": "Source archive only; no runtime, memory, CPU, network or storage impact.",
+        "resource_impact": "The MCP client and standalone host run as separate local processes; the host consumes CPU and memory and exchanges bounded request/response data over stdio. No network listener or Mother Core connection is introduced.",
         "architecture_data_boundary_fit": "No runtime link or access to Mother Core, identity, sessions, permissions, Bridge or user data.",
-        "integration_effort": "Not estimated; this task only acquires source and metadata.",
+        "integration_effort": "Moderate: an ephemeral signed fixture, host process lifecycle, MCP stdio client initialization/tool discovery/invocation, and bounded worker behavior are covered by the new end-to-end test.",
         "migration_exit": "Reject or delete the candidate if later license, security, platform, maintenance or architecture review fails."
       }
     ],
