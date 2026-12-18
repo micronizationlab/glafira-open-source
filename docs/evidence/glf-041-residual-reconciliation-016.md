@@ -1,7 +1,7 @@
 # GLAFIRA 041 — current residual reconciliation 016
 
-**Snapshot:** 2026-12-18  
-**Status:** GLAFIRA 041 INCOMPLETE  
+**Snapshot:** 2026-12-18
+**Status:** GLAFIRA 041 INCOMPLETE
 **Purpose:** Reconcile merged Core Lite / Windows Desktop implementation evidence against the older residual assessment. This is an evidence-only delta; historical sections remain intact.
 
 ## 1. Newly merged implementation evidence
