@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "plugin-host-posix-worker-process-tree-20261218",
+  "title": "Terminate POSIX plugin worker descendants on timeout and output overflow",
+  "module": "python-plugin-host-process-lifecycle",
+  "goal": "Ensure a timed-out or output-overflowing POSIX plugin invocation cannot leave descendant processes running after the direct worker exits. Start each POSIX worker in a dedicated session and terminate its process group on timeout, output overflow, input failure, or cleanup. Keep the Windows limitation explicit: this change does not implement a Windows Job Object launcher and must not be described as a complete sandbox.",
+  "inputs": [
+    "apps/plugin-host/src/glafira_plugin_host/worker.py",
+    "apps/plugin-host/tests/test_worker.py",
+    "apps/plugin-host/README.md"
+  ],
+  "outputs": [
+    "POSIX worker process-group cleanup on failure paths",
+    "Regression test proving a descendant cannot write a delayed marker after worker timeout",
+    "Documentation distinguishing POSIX process-group cleanup from the still-missing Windows Job Object"
+  ],
+  "required_output_paths": [
+    "apps/plugin-host/src/glafira_plugin_host/worker.py",
+    "apps/plugin-host/tests/test_worker.py",
+    "apps/plugin-host/README.md",
+    ".autonomy/tasks/active/plugin-host-posix-worker-process-tree-20261218.json"
+  ],
+  "acceptance_criteria": [
+    "On POSIX, each worker starts in a new session and cleanup sends SIGKILL to the worker process group.",
+    "Timeout and output-overflow cleanup terminate descendants even if the direct worker process has already exited.",
+    "A POSIX regression test spawns a delayed descendant and proves it cannot create its marker after the worker times out.",
+    "Existing request framing, timeout behavior, output limits and response validation remain unchanged.",
+    "Windows behavior remains accurately documented as direct-child termination only; no Windows sandbox or Job Object support is claimed.",
+    "The plugin host README continues to state that subprocess separation is not an OS security sandbox."
+  ],
+  "allowed_paths": [
+    "apps/plugin-host/src/glafira_plugin_host/worker.py",
+    "apps/plugin-host/tests/test_worker.py",
+    "apps/plugin-host/README.md",
+    ".autonomy/tasks/active/plugin-host-posix-worker-process-tree-20261218.json"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/android/**",
+    "apps/server/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "No runtime dependency changes; Python standard-library process/session APIs only."
+  ],
+  "spec_refs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "apps/plugin-host/README.md"
+  ],
+  "required_checks": [
+    "python -m pytest apps/plugin-host/tests/test_worker.py -q",
+    "PR Gate",
+    "DCO Check",
+    "Soft CI"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "plugin-host-posix-worker-process-tree-20261218-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the existing worker lifecycle and tests; the worker previously killed only its direct subprocess on timeout or output overflow.",
+      "The plugin-host README already states that subprocess separation is not a sandbox and that Windows Job Object support is not implemented."
+    ],
+    "platform_api_review": [
+      "POSIX start_new_session creates a dedicated process group whose members can be terminated with os.killpg.",
+      "Windows subprocess.Popen does not expose the primary thread handle needed for race-free suspended launch and Job Object assignment; this task deliberately does not attempt an unsafe post-spawn assignment."
+    ],
+    "approved_dependency_review": [
+      "Uses only Python standard-library os, signal and subprocess APIs; no new package or native dependency."
+    ],
+    "external_candidates": [],
+    "decision": "custom",
+    "selected_component": "Python standard-library POSIX session and process-group lifecycle handling.",
+    "integration_boundary": "Isolated Python plugin host worker subprocess lifecycle only; no Mother Core, Desktop, Android, Bridge, identity or permission integration.",
+    "rationale": "A POSIX process group is a small, dependency-free way to stop descendants together with the worker on timeout and overflow. Windows requires a separate race-free launcher/Job Object implementation and remains explicitly unsupported for descendant cleanup.",
+    "reviewed_at": "2026-12-18T14:35:00Z"
+  }
+}
