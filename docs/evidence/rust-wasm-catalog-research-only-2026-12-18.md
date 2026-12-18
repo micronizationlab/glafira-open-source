@@ -1,6 +1,6 @@
 # Rust/Wasm ecosystem catalogue — research only
 
-**Date:** 2026-12-18  
+**Date:** 2026-12-18
 **Disposition:** no acquisition from the broad seven-repository catalogue.
 
 The current broad inventory lists:
