@@ -1,102 +1,33 @@
-name: Tauri community plugin source-cache acquisition
+name: Tauri community plugin research catalogue validation
 
 on:
   pull_request:
-    paths:
-      - "experiments/tauri-community-plugin-catalog/**"
-      - "scripts/fetch_tauri_community_plugin_sources.py"
-      - "scripts/tests/test_fetch_tauri_community_plugin_sources.py"
-      - ".github/workflows/tauri-community-plugin-source-catalog.yml"
-  pull_request_target:
-    types: [closed]
-    paths:
-      - "experiments/tauri-community-plugin-catalog/**"
-      - "scripts/fetch_tauri_community_plugin_sources.py"
-      - "scripts/tests/test_fetch_tauri_community_plugin_sources.py"
-      - ".github/workflows/tauri-community-plugin-source-catalog.yml"
-  push:
     branches: [main]
     paths:
       - "experiments/tauri-community-plugin-catalog/**"
       - "scripts/fetch_tauri_community_plugin_sources.py"
       - "scripts/tests/test_fetch_tauri_community_plugin_sources.py"
+      - "scripts/tests/test_tauri_community_catalog_research_only.py"
       - ".github/workflows/tauri-community-plugin-source-catalog.yml"
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: tauri-community-plugin-source-cache-${{ github.event.pull_request.number || github.ref }}
+  group: tauri-community-plugin-research-validation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   tests:
-    if: github.event_name != 'pull_request_target'
-    name: source-acquisition-unit-tests
-    runs-on: ubuntu-24.04
+    if: github.event_name == 'pull_request'
+    name: research-catalogue-validation-only
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
-      - name: Run bounded parser, provenance and archive safety tests
-        run: |
-          python -m unittest discover -s scripts/tests -p 'test_fetch_tauri_community_plugin_sources.py' -v
-
-  acquire:
-    if: >-
-      always() &&
-      (
-        (needs.tests.result == 'success' &&
-          (github.event_name == 'workflow_dispatch' || github.event_name == 'push'))
-        ||
-        (github.event_name == 'pull_request_target' &&
-          github.event.pull_request.merged == true &&
-          github.event.pull_request.base.ref == 'main' &&
-          github.event.pull_request.head.repo.full_name == github.repository)
-      )
-    name: acquire-all-55-tauri-plugin-entries
-    needs: tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: refs/heads/main
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: "3.12.16"
-      - name: Acquire deduplicated public repository snapshots through the owner-approved proxy
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
-          NO_PROXY: ""
-          no_proxy: ""
-        run: |
-          python scripts/fetch_tauri_community_plugin_sources.py \
-            --catalog experiments/tauri-community-plugin-catalog/catalog.json \
-            --output "$GITHUB_WORKSPACE/tauri-community-plugin-cache" \
-            --workers 4
-      - name: Verify acquisition output directory
-        if: always()
-        run: |
-          test -s tauri-community-plugin-cache/inventory.json
-          test -d tauri-community-plugin-cache/metadata
-          find tauri-community-plugin-cache/metadata -type f -print -quit | grep -q .
-
-      # Source archives remain ephemeral until exact license terms and intended
-      # redistribution have been reviewed and recorded for each pinned revision.
-      - name: Publish inventory and metadata-only bundle for license and dependency review
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: GLAFIRA-Tauri-Community-Plugin-Inventory
-          path: |
-            ${{ github.workspace }}/tauri-community-plugin-cache/inventory.json
-            ${{ github.workspace }}/tauri-community-plugin-cache/metadata/
-          if-no-files-found: warn
-          retention-days: 90
+      - name: Run bounded parser and archive-safety tests (no downloads)
+        run: python -m unittest scripts.tests.test_fetch_tauri_community_plugin_sources -v
+      - name: Verify community candidates remain research-only
+        run: python -m unittest scripts.tests.test_tauri_community_catalog_research_only -v
