@@ -56,10 +56,37 @@ CAPABILITY_SYMBOLS = {
     "file-pickers": ("FileOpenPicker", "FileSavePicker", "IFileOpenDialog", "IFileSaveDialog", "GetOpenFileNameW", "IStorageFile"),
     "webview2": ("ICoreWebView2", "CoreWebView2", "WebView2Loader.dll"),
     "service-management": ("CreateServiceW", "StartServiceW", "OpenSCManagerW", "RegisterServiceCtrlHandlerExW"),
-    "device-ble-usb": ("BluetoothLEAdvertisementWatcher", "BluetoothLEDevice", "SerialDevice", "DeviceInformation", "Windows.Devices.Bluetooth", "Windows.Devices.SerialCommunication"),
+    "device-ble-usb": (
+        "BluetoothLEAdvertisementWatcher", "BluetoothLEDevice", "GattDeviceService",
+        "GattCharacteristic", "SerialDevice", "DeviceInformation",
+        "Windows.Devices.Bluetooth", "Windows.Devices.SerialCommunication",
+        "Windows.Devices.Usb", "UsbDevice", "WinUsb_Initialize", "WinUsb_ReadPipe",
+        "WinUsb_WritePipe", "WinUsb_QueryPipe", "SetupDiGetClassDevsW",
+        "SetupDiEnumDeviceInterfaces", "SetupDiGetDeviceInterfaceDetailW",
+        "HidD_GetAttributes", "HidD_GetFeature", "HidD_SetFeature",
+    ),
     "tls-certificates": ("AcquireCredentialsHandle", "CertGetCertificateChain", "CertVerifyCertificateChainPolicy", "SCHANNEL_CRED", "WinHttpOpen", "InternetOpenW"),
-    "com-winrt": ("RoInitialize", "CoInitializeEx", "Windows::Foundation", "winrt::"),
+    "com-winrt": ("RoInitialize", "CoInitializeEx", "Windows::Foundation"),
 }
+
+
+CAPABILITY_PATTERNS = {
+    capability: tuple(
+        (symbol, re.compile(rf"(?<![A-Za-z0-9_]){re.escape(symbol)}(?![A-Za-z0-9_])", re.IGNORECASE))
+        for symbol in symbols
+    )
+    for capability, symbols in CAPABILITY_SYMBOLS.items()
+}
+
+
+def decode_source_text(payload: bytes) -> str | None:
+    """Decode text source files without silently dropping UTF-16 Windows source."""
+    for encoding in ("utf-8-sig", "utf-16", "utf-16-le", "utf-16-be", "cp1252"):
+        try:
+            return payload.decode(encoding, errors="strict")
+        except UnicodeDecodeError:
+            continue
+    return None
 
 
 
@@ -199,6 +226,7 @@ def extract_metadata(
     source_files_scanned = 0
     source_scan_bytes = 0
     source_scan_oversize_count = 0
+    source_scan_undecodable_count = 0
     source_scan_truncated = False
     capability_hits: dict[str, dict[str, Any]] = {}
 
@@ -254,23 +282,28 @@ def extract_metadata(
             if len(payload) > MAX_SOURCE_FILE_BYTES or len(payload) != member.size:
                 raise ValueError("source member exceeds its declared bounded size")
             source_scan_bytes += len(payload)
+            source_text = decode_source_text(payload)
+            if source_text is None:
+                source_scan_undecodable_count += 1
+                source_scan_truncated = True
+                continue
             source_files_scanned += 1
-            text_lower = payload.decode("utf-8", errors="ignore").lower()
-            for capability, symbols in CAPABILITY_SYMBOLS.items():
-                hits = [symbol for symbol in symbols if symbol.lower() in text_lower]
+            for capability, patterns in CAPABILITY_PATTERNS.items():
+                hits = [symbol for symbol, pattern in patterns if pattern.search(source_text)]
                 if not hits:
                     continue
                 record = capability_hits.setdefault(
-                    capability, {"symbols": set(), "paths": [], "path_count": 0}
+                    capability,
+                    {"symbols": set(), "paths": [], "path_count": 0, "paths_truncated": False},
                 )
                 record["symbols"].update(hits)
                 record["path_count"] += 1
                 path_value = relative.as_posix()
-                if (
-                    path_value not in record["paths"]
-                    and len(record["paths"]) < MAX_SOURCE_PATHS_PER_CAPABILITY
-                ):
-                    record["paths"].append(path_value)
+                if path_value not in record["paths"]:
+                    if len(record["paths"]) < MAX_SOURCE_PATHS_PER_CAPABILITY:
+                        record["paths"].append(path_value)
+                    else:
+                        record["paths_truncated"] = True
 
     selected: dict[int, tuple[str, PurePosixPath, int]] = {}
     license_count = 0
