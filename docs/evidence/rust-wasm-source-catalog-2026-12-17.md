@@ -64,5 +64,5 @@ Component roles and non-duplication:
 - Wasmer: alternative WebAssembly runtime to Wasmtime; do not install both by default.
 - Extism: alternative plugin framework/host ABI; compare against the GLAFIRA permission and identity boundary before adoption.
 - wasmCloud: distributed actor/platform stack; its large workspace is not a Stage 1 runtime dependency and remains deferred (no Kubernetes/microservices expansion).
-  
+
 This is a source/dependency/license screen, not runtime integration approval. Any selected runtime must be isolated behind the Owner → Device → Session → Permission → Operation chain, with bounded fuel/memory, no ambient filesystem/network authority, explicit capability grants, audit-before-success and kill/revocation semantics.
