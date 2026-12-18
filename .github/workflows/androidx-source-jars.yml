@@ -83,10 +83,11 @@ jobs:
           test -d "$RUNNER_TEMP/androidx-source-jars/poms"
           find "$RUNNER_TEMP/androidx-source-jars/poms" -type f -print -quit | grep -q .
           test -d "$RUNNER_TEMP/androidx-source-jars/metadata"
-          python - <<'PY'
+          ROOT="$RUNNER_TEMP/androidx-source-jars" python - <<'PY'
           import json
+          import os
           from pathlib import Path
-          root = Path("$RUNNER_TEMP/androidx-source-jars")
+          root = Path(os.environ["ROOT"])
           inventory = json.loads((root / "inventory.json").read_text(encoding="utf-8"))
           expected = sum(int(item.get("metadata_file_count", 0)) for item in inventory["artifacts"])
           actual = sum(1 for path in (root / "metadata").rglob("*") if path.is_file())
