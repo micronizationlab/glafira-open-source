@@ -19,7 +19,8 @@ import fetch_portfolio_source_catalog as source_catalog
 class PortfolioSourceCatalogTests(unittest.TestCase):
     def test_source_acquisition_is_never_run_from_pull_request_event(self) -> None:
         workflow = Path('.github/workflows/portfolio-source-catalog.yml').read_text(encoding='utf-8')
-        self.assertRegex(workflow, r"(?m)^  acquire:\n    if: github\\.event_name != 'pull_request'$")
+        acquisition_job = workflow.split('  acquire:', 1)[1].splitlines()
+        self.assertIn("if: github.event_name != 'pull_request'", acquisition_job[1])
 
     def test_authenticated_api_redirect_rejects_cross_origin(self) -> None:
         handler = source_catalog.SameOriginRedirectHandler()
