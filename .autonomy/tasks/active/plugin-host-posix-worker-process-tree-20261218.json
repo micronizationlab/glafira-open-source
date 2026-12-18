@@ -3,36 +3,47 @@
   "task_id": "plugin-host-posix-worker-process-tree-20261218",
   "title": "Terminate POSIX plugin worker descendants on timeout and output overflow",
   "module": "python-plugin-host-process-lifecycle",
-  "goal": "Ensure a POSIX plugin invocation cannot leave descendant processes running after timeout, output overflow, input failure, or normal direct-worker exit. Start each worker in a dedicated session and terminate its process group on all completion and failure paths. Keep the Windows limitation explicit: this change does not implement a Windows Job Object launcher and must not be described as a complete sandbox.",
+  "goal": "Ensure POSIX plugin worker descendants are terminated after timeout, output overflow, input failure, normal worker exit and host SIGTERM. Preserve the direct-child-only Windows limitation and do not claim a complete OS sandbox.",
   "inputs": [
     "apps/plugin-host/src/glafira_plugin_host/worker.py",
     "apps/plugin-host/tests/test_worker.py",
-    "apps/plugin-host/README.md"
+    "apps/plugin-host/README.md",
+    "apps/plugin-host/src/glafira_plugin_host/server.py",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md",
+    "OSS_COMPONENT_CATALOG.md",
+    "COMPONENT_SELECTION.md",
+    "docs/dependencies/dependency-ledger.csv"
   ],
   "outputs": [
     "POSIX worker process-group cleanup on all completion and failure paths",
     "Regression tests proving descendants cannot write delayed markers after timeout or normal worker exit",
-    "Documentation distinguishing POSIX process-group cleanup from the still-missing Windows Job Object"
+    "Documentation distinguishing POSIX process-group cleanup from the still-missing Windows Job Object",
+    "Host SIGTERM shutdown handler terminates all active worker process groups before host exit."
   ],
   "required_output_paths": [
+    ".autonomy/tasks/active/plugin-host-posix-worker-process-tree-20261218.json",
     "apps/plugin-host/src/glafira_plugin_host/worker.py",
+    "apps/plugin-host/src/glafira_plugin_host/server.py",
     "apps/plugin-host/tests/test_worker.py",
-    "apps/plugin-host/README.md",
-    ".autonomy/tasks/active/plugin-host-posix-worker-process-tree-20261218.json"
+    "apps/plugin-host/README.md"
   ],
   "acceptance_criteria": [
-    "On POSIX, each worker starts in a new session and cleanup sends SIGKILL to the worker process group.",
+    "On POSIX, each worker starts in a new session and cleanup sends SIGKILL to the worker process group before reaping the worker PID.",
+    "POSIX worker exit is observed with waitid(WNOWAIT), so process-group cleanup happens while the process-group ID remains reserved.",
     "Timeout, output-overflow, input-failure and normal-exit cleanup terminate descendants even if the direct worker process has already exited.",
-    "POSIX regression tests cover both a timed-out worker and a normally exiting worker that leaves a delayed descendant; neither descendant may create its marker.",
+    "The isolated host installs a SIGTERM handler that kills every active worker process group before host shutdown.",
+    "POSIX regression tests cover timed-out workers, normally exiting workers with delayed descendants, and host SIGTERM during a worker call.",
     "Existing request framing, timeout behavior, output limits and response validation remain unchanged.",
-    "Windows behavior remains accurately documented as direct-child termination only; no Windows sandbox or Job Object support is claimed.",
+    "Windows behavior remains accurately documented as direct-child termination only; no Windows Job Object or full OS sandbox support is claimed.",
     "The plugin host README continues to state that subprocess separation is not an OS security sandbox."
   ],
   "allowed_paths": [
+    ".autonomy/tasks/active/plugin-host-posix-worker-process-tree-20261218.json",
     "apps/plugin-host/src/glafira_plugin_host/worker.py",
+    "apps/plugin-host/src/glafira_plugin_host/server.py",
     "apps/plugin-host/tests/test_worker.py",
-    "apps/plugin-host/README.md",
-    ".autonomy/tasks/active/plugin-host-posix-worker-process-tree-20261218.json"
+    "apps/plugin-host/README.md"
   ],
   "forbidden_paths": [
     "apps/mother-core/**",
@@ -72,14 +83,20 @@
     "reviewed_before_implementation": true,
     "repository_review": [
       "Inspected the existing worker lifecycle and tests; the worker previously killed only its direct subprocess on timeout or output overflow.",
-      "The plugin-host README already states that subprocess separation is not a sandbox and that Windows Job Object support is not implemented."
+      "The plugin-host README already states that subprocess separation is not a sandbox and that Windows Job Object support is not implemented.",
+      "Searched the Stage 1 Component Register in docs/dependencies/GLUE_PACK_MVP.md and the cross-stage reusable-block map; neither identifies an already-integrated process-tree supervisor suitable for this isolated Python host.",
+      "Reviewed OSS_COMPONENT_CATALOG.md and COMPONENT_SELECTION.md; no selected third-party process sandbox library is approved for this worker lifecycle.",
+      "Reviewed dependency-ledger.csv and the Plugin Host/Core Lite manifests and lock evidence; no process-management dependency is needed because POSIX process groups and waitid are available in the Python standard library."
     ],
     "platform_api_review": [
       "POSIX start_new_session creates a dedicated process group whose members can be terminated with os.killpg.",
-      "Windows subprocess.Popen does not expose the primary thread handle needed for race-free suspended launch and Job Object assignment; this task deliberately does not attempt an unsafe post-spawn assignment."
+      "Windows subprocess.Popen does not expose the primary thread handle needed for race-free suspended launch and Job Object assignment; this task deliberately does not attempt an unsafe post-spawn assignment.",
+      "POSIX waitid(P_PID, ..., WEXITED|WNOHANG|WNOWAIT) observes child exit without reaping the PID; the worker process group is terminated before Popen.wait() reaps it.",
+      "The host registers active Popen instances and installs a SIGTERM handler to terminate registered worker groups before shutdown. A shutdown-request flag ensures workers registered during shutdown are immediately terminated."
     ],
     "approved_dependency_review": [
-      "Uses only Python standard-library os, signal and subprocess APIs; no new package or native dependency."
+      "Uses only Python standard-library os, signal and subprocess APIs; no new package or native dependency.",
+      "No approved third-party process supervisor or sandbox package is needed or selected; standard-library process/session primitives are reused. The deferred Windows Job Object candidate remains a separate platform implementation."
     ],
     "external_candidates": [
       {
