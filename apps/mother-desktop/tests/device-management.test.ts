@@ -5,6 +5,8 @@ import {
   MAX_DEVICE_PAGES,
   fetchAllDevices,
   deviceIdDisplay,
+  buildDeviceGrantChangeRequest,
+  deviceGrantStepUpAction,
   type Device,
   type DevicePage,
   type DevicePageRequest,
@@ -115,5 +117,33 @@ test("rejects malformed pages and pages larger than the Core Lite page bound", a
   await assert.rejects(
     fetchAllDevices(async () => ({ devices: oversizedPage })),
     /invalid device inventory page/,
+  );
+});
+
+test("maps only the two R2 Device grant scopes to their exact Owner Step-up actions", () => {
+  assert.equal(deviceGrantStepUpAction("device:operations:write"), "device.operations_write");
+  assert.equal(deviceGrantStepUpAction("device:projects:read"), "device.shared_read");
+});
+
+test("builds a password-bearing command for an exact R2 Device grant change", () => {
+  assert.deepEqual(
+    buildDeviceGrantChangeRequest("device_android_012345", "device:operations:write", true, "correct horse battery"),
+    {
+      deviceId: "device_android_012345",
+      scope: "device:operations:write",
+      enabled: true,
+      password: "correct horse battery",
+    },
+  );
+});
+
+test("rejects missing, short or oversized Owner passwords before invoking Tauri", () => {
+  assert.throws(
+    () => buildDeviceGrantChangeRequest("device_android_012345", "device:projects:read", true, "short"),
+    /Owner password are required/,
+  );
+  assert.throws(
+    () => buildDeviceGrantChangeRequest("device_android_012345", "device:projects:read", true, "x".repeat(1025)),
+    /Owner password are required/,
   );
 });
