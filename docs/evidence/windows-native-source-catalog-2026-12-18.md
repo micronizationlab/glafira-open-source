@@ -40,3 +40,8 @@ Candidate fit:
 PR #1137 separately updates Tauri and Rust MSRV pins. The compatibility matrix must be rerun against the post-merge mainline (Tauri 2.13.1 / MSRV 1.94) before any Windows-native candidate is promoted. No candidate is currently integrated from this catalog.
 
 No source acquisition artifact or source digest is yet recorded for these six repositories. The workflow now supports a trusted push to main after merge (as well as manual dispatch); the owner-approved proxy secret is required for either trusted acquisition run. The workflow requires the owner-approved proxy secret; source bytes, exact license/NOTICE texts and nested dependency evidence remain NOT_VERIFIED until that trusted workflow run completes. PR Gate tests the acquisition code only and does not prove source download completion.
+
+
+## Metadata-only dependency review bundle
+
+The trusted acquisition workflow now publishes inventory plus extracted LICENSE/NOTICE and build/lock metadata, not full source archives. Extraction caps are 200 license files and 400 manifest/readme files per repository; each source record includes candidate counts and explicit truncation flags. Root and first-level manifests are prioritized before deep vendored notices. A trusted post-merge acquisition must be checked for `metadata_truncated=true` before source/license/dependency coverage is considered complete.
