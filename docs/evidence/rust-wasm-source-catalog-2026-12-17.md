@@ -34,3 +34,7 @@ The later audit must compare sandbox maturity, component-model support, capabili
 - Source archive bytes are not redistributed until the exact license and intended distribution review is recorded.
 
 - Proxy transport is explicit: urllib accepts only an owner-approved http:// CONNECT proxy endpoint without embedded credentials. It rejects https:// proxy URLs because this standard-library transport does not provide TLS-to-proxy; NO_PROXY/no_proxy bypasses are cleared.
+
+## Initial inventory license distribution (unreviewed)
+
+The historical run acquired all 7 candidates with no download failures. GitHub SPDX metadata reported 4 Apache-2.0 (wasm-tools, wasmtime, wit-bindgen, wasmCloud), 2 MIT (Tokio, Wasmer) and 1 BSD-3-Clause (Extism). All seven had at least one license file path in the archive inventory. This is not an approval: Wasmtime, wasm-tools and wit-bindgen contain LLVM-exception license files and the large repositories include nested crates with their own license files; Wasmer also includes nested compiler/runtime components with separate license paths. Exact per-component license and NOTICE review remains required before bundling. The historical source archive artifact is `17178541394`; inventory-only artifact `17178476605` is retained for provenance. Future runs publish inventory only.
