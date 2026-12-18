@@ -33,7 +33,9 @@
     "Archive metadata scanning enforces compressed-size, member-count, decompressed-byte and metadata-file limits; unsafe POSIX and Windows paths are rejected.",
     "No source is compiled, installed, executed or added to a GLAFIRA runtime dependency.",
     "No Tauri Builder, Windows capability, permission, Mother Core authority, Bridge, identity/session, database or user-data path is changed.",
-    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled."
+    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled.",
+    "Publish extracted LICENSE/NOTICE and build/lock metadata as a metadata-only artifact; do not publish full source archives.",
+    "Record metadata candidate counts and truncation flags; extract up to 200 license files and 400 manifest/readme files per repository."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
