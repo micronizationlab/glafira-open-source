@@ -1,0 +1,94 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-device-option-a-reenrollment-016",
+  "title": "Prove lost-key Option A revoke and new-Device re-enrollment isolation",
+  "module": "glafira-041-device-rotation",
+  "goal": "Add a Core Lite regression test for the accepted lost-old-key Option A path using only existing Device revoke, pairing, Owner approval, grant and session APIs. Prove the revoked Device's sessions/grants are not transferred to the replacement Device and the replacement starts with only its baseline self-session scope.",
+  "inputs": [
+    "PR #1118 accepted Option A policy",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "Existing device.revoke proof helper and Device pairing/session APIs"
+  ],
+  "outputs": [
+    "One deterministic Core Lite regression test covering revoke, fresh pairing, new Device ID, revoked old sessions/grants and baseline-only replacement scope"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-device-option-a-reenrollment-016.json",
+    "apps/mother-core/tests/test_identity_api.py"
+  ],
+  "acceptance_criteria": [
+    "Use the existing device.revoke proof contract unchanged: fresh Owner password, one-time proof, Owner-session/action/exact-Device binding and existing 60-second TTL.",
+    "Create and approve an original Device, grant both currently implemented optional scopes, and issue a Device session using the original Device's Ed25519 proof.",
+    "Revoke the original Device through the existing Owner API and assert the Device is revoked, its active session is revoked, and both existing grants are revoked.",
+    "Use normal pairing and Owner approval to enroll a replacement Device with a newly generated key and assert its Device ID differs from the revoked Device ID.",
+    "Issue a session for the replacement Device and assert it receives only device:session:self; no old sessions or grants are inherited.",
+    "Assert the replacement Device has no inherited grant rows and no pre-existing session rows before the newly issued session.",
+    "No new recovery API, key-rotation endpoint, schema, permission taxonomy, grant classification, database, dependency, persistence or authority behavior is introduced.",
+    "Keep this evidence limited to Core Lite; do not claim production transaction or multi-instance guarantees."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-device-option-a-reenrollment-016.json",
+    "apps/mother-core/tests/test_identity_api.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/src/**",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #1118",
+    "Existing device.revoke proof contract",
+    "Existing Device pairing and session issuance paths"
+  ],
+  "spec_refs": [
+    "PR #1118",
+    "docs/evidence/glf-041-device-key-rotation-owner-decision-2026-12-17.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "Mother Core unit tests",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-device-option-a-reenrollment-016-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Existing revoke_device consumes the existing action-bound proof, revokes the Device and its sessions, and revokes both currently implemented grant families in the same Core Lite transaction.",
+      "Existing start_pairing/claim_pairing/approve_device flows issue a fresh Device ID for a newly enrolled public key.",
+      "Existing issue_device_session derives scopes only from live grant rows belonging to the exact Device ID; no generic grant transfer helper is present in the inspected path.",
+      "Existing test_identity_api.py already supplies the Owner revoke-proof helper and pairing/API fixtures; extend this suite rather than adding a parallel test harness."
+    ],
+    "platform_api_review": [
+      "No platform API changes; the test exercises existing Core Lite APIs and Ed25519 proof helpers."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes; reuse the already approved cryptography dependency and current test stack."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing IdentityStore revoke, pairing, approval and device-session issuance paths",
+    "integration_boundary": "Test-only addition in apps/mother-core/tests/test_identity_api.py; no runtime source changes.",
+    "rationale": "The Owner-selected Option A policy uses existing revoke and normal enrollment flows. A focused regression test can prove the no-transfer boundary without adding a new identity mechanism or changing the unresolved planned-rotation grant classification.",
+    "reviewed_at": "2026-12-18T02:05:00Z"
+  }
+}
