@@ -138,7 +138,7 @@
     "external_candidates": [
       {
         "name": "Existing GLAFIRA Owner action-proof and Desktop password-confirmation pattern",
-        "upstream": "https://github.com/micronizationlab/glafira-open-source/tree/main/apps/mother-core/src/glafira_core/identity.py",
+        "upstream": "internal:apps/mother-core/src/glafira_core/identity.py",
         "version": "current-main",
         "evidence": "The current Core device.revoke proof flow and Windows Desktop revoke form already implement Owner-session validation, fresh password confirmation, short-lived action-bound proof and Zeroizing request buffers.",
         "fit": "fit",
