@@ -1,0 +1,50 @@
+"""Regression tests for portfolio source archive integrity and license metadata."""
+
+from __future__ import annotations
+
+import gzip
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import fetch_portfolio_source_catalog as source_catalog
+
+
+class PortfolioSourceCatalogTests(unittest.TestCase):
+    def test_notice_variants_are_license_metadata(self) -> None:
+        for name in ("NOTICE", "NOTICE.txt", "NOTICE-THIRD-PARTY", "COPYING.LESSER", "LICENSE-MIT"):
+            with self.subTest(name=name):
+                self.assertTrue(source_catalog.is_license_file(name))
+
+    def test_unrelated_notice_prefix_is_not_license_metadata(self) -> None:
+        self.assertFalse(source_catalog.is_license_file("NOTICED.md"))
+
+    def test_root_license_is_prioritized_before_nested_manifests(self) -> None:
+        root_license = source_catalog.tarfile.TarInfo("repo/LICENSE")
+        nested_manifest = source_catalog.tarfile.TarInfo("repo/packages/a/package.json")
+        self.assertLess(
+            source_catalog.metadata_member_priority(root_license),
+            source_catalog.metadata_member_priority(nested_manifest),
+        )
+
+    def test_gzip_integrity_verifies_complete_stream(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "valid.tar.gz"
+            with gzip.open(path, "wb") as stream:
+                stream.write(b"GLAFIRA archive integrity fixture")
+            source_catalog.verify_gzip_integrity(path)
+
+    def test_truncated_gzip_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "truncated.tar.gz"
+            with gzip.open(path, "wb") as stream:
+                stream.write(b"GLAFIRA archive integrity fixture")
+            path.write_bytes(path.read_bytes()[:-5])
+            with self.assertRaises((EOFError, OSError)):
+                source_catalog.verify_gzip_integrity(path)
+
+
+if __name__ == "__main__":
+    unittest.main()
