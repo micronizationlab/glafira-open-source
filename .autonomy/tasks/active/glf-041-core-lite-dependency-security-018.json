@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-core-lite-dependency-security-018",
+  "title": "Record evidence-backed Core Lite dependency vulnerability remediation plan",
+  "module": "glafira-041-security",
+  "goal": "Document the exact current Core Lite dependency findings from the PR #1140 OSV artifact, verified upstream fixed versions/provenance, and the required lockfile/SBOM/test sequence for a separate implementation PR. This task is evidence and planning only.",
+  "inputs": [
+    "OSV artifact 17184675377 from PR #1140 scan",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/packaging-requirements.lock",
+    "docs/sbom/core-lite.cdx.json",
+    "OSV advisory records for the observed cryptography and setuptools IDs",
+    "PyPI release metadata for cryptography 51.0.1 and setuptools 84.2.1"
+  ],
+  "outputs": [
+    "One evidence-backed security remediation note with exact package versions, advisory IDs, fixed-version evidence, provenance status, and implementation acceptance criteria"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-core-lite-dependency-security-018.json",
+    "docs/evidence/glf-041-core-lite-dependency-security-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "Distinguish 197 raw OSV result records from 84 unique package/version/advisory triples and 83 unique advisory IDs.",
+    "Record Core Lite cryptography 46.0.5 with all 11 observed advisory IDs and setuptools 80.9.0 with all 3 observed advisory IDs.",
+    "Record the current direct pins in pyproject.toml and both hash-locked requirements files.",
+    "Record cryptography 51.0.1 as the verified current upstream target with Python 3.12 support and full PyPI provenance; explain that it is above the observed fixed-version thresholds.",
+    "Record setuptools 84.2.1 as the current upstream target above the observed fixed-version thresholds; explicitly note PyPI reports no provenance metadata and require exact hash verification.",
+    "Specify that the follow-up implementation PR must update pyproject.toml, requirements.lock, packaging-requirements.lock and the Core Lite SBOM together; no partial lock drift.",
+    "Specify required verification: pip install --require-hashes, pip check, compileall, Mother Core unit tests, Core Lite wheel build, Windows packaging checks and exact-head OSV rescan.",
+    "Keep Android Gradle findings and stale Desktop Rust SBOM as separate tasks; do not claim this note resolves them.",
+    "No runtime, dependency, lockfile, SBOM, API, schema, workflow or production authority changes in this PR."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-core-lite-dependency-security-018.json",
+    "docs/evidence/glf-041-core-lite-dependency-security-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/workflows/**",
+    "docs/sbom/**",
+    "047/**",
+    "042/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #1140 OSV artifact 17184675377",
+    "Current Core Lite requirements and packaging lockfiles"
+  ],
+  "spec_refs": [
+    "OSV PYSEC-2026-35",
+    "OSV PYSEC-2026-36",
+    "OSV PYSEC-2026-3552",
+    "OSV PYSEC-2026-3553",
+    "OSV PYSEC-2026-3554",
+    "OSV PYSEC-2026-3447",
+    "GHSA-xmj3-9gf7-h52w"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-core-lite-dependency-security-018-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "The OSV artifact is the authoritative output from the failed PR #1140 scan; raw result counts include repeated SBOM and lockfile representations.",
+      "Current pyproject.toml directly pins cryptography 46.0.5 and build-system setuptools 80.9.0; requirements.lock and packaging-requirements.lock repeat those pins.",
+      "The Core Lite SBOM reflects cryptography 46.0.5; no separate packaging SBOM was identified in the scan artifact.",
+      "This task creates no code or dependency changes; a later implementation task must regenerate both hash-locked files and the SBOM as one unit."
+    ],
+    "platform_api_review": [
+      "No platform API changes; Python 3.12 Core Lite dependency and packaging metadata only."
+    ],
+    "approved_dependency_review": [
+      "No new dependency. Candidate versions are upgrades of already-approved direct dependencies."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing cryptography and setuptools dependencies; no component replacement",
+    "integration_boundary": "Evidence note only. Follow-up implementation must update the existing Mother Core dependency pins and lock artifacts.",
+    "rationale": "The OSV scan exposes current vulnerable pins in the Core Lite authentication/cryptography and packaging paths. A precise evidence note is needed before a separate exact-hash lockfile remediation PR.",
+    "reviewed_at": "2026-12-18T01:47:25.318Z"
+  }
+}
