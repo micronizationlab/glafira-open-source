@@ -29,6 +29,7 @@ jobs:
           RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           RUN_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          RUN_HEAD_REPO_ID: ${{ github.event.workflow_run.head_repository.id }}
           PR_PAYLOAD: ${{ toJson(github.event.workflow_run.pull_requests) }}
         shell: bash
         run: |
@@ -39,14 +40,14 @@ jobs:
           pr_number="$(jq -r '.[0].number' <<<"$PR_PAYLOAD")"
           pr_head_sha="$(jq -r '.[0].head.sha' <<<"$PR_PAYLOAD")"
           pr_head_ref="$(jq -r '.[0].head.ref' <<<"$PR_PAYLOAD")"
-          pr_head_repo="$(jq -r '.[0].head.repo.full_name // ""' <<<"$PR_PAYLOAD")"
+          pr_head_repo_id="$(jq -r '.[0].head.repo.id // ""' <<<"$PR_PAYLOAD")"
           pr_base_ref="$(jq -r '.[0].base.ref' <<<"$PR_PAYLOAD")"
           pr_base_sha="$(jq -r '.[0].base.sha' <<<"$PR_PAYLOAD")"
           [[ "$pr_number" =~ ^[0-9]+$ ]]
           [[ "$pr_head_sha" =~ ^[0-9a-f]{40}$ ]]
           test "$pr_head_sha" = "$RUN_HEAD_SHA"
           test "$pr_head_ref" = "$RUN_HEAD_BRANCH"
-          test "$pr_head_repo" = "$GH_REPO"
+          test "$pr_head_repo_id" = "$RUN_HEAD_REPO_ID"
           test "$pr_base_ref" = "main"
           [[ "$pr_base_sha" =~ ^[0-9a-f]{40}$ ]]
           git check-ref-format "refs/heads/$pr_head_ref"
