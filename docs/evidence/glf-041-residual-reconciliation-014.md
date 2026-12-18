@@ -92,3 +92,45 @@ This delta supersedes only earlier statements that the Option A policy choice or
 - PR #899 remains Draft and frozen. 047 and 042 remain paused.
 
 **Current disposition:** GLAFIRA 041 remains INCOMPLETE; DeepSeek control review NOT_PERFORMED. This delta is evidence reconciliation only; no runtime, dependency, Android/Windows build, workflow or architecture mechanism is changed.
+
+
+## 8. Owner decision and Core Lite closure — 2026-12-18
+
+The Owner has explicitly decided that **Core Lite audit and notification durability is sufficient for GLAFIRA 041**. Production durability, delivery guarantees and production transaction/authority decisions are a separate later stage; they are not 041 acceptance criteria. This decision does not select a production database, authority topology, epoch, fencing or multi-instance model.
+
+### 8.1 OQ-041-005 — Audit: CLOSED FOR CORE LITE
+
+Source evidence on current main:
+
+- `apps/mother-core/src/glafira_core/audit.py` provides the SQLite-backed AuditJournal with an explicit metadata allowlist and forbidden sensitive-data fields.
+- Audit events are append-only at the database level: update/delete triggers reject mutation.
+- Retention is explicit in Core Lite: SECURITY and OPERATION 365 days, DELIVERY 90 days, AUTHORITY seven calendar years.
+- Reader policy is enforced: Owner and an actively granted Security Auditor may read; only Owner may export redacted records; legal holds are Owner-only and audited.
+- Audit writes accept the caller's SQLite connection so the audit event shares the source operation transaction. Storage failure propagates and prevents the caller's transaction from reporting success.
+
+Focused evidence in `apps/mother-core/tests/test_audit.py` includes durable append-only behavior, caller-transaction rollback, storage-insert failure, rejection of sensitive/unallowlisted metadata, auditor grant/revoke and read access, Owner-only export/legal hold, retention boundaries and preservation of held events.
+
+**Disposition:** OQ-041-005 is CLOSED for the Core Lite implementation and test boundary. This is not a claim of production storage durability, external tamper resistance, production access control or multi-instance atomicity.
+
+### 8.2 OQ-041-006 — Notifications: CLOSED FOR CORE LITE
+
+Source evidence on current main:
+
+- `apps/mother-core/src/glafira_core/notifications.py` provides a SQLite-backed notification obligation/outbox.
+- Recipient identity is snapshotted from trusted Devices at the source-event transaction boundary; a later Device is not backfilled into an earlier event.
+- The source-event marker and per-Device obligations are idempotent; delivery and acknowledgement are distinct states.
+- Polling is bounded, retry uses capped exponential backoff with jitter, unacknowledged obligations expire after seven days, and revoked Devices are terminally excluded.
+- Approved generic message templates and opaque references prevent free-form sensitive message content.
+- The application lifespan initializes the outbox before the Core Lite app becomes ready.
+
+Focused evidence in `apps/mother-core/tests/test_notifications.py` includes immutable event-time recipient snapshots, idempotency, delivery/ack separation, exact Device scoping, expiry, revoked-device behavior, safe-message rejection, source-transaction rollback, retry behavior and injected recipient-insert failure that rolls back the source marker and all obligations.
+
+**Disposition:** OQ-041-006 is CLOSED for the Core Lite implementation and test boundary. This is not a claim of production push delivery, cross-instance scheduling, external provider delivery or production durability.
+
+### 8.3 041 boundary after this decision
+
+- Audit and Notifications no longer block 041 on production durability.
+- Existing Core Lite behavior and tests remain the acceptance basis; no new database or delivery mechanism is introduced by this evidence update.
+- Production authority/persistence remains OPEN and unselected. SQLite remains a Core Lite candidate only; PostgreSQL, authority epoch and fencing are not selected.
+- This closure does not close Step-up action coverage, planned Device public-key rotation, Android TLS owner inputs, or any other residual 041 item.
+- No Android/Windows build, protected issue/path, branch protection, required-ci, RRS, Voice, P0/P1/P2, CANDIDATE or GAP_CODE boundary is changed.
