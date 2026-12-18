@@ -46,7 +46,11 @@ class AndroidXSourceJarTests(unittest.TestCase):
 
     def test_zip_paths_reject_posix_and_windows_traversal(self):
         self.assertEqual(safe_zip_path("META-INF/LICENSE"), PurePosixPath("META-INF/LICENSE"))
-        for unsafe in ("../escape/LICENSE", "/absolute/LICENSE", r"..\escape\LICENSE", r"C:\escape\LICENSE"):
+        for unsafe in (
+            "../escape/LICENSE", "/absolute/LICENSE", r"..\escape\LICENSE",
+            r"C:\escape\LICENSE", "CON/LICENSE", "META-INF/NOTICE.",
+            "META-INF/NOTICE ", "a\x00b",
+        ):
             with self.subTest(path=unsafe):
                 self.assertIsNone(safe_zip_path(unsafe))
 
