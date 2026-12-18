@@ -1086,3 +1086,8 @@ Merged PR #1203 records the preparation plan. The Owner will provide the exact c
 | GLAFIRA 041 overall | INCOMPLETE; DeepSeek control review NOT_PERFORMED |
 
 Do not start 047 or 042. Do not touch #668, #402, #64, #77, #66, the Android Ed25519 anomaly, P0/P1/P2, CANDIDATE, GAP_CODE, branch protection, required-ci, RRS, Voice, Android/Windows builds or PR #899.
+
+
+## 38. Controlling residual reconciliation — delta 016 (2026-12-18)
+
+See [glf-041-residual-reconciliation-016.md](glf-041-residual-reconciliation-016.md). This dated delta reconciles the merged implementation evidence from PR #1214 (planned Device key rotation in Core Lite), PR #1239 (end-to-end R2 Device grant Step-up across Core Lite and authenticated Windows Desktop), and PR #1240 (R3 memory purge fail-closed). It records the remaining Android TLS Owner inputs, unavailable R1/R3 independent authorization mechanisms, production authority/persistence decisions and DeepSeek review gate. **GLAFIRA 041 remains INCOMPLETE.** The delta is evidence-only and does not change historical sections, runtime code, schemas, dependencies, Android TLS, production architecture, 042, 047 or subproject blocks.
