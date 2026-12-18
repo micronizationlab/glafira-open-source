@@ -3550,6 +3550,52 @@ class IdentityStore:
             "shared_read_grant_preserved": True,
         }
 
+
+    def cancel_device_key_rotation(
+        self, device_id: str, rotation_id: str, owner_session_token: str
+    ) -> dict[str, Any]:
+        """Cancel a pending/proofed rotation without changing the trusted Device key."""
+        if not isinstance(rotation_id, str) or not _DEVICE_CHALLENGE_ID_RE.fullmatch(rotation_id):
+            raise IdentityDeviceKeyRotationError("Device key rotation is invalid or expired")
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now_stamp = _stamp(_now())
+            self._require_active_owner_session(connection, owner_session_token, now_stamp)
+            rotation = connection.execute(
+                "SELECT * FROM device_key_rotations WHERE rotation_id=? AND device_id=?",
+                (rotation_id, device_id),
+            ).fetchone()
+            if (
+                rotation is None
+                or rotation["status"] not in {"pending", "proofed"}
+                or rotation["expires_at"] <= now_stamp
+                or rotation["owner_session_token_hash"] != _token_hash(owner_session_token)
+            ):
+                raise IdentityDeviceKeyRotationError("Device key rotation cannot be cancelled")
+            cancelled = connection.execute(
+                """UPDATE device_key_rotations SET status='cancelled', cancelled_at=?
+                   WHERE rotation_id=? AND device_id=?
+                     AND status IN ('pending', 'proofed') AND expires_at > ?""",
+                (now_stamp, rotation_id, device_id, now_stamp),
+            )
+            if cancelled.rowcount != 1:
+                raise IdentityDeviceKeyRotationError("Device key rotation cannot be cancelled")
+            from .audit import AuditJournal
+            AuditJournal.append(
+                connection,
+                event_id=f"identity:device-key-rotation:{rotation_id}:cancelled",
+                event_class="AUTHORITY",
+                event_type="device.key_rotation.cancelled",
+                metadata={
+                    "actor_type": "OWNER", "device_ref": device_id,
+                    "action": "device.key.rotate.cancel", "outcome": "cancelled",
+                    "old_key_fingerprint": str(rotation["old_key_fingerprint"]),
+                    "new_key_fingerprint": str(rotation["new_key_fingerprint"]),
+                },
+                occurred_at=now_stamp,
+            )
+        return {"rotation_id": rotation_id, "device_id": device_id, "status": "cancelled"}
+
     def set_device_operations_write(
         self, device_id: str, enabled: bool, owner_session_token: str
     ) -> dict[str, bool]:
