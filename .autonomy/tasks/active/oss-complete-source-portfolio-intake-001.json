@@ -55,5 +55,25 @@
   ],
   "data_classification": "internal",
   "external_egress": "explicitly_approved",
-  "idempotency_key": "oss-complete-source-portfolio-intake-001-v1"
+  "idempotency_key": "oss-complete-source-portfolio-intake-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Reviewed the existing OSS_COMPONENT_CATALOG.md and the dedicated Tauri and Windows-native source catalogs as the authoritative candidate inputs for this acquisition task.",
+      "Confirmed this task is a source-only intake and does not select or integrate any library into GLAFIRA runtime."
+    ],
+    "platform_api_review": [
+      "The acquisition uses GitHub repository archive and metadata APIs only; no application platform API or runtime dependency is introduced."
+    ],
+    "approved_dependency_review": [
+      "No dependency is added, upgraded, installed or executed by this task; source archives remain unapproved review material."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "No runtime component selected; source snapshots are retained for later independent evaluation.",
+    "integration_boundary": "Isolated GitHub Actions artifact and provenance inventory only; no runtime, build, authority, persistence or application integration.",
+    "rationale": "The purpose is to preserve exact upstream source snapshots and provenance for subsequent human and technical evaluation, not to choose or integrate dependencies. Existing catalogues provide the bounded intake set. Each candidate must receive a separate license, maintenance, security, platform, resource, architecture-boundary and migration review before any adoption decision. This acquisition therefore makes no runtime selection and changes no application behavior.",
+    "reviewed_at": "2026-12-18T07:35:00Z",
+    "reviewed_before_implementation": true
+  }
 }
