@@ -1,0 +1,128 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "observability-local-otel-structlog-20261218",
+  "title": "Install and wire selected OpenTelemetry SDK and structlog for local redacted Mother Core diagnostics",
+  "goal": "Turn the owner-selected OpenTelemetry SDK + structlog block into working local diagnostics. No external exporter or telemetry egress is enabled; only bounded request metadata and trace identifiers may be logged.",
+  "allowed_paths": [
+    ".autonomy/tasks/active/observability-local-otel-structlog-20261218.json",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/src/glafira_core/observability.py",
+    "apps/mother-core/src/glafira_core/request_context.py",
+    "apps/mother-core/tests/test_observability.py",
+    "apps/mother-core/tests/test_request_context.py",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/observability-local-otel-structlog-20261218.json",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/src/glafira_core/observability.py",
+    "apps/mother-core/src/glafira_core/request_context.py",
+    "apps/mother-core/tests/test_observability.py",
+    "apps/mother-core/tests/test_request_context.py",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "acceptance_criteria": [
+    "Mother Core declares exact direct dependencies structlog 26.1.0 and OpenTelemetry API/SDK 1.46.2; requirements.lock includes exact artifact hashes and the SDK's semantic-conventions dependency.",
+    "A local OpenTelemetry TracerProvider records request spans and emits only a strict metadata allowlist to structlog JSON output.",
+    "Request middleware adds server-generated request ID and HTTP method/status metadata only; it does not log path/query/body/headers/cookies/IP or user content.",
+    "Redaction drops unknown fields and replaces any field whose key suggests password, token, secret, authorization, cookie, credential, private key or API key.",
+    "No exporter, collector, endpoint, telemetry upload or external network call is configured; logs remain local and opt-in behavior is not widened.",
+    "Trace IDs and span IDs are correlated with the server-generated request ID; concurrent requests do not leak context.",
+    "Existing request ID response header behavior and all current middleware tests remain unchanged.",
+    "Tests cover redaction, allowlist, local span logging, concurrent context isolation and absence of raw request data.",
+    "Mother Core unit suite, packaging lock policy, PR Gate, Contract Compatibility and DCO Check pass.",
+    "Local request tracing and structured span logs are disabled by default and require GLAFIRA_LOCAL_DIAGNOSTICS=1."
+  ],
+  "required_checks": [
+    "python -m pytest apps/mother-core/tests -q",
+    "scripts/tests/test_packaging_lock_policy.py",
+    "PR Gate",
+    "Contract Compatibility",
+    "DCO Check",
+    "Soft CI"
+  ],
+  "spec_refs": [
+    "docs/governance/BLOCK_REGISTRY.md#GLF-BLK-045",
+    "docs/governance/workstreams/WS-11-observability-quality.md",
+    "docs/architecture/adr/drafts/GLF-BLK-045-observability-redaction-retention-contract.md"
+  ],
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Mother Core has a server-generated ContextVar request ID middleware and tests, but no structured logger or SDK tracer provider.",
+      "The requirements lock already includes opentelemetry-api 1.46.0 transitively; the direct API/SDK and structlog implementation are not wired.",
+      "GLF-BLK-045 explicitly selects OpenTelemetry SDK + structlog; Prometheus/Grafana/Loki are explicitly not selected."
+    ],
+    "platform_api_review": [
+      "The implementation uses the existing Python 3.12 standard library and the current typed ModelRouter / request-context interfaces.",
+      "No Android TLS, Windows DPAPI/CNG, external network egress or client authority boundary is changed."
+    ],
+    "approved_dependency_review": [
+      "OpenTelemetry SDK + structlog are already selected by GLF-BLK-045. Exact package versions and artifact hashes are pinned in pyproject.toml and requirements.lock; OpenTelemetry semantic conventions 0.67b2 is a prerelease transitive package."
+    ],
+    "external_candidates": [
+      {
+        "name": "OpenTelemetry Python SDK and structlog",
+        "upstream": "https://github.com/open-telemetry/opentelemetry-python; https://github.com/hynek/structlog",
+        "version": "opentelemetry-api 1.46.2; opentelemetry-sdk 1.46.2; structlog 26.1.0",
+        "evidence": "PyPI release metadata, exact wheel SHA-256 hashes in apps/mother-core/requirements.lock, GLF-BLK-045 owner selection.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "OpenTelemetry Apache-2.0; structlog MIT OR Apache-2.0. OpenTelemetry semantic-conventions 0.67b2 is an Apache-2.0 prerelease transitive package.",
+        "maintenance_security": "Upstream maintained packages. No exporters, collectors or telemetry egress are configured.",
+        "platform_compatibility": "Pure Python packages support Mother Core Python 3.12 on Windows and Linux.",
+        "resource_impact": "Local request span creation and bounded JSON metadata logs only; no external service or persistent telemetry store.",
+        "architecture_data_boundary_fit": "Strict allowlist, sensitive-key redaction, no request path/body/header capture and local-only stderr output.",
+        "integration_effort": "Direct dependencies, exact artifact hashes, local trace processor, request middleware correlation and regression tests are included.",
+        "migration_exit": "Remove middleware span creation and dependencies; request-ID response header behavior remains independent."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Owner-selected OpenTelemetry SDK and structlog packages integrated with request-context middleware",
+    "integration_boundary": "Local Mother Core diagnostic logging and request tracing only; no exporter or external telemetry service",
+    "rationale": "Reuse selected observability packages and existing request IDs; strict metadata allowlist and local-only output prevent telemetry egress.",
+    "reviewed_at": "2026-12-18T15:00:00Z"
+  },
+  "module": "mother-core-observability",
+  "inputs": [
+    "docs/governance/BLOCK_REGISTRY.md#GLF-BLK-045",
+    "docs/governance/workstreams/WS-11-observability-quality.md",
+    "docs/architecture/adr/drafts/GLF-BLK-045-observability-redaction-retention-contract.md",
+    "apps/mother-core/src/glafira_core/model_router.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "outputs": [
+    "Mother Core declares exact direct dependencies structlog 26.1.0 and OpenTelemetry API/SDK 1.46.2; requirements.lock includes exact artifact hashes and the SDK's semantic-conventions dependency.",
+    "A local OpenTelemetry TracerProvider records request spans and emits only a strict metadata allowlist to structlog JSON output.",
+    "Request middleware adds server-generated request ID and HTTP method/status metadata only; it does not log path/query/body/headers/cookies/IP or user content.",
+    "Redaction drops unknown fields and replaces any field whose key suggests password, token, secret, authorization, cookie, credential, private key or API key.",
+    "No exporter, collector, endpoint, telemetry upload or external network call is configured; logs remain local and opt-in behavior is not widened.",
+    "Trace IDs and span IDs are correlated with the server-generated request ID; concurrent requests do not leak context.",
+    "Existing request ID response header behavior and all current middleware tests remain unchanged.",
+    "Tests cover redaction, allowlist, local span logging, concurrent context isolation and absence of raw request data.",
+    "Mother Core unit suite, packaging lock policy, PR Gate, Contract Compatibility and DCO Check pass.",
+    "GLUE_PACK_MVP.md records the exact local OpenTelemetry SDK and structlog integration boundary and the no-egress policy.",
+    "Local diagnostics are opt-in by environment and default to disabled."
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "observability-local-otel-structlog-20261218-v1"
+}

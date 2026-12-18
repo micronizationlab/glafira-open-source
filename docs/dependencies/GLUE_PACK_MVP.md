@@ -72,7 +72,7 @@ A package appearing in a lockfile, SBOM or ADR is not proof that its runtime int
 | SQLCipher Android | [SQLCipher for Android](https://github.com/sqlcipher/sqlcipher-android); exact distribution license/notice must be verified for the selected artifact. | Not in Android manifests. Current private-notes and outbox SQLite files are not database-encrypted. | Pin exact artifact; verify license/notices, native ABI coverage, Keystore key lifecycle, migration from existing plaintext stores, WAL/backup behavior and performance on the target device. #518. |
 | Room | [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room); Apache-2.0. | Not installed; does not itself encrypt a database. | Evaluate only together with the selected encrypted-storage design and migration tests. |
 | WorkManager | [AndroidX Work](https://developer.android.com/jetpack/androidx/releases/work); Apache-2.0. | Not installed. Current implementation uses platform JobScheduler. | Compare actual retry/constraint behavior and resource cost; do not promise exact execution times. |
-| OpenTelemetry SDK | [OpenTelemetry](https://github.com/open-telemetry/opentelemetry-java); Apache-2.0. | No SDK/exporter integration is established by the current manifests. | Add only privacy-safe, opt-in local diagnostics with explicit export consent and bounded storage. |
+| OpenTelemetry Python SDK + structlog | [OpenTelemetry Python](https://github.com/open-telemetry/opentelemetry-python) API/SDK `1.46.2` Apache-2.0; [structlog](https://github.com/hynek/structlog) `26.1.0` MIT OR Apache-2.0; semantic conventions `0.67b2` Apache-2.0 prerelease. | Installed in Mother Core; local request spans and JSON diagnostics are disabled by default and require GLAFIRA_LOCAL_DIAGNOSTICS=1. Strict metadata allowlist and sensitive-key redaction apply. No exporter, collector or telemetry egress is configured. Revisit the semantic-conventions prerelease before release. |
 | SQL sync / CRDT libraries | sqlite-sync, Loro, Automerge, yrs; verify each upstream license/version independently. | No selection. They must not create a second authority or bypass the Mother Core operation/ACK contract. | Controlled proof only after encryption, deletion, tombstone, schema-evolution and conflict semantics are demonstrated. |
 | Vector search | sqlite-vec / pgvector; verify license and platform compatibility per profile. | Not needed for Stage 1 baseline. | Add only after measured retrieval need; Stage 1 starts with structured records and full-text retrieval. |
 
@@ -179,13 +179,11 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - Cargo.lock is already LF and remains byte-identical to the source artifact.
 - The promotion workflow now performs the same deterministic npm line-ending normalization after verifying the artifact digest and before writing the lockfiles.
 
-
 ## 14.1 Official Tauri notification native plugin
 
 | Component | Upstream / exact version | License / platform | Boundary and decision |
 |---|---|---|---|
 | tauri-plugin-notification 2.8.1 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/notification) | MIT OR Apache-2.0; Windows, Linux, macOS, Android, iOS. | Selected for native Rust registration in Mother Desktop. No WebView capability is granted in this integration; feature-specific permissions and UI usage require a separate focused PR. |
-
 
 ## 15. GitHub Actions workflow_run lockfile promotion
 
