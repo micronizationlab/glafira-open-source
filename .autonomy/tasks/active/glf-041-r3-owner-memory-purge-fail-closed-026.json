@@ -1,0 +1,137 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-r3-owner-memory-purge-fail-closed-026",
+  "title": "Keep irreversible Owner memory purge fail-closed until R3 proof exists",
+  "module": "owner-memory-security",
+  "goal": "Expose an explicit Owner memory purge endpoint that remains unavailable until an independent action-bound R3 second-factor provider is implemented and verified. Owner-session authentication, rate limiting and typed confirmation are necessary but are not a second factor. The endpoint must return a stable fail-closed response without deleting, mutating, or exposing memory data.",
+  "inputs": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/evidence/glafira-block-plugin-linkage-coverage-v0.1.md",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md",
+    "apps/mother-core/src/glafira_core/owner_memory.py",
+    "apps/mother-core/src/glafira_core/owner_memory_api.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py"
+  ],
+  "outputs": [
+    "Owner-only POST /owner/v1/memory/{memory_id}/purge route with strict typed confirmation and explicit R3_SECOND_FACTOR_UNAVAILABLE fail-closed response.",
+    "Regression tests proving unauthorized callers are denied and valid Owner requests do not mutate memory or version history while R3 proof is unavailable.",
+    "Evidence record documenting the component-catalogue/Glue Pack reuse search and the R3 boundary."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-r3-owner-memory-purge-fail-closed-026.json",
+    "apps/mother-core/src/glafira_core/owner_memory_api.py",
+    "apps/mother-core/tests/test_owner_memory_api.py",
+    "docs/evidence/041-r3-owner-memory-purge-fail-closed-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "The purge endpoint requires a valid active Owner session, the shared memory rate limiter, a bounded strict request body, an expected version and the exact typed confirmation PERMANENTLY PURGE.",
+    "Owner-session authentication and typed confirmation are not treated as an independent second factor; until an approved action-bound R3 provider is available, the endpoint returns HTTP 403 with detail code R3_SECOND_FACTOR_UNAVAILABLE.",
+    "The fail-closed response sets Cache-Control: no-store and contains no memory title, content, source reference, version body or other sensitive memory material.",
+    "Unauthenticated and Device-only sessions receive 401 and cannot invoke purge; invalid or missing typed confirmation receives 422.",
+    "A valid Owner purge request while R3 is unavailable does not call OwnerMemoryRepository.delete/purge, does not alter the entry, does not remove version history and does not create a success audit record.",
+    "Tests verify the entry/version state remains unchanged after the 403 response and verify the endpoint does not leak sensitive content.",
+    "The existing soft-delete, version history and rollback behavior remains unchanged.",
+    "The R2 Device grant Step-up proof is not reused for R3 memory purge; no second-factor or recovery strength is inferred across action classes.",
+    "No purge repository method, destructive SQL, data erasure, tombstone compaction or background deletion job is introduced.",
+    "No new runtime dependency, database migration, external service, Desktop/Android UI, production authority or user data access is added."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-r3-owner-memory-purge-fail-closed-026.json",
+    "apps/mother-core/src/glafira_core/owner_memory_api.py",
+    "apps/mother-core/tests/test_owner_memory_api.py",
+    "docs/evidence/041-r3-owner-memory-purge-fail-closed-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "GLUE_PACK_MVP R3 classification for irreversible Owner memory purge."
+  ],
+  "spec_refs": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/evidence/glafira-block-plugin-linkage-coverage-v0.1.md",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "PYTHONPATH=apps/mother-core/src python -m unittest discover -s apps/mother-core/tests -p test_owner_memory_api.py -v",
+    "PYTHONPATH=apps/mother-core/src python -m unittest discover -s apps/mother-core/tests -v"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-r3-owner-memory-purge-fail-closed-020-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Searched the GLAFIRA component catalogue in docs/evidence/glafira-block-plugin-linkage-coverage-v0.1.md and the portfolio-wide block register in docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md; both identify Owner memory lifecycle, retention, purge and retrieval as Core-owned functions rather than delegated third-party services.",
+      "Read docs/dependencies/GLUE_PACK_MVP.md Owner Memory and R0-R3 authorization sections. Irreversible memory purge is R3; an active Owner session plus typed confirmation does not satisfy the independent second-factor requirement.",
+      "Searched the existing Core implementation for OwnerMemoryRepository, memory versions, rollback, delete, purge and audit paths. OwnerMemoryRepository supports create/read/update/version/rollback/soft-delete but has no approved hard-purge method or action-bound R3 proof provider.",
+      "Reviewed owner_memory_api.py: existing memory routes share Owner session authorization, bounded request parsing, rate limiting, no-store responses and generic errors. Reuse these controls for the fail-closed endpoint.",
+      "Reviewed identity.py and identity_api.py: existing device.revoke and R2 Device grant proof flows are action-scoped. They are not automatically reusable as R3 memory-purge authorization and must not be downgraded or rebound to a destructive action.",
+      "No existing component or accepted dependency provides an independent R3 factor for irreversible memory purge. Implementing destructive behavior now would weaken the accepted security matrix; keep the endpoint unavailable."
+    ],
+    "platform_api_review": [
+      "FastAPI owner routes validate bearer session via _authorize_owner and execute repository work through the bounded Core executor.",
+      "Strict Pydantic request bodies reject unknown fields; _read_bounded_body enforces request-size limits.",
+      "No new OS API, database schema, external provider or network egress is needed for a fail-closed endpoint."
+    ],
+    "approved_dependency_review": [
+      "No third-party dependency is selected. The existing Core-owned OwnerMemoryRepository remains the only memory store.",
+      "No new purge provider is approved; R3 remains unavailable until a separate owner-approved design and proof."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing GLAFIRA Owner Memory API authorization and rate-limit controls",
+        "upstream": "internal:apps/mother-core/src/glafira_core/owner_memory_api.py",
+        "version": "current-main",
+        "evidence": "Existing Owner memory endpoints provide active Owner session authorization, strict bounded request bodies, shared rate limiting, no-store headers and generic errors. These first-party controls are selected for the fail-closed purge endpoint; they do not implement destructive purge.",
+        "fit": "partial",
+        "disposition": "selected",
+        "license_provenance": "First-party GLAFIRA source; no external license or dependency.",
+        "maintenance_security": "Maintained in Core Lite with existing Owner memory API tests.",
+        "platform_compatibility": "FastAPI Core Lite API.",
+        "resource_impact": "No additional runtime cost or service; fail-closed route does not mutate storage.",
+        "architecture_data_boundary_fit": "Owner-only API; memory content remains in Core and is never included in denial response.",
+        "integration_effort": "Adapt existing Owner memory API guards and response conventions.",
+        "migration_exit": "Remove the fail-closed route if R3 purge is redesigned; no schema or data migration required."
+      },
+      {
+        "name": "Existing action-bound Device proof provider",
+        "upstream": "internal:apps/mother-core/src/glafira_core/identity.py",
+        "version": "current-main",
+        "evidence": "Existing device.revoke and R2 Device grant proofs are scoped to distinct actions, resources and Owner-session state; they are not an independent R3 factor and are explicitly not reused for irreversible memory purge.",
+        "fit": "unfit",
+        "disposition": "deferred",
+        "license_provenance": "First-party GLAFIRA source; no third-party license.",
+        "maintenance_security": "Existing proof logic remains maintained for its original Device actions only.",
+        "platform_compatibility": "Core Lite Owner identity store.",
+        "resource_impact": "No additional resource cost because the provider is not reused for R3.",
+        "architecture_data_boundary_fit": "Rebinding a lower-risk Device proof to irreversible memory purge would weaken action separation and is explicitly rejected.",
+        "integration_effort": "No integration; a separate R3 provider design and approval is required.",
+        "migration_exit": "Keep existing Device proof storage and endpoints unchanged."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing Owner memory API authorization, rate limiter, strict request validation and no-store error response patterns.",
+    "integration_boundary": "Core Lite Owner-only HTTP API; no destructive repository method or client UI change.",
+    "rationale": "The component catalogue and Glue Pack search found no independent R3 factor. A stable fail-closed API contract is safer and more testable than a pseudo-purge implemented with only an Owner session and a typed phrase. The route must not mutate data until R3 proof is designed and verified.",
+    "reviewed_at": "2026-12-18T11:47:00Z"
+  }
+}
