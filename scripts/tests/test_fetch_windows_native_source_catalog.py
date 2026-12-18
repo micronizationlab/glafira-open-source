@@ -67,6 +67,15 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         artifact_step = artifact_step.split("retention-days:", 1)[0]
         self.assertNotIn("windows-native-source-catalog/sources/", artifact_step)
 
+    def test_acquisition_triggers_are_restricted_to_main_push_and_manual_main(self):
+        workflow = Path(".github/workflows/windows-native-source-catalog.yml").read_text(encoding="utf-8")
+        push_trigger = workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0]
+        self.assertIn("branches: [main]", push_trigger)
+        acquire_job = workflow.split("  acquire:", 1)[1]
+        self.assertIn("if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}", acquire_job)
+        self.assertIn("ref: refs/heads/main", acquire_job)
+        self.assertNotIn("pull_request_target", workflow)
+
     def test_license_and_manifest_detection(self):
         self.assertEqual(metadata_kind(PurePosixPath("LICENSE-MIT")), "license")
         self.assertEqual(metadata_kind(PurePosixPath("NOTICE.txt")), "license")
