@@ -370,6 +370,86 @@
     {
       "category": "tauri-plugins",
       "repository": "tauri-apps/plugins-workspace"
+    },
+    {
+      "category": "offline-sync",
+      "repository": "Arsenoal/syncforge"
+    },
+    {
+      "category": "offline-sync",
+      "repository": "syncular/syncular"
+    },
+    {
+      "category": "model-routing",
+      "repository": "rxxusp/local-engine-router"
+    },
+    {
+      "category": "android-serialization",
+      "repository": "Kotlin/kotlinx.serialization"
+    },
+    {
+      "category": "python-core",
+      "repository": "pydantic/pydantic"
+    },
+    {
+      "category": "python-observability",
+      "repository": "hynek/structlog"
+    },
+    {
+      "category": "python-retries",
+      "repository": "jd/tenacity"
+    },
+    {
+      "category": "python-platform",
+      "repository": "tox-dev/platformdirs"
+    },
+    {
+      "category": "python-testing",
+      "repository": "pytest-dev/pytest"
+    },
+    {
+      "category": "osint-reference",
+      "repository": "soxoj/maigret"
+    },
+    {
+      "category": "osint-reference",
+      "repository": "megadose/holehe"
+    },
+    {
+      "category": "frontend",
+      "repository": "facebook/react"
+    },
+    {
+      "category": "frontend-build",
+      "repository": "vitejs/vite"
+    },
+    {
+      "category": "python-api",
+      "repository": "fastapi/fastapi"
+    },
+    {
+      "category": "python-api-server",
+      "repository": "encode/uvicorn"
+    },
+    {
+      "category": "android-scanning",
+      "repository": "journeyapps/zxing-android-embedded"
+    },
+    {
+      "category": "python-api-framework",
+      "repository": "encode/starlette"
+    },
+    {
+      "category": "android-encryption",
+      "repository": "sqlcipher/sqlcipher-android"
+    },
+    {
+      "category": "java-observability",
+      "repository": "open-telemetry/opentelemetry-java"
+    },
+    {
+      "category": "sbom",
+      "repository": "CycloneDX/cdxgen"
     }
   ]
 }
