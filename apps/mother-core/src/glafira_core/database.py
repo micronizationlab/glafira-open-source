@@ -679,8 +679,6 @@ class Database:
                 resource_id TEXT NOT NULL CHECK (length(resource_id) BETWEEN 16 AND 80),
                 created_at TEXT NOT NULL,
                 expires_at TEXT NOT NULL,
-                monotonic_created_at REAL NOT NULL DEFAULT 0.0,
-                monotonic_expires_at REAL NOT NULL DEFAULT 0.0,
                 consumed_at TEXT,
                 CHECK (expires_at > created_at),
                 CHECK (consumed_at IS NULL OR consumed_at >= created_at)
@@ -968,6 +966,8 @@ class Database:
                 policy_revision INTEGER NOT NULL CHECK (policy_revision >= 1),
                 created_at TEXT NOT NULL,
                 expires_at TEXT NOT NULL,
+                monotonic_created_at REAL NOT NULL DEFAULT 0.0,
+                monotonic_expires_at REAL NOT NULL DEFAULT 0.0,
                 consumed_at TEXT,
                 CHECK (expires_at > created_at),
                 CHECK (consumed_at IS NULL OR consumed_at >= created_at)
