@@ -29,6 +29,12 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
         self.assertIn("github.event.pull_request.base.ref == 'main'", acquisition_job)
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", acquisition_job)
         self.assertIn("ref: refs/heads/main", acquisition_job)
+        self.assertIn("acquisition-selection.json", workflow)
+        self.assertNotIn("experiments/portfolio-source-catalog/catalog.json", workflow)
+        self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquisition_job)
+        self.assertIn("GLAFIRA_REQUIRE_APPROVED_PROXY", acquisition_job)
+        self.assertFalse(Path(".github/workflows/oss-source-portfolio.yml").exists())
+        self.assertFalse(Path("scripts/acquire_oss_source_portfolio.py").exists())
     def test_selected_acquisition_manifest_contains_exact_four_runtime_sources(self) -> None:
         manifest = json.loads(
             Path("experiments/portfolio-source-catalog/acquisition-selection.json").read_text(encoding="utf-8")
