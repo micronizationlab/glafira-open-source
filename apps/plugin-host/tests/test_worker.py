@@ -61,9 +61,9 @@ def test_worker_exit_kills_detached_lifetime_descendants(tmp_path):
     )
     worker = tmp_path / "exiting-spawner.py"
     worker.write_text(
-        "import subprocess,sys\\n"
-        f"subprocess.Popen([sys.executable, '-c', {child_code!r}])\\n"
-        "print('{\"result\": true}')\\n"
+        "import json,subprocess,sys\n"
+        f"subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
+        "print(json.dumps({'result': True}))\n"
     )
 
     assert invoke_worker(worker, tmp_path, "spawn", {}) is True
