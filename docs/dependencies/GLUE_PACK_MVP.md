@@ -194,3 +194,9 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - Before writing, it validates same-repository PR identity, exact base/head/merge SHA, artifact identity and SHA-256 digest, manifest equality and lockfile ancestry. It does not check out or execute PR code.
 - The token push is restricted to the validated PR head branch; the workflow cannot write to `main`. Required checks must run on the promoted SHA.
 - This is CI supply-chain plumbing only; it has no Mother Core, application runtime, user-data or plugin capability access.
+
+## 14.3 Official Tauri opener native plugin
+
+| Component | Upstream / exact version | License / platform | Boundary and decision |
+|---|---|---|---|
+| tauri-plugin-opener 2.7.3 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/opener) | MIT OR Apache-2.0; Windows, Linux, macOS, Android, iOS. | Selected for native Rust registration. No WebView opener permission is granted; user-facing open/reveal operations require a separate scoped PR. |
