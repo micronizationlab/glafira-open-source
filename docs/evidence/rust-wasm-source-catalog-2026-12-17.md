@@ -32,3 +32,5 @@ The later audit must compare sandbox maturity, component-model support, capabili
 - GitHub NOASSERTION and a mere license/NOTICE file path are not treated as license approval; inventory statuses remain explicitly unreviewed.
 - Archive inspection has compressed-size, scanned-member, decompressed-byte and metadata-file bounds, and validates gzip integrity through EOF.
 - Source archive bytes are not redistributed until the exact license and intended distribution review is recorded.
+
+- Proxy transport is explicit: urllib accepts only an owner-approved http:// CONNECT proxy endpoint without embedded credentials. It rejects https:// proxy URLs because this standard-library transport does not provide TLS-to-proxy; NO_PROXY/no_proxy bypasses are cleared.
