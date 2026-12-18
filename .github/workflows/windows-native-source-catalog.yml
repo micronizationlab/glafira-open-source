@@ -2,17 +2,10 @@ name: Windows-native source catalog
 
 on:
   pull_request:
+    branches: [main]
     paths:
       - ".autonomy/tasks/active/windows-native-source-catalog-1132.json"
-      - "experiments/windows-native-source-catalog/**"
-      - "scripts/fetch_windows_native_source_catalog.py"
-      - "scripts/tests/test_fetch_windows_native_source_catalog.py"
-      - "docs/evidence/windows-native-source-catalog-2026-12-18.md"
-      - ".github/workflows/windows-native-source-catalog.yml"
-  pull_request_target:
-    types: [closed]
-    paths:
-      - ".autonomy/tasks/active/windows-native-source-catalog-1132.json"
+      - ".autonomy/tasks/active/windows-source-workflow-execution-1136.json"
       - "experiments/windows-native-source-catalog/**"
       - "scripts/fetch_windows_native_source_catalog.py"
       - "scripts/tests/test_fetch_windows_native_source_catalog.py"
@@ -22,6 +15,7 @@ on:
     branches: [main]
     paths:
       - ".autonomy/tasks/active/windows-native-source-catalog-1132.json"
+      - ".autonomy/tasks/active/windows-source-workflow-execution-1136.json"
       - "experiments/windows-native-source-catalog/**"
       - "scripts/fetch_windows_native_source_catalog.py"
       - ".github/workflows/windows-native-source-catalog.yml"
@@ -30,56 +24,52 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: windows-native-source-catalog-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   tests:
-    if: github.event_name != 'pull_request_target'
-    runs-on: ubuntu-24.04
+    if: github.event_name == 'pull_request'
+    name: windows-native-source-acquisition-tests
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
-      - name: Run bounded acquisition tests
-        run: python -m unittest scripts/tests/test_fetch_windows_native_source_catalog.py -v
+      - name: Run bounded acquisition and archive-safety tests
+        run: python -m unittest scripts.tests.test_fetch_windows_native_source_catalog -v
 
   acquire:
     if: >-
-      always() &&
-      (
-        (needs.tests.result == 'success' &&
-          github.ref == 'refs/heads/main' &&
-          (github.event_name == 'workflow_dispatch' || github.event_name == 'push'))
-        ||
-        (github.event_name == 'pull_request_target' &&
-          github.event.pull_request.merged == true &&
-          github.event.pull_request.base.ref == 'main' &&
-          github.event.pull_request.head.repo.full_name == github.repository)
-      )
-    needs: tests
-    runs-on: ubuntu-24.04
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    name: acquire-two-selected-windows-source-snapshots
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: refs/heads/main
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
-      - name: Acquire pinned sources through the owner-approved proxy
+      - name: Acquire only the two selected Windows source archives through the owner-approved proxy
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
           NO_PROXY: ""
           no_proxy: ""
         run: |
           python scripts/fetch_windows_native_source_catalog.py \
             --catalog experiments/windows-native-source-catalog/catalog.json \
             --output "$RUNNER_TEMP/windows-native-source-catalog" \
-            --workers 3
+            --workers 2
       - name: Verify inventory, metadata and source API index
-        if: always()
         run: |
           test -s "$RUNNER_TEMP/windows-native-source-catalog/inventory.json"
           test -d "$RUNNER_TEMP/windows-native-source-catalog/metadata"
@@ -107,5 +97,4 @@ jobs:
             ${{ runner.temp }}/windows-native-source-catalog/source-api-index.json
             ${{ runner.temp }}/windows-native-source-catalog/source-api-index.md
           if-no-files-found: warn
-          include-hidden-files: true
           retention-days: 90
