@@ -299,8 +299,6 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
             f"/devices/{device_id}/approve", headers=self.owner_headers
         )
         self.assertEqual(approved.status_code, 200, approved.text)
-        old_session = self._issue_device_session(device_id, old_key)
-
         operations = self.client.post(
             f"/devices/{device_id}/operations-write",
             json={"enabled": True}, headers=self.owner_headers,
@@ -311,6 +309,8 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
             json={"enabled": True}, headers=self.owner_headers,
         )
         self.assertEqual(shared_read.status_code, 200, shared_read.text)
+        # Grant changes invalidate existing sessions; create the session after grants.
+        old_session = self._issue_device_session(device_id, old_key)
 
         new_public = base64.b64encode(self._public_key(new_key)).decode("ascii")
         started = self.client.post(
@@ -419,12 +419,13 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         expired_key = Ed25519PrivateKey.generate()
         device_id = create_trusted_device(old_key, "Rotation owner device")
         other_device_id = create_trusted_device(other_key, "Different trusted device")
-        old_session = self._issue_device_session(device_id, old_key)
         grant = self.client.post(
             f"/devices/{device_id}/operations-write",
             json={"enabled": True}, headers=self.owner_headers,
         )
         self.assertEqual(grant.status_code, 200, grant.text)
+        # Grant changes invalidate existing sessions; create the session afterward.
+        old_session = self._issue_device_session(device_id, old_key)
 
         # A rotation ID cannot be used through a different Device route.
         cancelled = self.client.post(
