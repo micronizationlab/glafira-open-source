@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-12-18",
+  "purpose": "Windows-native API and desktop integration source discovery for the Tauri/Rust host; no runtime integration.",
+  "sources": [
+    {
+      "repository": "microsoft/windows-rs",
+      "category": "rust-windows-api-bindings",
+      "reason": "Official Rust projections and focused Windows API crates."
+    },
+    {
+      "repository": "microsoft/win32metadata",
+      "category": "win32-api-metadata",
+      "reason": "Win32 metadata generation and API source reference."
+    },
+    {
+      "repository": "microsoft/WindowsAppSDK",
+      "category": "windows-desktop-api",
+      "reason": "Modern Windows desktop APIs, lifecycle, notifications and windowing."
+    },
+    {
+      "repository": "microsoft/WindowsAppSDK-Samples",
+      "category": "windows-api-samples",
+      "reason": "Feature examples including lifecycle, pickers, notifications and windowing."
+    },
+    {
+      "repository": "microsoft/Windows-classic-samples",
+      "category": "win32-samples",
+      "reason": "Classic Win32 API reference samples; age and per-sample license require review."
+    },
+    {
+      "repository": "microsoft/CsWin32",
+      "category": "win32-interop-reference",
+      "reason": "C# Win32 source generator used only as a cross-language API comparison reference."
+    }
+  ]
+}
