@@ -17,6 +17,7 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
             "tauri-plugin-updater": "=2.14.1",
             "tauri-plugin-window-state": "=2.5.1",
             "tauri-plugin-notification": "=2.8.1",
+            "tauri-plugin-single-instance": "=2.5.5",
         }
         def pinned_version(value):
             return value["version"] if isinstance(value, dict) else value
@@ -49,12 +50,13 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(catalog["dependencies"], expected)
 
-    def test_all_four_selected_plugins_are_registered_in_desktop_builder(self):
+    def test_all_five_selected_plugins_are_registered_in_desktop_builder(self):
         source = Path("apps/mother-desktop/src-tauri/src/main.rs").read_text(encoding="utf-8")
         self.assertIn("tauri_plugin_store::Builder::default().build()", source)
         self.assertIn("tauri_plugin_window_state::Builder::default()", source)
         self.assertIn("tauri_plugin_updater::Builder::new().build()", source)
         self.assertIn("tauri_plugin_notification::init()", source)
+        self.assertIn("tauri_plugin_single_instance::init(|_app, _argv, _cwd| {})", source)
 
     def test_workflow_acquires_only_on_trusted_main_and_keeps_pr_secret_free(self):
         workflow = Path(".github/workflows/tauri-plugin-source-cache.yml").read_text(encoding="utf-8")
@@ -78,7 +80,7 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
 
     def test_catalog_documentation_defers_unused_official_plugins(self):
         readme = Path("experiments/tauri-plugin-catalog/README.md").read_text(encoding="utf-8")
-        self.assertIn("only official Tauri plugin packages already used", readme)
+        self.assertIn("only official Tauri plugin packages selected for the current GLAFIRA Mother Desktop runtime", readme)
         self.assertIn("30-plugin", readme)
         self.assertIn("research-only", readme)
         self.assertIn("No production manifest", readme)
