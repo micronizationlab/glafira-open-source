@@ -54,7 +54,7 @@ def test_timeout_kills_worker_descendants(tmp_path, monkeypatch):
     time.sleep(1.0)
     assert not marker.exists()
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX process groups are not available on Windows")
+@pytest.mark.skipif(not worker_module._HAS_WAITID_WNOWAIT, reason="normal-exit descendant cleanup requires waitid(WNOWAIT)")
 def test_worker_exit_kills_detached_lifetime_descendants(tmp_path):
     marker = tmp_path / "descendant-survived"
     child_code = (
@@ -115,3 +115,16 @@ def test_host_sigterm_kills_active_worker_descendants(tmp_path):
         if host.poll() is None:
             host.kill()
             host.wait()
+
+
+def test_output_overflow_interrupts_large_stdin_write(tmp_path):
+    worker = tmp_path / "overflow-before-read.py"
+    worker.write_text(
+        "import os,time\n"
+        "os.write(1, b'x' * 70000)\n"
+        "time.sleep(30)\n"
+    )
+    arguments = {"padding": "x" * 15000}
+
+    with pytest.raises(WorkerError, match="response exceeds the size limit"):
+        invoke_worker(worker, tmp_path, "overflow", arguments)
