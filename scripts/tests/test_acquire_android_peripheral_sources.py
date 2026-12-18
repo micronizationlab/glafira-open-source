@@ -1,11 +1,11 @@
 import io
 import sys
 import unittest
-import zipfile
+import zipfile\nimport urllib.error\nimport urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from acquire_android_peripheral_sources import license_paths, read_limited, validate_repository
+from acquire_android_peripheral_sources import (\n    SameOriginRedirectHandler, license_paths, read_limited, request_bytes, validate_repository,\n)
 
 class AndroidPeripheralSourceAcquisitionTests(unittest.TestCase):
     def test_repository_identifier_is_bounded(self):
@@ -32,11 +32,34 @@ class AndroidPeripheralSourceAcquisitionTests(unittest.TestCase):
         self.assertEqual(found, ["repo-abc/LICENSE", "repo-abc/NOTICE.txt"])
 
     def test_unsafe_archive_path_is_rejected(self):
-        payload = io.BytesIO()
-        with zipfile.ZipFile(payload, "w") as archive:
-            archive.writestr("../escape/LICENSE", "bad")
+        for unsafe in ("../escape/LICENSE", "..\\\\escape\\\\LICENSE", "C:\\\\escape\\\\LICENSE"):
+            payload = io.BytesIO()
+            with zipfile.ZipFile(payload, "w") as archive:
+                archive.writestr(unsafe, "bad")
+            with self.subTest(path=unsafe), self.assertRaises(ValueError):
+                license_paths(payload.getvalue())
+
+    def test_redirect_handler_rejects_cross_origin_redirect(self):
+        handler = SameOriginRedirectHandler()
+        request = urllib.request.Request("https://api.github.com/repos/example/project")
+        with self.assertRaises(urllib.error.HTTPError):
+            handler.redirect_request(
+                request, None, 302, "Found", {}, "https://attacker.example/collect"
+            )
+
+    def test_redirect_handler_allows_same_origin_redirect(self):
+        handler = SameOriginRedirectHandler()
+        request = urllib.request.Request("https://api.github.com/repos/example/project")
+        redirected = handler.redirect_request(
+            request, None, 302, "Found", {}, "https://api.github.com/repos/new/project"
+        )
+        self.assertEqual(redirected.full_url, "https://api.github.com/repos/new/project")
+
+    def test_rejects_non_github_and_non_https_urls_before_network(self):
         with self.assertRaises(ValueError):
-            license_paths(payload.getvalue())
+            request_bytes("http://api.github.com/repos/example/project", 1024)
+        with self.assertRaises(ValueError):
+            request_bytes("https://attacker.example/collect", 1024)
 
 if __name__ == "__main__":
     unittest.main()
