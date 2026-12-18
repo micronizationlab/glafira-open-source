@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-residual-status-delta-021",
+  "title": "GLAFIRA 041 — reconcile accepted Device grants and current residual gates",
+  "module": "glafira-041-evidence",
+  "goal": "Refresh the controlling residual evidence after explicit Owner confirmation of Device grant classification and the merge of current source-coverage and security-plan evidence. Preserve all unselected production and TLS decisions.",
+  "inputs": [
+    "Owner confirmation in the 2026-12-18 conversation: operations-write CRITICAL; projects-read NON-CRITICAL; unknown/future grants FAIL CLOSED",
+    "Merged PR #1174 Device grant classification reconciliation",
+    "Merged PR #1175 Step-up route coverage reconciliation",
+    "Merged PR #1152 Core Lite dependency vulnerability remediation plan",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md",
+    "Owner decision in the 2026-12-18 conversation: owner.model.generate remains Owner-session-authenticated and is excluded from mandatory Step-up."
+  ],
+  "outputs": [
+    "Current controlling residual status delta with accepted grant policy, Option A exception, full Step-up route inventory, OSV remediation status and remaining Owner-input gates",
+    "Owner decision recorded in the Step-up action register: owner.model.generate remains Owner-session-only; no Step-up tier or proof factor."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-residual-status-delta-021.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md",
+    "docs/evidence/glf-041-step-up-action-register-draft-012.md"
+  ],
+  "acceptance_criteria": [
+    "Record device:operations:write as CRITICAL and require exact Device/scope Owner reapproval after planned same-identity rotation.",
+    "Record device:projects:read as NON-CRITICAL and preserve only while live, unexpired and valid under the current policy revision.",
+    "Record unknown and future grants as FAIL CLOSED.",
+    "Keep lost-old-key Option A stricter: revoke old Device and create a new Device ID with no inherited sessions or grants.",
+    "Record PR #1175 route-coverage finding owner.model.generate as unclassified and Owner disposition required; no tier/factor is inferred.",
+    "Record Step-up risk model C as accepted but per-action factors, freshness, TTL, target binding, replay/consumption and failure semantics as unaccepted.",
+    "Record Core Lite OSV remediation plan #1152 as documentation only; vulnerable dependency pins remain unresolved pending verified lock/hash updates and exact-head OSV scan.",
+    "Keep Android TLS hostname/SPKI values, overlap and provenance Owner-input required; no invented pins or runtime migration.",
+    "Keep production writer topology, transaction/commit model, epoch/fencing, migration/restore and multi-instance semantics unselected.",
+    "Keep DeepSeek NOT_PERFORMED, GLAFIRA 041 INCOMPLETE, 047/042 paused; no runtime, API, schema, dependency or authority changes.",
+    "Record owner.model.generate as OUT_OF_SCOPE_FOR_STEP_UP by Owner decision; retain existing Owner-session authentication and existing request/Model Router controls, without assigning a tier or factor."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-residual-status-delta-021.json",
+    "docs/evidence/glf-041-residual-oq-od-assessment.md",
+    "docs/evidence/glf-041-residual-reconciliation-014.md",
+    "docs/evidence/glf-041-step-up-action-register-draft-012.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #1174",
+    "PR #1175",
+    "PR #1152",
+    "Owner grant classification confirmation"
+  ],
+  "spec_refs": [
+    "PR #1174",
+    "PR #1175",
+    "PR #1152",
+    "docs/evidence/glf-041-residual-reconciliation-014.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-residual-status-delta-021-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reuse the existing residual assessment and delta 014; append a dated controlling update rather than rewriting historical records.",
+      "PR #1174 already reconciles the accepted grant classification; PR #1175 already inventories all seven Mother Core API modules and records model.generate as unclassified.",
+      "PR #1152 records OSV remediation planning only; no lockfile or vulnerability fix is represented as complete.",
+      "Owner explicitly selected Owner-session-only for owner.model.generate; record that decision in the existing Step-up action register instead of creating a new policy mechanism."
+    ],
+    "platform_api_review": [
+      "Documentation only; no runtime, API, Android, Desktop or Core Lite source change."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing GLAFIRA 041 residual evidence files",
+    "integration_boundary": "Three existing evidence documents and one active task contract only.",
+    "rationale": "A single current controlling status is needed to remove superseded pending-classification statements while preserving unresolved Owner decisions and implementation gates.",
+    "reviewed_at": "2026-12-18T03:10:00Z"
+  }
+}
