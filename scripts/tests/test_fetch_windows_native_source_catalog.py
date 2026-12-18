@@ -38,7 +38,11 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
 
     def test_paths_reject_posix_and_windows_traversal(self):
         self.assertEqual(safe_metadata_path("repo/LICENSE"), PurePosixPath("LICENSE"))
-        for unsafe in ("repo/../../etc/passwd", "/absolute/LICENSE", r"repo/..\escape\LICENSE", r"C:\repo\LICENSE"):
+        for unsafe in (
+            "repo/../../etc/passwd", "/absolute/LICENSE",
+            r"repo/..\escape\LICENSE", r"C:\repo\LICENSE",
+            "repo/CON.txt", "repo/file:stream", "repo/trailing./LICENSE",
+        ):
             with self.subTest(path=unsafe):
                 self.assertIsNone(safe_metadata_path(unsafe))
 
