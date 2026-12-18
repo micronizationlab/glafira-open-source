@@ -23,6 +23,24 @@ from scripts.fetch_windows_native_source_catalog import (
 
 
 class WindowsNativeSourceCatalogTests(unittest.TestCase):
+    def test_acquisition_catalog_contains_only_selected_windows_archives(self):
+        catalog = json.loads(
+            Path("experiments/windows-native-source-catalog/catalog.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            {item["repository"] for item in catalog["sources"]},
+            {"microsoft/windows-rs", "microsoft/win32metadata"},
+        )
+        self.assertEqual(
+            {item["repository"] for item in catalog["deferred_sources"]},
+            {
+                "microsoft/WindowsAppSDK",
+                "microsoft/WindowsAppSDK-Samples",
+                "microsoft/Windows-classic-samples",
+                "microsoft/CsWin32",
+            },
+        )
+
     def test_post_merge_acquisition_runs_only_for_merged_same_repo_pr_and_main(self):
         workflow = Path(".github/workflows/windows-native-source-catalog.yml").read_text(encoding="utf-8")
         self.assertIn("pull_request_target:" + chr(10) + "    types: [closed]", workflow)
