@@ -141,6 +141,7 @@ class BackupUpdateTests(unittest.TestCase):
         archive = self.root / "legacy-v24.glafira"
         encrypted = create_encrypted_backup(legacy, archive, self.key)
         self.assertEqual(encrypted.schema_version, 24)
+        archive_before = archive.read_bytes()
         created = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
         result = run_restore_drill(
@@ -154,6 +155,7 @@ class BackupUpdateTests(unittest.TestCase):
 
         self.assertTrue(result.verified)
         self.assertEqual(result.schema_version, SCHEMA_VERSION)
+        self.assertEqual(archive.read_bytes(), archive_before)
         with closing(sqlite3.connect(legacy)) as connection:
             self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 24)
             self.assertEqual(
@@ -166,6 +168,8 @@ class BackupUpdateTests(unittest.TestCase):
     def test_staged_generation_migrates_previous_schema_backup_before_rotation(self) -> None:
         backup_id, archive, manifest = self._create_v24_backup()
         self.assertEqual(manifest["schema_version"], 24)
+        active_database_before = self.database.path.read_bytes()
+        archive_before = archive.read_bytes()
         result = stage_verified_backup_generation(
             self.scheduler, backup_id, self.key, self.data_dir
         )
@@ -177,7 +181,8 @@ class BackupUpdateTests(unittest.TestCase):
             SCHEMA_VERSION,
         )
         self.assertTrue((generation / "backups" / f"{backup_id}.glafira").is_file())
-        self.assertEqual(self.database.path.exists(), True)
+        self.assertEqual(self.database.path.read_bytes(), active_database_before)
+        self.assertEqual(archive.read_bytes(), archive_before)
 
     def test_restore_generation_invalidates_all_unconsumed_owner_step_up_proofs(self) -> None:
         staged_database = self.root / "staged-proof-restore.sqlite3"
