@@ -1,18 +1,19 @@
 {
   "schema_version": "1.3.0",
   "task_id": "androidx-source-jars-1133",
-  "title": "Acquire pinned AndroidX source JARs for native integration review",
+  "title": "Acquire source JARs for the exact current AndroidX runtime set",
   "module": "android-native-discovery",
-  "goal": "Acquire exact Google Maven source JARs and POM metadata for 15 AndroidX artifacts across Biometric, CameraX, Room, WorkManager, DataStore, Health Connect, Core KTX and Lifecycle. Source-only; do not add dependencies, run processors or access personal data.",
+  "goal": "Acquire exact Google Maven source JARs and POM metadata for 15 AndroidX coordinates that are present in the current Android Gradle lockfile and used by the native Kotlin/Compose client. Exclude future candidates and libraries not selected in the current Android architecture. Source-only; do not add dependencies or change runtime behavior.",
   "inputs": [
     "docs/dependencies/GLUE_PACK_MVP.md",
     "experiments/portfolio-source-catalog/catalog.json",
-    "Official AndroidX stable release channel and version index"
+    "Official AndroidX stable release channel and version index",
+    "apps/android/app/gradle.lockfile"
   ],
   "outputs": [
-    "Inventory with exact Maven coordinates, source JAR/POM SHA-256, byte sizes, POM license declarations and ZIP integrity results.",
-    "Bounded source-JAR acquisition script and regression tests.",
-    "Evidence document mapping the selected AndroidX families to existing/future GLAFIRA Android capabilities."
+    "Inventory with exact AndroidX Maven coordinates that match the current Gradle lockfile, source JAR/POM SHA-256, byte sizes, POM license declarations and ZIP integrity results.",
+    "Bounded source-JAR acquisition script with collision-free paths, duplicate ZIP rejection and accurate license truncation reporting.",
+    "Evidence document mapping the 15 acquired AndroidX runtime sources to the current native Kotlin/Compose implementation."
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/androidx-source-jars-1133.json",
@@ -24,18 +25,20 @@
     "docs/evidence/androidx-source-jars-2026-12-18.md"
   ],
   "acceptance_criteria": [
-    "Acquire exact source JAR and POM for all 15 pinned Google Maven coordinates; record SHA-256 and byte size for both.",
-    "Verify each source JAR ZIP CRC and enforce entry-count, per-file, total-uncompressed and compressed-size limits.",
-    "Parse POM license declarations and record them as unreviewed evidence; do not infer license approval from Maven Central/Google Maven hosting.",
-    "Publish inventory metadata only; source JAR bytes remain ephemeral pending exact license and intended redistribution review.",
-    "Manual acquisition requires GLAFIRA_APPROVED_HTTPS_PROXY and fails closed without it; pull-request CI runs local tests only.",
-    "Google Maven URLs are constructed from validated group/artifact/version coordinates; cross-origin redirects are rejected.",
+    "Acquire exact source JAR and POM for exactly 15 AndroidX coordinates selected from apps/android/app/gradle.lockfile; every catalog coordinate/version must be present in the lockfile.",
+    "Do not acquire Biometric, CameraX, Room, WorkManager, DataStore or Health Connect artifacts because they are not current GLAFIRA Android dependencies.",
+    "Verify each source JAR ZIP CRC before extraction and enforce entry-count, per-file, total-uncompressed and compressed-size limits.",
+    "Reject duplicate ZIP entry names, case/Unicode-normalized path collisions, traversal paths, Windows drive paths, alternate data stream paths, reserved Windows names and unsafe trailing dot/space paths before extracting any metadata.",
+    "Count oversized LICENSE/NOTICE files as license candidates and set license_truncated=true whenever a license file is omitted due to size or the candidate cap.",
+    "Use collision-free output slugs derived from the full Maven coordinate and reject any duplicate output slug before concurrent downloads begin.",
+    "Parse POM license declarations and record them as unreviewed evidence; do not infer license approval from Google Maven hosting.",
+    "Publish inventory metadata, exact POMs and bounded extracted LICENSE/NOTICE files only; source JAR bytes remain ephemeral pending exact license and intended redistribution review.",
+    "Manual acquisition requires GLAFIRA_APPROVED_HTTPS_PROXY and is allowed only when workflow_dispatch targets refs/heads/main; pull-request CI runs local tests only.",
+    "Google Maven URLs are constructed from validated group/artifact/version coordinates; cross-origin redirects are rejected and NO_PROXY/no_proxy bypasses are cleared.",
+    "The trusted acquisition workflow runs only on main pushes, main-only manual dispatch or merged same-repository PRs targeting main; it checks out refs/heads/main and never executes PR-head code with proxy secrets.",
+    "A valid run with zero extracted source-JAR license files succeeds when inventory metadata_file_count is zero and the uploaded POM/inventory evidence exists.",
     "No dependency is added to Gradle, no annotation processor is run, and no Android permission or runtime behavior changes.",
-    "No personal health data is accessed; Health Connect is source-only and does not imply permission or product adoption.",
-    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled.",
-    "Publish exact POM files and extracted LICENSE/NOTICE files as a metadata-only artifact; keep full source JARs ephemeral.",
-    "Record source-JAR license candidate counts, per-file digests and truncation status (200-file cap).",
-    "Trigger acquisition after a merged same-repository PR via pull_request_target closed, guarded by merged/base/head repository and explicit checkout of refs/heads/main; never execute PR-head code with proxy secrets."
+    "No personal health data is accessed; no Health Connect integration or permission is introduced."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/androidx-source-jars-1133.json",
@@ -70,7 +73,7 @@
     "DCO Check",
     "PR Gate",
     "Soft CI",
-    "AndroidX source-JAR unit tests"
+    "python -m unittest scripts.tests.test_fetch_androidx_source_jars"
   ],
   "data_classification": "internal",
   "external_egress": "approved_proxy_only",
