@@ -227,7 +227,8 @@ def _kill_worker_tree(process: subprocess.Popen[bytes]) -> None:
 
     POSIX workers are started in a fresh session. On waitid/WNOWAIT platforms,
     callers signal the process group before Popen.wait() reaps its leader PID.
-    Windows cleanup still stops only the direct process.
+    Windows workers are assigned to a kill-on-close Job Object before their
+    primary thread resumes; closing the job terminates remaining descendants.
     """
     if os.name == "posix":
         # On POSIX systems without waitid/WNOWAIT, process.wait() may already
