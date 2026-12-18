@@ -3,13 +3,13 @@
   "task_id": "purge-unreviewed-source-artifacts-1134",
   "title": "Delete historical unreviewed third-party source archive artifacts",
   "module": "license-policy-enforcement",
-  "goal": "Remove four historical GitHub Actions artifacts that contain third-party source archives uploaded before the license-review publication gate was corrected. Preserve the small inventory-only artifacts.",
+  "goal": "Remove five historical GitHub Actions artifacts that contain third-party source archives uploaded before the license-review publication gate was corrected. Preserve the small inventory-only artifacts.",
   "inputs": [
     "LICENSE_POLICY.md",
     "Historical source acquisition workflow evidence for PRs #1119, #1120, #1121 and #1131"
   ],
   "outputs": [
-    "A narrowly scoped GitHub Actions cleanup workflow that deletes only four pinned source-archive artifact IDs.",
+    "A narrowly scoped GitHub Actions cleanup workflow that deletes only five pinned source-archive artifact IDs.",
     "Evidence confirming inventory-only artifacts are retained and no runtime or source files are changed."
   ],
   "required_output_paths": [
@@ -69,7 +69,7 @@
     ],
     "platform_api_review": [
       "GitHub REST API DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id} deletes a single Actions artifact and requires the repository-scoped actions:write permission.",
-      "The workflow pins four exact artifact IDs and handles 404 as an idempotent already-absent result; it does not enumerate or delete other artifacts."
+      "The workflow pins five exact artifact IDs and handles 404 as an idempotent already-absent result; it does not enumerate or delete other artifacts."
     ],
     "approved_dependency_review": [
       "No new package, action, external binary or third-party dependency is introduced; the runner-provided GitHub CLI uses the workflow's scoped GITHUB_TOKEN."
