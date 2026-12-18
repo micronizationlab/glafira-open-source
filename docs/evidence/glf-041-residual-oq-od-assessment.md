@@ -932,3 +932,63 @@ Production Audit/Notifications durability and delivery, Android TLS pin/hostname
 - No API, schema, recovery factor, secret, persistence mechanism, authority topology, database, epoch, fencing or multi-instance decision is authorized. Do not choose PostgreSQL.
 
 **Current effect:** OQ-041-010 Owner choice = RESOLVED_BY_OWNER (A); Device rotation implementation = OPEN; GLAFIRA 041 = INCOMPLETE; DeepSeek review = NOT_PERFORMED; 047 and 042 remain paused.
+
+## 35. Controlling residual reconciliation — consolidated current state (2026-12-18)
+
+This delta supersedes only stale status statements about the current Owner decisions, Device grant inventory, Android TLS selection, Desktop plugin merge and OSV scan. It preserves all earlier evidence and does not convert proposals into accepted policy.
+
+### 35.1 Device identity and key rotation
+
+- **Lost/inaccessible/compromised old key — RESOLVED_BY_OWNER:** PRs #1118 and #1142 record Option A. Abort planned rotation; never bypass the old-key proof; use the unchanged `device.revoke` contract; then use normal pairing and Owner approval to create a new Device ID. No old sessions, grants or aliases transfer.
+- **Source-verified Device scope inventory — EVIDENCE_AVAILABLE:** #1128 confirms `device:session:self` as baseline; `device:operations:write` as Owner-managed state-changing grant; and `device:projects:read` as Owner-managed read-only grant.
+- **Critical-grant classification — OWNER_DECISION_REQUIRED:** #1128 proposes operations-write = CRITICAL and projects-read = NON-CRITICAL. The merged issue body still marks this as proposed, not Owner accepted. Unknown/future scopes fail closed. Do not implement grant carry-forward until explicit acceptance.
+- **Planned same-identity key rotation — IMPLEMENTATION_OPEN:** the accepted direction remains stable Device ID, old-key + new-key proof, 24-hour transition, old key active until commit, session revocation at commit and critical-grant reapproval. No in-place public-key rotation endpoint/state machine was found in the current Core Lite path. This is separate from the lost-key Option A path.
+- PR #1145 is the new Core Lite regression test for Option A revoke → fresh Device ID → no inherited sessions/grants; it remains open and must pass exact-head Core Lite tests before its evidence can be counted.
+
+### 35.2 Android Bridge TLS
+
+- **Selected component/direction — RESOLVED_BY_OWNER:** #1127 records OkHttp CertificatePinner with SHA-256 SPKI pins for current and backup keys, preserving platform certificate-chain and hostname validation.
+- **Inputs — OWNER_INPUT_REQUIRED:** exact canonical production Bridge hostname; authenticated current and backup SPKI pins; overlap duration and start/expiry conditions; configuration provenance; and explicit permission for the source-only validator/acceptance evidence.
+- Current Android source still uses HttpsURLConnection with a custom X509TrustManager and leaf-certificate DER digest comparison. It is not equivalent to OkHttp SPKI pinning. Do not migrate runtime, change Android dependencies or run an Android build until required inputs and validation path are supplied.
+
+### 35.3 Step-up, Audit and Notifications
+
+- **Risk model C — accepted.** The per-action tier/factor/freshness/TTL/target-binding/replay/consumption/failure mapping in #1126 remains PROPOSAL ONLY / NOT_AUTHORIZED. No generic Step-up runtime is authorized.
+- Audit retention/access/legal-hold/redacted-export and notification recipient-snapshot/polling/retry/expiry/acknowledgement policies are recorded as accepted in the existing decision packets. Core Lite audit/notification slices have implementation evidence within their local boundary. Production durability, delivery infrastructure, access enforcement and deployment remain open; no production claim is inferred.
+
+### 35.4 Production authority and persistence
+
+PR #1129 is a neutral options packet. ADR-0010's PostgreSQL architectural baseline is recorded, but production writer topology, commit/transaction model, epoch/fencing semantics if multiple writers are allowed, migration/rollback, backup/restore consistency and operational proof remain OWNER_DECISION_REQUIRED. No production database, topology or fencing model is selected by this delta.
+
+### 35.5 Desktop plugins and dependency security
+
+- **PR #1140 — MERGED:** official Tauri Store and Window State integration is limited to non-sensitive navigation and window geometry state. It does not implement identity, session, policy, server persistence or authority.
+- **OSV scan — FAILED / SECURITY OPEN:** 197 raw records represent 84 unique package/version/advisory triples across 83 unique advisory IDs. Current Core Lite lockfile findings include `cryptography==46.0.5` (11 advisory IDs) and `setuptools==80.9.0` (3). Android Gradle lockfiles contain separate findings. The Desktop Rust SBOM says `zip==4.6.1`, but the exact PR #1140 Cargo.lock has `zip==9.4.1`; the SBOM is stale. PR #1152 is a documentation remediation plan only; no dependency fix or clean rescan has occurred.
+- The green PR #1140 required-ci/DCO/Contract Compatibility/Soft CI results do not waive the separate OSV failure.
+
+### 35.6 Current 041 completion gates
+
+| Area | Disposition | Remaining evidence or decision |
+|---|---|---|
+| Lost-key Option A | RESOLVED_BY_OWNER | Exact-head regression test for existing revoke + fresh enrollment; PR #1145 open |
+| Planned Device key rotation | IMPLEMENTATION_OPEN | Owner-accepted grant classification; runtime state machine and race/failure tests |
+| Critical-grant classification | OWNER_DECISION_REQUIRED | Explicit acceptance/amendment of #1128 |
+| Android TLS | COMPONENT SELECTED; INPUTS OPEN | Hostname, authenticated current/backup pins, overlap, config provenance and validator permission |
+| Step-up | RISK MODEL ACCEPTED; ACTION MAP OPEN | Explicit acceptance/amendment of #1126 |
+| Audit/Notifications | CORE_LITE IMPLEMENTED; PRODUCTION OPEN | Production authority/persistence and deployment guarantees |
+| Production authority/persistence | OWNER_DECISION_REQUIRED | Writer topology, transaction model, fencing/epoch if applicable, migration/restore guarantees |
+| Core Lite dependency security | OPEN | Upgrade vulnerable pins, regenerate both locks/SBOM, full tests and exact-head OSV rescan |
+| Android dependency security | OPEN | Update affected Gradle pins/verification metadata and rerun Android tests/OSV |
+| Desktop Rust SBOM | STALE | Regenerate from current Cargo.lock and rescan |
+| DeepSeek control review | NOT_PERFORMED | No DeepSeek verdict exists |
+| Overall GLAFIRA 041 | **INCOMPLETE** | All applicable Owner gates, implementation evidence and security checks must close |
+
+### 35.7 Explicit non-claims
+
+- No production database, topology, commit model, epoch or fencing behavior is selected.
+- No generic Step-up or planned Device key-rotation runtime is authorized by unaccepted proposals.
+- No Android hostname or SPKI pin is inferred.
+- No Core Lite test proves production or multi-instance guarantees.
+- PR #899 remains frozen; 047 and 042 remain paused.
+- GLAFIRA 041 remains **INCOMPLETE**; DeepSeek review remains **NOT_PERFORMED**.
+
