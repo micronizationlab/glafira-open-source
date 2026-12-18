@@ -21,7 +21,11 @@ class AndroidXSourceJarTests(unittest.TestCase):
     def test_acquisition_uses_only_trusted_main_and_prs_are_test_only(self):
         workflow = Path(".github/workflows/androidx-source-jars.yml").read_text(encoding="utf-8")
         self.assertIn("if: github.event_name == 'pull_request'", workflow)
-        self.assertIn("if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'", workflow)
+        self.assertIn("github.event_name == 'push'", workflow)
+        self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
+        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("ref: refs/heads/main", workflow)
+        self.assertNotIn("pull_request_target", workflow)
         self.assertIn("push:", workflow)
         self.assertIn("workflow_dispatch:", workflow)
         self.assertNotIn("pull_request_target", workflow)
