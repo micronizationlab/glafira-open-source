@@ -1,4 +1,4 @@
-name: Portfolio reusable-block source acquisition
+name: Selected OSS runtime source acquisition
 
 on:
   pull_request:
@@ -43,7 +43,25 @@ jobs:
         with:
           python-version: "3.12.16"
       - name: Run source catalog regression tests
-        run: python -m unittest scripts.tests.test_fetch_portfolio_source_catalog
+        run: |
+          python -m unittest scripts.tests.test_fetch_portfolio_source_catalog
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("experiments/portfolio-source-catalog/acquisition-selection.json").read_text())
+          expected = {
+              "tauri-apps/tauri",
+              "bytecodealliance/wasmtime",
+              "modelcontextprotocol/python-sdk",
+              "journeyapps/zxing-android-embedded",
+          }
+          actual = {item["repository"] for item in data["sources"]}
+          assert data.get("selection_only") is True
+          assert actual == expected, f"unexpected selected source set: {actual}"
+          assert len(data["sources"]) == 4
+          assert all(item.get("ref") and len(item.get("commit_sha", "")) == 40 for item in data["sources"])
+          print("validated exactly four immutable selected source archives")
+          PY
 
   acquire:
     if: >-
@@ -58,7 +76,7 @@ jobs:
           github.event.pull_request.head.repo.full_name == github.repository)
       )
     needs: validate-catalog
-    name: acquire-pinned-source-snapshots
+    name: acquire-four-selected-pinned-source-snapshots
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -74,25 +92,25 @@ jobs:
         with:
           python-version: "3.12.16"
 
-      - name: Download exact source snapshots and extract license/build metadata
+      - name: Download only four exact selected source snapshots and extract license/build metadata
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
         run: |
           python scripts/fetch_portfolio_source_catalog.py \
-            --catalog experiments/portfolio-source-catalog/catalog.json \
+            --catalog experiments/portfolio-source-catalog/acquisition-selection.json \
             --output "$RUNNER_TEMP/portfolio-source-catalog" \
             --workers 4
 
       # Third-party source archives remain in the ephemeral runner. Do not
       # bundle or redistribute them until exact license terms and intended use
       # have been reviewed and recorded for each pinned revision.
-      - name: Publish inventory for audit
+      - name: Publish selected-source inventory and metadata only
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: GLAFIRA-Portfolio-Reusable-Block-Inventory
+          name: GLAFIRA-Selected-OSS-Source-Inventory
           path: |
             ${{ runner.temp }}/portfolio-source-catalog/inventory.json
             ${{ runner.temp }}/portfolio-source-catalog/metadata/
