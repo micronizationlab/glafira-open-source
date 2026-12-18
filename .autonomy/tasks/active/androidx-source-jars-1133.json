@@ -317,6 +317,13 @@
     "integration_boundary": "experiments/androidx-source-jars only; no Gradle dependency or Android capability is added.",
     "rationale": "Use official, bounded source JARs instead of attempting to mirror the entire AndroidX monorepo; enable later module-by-module comparison and license review.",
     "reviewed_at": "2026-12-18T00:24:00Z",
-    "reviewed_before_implementation": true
+    "reviewed_before_implementation": true,
+    "platform_api_review": [
+      "Room and WorkManager are already relevant to the target Android architecture; the pinned source artifacts are for API, lifecycle and compatibility review, not automatic dependency adoption.",
+      "DataStore provides a separate persistence API family; compare its ownership and transaction model with the existing Room/outbox design before any future selection.",
+      "Biometric, CameraX and Health Connect are future capability candidates only. Their permissions, data boundaries, background behavior and product requirements require separate owner approval.",
+      "Core KTX and Lifecycle are foundational AndroidX libraries; version alignment with the current Kotlin, Compose, compileSdk and minSdk baselines must be checked before adoption.",
+      "No Android API is invoked and no personal health, camera, biometric or other user data is accessed by this source-only task."
+    ]
   }
 }
