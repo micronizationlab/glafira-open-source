@@ -27,6 +27,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  workflow-entrypoint:
+    name: workflow-entrypoint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm workflow is executable
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          test -n "$EVENT_NAME"
+          test -n "$REF"
+          printf 'workflow=%s event=%s ref=%s\\n' "$GITHUB_WORKFLOW" "$EVENT_NAME" "$REF"
+
   tests:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -48,7 +61,7 @@ jobs:
         run: echo "Non-main push/dispatch; source acquisition intentionally skipped."
 
   acquire:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
