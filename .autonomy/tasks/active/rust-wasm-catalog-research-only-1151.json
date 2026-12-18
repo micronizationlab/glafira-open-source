@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "rust-wasm-catalog-research-only-1151",
+  "title": "Keep broad Rust and WebAssembly ecosystem catalogue research-only",
+  "module": "wasm-plugin-host-research",
+  "goal": "Prevent the broad seven-repository Rust/Wasm research catalogue from downloading mutable default-branch snapshots. The only selected Wasmtime source is acquired separately through the four-repository immutable portfolio allowlist; all other candidates remain research-only.",
+  "inputs": [
+    "experiments/rust-wasm-source-catalog/catalog.json",
+    ".github/workflows/rust-wasm-source-catalog.yml",
+    "scripts/fetch_rust_wasm_source_catalog.py",
+    "scripts/tests/test_fetch_rust_wasm_source_catalog.py",
+    "experiments/portfolio-source-catalog/acquisition-selection.json"
+  ],
+  "outputs": [
+    "A PR-only, secret-free Rust/Wasm research-catalogue validation workflow with no acquisition job or post-merge download trigger.",
+    "A regression test proving that the broad research catalogue cannot trigger source downloads.",
+    "Evidence distinguishing the single selected Wasmtime source from the deferred alternative runtime/tooling repositories."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/rust-wasm-catalog-research-only-1151.json",
+    ".github/workflows/rust-wasm-source-catalog.yml",
+    "experiments/rust-wasm-source-catalog/catalog.json",
+    "scripts/tests/test_rust_wasm_catalog_research_only.py",
+    "docs/evidence/rust-wasm-catalog-research-only-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "The broad seven-repository Rust/Wasm catalogue is marked research-only and acquisition_authorized=false.",
+    "The only Wasmtime archive selected for acquisition is the exact immutable Wasmtime 51.0.1 entry in experiments/portfolio-source-catalog/acquisition-selection.json; it is not acquired through the broad research workflow.",
+    "wasm-tools, wit-bindgen, Extism, Wasmer, wasmCloud and Tokio remain research candidates and are not downloaded by this workflow.",
+    "The workflow runs parser and research-only tests on pull_request only; it has no pull_request_target, push, workflow_dispatch, acquire job, approved proxy secret or artifact publication.",
+    "A regression test fails if an acquisition job, trusted-main download trigger or proxy secret is reintroduced.",
+    "No production Rust/Wasm runtime, plugin host, dependency, lockfile, capability or permission is changed.",
+    "No subproject runtime, RRS, Voice, 042 or 047 is included."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/rust-wasm-catalog-research-only-1151.json",
+    ".github/workflows/rust-wasm-source-catalog.yml",
+    "experiments/rust-wasm-source-catalog/catalog.json",
+    "scripts/tests/test_rust_wasm_catalog_research_only.py",
+    "docs/evidence/rust-wasm-catalog-research-only-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "The Wasmtime 51.0.1 archive is already included in the selected immutable portfolio allowlist."
+  ],
+  "spec_refs": [
+    "experiments/rust-wasm-source-catalog/catalog.json",
+    "experiments/portfolio-source-catalog/acquisition-selection.json"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "python -m unittest scripts.tests.test_rust_wasm_catalog_research_only -v"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "rust-wasm-catalog-research-only-1151-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed the seven-entry Rust/Wasm research catalogue and its workflow, which currently acquires default-branch heads for Wasmtime, wasm-tools, wit-bindgen, Extism, Wasmer, wasmCloud and Tokio.",
+      "Reviewed the immutable four-repository portfolio acquisition manifest. It already selects Wasmtime 51.0.1 by exact tag and commit SHA; no second Wasmtime acquisition path is needed.",
+      "The other six repositories are architecture alternatives or tooling candidates, not current production dependencies or accepted runtime choices."
+    ],
+    "platform_api_review": [
+      "No platform API or runtime is modified. This task only prevents unselected source downloads."
+    ],
+    "approved_dependency_review": [
+      "No new dependency or component is selected. Wasmtime is acquired only through the existing exact portfolio allowlist."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "No new component; reuse the exact Wasmtime 51.0.1 source selection already in the portfolio manifest and keep the remaining catalogue as research data.",
+    "integration_boundary": "Research catalogue and workflow/tests only; no production runtime or dependency changes.",
+    "rationale": "The broad workflow uses mutable default-branch refs and downloads alternative runtimes and tools that are not selected. The immutable portfolio manifest already carries the only approved Wasmtime archive, so the broad acquisition path is unnecessary and unsafe.",
+    "reviewed_at": "2026-12-18T13:16:00Z"
+  }
+}
