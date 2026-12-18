@@ -48,7 +48,7 @@ class RustWasmResearchOnlyTests(unittest.TestCase):
         wasmtime = [item for item in manifest["sources"] if item["repository"] == "bytecodealliance/wasmtime"]
         self.assertEqual(len(wasmtime), 1)
         self.assertEqual(wasmtime[0]["ref"], "v51.0.1")
-        self.assertEqual(wasmtime[0]["commit_sha"], "c8d3f5a7d3b5f7c4e9a3d5f4c2b1a0e9d8c7b6a5")
+        self.assertEqual(wasmtime[0]["commit_sha"], "af889753ac9218cb98eb0ed3ffd5e26ee8650c3e")
 
 
 if __name__ == "__main__":
