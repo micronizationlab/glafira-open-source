@@ -386,6 +386,9 @@ def write_source_api_index(output: Path, results: list[dict[str, Any]], errors: 
             "source_scan_bytes": scan.get("source_scan_bytes", 0),
             "source_scan_oversize_count": scan.get("source_scan_oversize_count", 0),
             "source_scan_truncated": scan.get("source_scan_truncated", True),
+            "metadata_truncated": result.get("metadata_truncated", True),
+            "license_truncated": result.get("license_truncated", True),
+            "manifest_truncated": result.get("manifest_truncated", True),
             "capabilities": scan.get("capabilities", {}),
         })
         for capability, hit in scan.get("capabilities", {}).items():
@@ -419,7 +422,6 @@ def write_source_api_index(output: Path, results: list[dict[str, Any]], errors: 
             )
             for result in results
         )
-        and len(results) == len(results) + len(errors)
     )
     report = {
         "schema_version": 1,
@@ -484,7 +486,8 @@ def write_source_api_index(output: Path, results: list[dict[str, Any]], errors: 
         lines.append(
             f"Scanned {repository['source_files_scanned']}/{repository['source_file_candidates']} "
             f"source files; {repository['source_scan_bytes']} bytes; "
-            f"truncated={str(repository['source_scan_truncated']).lower()}."
+            f"source_scan_truncated={str(repository['source_scan_truncated']).lower()}, "
+            f"metadata_truncated={str(repository['metadata_truncated']).lower()}."
         )
         for capability, hit in sorted(repository["capabilities"].items()):
             lines.append(
