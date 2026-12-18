@@ -9,6 +9,13 @@ on:
       - "scripts/tests/test_fetch_windows_native_source_catalog.py"
       - "docs/evidence/windows-native-source-catalog-2026-12-18.md"
       - ".github/workflows/windows-native-source-catalog.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".autonomy/tasks/active/windows-native-source-catalog-1132.json"
+      - "experiments/windows-native-source-catalog/**"
+      - "scripts/fetch_windows_native_source_catalog.py"
+      - ".github/workflows/windows-native-source-catalog.yml"
   workflow_dispatch:
 
 permissions:
@@ -26,7 +33,7 @@ jobs:
         run: python -m unittest scripts/tests/test_fetch_windows_native_source_catalog.py -v
 
   acquire:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: tests
     runs-on: ubuntu-24.04
     timeout-minutes: 120
