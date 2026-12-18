@@ -84,5 +84,13 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertIn("No production manifest", readme)
 
 
+    def test_desktop_lockfile_promotion_uses_available_workflow_run_repository_id(self):
+        workflow = Path(".github/workflows/desktop-lockfile-pr-promotion.yml").read_text(encoding="utf-8")
+        self.assertIn("RUN_HEAD_REPO_ID: ${{ github.event.workflow_run.head_repository.id }}", workflow)
+        self.assertIn(".[0].head.repo.id", workflow)
+        self.assertIn('test "$pr_head_repo_id" = "$RUN_HEAD_REPO_ID"', workflow)
+        self.assertNotIn(".[0].head.repo.full_name", workflow)
+
+
 if __name__ == "__main__":
     unittest.main()
