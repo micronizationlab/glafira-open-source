@@ -1,0 +1,118 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "androidx-current-source-jars-1140",
+  "title": "Acquire source JARs for the exact current AndroidX dependency set",
+  "module": "androidx-source-evidence",
+  "goal": "Acquire exact Google Maven source JARs and POM metadata for 15 AndroidX coordinates already present in the current Android Gradle lockfile. This is source-only supply-chain evidence for the existing Kotlin/Compose client; no future AndroidX feature candidate or runtime dependency is added.",
+  "inputs": [
+    "apps/android/app/build.gradle",
+    "apps/android/app/gradle.lockfile",
+    "apps/android/gradle/verification-metadata.xml",
+    ".github/workflows/tauri-plugin-source-cache.yml",
+    "scripts/fetch_portfolio_source_catalog.py",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/evidence/glafira-block-plugin-linkage-coverage-v0.1.md",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md"
+  ],
+  "outputs": [
+    "A source catalog containing exactly 15 AndroidX coordinates whose versions match apps/android/app/gradle.lockfile.",
+    "A bounded Google Maven source-JAR/POM acquisition helper with approved-proxy enforcement, SHA-256 inventory and ZIP path/CRC protections.",
+    "A trusted workflow that publishes inventory, POMs and bounded license metadata only; source JAR bytes remain ephemeral.",
+    "Regression tests and evidence mapping the selected source artifacts to the current Android runtime."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/androidx-current-source-jars-1140.json",
+    "experiments/androidx-source-jars/catalog.json",
+    "experiments/androidx-source-jars/README.md",
+    "scripts/fetch_androidx_source_jars.py",
+    "scripts/tests/test_fetch_androidx_source_jars.py",
+    ".github/workflows/androidx-source-jars.yml",
+    "docs/evidence/androidx-source-jars-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "The source catalog contains exactly 15 AndroidX Maven coordinates; each group, artifact and version must occur exactly in apps/android/app/gradle.lockfile.",
+    "The selected set covers current Activity, Compose UI/Material 3/Foundation/Runtime, Navigation, Lifecycle and AndroidX Core runtime components only.",
+    "Biometric, CameraX, Room, WorkManager, DataStore and Health Connect are not acquired because they are not current GLAFIRA Android dependencies.",
+    "Source-JAR and POM URLs are constructed only from validated group/artifact/version coordinates; redirects to a different origin fail closed.",
+    "Every HTTPS request requires GLAFIRA_APPROVED_HTTPS_PROXY; NO_PROXY/no_proxy bypasses are cleared; no direct-network fallback exists.",
+    "Manual acquisition is permitted only when workflow_dispatch targets refs/heads/main; pull-request events run local tests only and never receive the proxy secret.",
+    "ZIP CRC is verified before extraction; entry-count, per-file and total-uncompressed size limits are enforced.",
+    "Duplicate ZIP entry names, case/Unicode-normalized collisions, traversal, NUL, backslash, Windows drive/ADS paths, reserved Windows names and trailing dot/space paths are rejected before metadata extraction.",
+    "Output slugs include a digest of the full Maven coordinate and duplicate output slugs fail before concurrent acquisition.",
+    "Oversized LICENSE/NOTICE files count as candidates and force license_truncated=true; the inventory records candidate, oversize and extracted-file counts.",
+    "A valid source JAR with zero embedded license files is accepted when inventory metadata_file_count is zero and the workflow verifies the extracted-file count.",
+    "The published artifact contains inventory, exact POMs and bounded LICENSE/NOTICE metadata only; full source JAR bytes are never uploaded.",
+    "POM license declarations and source license files are marked unreviewed evidence, not license approval.",
+    "No Gradle dependency, lockfile, verification metadata, permission, annotation processor, runtime behavior or personal health-data access is changed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/androidx-current-source-jars-1140.json",
+    "experiments/androidx-source-jars/catalog.json",
+    "experiments/androidx-source-jars/README.md",
+    "scripts/fetch_androidx_source_jars.py",
+    "scripts/tests/test_fetch_androidx_source_jars.py",
+    ".github/workflows/androidx-source-jars.yml",
+    "docs/evidence/androidx-source-jars-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Current exact AndroidX runtime versions in apps/android/app/gradle.lockfile."
+  ],
+  "spec_refs": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/evidence/glafira-block-plugin-linkage-coverage-v0.1.md",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "python -m unittest scripts.tests.test_fetch_androidx_source_jars -v"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "androidx-current-source-jars-1140-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed GLUE_PACK_MVP.md, the Android section of the block-linkage evidence and workstream 09 in CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md. The current Android client uses Kotlin/Compose, Activity, Navigation, Lifecycle and AndroidX Core; future camera, database, health and background-work libraries are not approved dependencies.",
+      "Inspected apps/android/app/build.gradle, apps/android/app/gradle.lockfile and Gradle verification metadata. The final 15 source coordinates are exact versions already present in the current lockfile; no new binary dependency is proposed.",
+      "Reviewed .github/workflows/tauri-plugin-source-cache.yml and scripts/fetch_portfolio_source_catalog.py. Those existing source-acquisition tools are GitHub codeload repository downloaders; they do not resolve Google Maven classifier artifacts or capture AndroidX POM license declarations.",
+      "Evaluated using Gradle source resolution. The app's existing configurations resolve runtime/test artifacts, not the `sources` classifier. Adding source classifiers to the application dependency graph would alter the Gradle resolution/verification surface and risk changing lock/verification state for an evidence-only task. No reusable isolated Gradle init-script workflow currently exists for Google Maven source-only resolution.",
+      "The dedicated helper is therefore limited to exact Google Maven source classifier and POM URLs, with no app Gradle configuration change. It computes SHA-256, verifies ZIP integrity and extracts only bounded license metadata; source JAR bytes remain ephemeral.",
+      "Compared the proposed 15 coordinates with the AndroidX candidates in the previous draft. WorkManager, Room, CameraX, Biometric, DataStore and Health Connect are not present in the current app lockfile and are explicitly excluded."
+    ],
+    "platform_api_review": [
+      "Google Maven serves the exact `-sources.jar` and `.pom` artifacts over HTTPS; urllib uses an explicit owner-approved HTTP CONNECT proxy and same-origin redirect checks.",
+      "The acquisition runner does not invoke Gradle, compile source JARs, execute annotation processors or modify application dependencies.",
+      "ZIP inspection is read-only and bounded; only LICENSE/NOTICE files are extracted to the metadata artifact."
+    ],
+    "approved_dependency_review": [
+      "No new runtime dependency is added. The selected 15 source artifacts correspond to already-pinned AndroidX runtime dependencies.",
+      "No Android permission or Health Connect access is introduced."
+    ],
+    "external_candidates": [],
+    "decision": "adapt",
+    "selected_component": "Current AndroidX source classifiers and POM metadata, acquired through a dedicated source-only Google Maven fetcher.",
+    "integration_boundary": "CI evidence only; no Android Gradle runtime configuration or application source changes.",
+    "rationale": "The existing Tauri/portfolio acquisition tools handle GitHub codeload archives, not Maven classifier artifacts. The Android app's Gradle source resolution is not configured for source classifiers; wiring sources into the application graph would alter the lock/verification surface for a source-only task. A dedicated bounded downloader is the narrowest way to fetch exact Google Maven source artifacts and POMs without changing runtime resolution.",
+    "reviewed_at": "2026-12-18T14:20:00Z"
+  }
+}
