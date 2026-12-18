@@ -10,7 +10,7 @@ The workflow:
 3. Computes SHA-256 for every archive.
 4. Records GitHub SPDX/license metadata, default branch, commit provenance, archive size and source URL.
 5. Extracts root and first-level license/notice files plus build manifests (Cargo, npm, Python, Go, Maven and Gradle) without executing or installing source code.
-6. Publishes the machine-readable inventory only. Source archive bytes remain in the ephemeral runner until exact license terms and intended redistribution are reviewed and recorded.
+6. Publishes the machine-readable inventory plus a metadata-only bundle of extracted LICENSE/NOTICE and build/lock manifests. Full source archive bytes remain in the ephemeral runner until exact license terms and intended redistribution are reviewed and recorded.
 
 The catalog uses a read-only GitHub token. Downloads are bounded to four concurrent repositories, with a 2 GiB per-archive safety limit. Gzip trailer/CRC integrity is validated through EOF, and root/first-level LICENSE and NOTICE files are prioritized ahead of nested manifests. No package scripts, builds, containers or binaries are executed.
 
