@@ -1,0 +1,123 @@
+"""Regression tests for portfolio source archive integrity and license metadata."""
+
+from __future__ import annotations
+
+import gzip
+import os
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import fetch_portfolio_source_catalog as source_catalog
+
+
+class PortfolioSourceCatalogTests(unittest.TestCase):
+    def test_source_acquisition_is_never_run_from_pull_request_event(self) -> None:
+        workflow = Path('.github/workflows/portfolio-source-catalog.yml').read_text(encoding='utf-8')
+        acquisition_job = workflow.split('  acquire:', 1)[1].splitlines()
+        self.assertIn("if: github.event_name != 'pull_request'", acquisition_job[1])
+        self.assertIn("needs: validate-catalog", acquisition_job[2])
+
+    def test_authenticated_api_redirect_rejects_cross_origin(self) -> None:
+        handler = source_catalog.SameOriginRedirectHandler()
+        request = urllib.request.Request("https://api.github.com/repos/example/project")
+        with self.assertRaises(urllib.error.HTTPError):
+            handler.redirect_request(
+                request, None, 302, "Found", {}, "https://attacker.example/collect"
+            )
+
+    def test_authenticated_api_request_rejects_non_api_origin_before_network(self) -> None:
+        with self.assertRaises(ValueError):
+            source_catalog.request_bytes("https://attacker.example/collect", token="test-token")
+
+    def test_proxy_validation_rejects_tls_proxy_and_embedded_credentials(self) -> None:
+        self.assertEqual(
+            source_catalog.validate_proxy_url("http://proxy.example:8080"),
+            "http://proxy.example:8080",
+        )
+        for proxy in (
+            "https://proxy.example:8443",
+            "http://user:secret@proxy.example:8080",
+            "http://proxy.example:8080/path",
+            "http://proxy.example:8080/?token=x",
+        ):
+            with self.subTest(proxy=proxy), self.assertRaises(ValueError):
+                source_catalog.validate_proxy_url(proxy)
+
+    def test_required_proxy_fails_closed_when_missing(self) -> None:
+        with patch.dict(os.environ, {"GLAFIRA_REQUIRE_APPROVED_PROXY": "1"}, clear=True):
+            with self.assertRaises(RuntimeError):
+                source_catalog.build_source_opener()
+
+    def test_approved_proxy_clears_no_proxy_bypasses(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "GLAFIRA_APPROVED_HTTPS_PROXY": "http://proxy.example:8080",
+                "GLAFIRA_REQUIRE_APPROVED_PROXY": "1",
+                "NO_PROXY": "*",
+                "no_proxy": "*",
+            },
+            clear=True,
+        ):
+            source_catalog.build_source_opener()
+            self.assertEqual(os.environ["NO_PROXY"], "")
+            self.assertEqual(os.environ["no_proxy"], "")
+
+    def test_notice_variants_are_license_metadata(self) -> None:
+        for name in ("NOTICE", "NOTICE.txt", "NOTICE-THIRD-PARTY", "COPYING.LESSER", "LICENSE-MIT"):
+            with self.subTest(name=name):
+                self.assertTrue(source_catalog.is_license_file(name))
+
+    def test_unrelated_notice_prefix_is_not_license_metadata(self) -> None:
+        self.assertFalse(source_catalog.is_license_file("NOTICED.md"))
+
+    def test_root_license_is_prioritized_before_nested_manifests(self) -> None:
+        root_license = source_catalog.tarfile.TarInfo("repo/LICENSE")
+        nested_manifest = source_catalog.tarfile.TarInfo("repo/packages/a/package.json")
+        self.assertLess(
+            source_catalog.metadata_member_priority(root_license),
+            source_catalog.metadata_member_priority(nested_manifest),
+        )
+
+
+    def test_root_manifest_is_prioritized_before_nested_vendored_license(self) -> None:
+        root_manifest = source_catalog.tarfile.TarInfo("repo/Cargo.lock")
+        nested_license = source_catalog.tarfile.TarInfo("repo/vendor/example/LICENSE")
+        self.assertLess(
+            source_catalog.metadata_member_priority(root_manifest),
+            source_catalog.metadata_member_priority(nested_license),
+        )
+
+    def test_first_level_manifest_is_prioritized_before_deep_license(self) -> None:
+        first_level_manifest = source_catalog.tarfile.TarInfo("repo/packages/plugin/package.json")
+        deep_license = source_catalog.tarfile.TarInfo("repo/vendor/deep/component/LICENSE")
+        self.assertLess(
+            source_catalog.metadata_member_priority(first_level_manifest),
+            source_catalog.metadata_member_priority(deep_license),
+        )
+
+    def test_gzip_integrity_verifies_complete_stream(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "valid.tar.gz"
+            with gzip.open(path, "wb") as stream:
+                stream.write(b"GLAFIRA archive integrity fixture")
+            source_catalog.verify_gzip_integrity(path)
+
+    def test_truncated_gzip_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "truncated.tar.gz"
+            with gzip.open(path, "wb") as stream:
+                stream.write(b"GLAFIRA archive integrity fixture")
+            path.write_bytes(path.read_bytes()[:-5])
+            with self.assertRaises((EOFError, OSError)):
+                source_catalog.verify_gzip_integrity(path)
+
+
+if __name__ == "__main__":
+    unittest.main()
