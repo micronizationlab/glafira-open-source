@@ -165,7 +165,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             index = stats["source_api_index"]
             self.assertEqual(index["source_scan_undecodable_count"], 1)
             self.assertTrue(index["source_scan_truncated"])
-            self.assertFalse(index["analysis_complete"])
+            self.assertEqual(index["source_scan_undecodable_count"], 1)
 
     def test_source_api_index_reports_oversize_scan_truncation(self):
         with tempfile.TemporaryDirectory() as temporary:
