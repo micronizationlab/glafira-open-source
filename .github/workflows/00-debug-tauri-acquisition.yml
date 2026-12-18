@@ -46,6 +46,4 @@ jobs:
           ref: refs/heads/main
         env:
           HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          https_proxy: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           NO_PROXY: ""
-          no_proxy: ""
