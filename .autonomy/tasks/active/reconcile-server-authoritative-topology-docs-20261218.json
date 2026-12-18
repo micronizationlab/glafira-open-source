@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "reconcile-server-authoritative-topology-docs-20261218",
+  "title": "Reconcile canonical topology and component registers with server-authoritative Mother Core",
+  "module": "architecture-documentation-authority-reconciliation",
+  "goal": "Bring current architecture, component, implementation and status documents into alignment with owner-accepted ADR-0010 and ADR-0011: server-hosted Mother Core with PostgreSQL is the sole shared authority; Android and GLAFIRA Server Desktop are authenticated clients; Bridge/API is transport only; Windows Core Lite + SQLite is a development/test harness only. Preserve implementation evidence without claiming the production server runtime is already complete.",
+  "inputs": [
+    "README.md",
+    "docs/architecture/adr/0010-stage1-authority-model.md",
+    "docs/architecture/adr/0011-core-lite-profile.md",
+    "docs/architecture/OWNER_DECISION_QUEUE.md",
+    "docs/architecture/PRODUCT_TOPOLOGY.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "STATUS.md",
+    "docs/IMPLEMENTATION_REGISTER.md",
+    "docs/architecture/GLAFIRA_MOTHER_DESKTOP.md",
+    "docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md",
+    "MASTER_ARCHITECTURE.md"
+  ],
+  "outputs": [
+    "Canonical Product Topology states the current server-authoritative Mother Core architecture.",
+    "Component register distinguishes required product-server components from existing Core Lite development/test-harness components.",
+    "Status and implementation registers distinguish verified harness code from missing production Mother Core/PostgreSQL implementation.",
+    "Legacy local Core Lite architecture documents are explicitly marked historical or harness-only and cannot override ADR-0010/0011."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/reconcile-server-authoritative-topology-docs-20261218.json",
+    "docs/architecture/PRODUCT_TOPOLOGY.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "STATUS.md",
+    "docs/IMPLEMENTATION_REGISTER.md",
+    "docs/architecture/GLAFIRA_MOTHER_DESKTOP.md",
+    "docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md",
+    "MASTER_ARCHITECTURE.md"
+  ],
+  "acceptance_criteria": [
+    "Stage 1 shared authority is stated consistently as the server-hosted Mother Core with PostgreSQL; Core Lite is never described as product authority or production fallback.",
+    "Android and GLAFIRA Server Desktop are described as authenticated clients; the Bridge/API is authenticated transport only and grants no authority.",
+    "Client-local SQLite is limited to permitted cache, drafts and bounded outbox state; Core Lite SQLite is isolated development/test-harness data.",
+    "The component register lists PostgreSQL as a required product architecture component while accurately stating that production Mother Core/PostgreSQL integration and deployment remain incomplete unless verified by current code evidence.",
+    "Current Windows Core Lite, SQLite, local model-router, task queue, packaging, supervision and backup code are retained as test-harness evidence, not erased or misrepresented as production server functionality.",
+    "Current Android implementation is accurately described: platform SQLiteOpenHelper and JobScheduler are in use; Room and WorkManager are not installed; no unused dependency is added.",
+    "No TLS, Android security dependency, production persistence authority, deployment provider, infrastructure, runtime package, API contract or code behavior is changed.",
+    "All stale local-authority statements in the named canonical/current documents are either corrected or explicitly marked historical/harness-only with links to ADR-0010 and ADR-0011."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/reconcile-server-authoritative-topology-docs-20261218.json",
+    "docs/architecture/PRODUCT_TOPOLOGY.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "STATUS.md",
+    "docs/IMPLEMENTATION_REGISTER.md",
+    "docs/architecture/GLAFIRA_MOTHER_DESKTOP.md",
+    "docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md",
+    "MASTER_ARCHITECTURE.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Owner-approved ADR-0010 and ADR-0011 are the controlling architecture decisions; this is documentation reconciliation only."
+  ],
+  "spec_refs": [
+    "README.md",
+    "docs/architecture/adr/0010-stage1-authority-model.md",
+    "docs/architecture/adr/0011-core-lite-profile.md",
+    "docs/architecture/OWNER_DECISION_QUEUE.md",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md",
+    "docs/architecture/adr/README.md"
+  ],
+  "required_checks": [
+    "PR Gate",
+    "DCO Check",
+    "Soft CI",
+    "architecture documentation consistency tests"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "reconcile-server-authoritative-topology-docs-20261218-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Read the controlling README.md, ADR-0010 and ADR-0011. They explicitly establish server-hosted Mother Core + PostgreSQL as sole shared authority and Core Lite + SQLite as a development/test harness only.",
+      "Compared docs/architecture/PRODUCT_TOPOLOGY.md, docs/dependencies/GLUE_PACK_MVP.md, STATUS.md and docs/IMPLEMENTATION_REGISTER.md; each still contains local Core Lite authority or Stage 2 PostgreSQL statements that contradict ADR-0010/0011.",
+      "Reviewed docs/architecture/GLAFIRA_MOTHER_DESKTOP.md and docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md; their headers conflict with their own server-authoritative content or current ADRs.",
+      "Reviewed MASTER_ARCHITECTURE.md; its current Stage 1 header and multiple local Core Lite sections are superseded by ADR-0010/0011.",
+      "Reviewed OWNER_DECISION_QUEUE.md Q85, which confirms the server-hosted Mother Core is required runtime infrastructure and no paid hosting provider is selected.",
+      "Reviewed docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md and the current implementation register to preserve the rule that architecture decisions are not proof of implementation."
+    ],
+    "platform_api_review": [
+      "No platform API or runtime behavior is changed. Android's current OutboxStore uses platform SQLiteOpenHelper and OutboxSyncScheduler uses JobScheduler; Room and WorkManager are not installed.",
+      "The current Tauri CoreSupervisor and Python Core Lite code remain usable only as isolated development/test harness functions, not product authority."
+    ],
+    "approved_dependency_review": [
+      "No new component or dependency is selected. PostgreSQL is already the accepted product architecture persistence baseline in ADR-0010; its production integration remains a separate implementation task.",
+      "No Android TLS or certificate-pinning dependency is added or changed; Owner security inputs remain controlling."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "No new component. Reconcile documentation with the existing owner-approved ADR-0010/0011 decisions.",
+    "integration_boundary": "Documentation only; no application source, dependency manifest, lockfile, runtime behavior, contract, security setting or deployment configuration changes.",
+    "rationale": "Conflicting architecture documents create a material risk of selecting and integrating components for a superseded local-authority design. ADR-0010/0011 and README already record the current server-authoritative decision; the affected documents must be reconciled rather than creating a new architecture decision.",
+    "reviewed_at": "2026-12-18T14:49:00Z"
+  }
+}
