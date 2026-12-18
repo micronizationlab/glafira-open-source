@@ -423,7 +423,7 @@
       "version_marker": "2.5.1",
       "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
       "id": "official-tauri-store",
-      "license": "MIT OR Apache-2.0",
+      "license": "Apache-2.0 OR MIT",
       "category": "official-plugin",
       "platforms": [
         "windows",
@@ -442,7 +442,7 @@
       "version_marker": "2.5.1",
       "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
       "id": "official-tauri-window-state",
-      "license": "MIT OR Apache-2.0",
+      "license": "Apache-2.0 OR MIT",
       "category": "official-plugin",
       "platforms": [
         "windows",
@@ -459,14 +459,12 @@
       "version_marker": "2.14.1",
       "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
       "id": "official-tauri-updater",
-      "license": "MIT OR Apache-2.0",
+      "license": "Apache-2.0 OR MIT",
       "category": "official-plugin",
       "platforms": [
         "windows",
         "macos",
-        "linux",
-        "android",
-        "ios"
+        "linux"
       ],
       "notes": "Official Tauri updater plugin; version alignment is part of Desktop integration PR #1139."
     },
@@ -478,7 +476,7 @@
       "version_marker": "v2",
       "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
       "id": "official-tauri-plugin-workspace",
-      "license": "MIT OR Apache-2.0",
+      "license": "Apache-2.0 OR MIT",
       "category": "official-plugin-workspace",
       "platforms": [
         "windows",
