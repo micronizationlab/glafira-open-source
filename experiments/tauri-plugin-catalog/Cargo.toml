@@ -9,3 +9,4 @@ description = "Isolated source acquisition catalog for the official Tauri v2 plu
 tauri-plugin-store = "=2.5.1"
 tauri-plugin-updater = "=2.14.1"
 tauri-plugin-window-state = "=2.5.1"
+tauri-plugin-notification = "=2.8.1"
