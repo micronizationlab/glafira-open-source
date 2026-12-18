@@ -50,18 +50,15 @@ jobs:
             --output "$GITHUB_WORKSPACE/tauri-community-plugin-cache" \
             --workers 4
       - name: Verify acquisition output directory
+        if: always()
         run: |
           test -s tauri-community-plugin-cache/inventory.json
-          find tauri-community-plugin-cache -maxdepth 2 -type f -printf '%p %s bytes\\n' | sort
+          find tauri-community-plugin-cache/metadata -maxdepth 3 -type f -printf '%p %s bytes\\n' | sort
 
-      - name: Publish complete source cache
-        uses: actions/upload-artifact@v4
-        with:
-          name: GLAFIRA-Tauri-Community-Plugin-Source-Cache
-          path: ${{ github.workspace }}/tauri-community-plugin-cache/
-          if-no-files-found: error
-          retention-days: 90
+      # Source archives are retained only in the ephemeral runner until exact
+      # license terms and intended redistribution have been reviewed.
       - name: Publish small inventory separately for audit
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: GLAFIRA-Tauri-Community-Plugin-Inventory
