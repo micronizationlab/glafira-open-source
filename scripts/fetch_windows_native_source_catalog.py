@@ -422,6 +422,7 @@ def write_source_api_index(output: Path, results: list[dict[str, Any]], errors: 
             )
             for result in results
         )
+        and all(record["path_count"] <= 100 for record in aggregate.values())
     )
     report = {
         "schema_version": 1,
