@@ -147,10 +147,11 @@ class AndroidPeripheralSourceAcquisitionTests(unittest.TestCase):
             outside = root / "outside"
             outside.mkdir()
             (destination / "escape").symlink_to(outside, target_is_directory=True)
-            archive = root / "source.tar.gz"
-            self._write_tar_gz(archive, [("repo/escape/LICENSE", b"not written")])
+            archive = io.BytesIO()
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("repo/escape/LICENSE", b"not written")
             with self.assertRaisesRegex(ValueError, "escapes destination"):
-                extract_metadata(archive, destination)
+                extract_metadata(archive.getvalue(), destination)
             self.assertFalse((outside / "LICENSE").exists())
 
     def test_metadata_path_rejects_windows_drive_components(self):
