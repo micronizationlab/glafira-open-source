@@ -17,6 +17,11 @@ import fetch_portfolio_source_catalog as source_catalog
 
 
 class PortfolioSourceCatalogTests(unittest.TestCase):
+    def test_source_acquisition_is_never_run_from_pull_request_event(self) -> None:
+        workflow = Path('.github/workflows/portfolio-source-catalog.yml').read_text(encoding='utf-8')
+        acquisition_job = workflow.split('  acquire:\\n', 1)[1]
+        self.assertIn("if: github.event_name != 'pull_request'", acquisition_job.split('  validate-pr:', 1)[0] if '  validate-pr:' in acquisition_job else acquisition_job)
+
     def test_authenticated_api_redirect_rejects_cross_origin(self) -> None:
         handler = source_catalog.SameOriginRedirectHandler()
         request = urllib.request.Request("https://api.github.com/repos/example/project")
