@@ -39,7 +39,7 @@ def parse_github_repository(repository: str) -> tuple[str, str]:
     parts = [part for part in parsed.path.strip("/").removesuffix(".git").split("/") if part]
     if len(parts) != 2 or parsed.query or parsed.fragment:
         raise ValueError("candidate must be exactly https://github.com/owner/repository")
-    return parts[0], parts[1]
+    return parts[0].lower(), parts[1].lower()
 
 
 def safe_metadata_path(name: str) -> PurePosixPath | None:
