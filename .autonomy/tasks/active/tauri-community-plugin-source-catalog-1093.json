@@ -86,7 +86,9 @@
       "The pinned Tauri v2 Features & Recipes community list is sourced from the Awesome Tauri submodule at commit 2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2.",
       "The existing official Tauri plugin cache obtains package artifacts and audits Cargo/npm registry packages; it does not snapshot all community Git repositories or preserve their monorepo package subpaths.",
       "The separate portfolio helper is GitHub-only and was not merged at planning time; it cannot cover the GitLab/Codeberg remotes in this list. Reuse bounded Git CLI operations, provenance checks and metadata classification where compatible.",
-      "The 51 entries map to 48 unique repositories; preserve every entry and subpath while deduplicating only the source archive acquisition."
+      "The 51 entries map to 48 unique repositories; preserve every entry and subpath while deduplicating only the source archive acquisition.",
+      "Reviewed docs/dependencies/GLUE_PACK_MVP.md sections 11.1 and 5: the existing official Tauri plugin cache covers the pinned plugins-workspace Cargo/NPM packages and the register records Store, Window State, Updater and other current components; it does not enumerate or snapshot the separate 51-entry Awesome Tauri community list.",
+      "Reviewed the candidate/release proof gates in GLUE_PACK_MVP.md: a community listing is discovery evidence only; each candidate still needs exact license, platform, maintenance, security, capability and architecture review before runtime adoption."
     ],
     "platform_api_review": [
       "Use HTTPS-only public Git remotes and Git CLI metadata/archive operations. Do not initialize submodules or execute repository code.",
