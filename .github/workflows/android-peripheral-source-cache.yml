@@ -1,0 +1,38 @@
+name: Android peripheral source-cache
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".autonomy/tasks/active/android-peripheral-source-acquisition-1131.json"
+      - "experiments/android-peripheral-source-catalog/**"
+      - "scripts/acquire_android_peripheral_sources.py"
+      - "scripts/tests/test_acquire_android_peripheral_sources.py"
+      - "docs/evidence/android-peripheral-source-acquisition-2026-12-18.md"
+      - ".github/workflows/android-peripheral-source-cache.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run acquisition unit tests
+        run: python -m unittest scripts/tests/test_acquire_android_peripheral_sources.py
+      - name: Acquire pinned source archives
+        env:
+          GITHUB_TOKEN: \${{ github.token }}
+        run: python scripts/acquire_android_peripheral_sources.py --output-dir out/android-peripheral-source-cache
+      - name: Upload source and inventory artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLAFIRA-Android-Peripheral-Source-Cache
+          path: out/android-peripheral-source-cache/**
+          if-no-files-found: error
+          retention-days: 90
