@@ -71,3 +71,14 @@ Both artifacts contain the same two nested source ZIPs. Their exact nested SHA-2
 
 This verifies archive integrity and identical snapshot content, not legal approval or runtime suitability.
 
+## Android host compatibility and adoption decision (2026-12-18)
+
+Current GLAFIRA Android baseline: AGP 8.7.3, Kotlin 2.0.21, compile/target SDK 35, minSdk 26, Java 17. The current manifest has no Bluetooth or USB-host permissions and the app has no peripheral-I/O service yet.
+
+| Candidate | Exact source version marker | License evidence | Build/platform fit | Disposition |
+|---|---|---|---|---|
+| Nordic Semiconductor Android BLE Library | Source commit `da698f297c75784ca3932bc19777cde93ec7c975`; root Gradle uses AGP 8.13.2, Kotlin 2.2.20, compile/target SDK 36; Java 17; BLE core minSdk 18 | BSD-3-Clause | The current GLAFIRA toolchain is behind the source tree's compileSdk/Kotlin/AGP baseline. The Java `ble` module itself has a small dependency surface, but the AAR/toolchain compatibility must be proven before adoption. | DEFER until a separately tested Android toolchain upgrade or a pinned older compatible Nordic release is selected. |
+| usb-serial-for-android | Source commit `18be5076eac9609e05fc6f8eb8364c4c97a34695`; module version marker `3.12.0beta`; module compileSdk 35, minSdk 17, Java 8 | MIT | Compatible with current SDK/minSdk/Java baseline at source level. The upstream root build uses AGP 9.2.1, so build-from-source in GLAFIRA would require isolation; consuming the published AAR still needs exact artifact provenance and reproducible checksum. | CANDIDATE for an Android Peripheral I/O block; not yet a runtime dependency because the current app has no USB-host feature or user-consent/Device-operation flow. |
+
+Neither library is added to the Android manifest or Gradle dependency graph in this source-acquisition PR. BLE/USB permissions must be granted only after explicit user action and remain subordinate to Owner → Device → Session → Permission → Operation; discovery must not silently authorize a device or create a server-authoritative Device identity.
+
