@@ -89,3 +89,8 @@ The source-acquisition workflow now runs on a trusted push to main after merge (
 ## Metadata coverage controls
 
 The acquisition script now extracts up to 200 license/NOTICE files and 400 manifest/readme files per repository (individual metadata file limit 1 MiB; archive scan limit 10,000 members and 256 MiB uncompressed). Root licenses and root/first-level manifests are prioritized before deep vendored files. The inventory reports eligible candidate counts and explicit license/manifest/overall truncation flags. The next trusted run must be inspected for any `metadata_truncated=true` repository; a cap hit is not a completeness pass.
+
+
+## Trusted post-merge trigger
+
+The acquisition workflow now uses `pull_request_target: closed` for catalog-related PRs, and acquires only when the PR is merged, targets `main` and originates from the same repository. The acquisition job explicitly checks out `refs/heads/main`; the PR-head tree is never executed with the approved proxy secret. Ordinary pull_request events run local tests only. Regression tests enforce the merged/base/repository guard and trusted checkout.
