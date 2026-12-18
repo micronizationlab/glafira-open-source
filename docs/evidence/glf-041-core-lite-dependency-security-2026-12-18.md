@@ -1,7 +1,7 @@
 # GLAFIRA 041 — Core Lite dependency security remediation
 
-**Date:** 2026-12-18  
-**Status:** Evidence-backed remediation plan; no dependency change in this PR  
+**Date:** 2026-12-18
+**Status:** Evidence-backed remediation plan; no dependency change in this PR
 **Source:** OSV scan artifact `17184675377` from PR #1140
 
 ## 1. Scan accounting
