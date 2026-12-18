@@ -70,7 +70,7 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
             "if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'",
             acquire_job,
         )
-        self.assertIn("ref: ${{ github.sha }}", acquire_job)
+        self.assertIn('ref: "${{ github.sha }}"' , acquire_job)
         self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
         self.assertLess(acquire_job.index("Require the owner-approved HTTPS proxy"), acquire_job.index("actions/checkout"))
         self.assertIn("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", acquire_job)
