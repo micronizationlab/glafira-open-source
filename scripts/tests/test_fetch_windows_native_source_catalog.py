@@ -137,6 +137,36 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             self.assertNotIn("pub unsafe fn", serialized)
             self.assertNotIn("pub fn CreateJobObjectW", serialized)
 
+    def test_source_api_index_decodes_utf16_and_matches_whole_symbols(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "source.tar.gz"
+            self._write_tar_gz(archive, [
+                ("repo/src/utf16.rs", "pub unsafe fn CryptProtectData() {}".encode("utf-16")),
+                ("repo/src/exact.rs", b"CreateJobObjectW(NULL, NULL); WinUsb_Initialize(handle, &interface);"),
+                ("repo/src/false-positive.rs", b"NotCreateJobObjectWExtra; WinUsb_InitializeExtra;"),
+            ])
+            _found, stats = extract_metadata(archive, root / "metadata")
+            index = stats["source_api_index"]
+            self.assertEqual(index["source_files_scanned"], 3)
+            self.assertIn("CryptProtectData", index["capabilities"]["dpapi"]["symbols"])
+            self.assertIn("job-objects", index["capabilities"])
+            self.assertIn("device-ble-usb", index["capabilities"])
+            self.assertEqual(index["capabilities"]["job-objects"]["paths"], ["src/exact.rs"])
+            self.assertEqual(index["capabilities"]["device-ble-usb"]["paths"], ["src/exact.rs"])
+            self.assertFalse(index["source_scan_truncated"])
+
+    def test_source_api_index_marks_undecodable_source_as_incomplete(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "source.tar.gz"
+            self._write_tar_gz(archive, [("repo/src/unknown.rs", b"\\x81")])
+            _found, stats = extract_metadata(archive, root / "metadata")
+            index = stats["source_api_index"]
+            self.assertEqual(index["source_scan_undecodable_count"], 1)
+            self.assertTrue(index["source_scan_truncated"])
+            self.assertFalse(index["analysis_complete"])
+
     def test_source_api_index_reports_oversize_scan_truncation(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -165,6 +195,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
                         "source_files_scanned": 1,
                         "source_scan_bytes": 20,
                         "source_scan_oversize_count": 0,
+                        "source_scan_undecodable_count": 0,
                         "source_scan_truncated": False,
                         "capabilities": {
                             "dpapi": {
