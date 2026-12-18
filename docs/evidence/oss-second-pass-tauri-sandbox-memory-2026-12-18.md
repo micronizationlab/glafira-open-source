@@ -1,7 +1,7 @@
 # GLAFIRA OSS second-pass research — Tauri plugins, sandbox, memory and agent integrations
 
-**Date:** 2026-12-18  
-**Status:** Research only; no component selected, no dependency or runtime integration approved.  
+**Date:** 2026-12-18
+**Status:** Research only; no component selected, no dependency or runtime integration approved.
 **Related:** PR #1208 first-wave screening. This document deepens four cross-cutting areas that must not be omitted merely because they fall outside an earlier workstream boundary.
 
 ## 1. Tauri 2 plugin ecosystem and capability boundary
