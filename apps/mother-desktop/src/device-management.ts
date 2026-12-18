@@ -34,7 +34,7 @@ export function buildDeviceGrantChangeRequest(
   enabled: boolean,
   password: string,
 ): { deviceId: string; scope: DeviceGrantScope; enabled: boolean; password: string } {
-  if (!deviceId || deviceId.length > 80 || password.length < 12 || password.length > 1024) {
+  if (!deviceId || deviceId.length > 80 || Array.from(password).length < 12 || Array.from(password).length > 1024) {
     throw new Error("A valid Device ID and Owner password are required.");
   }
   return { deviceId, scope, enabled, password };
