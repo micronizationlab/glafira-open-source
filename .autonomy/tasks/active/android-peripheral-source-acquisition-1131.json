@@ -10,7 +10,7 @@
     "mik3y/usb-serial-for-android"
   ],
   "outputs": [
-    "Pinned source archives",
+    "Pinned source archives acquired and validated in an ephemeral runner; publication remains gated pending exact license and redistribution review.",
     "Source inventory and license evidence"
   ],
   "required_output_paths": [
@@ -25,10 +25,13 @@
     "Resolve and record exact default branch and commit SHA for both repositories.",
     "Download source archives with per-repository size caps, SHA-256 digests and timeouts.",
     "Inventory root license/notice paths and GitHub SPDX metadata without inferring licenses.",
-    "Publish source archives and a separate machine-readable inventory artifact.",
+    "Publish only the machine-readable inventory; keep source archive bytes ephemeral until exact license terms, notices and intended redistribution are reviewed and recorded.",
     "Run unit tests for archive bounds, path safety, digest and license path inventory.",
     "Do not execute source, Gradle scripts, binaries or install scripts.",
-    "No Android dependency, Gradle lockfile, capability, permission, manifest or runtime change."
+    "No Android dependency, Gradle lockfile, capability, permission, manifest or runtime change.",
+    "Authenticated GitHub API requests send GITHUB_TOKEN only to the validated api.github.com HTTPS origin; cross-origin redirects are rejected.",
+    "Workflow dispatch requires the GLAFIRA_APPROVED_HTTPS_PROXY secret and fails closed when it is absent; pull-request CI runs local regression tests without outbound acquisition.",
+    "Archive path validation rejects POSIX and Windows traversal/drive paths independently of runner operating system."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/android-peripheral-source-acquisition-1131.json",
@@ -117,7 +120,7 @@
     ],
     "decision": "no_new_code",
     "selected_component": "none — source-only acquisition; no runtime library selected.",
-    "integration_boundary": "Source cache and inventory only. No Android app, permissions, USB/Bluetooth capability or Mother Core link.",
+    "integration_boundary": "Inventory and source acquisition only. Source archive bytes remain ephemeral pending license review; no Android app, permissions, USB/Bluetooth capability or Mother Core link.",
     "rationale": "Extend Android-specific discovery beyond the general portfolio catalog without installing or authorizing any peripheral library.",
     "reviewed_at": "2026-12-18T00:04:00Z"
   }
