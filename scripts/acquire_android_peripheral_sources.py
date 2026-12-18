@@ -62,6 +62,7 @@ def validate_proxy_url(proxy_url: str) -> str:
         raise ValueError("approved proxy URL must include a valid explicit port") from exc
     if (
         parsed.scheme != "http" or not parsed.hostname or port is None
+        or parsed.path not in ("", "/")
         or parsed.username or parsed.password or parsed.query or parsed.fragment
     ):
         raise ValueError(
