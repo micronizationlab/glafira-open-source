@@ -1,23 +1,14 @@
-# HISTORICAL SPECIFICATION — SUPERSEDED FOR STAGE 1
+# GLAFIRA Server Desktop — product and engineering specification
 
-> **Status: superseded where it conflicts with the accepted Stage 1 architecture.**
->
-> This document preserves the 2026-12-05 server-hosted Mother / Server Desktop proposal as historical design context. It is **not** the current Stage 1 implementation specification.
->
-> The owner-accepted ADR-0010–ADR-0016 and the current `STATUS.md` define Stage 1 as:
-> - Windows Desktop: Tauri 2 + React/TypeScript shell;
-> - Windows Core Lite: separate Python 3.12 / FastAPI process and the sole Stage 1 shared-data authority;
-> - SQLite: owned exclusively by Core Lite;
-> - Android: authenticated client of Core Lite through the approved Bridge;
-> - no rented server, PostgreSQL, Redis/Valkey, cloud Mother, or server-hosted LLM is required for Stage 1.
->
-> Therefore, statements below that require a server-hosted Mother in Stage 1, prohibit a local Windows Core Lite, or describe Android and Desktop as clients of a remote Stage 1 Mother are obsolete and must not be used to guide Stage 1 implementation. Stage 2 server architecture remains deferred and must follow its own accepted ADRs and scope.
->
-> For current implementation status, consult `STATUS.md` and `docs/IMPLEMENTATION_REGISTER.md`. For normative architecture, consult `docs/architecture/adr/0010-stage1-authority-model.md` through `0016-stage1-owner-authentication-cryptography.md`.
->
-> This notice does not approve new infrastructure, dependencies, external data transfer, or changes to accepted identity/security decisions.
+**Status:** current owner-approved product specification for the server-authoritative Stage 1 topology.
+**Normative architecture:** ADR-0010–ADR-0016, especially ADR-0010 (Mother Core authority) and ADR-0011 (Core Lite harness boundary).
+**Implementation status:** this document specifies the intended client boundary; it is not evidence that the production Mother Core, PostgreSQL deployment, Server Desktop client integration or operational acceptance is complete.
 
----
+> Stage 1 has two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**. The **GLAFIRA Mother Core runs on the server** and is the sole authority for shared data, identity, permissions, task orchestration and server-owned state. PostgreSQL is its authoritative persistence.
+>
+> Android and Server Desktop are authenticated clients of the same server-hosted Mother Core. Bridge/API is authenticated transport only. There is no local authoritative Mother Core sidecar in Server Desktop, no authoritative Core Lite on Windows, and no automatic authority failover to a client.
+>
+> Windows Core Lite + SQLite is retained only as a development/test harness. Its current packaging, process supervision and local persistence are not product authority or production fallback. This specification does not claim production server implementation.
 
 # GLAFIRA Server Desktop — product and engineering specification
 
