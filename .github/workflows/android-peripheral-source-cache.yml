@@ -1,0 +1,54 @@
+name: Android peripheral source-cache
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".autonomy/tasks/active/android-peripheral-source-acquisition-1131.json"
+      - "experiments/android-peripheral-source-catalog/**"
+      - "scripts/acquire_android_peripheral_sources.py"
+      - "scripts/tests/test_acquire_android_peripheral_sources.py"
+      - "docs/evidence/android-peripheral-source-acquisition-2026-12-18.md"
+      - ".github/workflows/android-peripheral-source-cache.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run acquisition unit tests
+        run: python -m unittest scripts/tests/test_acquire_android_peripheral_sources.py
+
+  acquire:
+    if: github.event_name == 'workflow_dispatch'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Acquire pinned source archives through the owner-approved proxy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          NO_PROXY: ""
+          no_proxy: ""
+        run: python scripts/acquire_android_peripheral_sources.py --output-dir out/android-peripheral-source-cache
+      # Publish inventory only. The source archives stay in the ephemeral runner
+      # until exact license terms and intended redistribution have been reviewed.
+      - name: Upload source inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLAFIRA-Android-Peripheral-Source-Inventory
+          path: out/android-peripheral-source-cache/inventory.json
+          if-no-files-found: error
+          retention-days: 90
