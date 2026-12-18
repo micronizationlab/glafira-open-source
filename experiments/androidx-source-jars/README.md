@@ -14,4 +14,3 @@ The owner-approved proxy secret must be an http:// CONNECT proxy URL without emb
 
 
 After a catalog PR merges into main, the workflow acquires sources from trusted main via a guarded pull_request_target closed event. PR-head code is never executed with the approved proxy secret.
-
