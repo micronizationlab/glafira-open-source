@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "oss-complete-source-portfolio-intake-001",
+  "title": "Acquire source snapshots for the complete currently identified OSS candidate portfolio",
+  "module": "oss-source-acquisition",
+  "goal": "Download and retain exact, checksummed source snapshots for all currently identified OSS upstream candidates in an isolated artifact; no runtime adoption.",
+  "inputs": [
+    "OSS_COMPONENT_CATALOG.md",
+    "experiments/tauri-plugin-catalog",
+    "experiments/windows-native-source-catalog"
+  ],
+  "outputs": [
+    "Pinned-at-run-time source archives for all catalogued upstream repositories",
+    "Machine-readable commit, SHA-256, size and license-metadata inventory"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/oss-complete-source-portfolio-intake-001.json",
+    "experiments/oss-source-portfolio/catalog.json",
+    "experiments/oss-source-portfolio/README.md",
+    "scripts/acquire_oss_source_portfolio.py",
+    ".github/workflows/oss-source-portfolio.yml"
+  ],
+  "acceptance_criteria": [
+    "Catalog includes all currently identified OSS upstream repositories represented by the main OSS candidate catalogue and the dedicated Tauri/Windows source catalogs.",
+    "Every downloaded archive is tied to an exact commit SHA and SHA-256 digest and passes complete gzip integrity validation.",
+    "No package manager, build script, sample, binary or downloaded source is executed.",
+    "All successes, failures, oversized archives and aggregate-cap skips are reported explicitly.",
+    "Source archives and inventory are retained together as a GitHub Actions artifact.",
+    "No runtime manifest, application, architecture decision, protected boundary or existing PR is changed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/oss-complete-source-portfolio-intake-001.json",
+    "experiments/oss-source-portfolio/**",
+    "scripts/acquire_oss_source_portfolio.py",
+    ".github/workflows/oss-source-portfolio.yml"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "docs/governance/**",
+    "docs/evidence/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "None"
+  ],
+  "data_classification": "internal",
+  "external_egress": "public_github_sources_only",
+  "idempotency_key": "oss-complete-source-portfolio-intake-001-v1"
+}
