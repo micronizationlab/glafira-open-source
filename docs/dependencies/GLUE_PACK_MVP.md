@@ -148,19 +148,9 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 - Existing GLAFIRA overlaps to compare during the later audit: Windows `rfd` dialog use, Tauri Updater, Store and Window State. Mobile-only barcode scanner, biometric, geolocation, haptics and NFC packages are acquired for future Android review, not built into Windows Desktop.
 - Exact package versions, lockfiles and package-level license metadata are emitted by the acquisition workflow. Missing metadata is reported as unknown; no license is inferred.
 
+## 12.1 Python MCP host end-to-end testbed (2026-12-17)
 
-## 11.3 AndroidX module-level source JAR discovery (2026-12-18)
-
-**Owner direction:** when the complete AndroidX monorepo is too large for bounded acquisition, retrieve exact module-level sources from Google's Maven repository rather than treating a failed monorepo archive as coverage.
-
-Pinned source-only review set:
-- Biometric 1.4.0.
-- CameraX 1.7.0 (core, camera2, lifecycle, view, video).
-- Room 2.8.5 (runtime, Kotlin extensions, compiler source).
-- WorkManager 2.12.0.
-- DataStore 1.3.0 (core and preferences).
-- Health Connect 1.1.0.
-- Core KTX 1.20.0.
-- Lifecycle runtime KTX 2.11.1.
-
-Versions are taken from the official AndroidX stable channel/version index as of 2026-12-18. These are acquisition pins, not GLAFIRA dependency decisions. No Gradle dependency, lockfile, annotation processor, Android permission or personal-data path is changed. Source JAR and POM checksums plus POM license declarations are inventory evidence only; source JAR bytes remain ephemeral pending exact license and redistribution review.
+- Reuses the already pinned MCP Python SDK `mcp==2.3.0` and `cryptography==46.0.5`; no package is added by this testbed.
+- The test starts the separately packaged Python plugin host as a subprocess, uses MCP stdio transport, and invokes a signed ephemeral plugin through the SDK client.
+- No TCP listener, Mother Core, Core Lite API, Bridge, Android/Desktop authority or user-data access is introduced.
+- This is an isolated E2E validation harness, not a production sandbox or a new plugin runtime authority boundary.
