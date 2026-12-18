@@ -1,0 +1,491 @@
+{
+  "schema_version": 1,
+  "source_catalog": "https://github.com/tauri-apps/awesome-tauri",
+  "source_catalog_commit": "2a41f1cf3f8fd8f163e129fe2ee5233b643d0ee2",
+  "source_catalog_path": "README.md#plugins",
+  "snapshot_date": "2026-12-17",
+  "entry_count": 55,
+  "unique_repository_count": 49,
+  "entries": [
+    {
+      "name": "connectrpc-tauri",
+      "source_url": "https://github.com/mathematic-inc/connectrpc-tauri",
+      "repository_url": "https://github.com/mathematic-inc/connectrpc-tauri",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server."
+    },
+    {
+      "name": "sentry-tauri",
+      "source_url": "https://github.com/timfish/sentry-tauri",
+      "repository_url": "https://github.com/timfish/sentry-tauri",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Capture JavaScript errors, Rust panics and native crash minidumps to Sentry."
+    },
+    {
+      "name": "tauri-awesome-rpc",
+      "source_url": "https://github.com/ahkohd/tauri-awesome-rpc",
+      "repository_url": "https://github.com/ahkohd/tauri-awesome-rpc",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Custom invoke system that leverages WebSocket."
+    },
+    {
+      "name": "tauri-nspanel",
+      "source_url": "https://github.com/ahkohd/tauri-nspanel",
+      "repository_url": "https://github.com/ahkohd/tauri-nspanel",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Convert a window to panel."
+    },
+    {
+      "name": "tauri-nspopover-plugin",
+      "source_url": "https://github.com/freethinkel/tauri-nspopover-plugin",
+      "repository_url": "https://github.com/freethinkel/tauri-nspopover-plugin",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Native NSPopover view for use in the status bar in macOS."
+    },
+    {
+      "name": "tauri-plugin-android-battery-optimization",
+      "source_url": "https://github.com/NeoHuncho/tauri-plugin-android-battery-optimization",
+      "repository_url": "https://github.com/NeoHuncho/tauri-plugin-android-battery-optimization",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Check and request battery optimization exemptions on Android."
+    },
+    {
+      "name": "tauri-plugin-android-fs",
+      "source_url": "https://github.com/aiueo13/tauri-plugin-android-fs",
+      "repository_url": "https://github.com/aiueo13/tauri-plugin-android-fs",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Access the file system on Android."
+    },
+    {
+      "name": "tauri-plugin-aptabase",
+      "source_url": "https://github.com/aptabase/tauri-plugin-aptabase",
+      "repository_url": "https://github.com/aptabase/tauri-plugin-aptabase",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Privacy-first and minimalist analytics for desktop and mobile apps."
+    },
+    {
+      "name": "tauri-plugin-auth",
+      "source_url": "https://github.com/inKibra/tauri-plugins/tree/main/packages/tauri-plugin-auth",
+      "repository_url": "https://github.com/inKibra/tauri-plugins",
+      "package_subpath": "packages/tauri-plugin-auth",
+      "version_marker": "v2",
+      "description": "Auth plugin for iOS that uses ASWebAuthenticationSession for authentication, which allows keychain access."
+    },
+    {
+      "name": "tauri-plugin-blec",
+      "source_url": "https://github.com/MnlPhlp/tauri-plugin-blec",
+      "repository_url": "https://github.com/MnlPhlp/tauri-plugin-blec",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Cross platform Bluetooth Low Energy client based on `btleplug`."
+    },
+    {
+      "name": "tauri-plugin-cache",
+      "source_url": "https://github.com/Taiizor/tauri-plugin-cache",
+      "repository_url": "https://github.com/Taiizor/tauri-plugin-cache",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Advanced disk caching solution with memory layer, TTL management, compression support, and cross-platform compatibility for desktop and mobile."
+    },
+    {
+      "name": "tauri-plugin-clipboard",
+      "source_url": "https://github.com/CrossCopy/tauri-plugin-clipboard",
+      "repository_url": "https://github.com/CrossCopy/tauri-plugin-clipboard",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Clipboard plugin for reading/writing clipboard text/image/html/rtf/files, and monitoring clipboard update."
+    },
+    {
+      "name": "tauri-plugin-context-menu",
+      "source_url": "https://github.com/c2r0b/tauri-plugin-context-menu",
+      "repository_url": "https://github.com/c2r0b/tauri-plugin-context-menu",
+      "package_subpath": "",
+      "version_marker": "v1",
+      "description": "Native context menu."
+    },
+    {
+      "name": "tauri-plugin-desktop-underlay",
+      "source_url": "https://github.com/Charlie-XIAO/tauri-plugin-desktop-underlay",
+      "repository_url": "https://github.com/Charlie-XIAO/tauri-plugin-desktop-underlay",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Attach a window to desktop, below icons and above wallpaper."
+    },
+    {
+      "name": "tauri-plugin-device-info",
+      "source_url": "https://github.com/edisdev/tauri-plugin-device-info",
+      "repository_url": "https://github.com/edisdev/tauri-plugin-device-info",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Access comprehensive device information including battery, network, storage, display, and system details across desktop and mobile."
+    },
+    {
+      "name": "tauri-plugin-dragout",
+      "source_url": "https://github.com/alexqqqqqq777/tauri-plugin-dragout",
+      "repository_url": "https://github.com/alexqqqqqq777/tauri-plugin-dragout",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Native macOS drag-out (file promise) support."
+    },
+    {
+      "name": "tauri-plugin-drpc",
+      "source_url": "https://github.com/smokingplaya/tauri-plugin-drpc",
+      "repository_url": "https://github.com/smokingplaya/tauri-plugin-drpc",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Discord RPC support."
+    },
+    {
+      "name": "tauri-plugin-esc-pos",
+      "source_url": "https://github.com/Kosadchiy/tauri-plugin-esc-pos",
+      "repository_url": "https://github.com/Kosadchiy/tauri-plugin-esc-pos",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "ESC/POS receipt printer support over USB and TCP."
+    },
+    {
+      "name": "tauri-plugin-fs-pro",
+      "source_url": "https://github.com/ayangweb/tauri-plugin-fs-pro",
+      "repository_url": "https://github.com/ayangweb/tauri-plugin-fs-pro",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Extended with additional methods for files and directories."
+    },
+    {
+      "name": "tauri-plugin-graphql",
+      "source_url": "https://github.com/JonasKruckenberg/tauri-plugin-graphql",
+      "repository_url": "https://github.com/JonasKruckenberg/tauri-plugin-graphql",
+      "package_subpath": "",
+      "version_marker": "v1",
+      "description": "Type-safe IPC for Tauri using GraphQL."
+    },
+    {
+      "name": "tauri-plugin-iap",
+      "source_url": "https://github.com/Choochmeque/tauri-plugin-iap",
+      "repository_url": "https://github.com/Choochmeque/tauri-plugin-iap",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Plugin that enables full In-App Purchases flow for Android, macOS, iOS and Windows."
+    },
+    {
+      "name": "tauri-plugin-iap",
+      "source_url": "https://github.com/inKibra/tauri-plugins/tree/main/packages/tauri-plugin-iap",
+      "repository_url": "https://github.com/inKibra/tauri-plugins",
+      "package_subpath": "packages/tauri-plugin-iap",
+      "version_marker": "v2",
+      "description": "In-app-purchase plugin for iOS that allows fetching, purchasing, and restoring of products."
+    },
+    {
+      "name": "tauri-plugin-in-app-review",
+      "source_url": "https://github.com/Gbyte-Group/tauri-plugin-in-app-review",
+      "repository_url": "https://github.com/Gbyte-Group/tauri-plugin-in-app-review",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "In-app app rating prompts using native platform APIs."
+    },
+    {
+      "name": "tauri-plugin-ios-photos",
+      "source_url": "https://github.com/Gbyte-Group/tauri-plugin-ios-photos",
+      "repository_url": "https://github.com/Gbyte-Group/tauri-plugin-ios-photos",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "iOS Photos album and asset management via native APIs."
+    },
+    {
+      "name": "tauri-plugin-js",
+      "source_url": "https://github.com/HuakunShen/tauri-plugin-js",
+      "repository_url": "https://github.com/HuakunShen/tauri-plugin-js",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Give your app Electron-like JS backends with type-safe RPC powered by `kkrpc`. Supports Bun, Node.js, and Deno."
+    },
+    {
+      "name": "tauri-plugin-keep-screen-on",
+      "source_url": "https://gitlab.com/cristofa/tauri-plugin-keep-screen-on",
+      "repository_url": "https://gitlab.com/cristofa/tauri-plugin-keep-screen-on",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Disable screen timeout on Android and iOS."
+    },
+    {
+      "name": "tauri-plugin-libsql",
+      "source_url": "https://github.com/HuakunShen/tauri-plugin-libsql",
+      "repository_url": "https://github.com/HuakunShen/tauri-plugin-libsql",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "libsql/Turso database support with encryption, embedded replicas, and Drizzle ORM integration."
+    },
+    {
+      "name": "tauri-plugin-macos-permissions",
+      "source_url": "https://github.com/ayangweb/tauri-plugin-macos-permissions",
+      "repository_url": "https://github.com/ayangweb/tauri-plugin-macos-permissions",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Support for checking and requesting macOS system permissions."
+    },
+    {
+      "name": "tauri-plugin-mobile-sharetarget",
+      "source_url": "https://github.com/IT-ess/tauri-plugin-mobile-sharetarget",
+      "repository_url": "https://github.com/IT-ess/tauri-plugin-mobile-sharetarget",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Handle mobile Share Intents with a FIFO queue"
+    },
+    {
+      "name": "tauri-plugin-mqtt",
+      "source_url": "https://github.com/kuyoonjo/tauri-plugin-mqtt",
+      "repository_url": "https://github.com/kuyoonjo/tauri-plugin-mqtt",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "MQTT client support."
+    },
+    {
+      "name": "tauri-plugin-network",
+      "source_url": "https://github.com/HuakunShen/tauri-plugin-network",
+      "repository_url": "https://github.com/HuakunShen/tauri-plugin-network",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Tools for reading network information and scanning network."
+    },
+    {
+      "name": "tauri-plugin-nosleep",
+      "source_url": "https://github.com/pevers/tauri-plugin-nosleep/",
+      "repository_url": "https://github.com/pevers/tauri-plugin-nosleep",
+      "package_subpath": "",
+      "version_marker": "v1",
+      "description": "Block the power save functionality in the OS."
+    },
+    {
+      "name": "tauri-plugin-ota",
+      "source_url": "https://github.com/inKibra/tauri-plugins/tree/main/packages/tauri-plugin-ota",
+      "repository_url": "https://github.com/inKibra/tauri-plugins",
+      "package_subpath": "packages/tauri-plugin-ota",
+      "version_marker": "v2",
+      "description": "OTA plugin for applications that just want to continuously deliever new JavaScript code based on a manfiest."
+    },
+    {
+      "name": "tauri-plugin-pinia",
+      "source_url": "https://github.com/ferreira-tb/tauri-store/tree/main/packages/plugin-pinia",
+      "repository_url": "https://github.com/ferreira-tb/tauri-store",
+      "package_subpath": "packages/plugin-pinia",
+      "version_marker": "v2",
+      "description": "Persistent Pinia stores for Vue."
+    },
+    {
+      "name": "tauri-plugin-prevent-default",
+      "source_url": "https://github.com/ferreira-tb/tauri-plugin-prevent-default",
+      "repository_url": "https://github.com/ferreira-tb/tauri-plugin-prevent-default",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Disable default browser shortcuts."
+    },
+    {
+      "name": "tauri-plugin-python",
+      "source_url": "https://github.com/marcomq/tauri-plugin-python/",
+      "repository_url": "https://github.com/marcomq/tauri-plugin-python",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Use python in your backend."
+    },
+    {
+      "name": "tauri-plugin-screenshots",
+      "source_url": "https://github.com/ayangweb/tauri-plugin-screenshots",
+      "repository_url": "https://github.com/ayangweb/tauri-plugin-screenshots",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Get screenshots of windows and monitors."
+    },
+    {
+      "name": "tauri-plugin-serialport",
+      "source_url": "https://github.com/deid84/tauri-plugin-serialport",
+      "repository_url": "https://github.com/deid84/tauri-plugin-serialport",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Cross-compatible serialport communication tool."
+    },
+    {
+      "name": "tauri-plugin-serialplugin",
+      "source_url": "https://github.com/s00d/tauri-plugin-serialplugin",
+      "repository_url": "https://github.com/s00d/tauri-plugin-serialplugin",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Cross-compatible serialport communication tool."
+    },
+    {
+      "name": "tauri-plugin-sharesheet",
+      "source_url": "https://github.com/buildyourwebapp/tauri-plugin-sharesheet",
+      "repository_url": "https://github.com/buildyourwebapp/tauri-plugin-sharesheet",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Share content to other apps via the Android Sharesheet or iOS Share Pane."
+    },
+    {
+      "name": "tauri-plugin-svelte",
+      "source_url": "https://github.com/ferreira-tb/tauri-store/tree/main/packages/plugin-svelte",
+      "repository_url": "https://github.com/ferreira-tb/tauri-store",
+      "package_subpath": "packages/plugin-svelte",
+      "version_marker": "v2",
+      "description": "Persistent Svelte stores."
+    },
+    {
+      "name": "tauri-plugin-system-info",
+      "source_url": "https://github.com/HuakunShen/tauri-plugin-system-info",
+      "repository_url": "https://github.com/HuakunShen/tauri-plugin-system-info",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Detailed system information."
+    },
+    {
+      "name": "tauri-plugin-tcp",
+      "source_url": "https://github.com/kuyoonjo/tauri-plugin-tcp",
+      "repository_url": "https://github.com/kuyoonjo/tauri-plugin-tcp",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "TCP socket support."
+    },
+    {
+      "name": "tauri-plugin-thermal-printer",
+      "source_url": "https://github.com/luis3132/tauri-plugin-thermal-printer",
+      "repository_url": "https://github.com/luis3132/tauri-plugin-thermal-printer",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Add support to handle thermal printers."
+    },
+    {
+      "name": "tauri-plugin-tracing",
+      "source_url": "https://github.com/fltsci/tauri-plugin-tracing",
+      "repository_url": "https://github.com/fltsci/tauri-plugin-tracing",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Structured logging with the tracing crate, featuring JS-to-Rust log bridging, file rotation, and flamegraph profiling."
+    },
+    {
+      "name": "tauri-plugin-udp",
+      "source_url": "https://github.com/kuyoonjo/tauri-plugin-udp",
+      "repository_url": "https://github.com/kuyoonjo/tauri-plugin-udp",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "UDP socket support."
+    },
+    {
+      "name": "tauri-plugin-velesdb",
+      "source_url": "https://github.com/cyberlife-coder/VelesDB",
+      "repository_url": "https://github.com/cyberlife-coder/VelesDB",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Native vector database plugin. 70µs semantic search, ≥95% recall, hybrid BM25+vector, offline-first, full ecosystem integrations and more."
+    },
+    {
+      "name": "tauri-plugin-view",
+      "source_url": "https://github.com/ecmel/tauri-plugin-view",
+      "repository_url": "https://github.com/ecmel/tauri-plugin-view",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "View and share files on mobile."
+    },
+    {
+      "name": "tauri-plugin-widgets",
+      "source_url": "https://github.com/s00d/tauri-plugin-widgets",
+      "repository_url": "https://github.com/s00d/tauri-plugin-widgets",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Cross-platform home-screen widgets with WidgetKit, AppWidgetManager, Adaptive Cards, and desktop webviews."
+    },
+    {
+      "name": "tauri-remote-ui",
+      "source_url": "https://github.com/DraviaVemal/tauri-remote-ui",
+      "repository_url": "https://github.com/DraviaVemal/tauri-remote-ui",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Make you web app bundle available as web page for test and development."
+    },
+    {
+      "name": "taurpc",
+      "source_url": "https://github.com/MatsDK/TauRPC",
+      "repository_url": "https://github.com/MatsDK/TauRPC",
+      "package_subpath": "",
+      "version_marker": "v2",
+      "description": "Typesafe IPC wrapper for Tauri commands and events."
+    },
+    {
+      "name": "tauri-plugin-store",
+      "source_url": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/store",
+      "repository_url": "https://github.com/tauri-apps/plugins-workspace",
+      "package_subpath": "plugins/store",
+      "version_marker": "2.5.1",
+      "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
+      "id": "official-tauri-store",
+      "license": "Apache-2.0 OR MIT",
+      "category": "official-plugin",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux",
+        "android",
+        "ios"
+      ],
+      "notes": "Official Tauri Store plugin; selected for Desktop integration PR #1139. Exact source/license/dependency evidence must be verified from v2 workspace snapshot."
+    },
+    {
+      "name": "tauri-plugin-window-state",
+      "source_url": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/window-state",
+      "repository_url": "https://github.com/tauri-apps/plugins-workspace",
+      "package_subpath": "plugins/window-state",
+      "version_marker": "2.5.1",
+      "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
+      "id": "official-tauri-window-state",
+      "license": "Apache-2.0 OR MIT",
+      "category": "official-plugin",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "notes": "Official Tauri Window State plugin; selected for Desktop integration PR #1139. Persists only explicitly allowed non-sensitive window fields."
+    },
+    {
+      "name": "tauri-plugin-updater",
+      "source_url": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/updater",
+      "repository_url": "https://github.com/tauri-apps/plugins-workspace",
+      "package_subpath": "plugins/updater",
+      "version_marker": "2.14.1",
+      "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
+      "id": "official-tauri-updater",
+      "license": "Apache-2.0 OR MIT",
+      "category": "official-plugin",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux"
+      ],
+      "notes": "Official Tauri updater plugin; version alignment is part of Desktop integration PR #1139."
+    },
+    {
+      "name": "Official Tauri plugins workspace",
+      "source_url": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins",
+      "repository_url": "https://github.com/tauri-apps/plugins-workspace",
+      "package_subpath": "plugins",
+      "version_marker": "v2",
+      "description": "Connect RPC transport over the IPC, supporting unary, server streaming, client streaming and bidi methods without an HTTP server.",
+      "id": "official-tauri-plugin-workspace",
+      "license": "Apache-2.0 OR MIT",
+      "category": "official-plugin-workspace",
+      "platforms": [
+        "windows",
+        "macos",
+        "linux",
+        "android",
+        "ios"
+      ],
+      "notes": "Acquire the official v2 plugin workspace once; review all package subpaths (including shell, fs, dialog, notification, os, process, sql, stronghold, single-instance, etc.) before selecting any additional plugin."
+    }
+  ]
+}
