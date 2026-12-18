@@ -82,10 +82,10 @@
       "No dependency or lockfile changes."
     ],
     "external_candidates": [],
-    "decision": "no_new_code",
-    "selected_component": "Existing acquisition results and inventory rows",
+    "decision": "custom",
+    "selected_component": "Existing acquisition script's in-memory result rows and a bounded stdout summary",
     "integration_boundary": "One script output statement and its active task contract; no catalog, workflow or runtime integration changes.",
-    "rationale": "Expose already-collected per-source failures in Actions logs so the Owner can identify and resolve the one missing archive without downloading or parsing the full multi-gigabyte artifact.",
+    "rationale": "A small reporting extension is required because the existing artifact inventory is already present but the multi-gigabyte ZIP cannot be retrieved through the available artifact-download connector. The script already has exact per-repository statuses in memory; emitting only the non-downloaded rows provides auditable failure detail without changing acquisition behavior or publishing secrets.",
     "reviewed_at": "2026-12-18T08:18:00Z"
   }
 }
