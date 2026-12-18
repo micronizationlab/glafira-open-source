@@ -1,0 +1,110 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-option-a-device-reenrollment-1162",
+  "title": "Verify lost-key Option A re-enrollment creates a new Device without inherited grants",
+  "module": "glafira-041-device-rotation",
+  "goal": "Add an end-to-end regression test for the Owner-accepted lost-old-key Option A using only existing Device revoke, pairing, approval and session contracts. No runtime, API, schema or permission behavior changes.",
+  "inputs": [
+    "Issue #1101 Owner acceptance of Option A",
+    "Merged PR #1142 Option A decision record",
+    "apps/mother-core/tests/test_identity_e2e.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py"
+  ],
+  "outputs": [
+    "End-to-end test proving the old Device is revoked, a new Device ID is issued, and no old Device grants or sessions are inherited"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-option-a-device-reenrollment-1162.json",
+    "apps/mother-core/tests/test_identity_e2e.py"
+  ],
+  "acceptance_criteria": [
+    "Create and Owner-approve an old Device using the existing pairing contract.",
+    "Grant both currently supported optional Device scopes to the old Device through existing Owner grant routes.",
+    "Issue an old Device session and verify both optional scopes are present only for the old Device.",
+    "Revoke the old Device using the unchanged device.revoke proof: fresh Owner password, one-time, Owner-session/action/exact-Device binding, 60-second TTL.",
+    "Verify the old Device cannot obtain another session and its previously issued session is rejected.",
+    "Pair and Owner-approve a replacement Device using a new Ed25519 key; assert its Device ID differs from the revoked Device ID.",
+    "Issue a replacement Device session and assert its only scope is device:session:self; no old operation-write or projects-read grant transfers.",
+    "No new runtime code, endpoint, schema, grant taxonomy, permission, credential, persistence or production authority behavior.",
+    "Focused Mother Core identity E2E test and required CI pass on the exact PR head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-option-a-device-reenrollment-1162.json",
+    "apps/mother-core/tests/test_identity_e2e.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/src/**",
+    "apps/mother-desktop/**",
+    "apps/android/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1101 Option A accepted",
+    "Merged PR #1142"
+  ],
+  "spec_refs": [
+    "Issue #1101",
+    "PR #1142",
+    "docs/architecture/decisions/glf-041-device-rotation-exception-options-013.md"
+  ],
+  "required_checks": [
+    "python -m unittest apps.mother-core.tests.test_identity_e2e",
+    "PR Gate",
+    "DCO Check",
+    "Contract Compatibility"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-option-a-device-reenrollment-1162-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Existing end-to-end tests already cover pairing, Owner approval, grant issuance/revocation, Device sessions and device.revoke proof.",
+      "The Owner-selected Option A deliberately reuses existing Device revoke and normal pairing/enrollment; no new recovery mechanism is needed.",
+      "This task adds one isolated regression test to the existing identity E2E test module and introduces no runtime dependency."
+    ],
+    "platform_api_review": [
+      "Uses only existing Mother Core identity HTTP routes and the existing Ed25519 test helpers."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes; Python test dependencies are already pinned."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Mother Core identity E2E harness (no external dependency)",
+        "upstream": "https://github.com/micronizationlab/glafira-open-source/tree/main/apps/mother-core/tests",
+        "version": "current main snapshot 3fc33e4f",
+        "evidence": "Existing TestClient fixture and Ed25519 test helpers exercise the current revoke, pairing, approval and session APIs.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "No third-party package is introduced; this is an existing in-repository component and no new license obligation is added.",
+        "maintenance_security": "Maintained within the GLAFIRA repository; no external code or network service is added.",
+        "platform_compatibility": "Runs in the repository's existing Python 3.12 Mother Core test environment.",
+        "resource_impact": "Test/documentation only; no new runtime resource or persistent data.",
+        "architecture_data_boundary_fit": "Remains inside the existing repository and test boundary; no external egress or authority change.",
+        "integration_effort": "No dependency integration; reuse the existing source/test harness.",
+        "migration_exit": "Revert the isolated test/evidence change; no runtime migration is required."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing identity E2E test fixture and current revoke/pairing/session APIs",
+    "integration_boundary": "apps/mother-core/tests/test_identity_e2e.py only; no runtime or API changes.",
+    "rationale": "The accepted policy is already expressed by existing revoke and new-device enrollment contracts. A regression test is the smallest way to prove that a replacement identity receives no old grants or sessions.",
+    "reviewed_at": "2026-12-18T01:55:00Z"
+  }
+}
