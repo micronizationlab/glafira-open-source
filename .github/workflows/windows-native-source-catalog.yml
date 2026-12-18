@@ -89,7 +89,7 @@ jobs:
           from pathlib import Path
           root = Path(os.environ["ROOT"])
           inventory = json.loads((root / "inventory.json").read_text(encoding="utf-8"))
-          expected = sum(int(item.get("metadata_file_count", 0)) for item in inventory["results"])
+          expected = sum(int(item.get("metadata_file_count", 0)) for item in inventory["sources"])
           actual = sum(1 for path in (root / "metadata").rglob("*") if path.is_file())
           assert actual == expected, f"metadata file count mismatch: expected {expected}, found {actual}"
           print(f"verified {actual} metadata files (zero is valid)")
