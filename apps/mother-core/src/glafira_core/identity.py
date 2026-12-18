@@ -69,6 +69,8 @@ _SESSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{40,128}$")
 _OWNER_SCOPE_ID_RE = re.compile(r"^owner_[A-Za-z0-9_-]{32}$")
 _DEVICE_SESSION_LIFETIME = timedelta(minutes=15)
 _DEVICE_AUTH_CHALLENGE_LIFETIME = timedelta(seconds=60)
+_DEVICE_GRANT_STEP_UP_LIFETIME = timedelta(seconds=60)
+_DEVICE_GRANT_STEP_UP_ACTIONS = frozenset(("device.operations_write", "device.shared_read"))
 _MAX_ACTIVE_DEVICE_CHALLENGES_PER_DEVICE = 3
 _MAX_ACTIVE_DEVICE_SESSIONS_PER_DEVICE = 5
 # Pairing grants only read-only self-session access. The owner separately grants
@@ -3590,8 +3592,43 @@ class IdentityStore:
             )
         return {"rotation_id": rotation_id, "device_id": device_id, "status": "cancelled"}
 
+    def _consume_device_grant_step_up_proof(
+        self,
+        connection: sqlite3.Connection,
+        *,
+        proof: str,
+        owner_session_token: str,
+        action: str,
+        device_id: str,
+        occurred_at: str,
+    ) -> None:
+        """Consume one exact R2 Device-grant proof in the caller's write transaction."""
+        if (
+            not isinstance(proof, str)
+            or not _SESSION_TOKEN_RE.fullmatch(proof)
+            or action not in _DEVICE_GRANT_STEP_UP_ACTIONS
+        ):
+            raise IdentityActionProofInvalidError("Fresh Owner Step-up proof is required")
+        policy = connection.execute(
+            "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+        ).fetchone()
+        if policy is None:
+            raise IdentityActionProofInvalidError("Fresh Owner Step-up proof is required")
+        consumed = connection.execute(
+            """UPDATE device_grant_step_up_proofs SET consumed_at=?
+               WHERE proof_hash=? AND owner_session_token_hash=? AND action=?
+                 AND device_id=? AND policy_revision=? AND consumed_at IS NULL
+                 AND expires_at > ?""",
+            (
+                occurred_at, _token_hash(proof), _token_hash(owner_session_token),
+                action, device_id, int(policy["revision"]), occurred_at,
+            ),
+        ).rowcount
+        if consumed != 1:
+            raise IdentityActionProofInvalidError("Fresh Owner Step-up proof is required")
+
     def set_device_operations_write(
-        self, device_id: str, enabled: bool, owner_session_token: str
+        self, device_id: str, enabled: bool, owner_session_token: str, proof: str | None = None
     ) -> dict[str, bool]:
         """Grant or revoke the shared task/project write capability for one trusted device."""
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
@@ -3607,6 +3644,10 @@ class IdentityStore:
             ).fetchone()
             if device is None or device["status"] != "trusted":
                 raise IdentityError("Device must be trusted before granting operation access")
+            self._consume_device_grant_step_up_proof(
+                connection, proof=proof, owner_session_token=owner_session_token,
+                action="device.operations_write", device_id=device_id, occurred_at=occurred_at,
+            )
             current = connection.execute(
                 "SELECT revoked_at FROM device_operation_grants WHERE device_id=?",
                 (device_id,),
@@ -3653,7 +3694,7 @@ class IdentityStore:
 
 
     def set_device_shared_read(
-        self, device_id: str, enabled: bool, owner_session_token: str
+        self, device_id: str, enabled: bool, owner_session_token: str, proof: str
     ) -> dict[str, bool]:
         """Grant or revoke shared project/task reads for one trusted device."""
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
@@ -3669,6 +3710,10 @@ class IdentityStore:
             ).fetchone()
             if device is None or device["status"] != "trusted":
                 raise IdentityError("Device must be trusted before granting shared read access")
+            self._consume_device_grant_step_up_proof(
+                connection, proof=proof, owner_session_token=owner_session_token,
+                action="device.shared_read", device_id=device_id, occurred_at=occurred_at,
+            )
             current = connection.execute(
                 "SELECT revoked_at FROM device_shared_read_grants WHERE device_id=?",
                 (device_id,),
@@ -3716,10 +3761,13 @@ class IdentityStore:
         device_id: str,
         owner_session_token: str,
         password: str,
+        action: str = "device.revoke",
     ) -> str | None:
         """Verify the owner password without creating or rotating an owner session."""
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
+        if action != "device.revoke" and action not in _DEVICE_GRANT_STEP_UP_ACTIONS:
+            raise IdentityActionProofInvalidError("Owner Step-up action is not supported")
         if not isinstance(owner_session_token, str) or not _SESSION_TOKEN_RE.fullmatch(owner_session_token):
             raise IdentitySessionInvalidError("Owner session is invalid or expired")
         if not isinstance(password, str) or len(password) < 12 or len(password) > 1024:
@@ -3793,37 +3841,69 @@ class IdentityStore:
                             (now_stamp,),
                         )
                         session_hash = _token_hash(owner_session_token)
-                        # Keep cleanup bounded; previous proofs for this exact
-                        # action/session/device are invalidated before replacement.
-                        connection.execute(
-                            """DELETE FROM owner_action_proofs
-                               WHERE proof_hash IN (
-                                   SELECT proof_hash FROM owner_action_proofs
-                                   WHERE expires_at <= ? OR consumed_at IS NOT NULL
-                                   ORDER BY expires_at LIMIT 64
-                               )""",
-                            (now_stamp,),
-                        )
-                        connection.execute(
-                            """UPDATE owner_action_proofs SET consumed_at=?
-                               WHERE owner_session_token_hash=? AND action='device.revoke'
-                                 AND resource_id=? AND consumed_at IS NULL""",
-                            (now_stamp, session_hash, device_id),
-                        )
                         proof = secrets.token_urlsafe(32)
-                        connection.execute(
-                            """INSERT INTO owner_action_proofs(
-                                   proof_hash, owner_session_token_hash, action, resource_id,
-                                   created_at, expires_at, consumed_at
-                               ) VALUES (?, ?, 'device.revoke', ?, ?, ?, NULL)""",
-                            (
-                                _token_hash(proof),
-                                session_hash,
-                                device_id,
-                                now_stamp,
-                                _stamp(now + timedelta(seconds=60)),
-                            ),
-                        )
+                        if action == "device.revoke":
+                            # Keep the established device.revoke table and 60-second
+                            # proof contract unchanged.
+                            connection.execute(
+                                """DELETE FROM owner_action_proofs
+                                   WHERE proof_hash IN (
+                                       SELECT proof_hash FROM owner_action_proofs
+                                       WHERE expires_at <= ? OR consumed_at IS NOT NULL
+                                       ORDER BY expires_at LIMIT 64
+                                   )""",
+                                (now_stamp,),
+                            )
+                            connection.execute(
+                                """UPDATE owner_action_proofs SET consumed_at=?
+                                   WHERE owner_session_token_hash=? AND action='device.revoke'
+                                     AND resource_id=? AND consumed_at IS NULL""",
+                                (now_stamp, session_hash, device_id),
+                            )
+                            connection.execute(
+                                """INSERT INTO owner_action_proofs(
+                                       proof_hash, owner_session_token_hash, action, resource_id,
+                                       created_at, expires_at, consumed_at
+                                   ) VALUES (?, ?, 'device.revoke', ?, ?, ?, NULL)""",
+                                (
+                                    _token_hash(proof), session_hash, device_id, now_stamp,
+                                    _stamp(now + timedelta(seconds=60)),
+                                ),
+                            )
+                        else:
+                            policy = connection.execute(
+                                "SELECT revision FROM policy_revision_state WHERE singleton_id=1"
+                            ).fetchone()
+                            if policy is None:
+                                raise IdentityActionProofInvalidError(
+                                    "Owner Step-up policy revision is unavailable"
+                                )
+                            connection.execute(
+                                """DELETE FROM device_grant_step_up_proofs
+                                   WHERE proof_hash IN (
+                                       SELECT proof_hash FROM device_grant_step_up_proofs
+                                       WHERE expires_at <= ? OR consumed_at IS NOT NULL
+                                       ORDER BY expires_at LIMIT 64
+                                   )""",
+                                (now_stamp,),
+                            )
+                            connection.execute(
+                                """UPDATE device_grant_step_up_proofs SET consumed_at=?
+                                   WHERE owner_session_token_hash=? AND action=?
+                                     AND device_id=? AND consumed_at IS NULL""",
+                                (now_stamp, session_hash, action, device_id),
+                            )
+                            connection.execute(
+                                """INSERT INTO device_grant_step_up_proofs(
+                                       proof_hash, owner_session_token_hash, action, device_id,
+                                       policy_revision, created_at, expires_at, consumed_at
+                                   ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)""",
+                                (
+                                    _token_hash(proof), session_hash, action, device_id,
+                                    int(policy["revision"]), now_stamp,
+                                    _stamp(now + _DEVICE_GRANT_STEP_UP_LIFETIME),
+                                ),
+                            )
                     else:
                         previous_failures = int(current["failed_attempts"])
                         if current["locked_until"] and current["locked_until"] <= now_stamp:
