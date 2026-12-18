@@ -110,3 +110,8 @@ The source downloader now requires `GLAFIRA_APPROVED_HTTPS_PROXY` whenever the t
 ## Trusted acquisition boundary
 
 A PR run exposed that the source-acquisition job was being scheduled on `pull_request`, where the approved proxy secret is intentionally unavailable. The workflow is corrected: PR events execute only local regression tests; the source-acquisition job has an explicit `github.event_name != 'pull_request'` guard and runs only on trusted pushes to main or manual dispatch. A regression test enforces this boundary. No proxy requirement is weakened and no source archive is downloaded from an untrusted PR event.
+
+
+## Trusted post-merge trigger
+
+The workflow now acquires after a merged same-repository PR targeting main via `pull_request_target: closed`. The acquisition job checks merged status, base branch and same-repository head, then explicitly checks out `refs/heads/main`. PR-head code is never executed with the approved proxy secret. Pull requests run only local tests.
