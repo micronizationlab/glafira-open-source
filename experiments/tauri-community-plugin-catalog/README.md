@@ -9,3 +9,5 @@ Manual acquisition uses HTTPS-only Git metadata/archive operations through the o
 No package manager, build script, container, binary or plugin code is executed. No plugin is installed or linked to GLAFIRA runtime.
 
 Git archive creation is wall-clock bounded, size capped, avoids stderr pipe deadlocks, and rejects repositories whose .gitattributes export-ignore/export-subst rules would alter the pinned tree. API bearer credentials are restricted to api.github.com and cross-origin redirects are rejected.
+
+Package subpaths are checked against the exact pinned Git commit before an entry is reported as acquired. Manual acquisition requires an owner-approved http:// CONNECT proxy endpoint without embedded credentials; unsupported https:// proxy URLs fail closed.
