@@ -5,6 +5,7 @@ import {
   MAX_DEVICE_PAGES,
   fetchAllDevices,
   deviceIdDisplay,
+  deviceGrantStepUpAction,
   type Device,
   type DevicePage,
   type DevicePageRequest,
@@ -116,4 +117,9 @@ test("rejects malformed pages and pages larger than the Core Lite page bound", a
     fetchAllDevices(async () => ({ devices: oversizedPage })),
     /invalid device inventory page/,
   );
+});
+
+test("maps only the two R2 Device grant scopes to their exact Owner Step-up actions", () => {
+  assert.equal(deviceGrantStepUpAction("device:operations:write"), "device.operations_write");
+  assert.equal(deviceGrantStepUpAction("device:projects:read"), "device.shared_read");
 });
