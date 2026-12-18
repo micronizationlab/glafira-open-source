@@ -6,6 +6,7 @@ SQLite-only Core Lite development/test harness.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,7 +27,11 @@ class PostgresSettings:
     command_timeout_seconds: int = 10
 
     def __post_init__(self) -> None:
-        if self.host.strip().lower() not in {"127.0.0.1", "::1", "localhost"}:
+        try:
+            host_ip = ipaddress.ip_address(self.host.strip())
+        except (AttributeError, ValueError) as error:
+            raise ValueError("PostgreSQL host must be a literal loopback IP address") from error
+        if not host_ip.is_loopback:
             raise ValueError("PostgreSQL host must be loopback")
         if isinstance(self.port, bool) or not isinstance(self.port, int) or not 1 <= self.port <= 65535:
             raise ValueError("PostgreSQL port must be between 1 and 65535")
@@ -48,9 +53,13 @@ class PostgresSettings:
 
     @classmethod
     def from_env(cls) -> "PostgresSettings":
-        host = os.getenv("GLAFIRA_POSTGRES_HOST", "127.0.0.1").strip().lower()
-        if host not in {"127.0.0.1", "::1", "localhost"}:
-            raise ValueError("GLAFIRA_POSTGRES_HOST must resolve to a loopback endpoint")
+        host = os.getenv("GLAFIRA_POSTGRES_HOST", "127.0.0.1").strip()
+        try:
+            host_ip = ipaddress.ip_address(host)
+        except ValueError as error:
+            raise ValueError("GLAFIRA_POSTGRES_HOST must be a literal loopback IP address") from error
+        if not host_ip.is_loopback:
+            raise ValueError("GLAFIRA_POSTGRES_HOST must be loopback")
         try:
             port = int(os.getenv("GLAFIRA_POSTGRES_PORT", "5432"))
         except ValueError as error:
