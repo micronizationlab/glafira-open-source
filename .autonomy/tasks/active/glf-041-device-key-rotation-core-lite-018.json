@@ -60,7 +60,7 @@
     "042/**"
   ],
   "risk_level": "high",
-  "requires_human_approval": false,
+  "requires_human_approval": true,
   "owner": "@micronizationlab",
   "priority": "P1",
   "dependencies": [
@@ -93,11 +93,27 @@
     "approved_dependency_review": [
       "No new dependencies; use existing cryptography Ed25519 primitives."
     ],
-    "external_candidates": [],
+    "external_candidates": [
+      {
+        "name": "Existing Mother Core IdentityStore and Ed25519 verification primitives",
+        "upstream": "https://github.com/micronizationlab/glafira-open-source/tree/main/apps/mother-core/src/glafira_core",
+        "version": "current main",
+        "evidence": "Existing trusted_devices public keys, Device session/challenge proof verification, policy revision checks and Core Lite SQLite transaction discipline.",
+        "fit": "fit",
+        "disposition": "adapt",
+        "license_provenance": "In-repository implementation; no third-party source or license obligation.",
+        "maintenance_security": "Maintained in GLAFIRA repository; exact runtime behavior is subject to focused security tests.",
+        "platform_compatibility": "Core Lite Python 3.12 and SQLite only.",
+        "resource_impact": "Bounded transition record and Ed25519 verification in the local harness.",
+        "architecture_data_boundary_fit": "Core Lite only; no production authority, cross-instance fencing or Android/Desktop client change.",
+        "integration_effort": "One Core Lite schema migration, IdentityStore state transitions, Owner API routes and failure-injection tests.",
+        "migration_exit": "Revert the isolated Core Lite migration, methods, routes and tests; no production data migration is claimed."
+      }
+    ],
     "decision": "adapt",
     "selected_component": "Existing Core Lite IdentityStore and Ed25519 verification primitives",
     "integration_boundary": "One trusted Device identity in Core Lite only; no production authority or cross-instance guarantee.",
     "rationale": "Implement only the Owner-approved planned old-key/new-key rotation path. The missing-old-key case remains fail-closed, and the runtime commit boundary is limited to the existing local SQLite harness.",
-    "migration_exit": "The migration and rotation state/API can be reverted in a Core Lite dev/test database; no production data migration is claimed."
+    "reviewed_at": "2026-12-18T09:09:00Z"
   }
 }
