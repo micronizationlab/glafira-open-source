@@ -1,8 +1,8 @@
 # GLAFIRA 041 — Device public-key rotation owner decision packet
 
-**Decision date:** 2026-12-17
-**Owner decision:** ACCEPTED — preserve Device ID; require old-key and new-key proof; 24-hour transition; revoke sessions at commit; preserve permissions except critical permissions require reapproval.
-**Scope:** Device public-key rotation contract and proof plan. No API, schema or runtime implementation is authorized here.
+**Decision dates:** planned rotation — 2026-12-17; lost-old-key exception — 2026-12-18
+**Owner decisions:** (1) ACCEPTED — preserve Device ID; require old-key and new-key proof; 24-hour transition; revoke sessions at commit; preserve eligible permissions except critical permissions require reapproval. (2) ACCEPTED — Option A for lost/inaccessible/compromised old key: fail closed, revoke existing Device, enroll a new Device ID with no automatic session or grant transfer.
+**Scope:** Device public-key rotation and lost-old-key exception policy. No new API, schema, credential, persistence or runtime recovery mechanism is authorized.
 
 ## 1. Accepted policy
 
@@ -28,16 +28,19 @@ The 24-hour interval is a transition window, not permission for both keys to per
 7. Audit and notification obligations are created according to their approved contracts.
 8. Failed/expired attempts leave the old key active and do not partially transfer permissions.
 
-## 3. Important unresolved exception paths
+## 3. Accepted lost-old-key exception — Option A (2026-12-18)
 
-The Owner-selected old-key + new-key proof defines the planned rotation path. It does not define a safe planned-rotation path when the old key is lost, inaccessible or suspected compromised.
+The Owner selected Option A in Issue #1101. If the old private key is lost, inaccessible or suspected compromised, planned rotation aborts; old-key proof is never bypassed.
 
-- Do not silently bypass old-key proof using email, support or a newly claimed key.
-- Do not infer that recovery-key possession alone authorizes key replacement.
-- Lost-old-key and compromised-old-key procedures remain separate Owner policy decisions.
-- An already available Device revocation path may be used according to its existing authorization contract, but this packet does not define subsequent identity replacement or permission transfer.
+1. Revoke the existing Device only through the existing Device revoke proof contract, unchanged: fresh Owner password, one-time proof, bound to Owner session, revoke action and exact Device ID, 60-second TTL.
+2. After successful revoke, use the existing pairing and Owner-approval flow to enroll a new Device identity with a new Device ID.
+3. Do not preserve the old Device ID through aliases or transfer old sessions or permissions automatically.
+4. The new Device starts without inherited sessions. New grants are issued under existing Owner controls; critical grants require explicit Owner approval.
+5. Revoke and new enrollment remain separate lifecycle events. No audit schema or correlation field is added.
 
-The exact classification of “critical permissions” must be bound to the existing permission catalogue and Owner-approved risk matrix before implementation. This packet does not invent a new permission taxonomy.
+Options B, C and D are not selected. No new recovery API, schema, credential, persistence mechanism, database choice or authority design is introduced. This is a policy selection, not evidence that the runtime paths have already been verified.
+
+The exact classification of “critical permissions” must still be bound to the existing permission catalogue and Owner-approved risk matrix before implementation. This packet does not invent a new permission taxonomy.
 
 ## 4. Required proof gates
 
@@ -61,7 +64,7 @@ The exact classification of “critical permissions” must be bound to the exis
 6. Implement one atomic commit boundary and session revocation.
 7. Add failure injection for before-commit, after-commit/lost-response, concurrent starts, expired pending key and Owner revocation race.
 
-**Gate:** no implementation until the lost-old-key/compromise exception is explicitly dispositioned and the authority/persistence boundary is separately decided. SQLite remains a Core Lite candidate only.
+**Gate:** the lost-old-key exception policy is now selected (Option A), but implementation evidence for the existing revoke and enrollment paths remains pending. Planned-rotation runtime implementation and production authority/persistence behavior remain separately gated. SQLite remains a Core Lite candidate only.
 
 ## 6. Supersession and non-claims
 

@@ -1,9 +1,9 @@
 # GLAFIRA 041 — Device rotation lost/compromised old-key exception options
 
-**Snapshot:** 2026-12-17
+**Snapshot:** 2026-12-18
 **Issue:** #1101
-**Decision state:** OWNER_DECISION_REQUIRED. No exception option is selected.
-**Implementation state:** NOT_AUTHORIZED.
+**Decision state:** OWNER_DECISION_ACCEPTED — OPTION A (2026-12-18).
+**Implementation state:** POLICY_ACCEPTED; no new recovery API, schema, credential, persistence or authority mechanism is authorized.
 
 ## Accepted planned-rotation policy remains unchanged
 
@@ -16,6 +16,21 @@
 - Failure or expiry before commit leaves the old key active and does not partially transfer grants.
 
 The unresolved question applies only when the old key is lost, inaccessible or suspected compromised.
+
+## Owner decision — Option A accepted (2026-12-18)
+
+The Owner selected **Option A: strict fail-closed and new Device enrollment** in Issue #1101 on 2026-12-18.
+
+Accepted behavior:
+- If the old private key is lost, inaccessible or suspected compromised, abort planned rotation. Old-key proof is never bypassed.
+- The Owner may revoke the existing Device only through the existing Device revoke proof contract, unchanged: fresh Owner password, one-time proof, bound to the Owner session, revoke action and exact Device ID, with a 60-second TTL.
+- After successful revoke, the Owner uses the existing pairing and Owner-approval flow to enroll a new Device identity with a new Device ID.
+- No stable-ID continuity, undocumented alias, automatic session transfer or automatic permission transfer.
+- All old Device sessions remain revoked. The new Device starts without inherited sessions.
+- New grants are issued under existing Owner controls; critical grants require explicit Owner approval under the existing permission catalogue.
+- Revoke and new enrollment are separate lifecycle events. Do not add audit fields, correlation identifiers or secret material; use only existing non-secret references where already supported.
+
+This is a policy-level selection using existing contracts. It does not authorize a new recovery API, schema, credential, persistence mechanism, database choice, authority epoch, fencing rule or multi-instance design. Options B, C and D are not selected. Planned old-key/new-key rotation remains unchanged.
 
 ## Option A — strict fail-closed and new Device enrollment
 
@@ -69,23 +84,16 @@ A high-entropy offline Owner-controlled recovery credential authorizes replaceme
 | New attack surface | Lowest | Owner recovery takeover | Offline credential theft/loss |
 | Implementation scope | Existing revoke plus normal enrollment | New exception state machine and proof binding | New secret lifecycle plus exception state machine |
 
-## Safe interim behavior
+## Accepted lost-old-key behavior
 
-Until the Owner selects an exception policy:
-- A lost, inaccessible or suspected compromised old key cannot use planned rotation.
+- A lost, inaccessible or suspected compromised old key cannot use planned rotation; abort when old-key proof is unavailable.
 - Do not bypass old-key proof with email, support intervention, recovery-key possession alone or a newly claimed key.
 - Keep the Device blocked from privileged operations when key trust is uncertain.
-- Use existing Device revocation only when its current authorization contract can be satisfied.
-- Do not transfer permissions, preserve Device ID through an undocumented alias, or mint replacement sessions.
-- No implementation may begin until the exception choice and production authority/persistence boundary are separately resolved.
+- Use existing Device revocation only when its unchanged authorization contract can be satisfied: fresh Owner password, one-time, Owner-session/action/exact-Device binding, 60-second TTL.
+- After revoke, use normal pairing and Owner approval to create a new Device ID.
+- Do not transfer old sessions, permissions or identity through aliases. Critical grants require explicit Owner approval.
+- No new recovery API, schema, credential, persistence or authority mechanism is introduced.
 
-## Owner decision requested
+## Decision status
 
-Which disposition should govern a Device whose old private key is lost, inaccessible or suspected compromised?
-
-- A: strict fail-closed; revoke the old Device and enroll a new Device ID with no automatic grant transfer.
-- B: Owner-authorized continuity recovery; preserve Device ID only after a newly accepted high-assurance Owner recovery ceremony and new-key proof.
-- C: introduce a separately provisioned offline recovery credential, with its own lifecycle and one-time use.
-- D: no exception path; all such Devices remain blocked until a later explicit policy decision.
-
-No selection is made in this packet. Planned old-key/new-key rotation remains accepted and unchanged. Production database, persistence, authority epoch, fencing and multi-instance semantics remain unselected.
+Option A is accepted by the Owner in Issue #1101 on 2026-12-18. Options B, C and D are not selected. The policy choice is closed; implementation evidence for the existing revoke and enrollment paths remains part of GLAFIRA 041. Planned old-key/new-key rotation remains accepted and unchanged. Production database, persistence, authority epoch, fencing and multi-instance semantics remain unselected.
