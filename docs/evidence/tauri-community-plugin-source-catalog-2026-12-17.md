@@ -49,7 +49,7 @@ The 51 catalogue entries correctly resolve to 48 unique repository roots:
 
 The catalogue also contains two different implementations named `tauri-plugin-iap`:
 - `Choochmeque/tauri-plugin-iap`: MIT; its catalogue description claims Android, macOS, iOS and Windows support.
-- `inKibra/tauri-plugins/packages/tauri-plugin-iap`: Apache-2.0 at repository metadata level; described as iOS-only.
+- `inKibra/tauri-plugins/packages/tauri-plugin-iap`: repository-level GitHub SPDX is Apache-2.0 and the root archive contains Apache-2.0 and MIT license texts; the exact package `package.json` declares MIT while its Cargo manifest omits a license field. It is described as iOS-only.
 
 These are alternative implementations, not interchangeable packages. Neither is adopted: in-app purchases are not an authorized Stage 1 requirement, and the broader candidate still needs exact package-level license/NOTICE, Android billing API, platform build, security and maintenance review before any future use.
 
