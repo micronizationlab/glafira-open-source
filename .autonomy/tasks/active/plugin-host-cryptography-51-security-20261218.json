@@ -106,6 +106,6 @@
     "selected_component": "Upgrade the existing cryptography dependency to 51.0.1; reuse the same release already pinned by Mother Core.",
     "integration_boundary": "apps/plugin-host/pyproject.toml direct dependency declaration only; no production Mother Core or other runtime code change.",
     "rationale": "The Plugin Host's 46.0.5 pin is behind multiple security fixes. Mother Core already uses 51.0.1, which keeps the dependency version aligned and avoids a second version family. The Plugin Host's Ed25519 APIs remain the same.",
-    "reviewed_at": "2026-12-18T14:45:00Z"
+    "reviewed_at": "2026-12-18T14:43:00Z"
   }
 }
