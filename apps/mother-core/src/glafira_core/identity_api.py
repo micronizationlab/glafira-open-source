@@ -47,6 +47,7 @@ from .identity import (
     IdentitySessionLimitError,
     IdentityDeviceSessionInvalidError,
     IdentityDeviceSessionLimitError,
+    IdentityDeviceKeyRotationError,
     IdentityStore,
 )
 
@@ -907,6 +908,18 @@ class DeviceSessionProofBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     challenge_id: str = Field(min_length=24, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     signature: str = Field(min_length=80, max_length=128)
+
+
+class DeviceKeyRotationStartBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    new_public_key: str = Field(min_length=44, max_length=44, pattern=r"^[A-Za-z0-9+/]{43}=$")
+
+
+class DeviceKeyRotationProofBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    old_signature: str = Field(min_length=80, max_length=128)
+    new_signature: str = Field(min_length=80, max_length=128)
+
 
 class DeviceOperationAccessBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -1929,6 +1942,117 @@ def create_identity_router(
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         return {"device_id": device_id, "status": "trusted"}
+
+
+    @router.post("/devices/{device_id}/key-rotation", status_code=201)
+    async def start_device_key_rotation(
+        device_id: str,
+        body: DeviceKeyRotationStartBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Start an Owner-session-bound 24-hour planned key rotation."""
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                _store(request).start_device_key_rotation,
+                device_id, body.new_public_key, owner_token,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Owner session is invalid or expired") from error
+        except IdentityDeviceKeyRotationError as error:
+            raise HTTPException(status_code=409, detail="Device key rotation cannot be started") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+
+    @router.post("/devices/{device_id}/key-rotation/{rotation_id}/proof")
+    async def prove_device_key_rotation(
+        device_id: str,
+        rotation_id: str,
+        body: DeviceKeyRotationProofBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Require independent old-key and new-key Ed25519 signatures."""
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            result = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                _store(request).prove_device_key_rotation,
+                device_id, rotation_id, body.old_signature, body.new_signature, owner_token,
+            )
+            return result
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Owner session is invalid or expired") from error
+        except IdentityDeviceSessionInvalidError as error:
+            raise HTTPException(status_code=409, detail="Both Device key proofs are required") from error
+        except IdentityDeviceKeyRotationError as error:
+            raise HTTPException(status_code=409, detail="Device key rotation is invalid or expired") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+
+    @router.post("/devices/{device_id}/key-rotation/{rotation_id}/commit")
+    async def commit_device_key_rotation(
+        device_id: str,
+        rotation_id: str,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Commit the new key and revoke sessions in one Core Lite transaction."""
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            result = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                _store(request).commit_device_key_rotation,
+                device_id, rotation_id, owner_token,
+            )
+            return result
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Owner session is invalid or expired") from error
+        except IdentityDeviceKeyRotationError as error:
+            raise HTTPException(status_code=409, detail="Device key rotation is invalid, expired or not proofed") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+
+
+    @router.post("/devices/{device_id}/key-rotation/{rotation_id}/cancel")
+    async def cancel_device_key_rotation(
+        device_id: str,
+        rotation_id: str,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Cancel a pending/proofed rotation while preserving the old trusted key."""
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                _store(request).cancel_device_key_rotation,
+                device_id, rotation_id, owner_token,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Owner session is invalid or expired") from error
+        except IdentityDeviceKeyRotationError as error:
+            raise HTTPException(status_code=409, detail="Device key rotation cannot be cancelled") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
 
     @router.post("/devices/{device_id}/operations-write")
     async def set_device_operations_write(

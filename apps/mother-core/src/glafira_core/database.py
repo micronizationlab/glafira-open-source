@@ -12,7 +12,7 @@ from typing import Iterator
 
 
 POLICY_RULESET_REVISION = 1
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -910,6 +910,49 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 23")
 
+
+    @staticmethod
+    def _migrate_v23_to_v24(connection: sqlite3.Connection) -> None:
+        """Persist bounded, owner-session-bound planned Device key rotations."""
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS device_key_rotations (
+                rotation_id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                old_key_fingerprint TEXT NOT NULL,
+                new_public_key TEXT NOT NULL,
+                new_key_fingerprint TEXT NOT NULL,
+                owner_session_token_hash TEXT NOT NULL,
+                policy_revision INTEGER NOT NULL CHECK (policy_revision >= 1),
+                nonce TEXT NOT NULL,
+                signing_message TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                status TEXT NOT NULL CHECK (status IN
+                    ('pending', 'proofed', 'committed', 'cancelled', 'expired')),
+                proofed_at TEXT,
+                committed_at TEXT,
+                cancelled_at TEXT
+            )"""
+        )
+        connection.execute(
+            """CREATE UNIQUE INDEX IF NOT EXISTS idx_device_key_rotations_active_device
+               ON device_key_rotations(device_id)
+               WHERE status IN ('pending', 'proofed')"""
+        )
+        connection.execute(
+            """CREATE UNIQUE INDEX IF NOT EXISTS idx_device_key_rotations_active_fingerprint
+               ON device_key_rotations(new_key_fingerprint)
+               WHERE status IN ('pending', 'proofed')"""
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_device_key_rotations_expiry ON device_key_rotations(status, expires_at)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "24"),
+        )
+        connection.execute("PRAGMA user_version = 24")
+
     @staticmethod
     def _ensure_policy_revision_state(connection: sqlite3.Connection) -> None:
         """Advance the local policy epoch when the code-owned ruleset version changes."""
@@ -1070,6 +1113,9 @@ class Database:
                     if current_version == 22:
                         self._migrate_v22_to_v23(connection)
                         current_version = 23
+                    if current_version == 23:
+                        self._migrate_v23_to_v24(connection)
+                        current_version = 24
 
                     self._ensure_policy_revision_state(connection)
 

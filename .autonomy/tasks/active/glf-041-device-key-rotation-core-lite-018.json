@@ -17,14 +17,22 @@
     "Old-key and new-key Ed25519 proof verification bound to stable Device ID and exact rotation challenge",
     "24-hour transition with existing trusted-device allowlist and no bypass when old key is unavailable",
     "Commit-time new-key persistence, session revocation and critical-grant reapproval behavior",
-    "Regression and failure-injection tests for replay, wrong key, wrong device, expiry, cancellation and commit rollback"
+    "Regression and failure-injection tests for replay, wrong key, wrong device, expiry, cancellation and commit rollback",
+    "Owner-session-bound API routes for rotation start, dual-key proof and atomic commit.",
+    "Regression updates for legacy schema fixtures and v24 migration idempotency."
   ],
   "required_output_paths": [
     ".autonomy/tasks/active/glf-041-device-key-rotation-core-lite-018.json",
     "apps/mother-core/src/glafira_core/database.py",
     "apps/mother-core/src/glafira_core/identity.py",
     "apps/mother-core/src/glafira_core/identity_api.py",
-    "apps/mother-core/tests/test_identity_e2e.py"
+    "apps/mother-core/tests/test_identity_e2e.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/tests/test_tasks.py"
   ],
   "acceptance_criteria": [
     "Only an already trusted Device ID can begin planned rotation; no new identity or Device ID is created.",
@@ -36,14 +44,24 @@
     "Missing, expired, replayed, misbound or invalid proof produces no state effect and no success receipt.",
     "Lost or compromised old-key path remains fail-closed; no recovery-key, email, support or alternate-device bypass is invented.",
     "Use SQLite only as the existing Core Lite dev/test harness candidate; do not claim production persistence, cross-instance atomicity, authority epoch, fencing or transaction guarantees.",
-    "No PostgreSQL, production authority, Android/Desktop UI, Android TLS, Android Ed25519 anomaly, workflow, branch protection, required-ci, P0/P1/P2, CANDIDATE, GAP_CODE, RRS, Voice, Android/Windows build or 047/042 changes."
+    "No PostgreSQL, production authority, Android/Desktop UI, Android TLS, Android Ed25519 anomaly, workflow, branch protection, required-ci, P0/P1/P2, CANDIDATE, GAP_CODE, RRS, Voice, Android/Windows build or 047/042 changes.",
+    "The 24-hour transition record is bound to the exact Owner-session token hash and Core Lite policy revision; another Owner session or any intervening policy revision cannot complete it.",
+    "At commit, invalidate all outstanding device-auth challenges, revoke every active session for the stable Device ID, revoke the critical operations-write grant for reapproval, and preserve the non-critical shared-read grant.",
+    "Route Device ID, rotation ID, Owner session, old/new fingerprints and one-use challenge must all match before any proof or commit state change.",
+    "Schema v24 migration is safe when legacy migration fixtures already contain the current rotation table, and all existing migration assertions expect the current schema version."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/glf-041-device-key-rotation-core-lite-018.json",
     "apps/mother-core/src/glafira_core/database.py",
     "apps/mother-core/src/glafira_core/identity.py",
     "apps/mother-core/src/glafira_core/identity_api.py",
-    "apps/mother-core/tests/test_identity_e2e.py"
+    "apps/mother-core/tests/test_identity_e2e.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/tests/test_tasks.py"
   ],
   "forbidden_paths": [
     "apps/mother-desktop/**",
@@ -99,8 +117,8 @@
     "external_candidates": [
       {
         "name": "Existing Mother Core IdentityStore and Ed25519 verification primitives",
-        "upstream": "https://github.com/micronizationlab/glafira-open-source/tree/main/apps/mother-core/src/glafira_core",
-        "version": "GLAFIRA main commit 799d6e482b7ccfe806fb0094ed7ad565a14a7d7b; cryptography==51.0.1",
+        "upstream": "internal:apps/mother-core/src/glafira_core/identity.py",
+        "version": "GLAFIRA main commit 023947c178dc48bc4073e4234e38246882ca4840; cryptography==51.0.1",
         "evidence": "Existing trusted_devices public keys, Device session/challenge proof verification, policy revision checks and Core Lite SQLite transaction discipline.",
         "fit": "fit",
         "disposition": "selected",
