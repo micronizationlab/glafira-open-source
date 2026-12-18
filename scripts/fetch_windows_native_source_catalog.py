@@ -47,12 +47,26 @@ class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def validate_proxy_url(proxy_url: str) -> str:
+    parsed = urllib.parse.urlsplit(proxy_url)
+    if (
+        parsed.scheme != "http" or not parsed.hostname
+        or parsed.username or parsed.password or parsed.query or parsed.fragment
+    ):
+        raise ValueError(
+            "urllib requires an owner-approved http:// CONNECT proxy without embedded credentials; "
+            "TLS-to-proxy URLs are not supported by this transport"
+        )
+    return proxy_url
+
+
 def build_opener() -> urllib.request.OpenerDirector:
     proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
     if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy:
         raise RuntimeError("GLAFIRA_APPROVED_HTTPS_PROXY is required")
     handlers: list[Any] = [SameOriginRedirectHandler()]
     if proxy:
+        validate_proxy_url(proxy)
         handlers.insert(0, urllib.request.ProxyHandler({"https": proxy}))
     return urllib.request.build_opener(*handlers)
 
@@ -226,6 +240,7 @@ def main() -> int:
     if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy:
         raise SystemExit("GLAFIRA_APPROVED_HTTPS_PROXY is required")
     if proxy:
+        validate_proxy_url(proxy)
         os.environ["HTTPS_PROXY"] = proxy
         os.environ["https_proxy"] = proxy
         os.environ["NO_PROXY"] = ""
