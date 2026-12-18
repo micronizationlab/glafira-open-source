@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-041-device-recovery-option-a-proof-016",
+  "title": "Prove lost-old-key Option A through existing revoke and enrollment flows",
+  "module": "glafira-041-device-recovery",
+  "goal": "Add an integration regression test proving the Owner-accepted Option A path: revoke the old Device through the existing one-time Owner proof, then enroll a new Device ID through normal pairing and approval without session or grant transfer.",
+  "inputs": [
+    "PR #1142 Owner-accepted Option A policy",
+    "PR #1128 Owner-accepted critical-grant classification",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py"
+  ],
+  "outputs": [
+    "Integration test covering old Device revoke, new Device enrollment, baseline-only session and no grant transfer"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/glf-041-device-recovery-option-a-proof-016.json",
+    "apps/mother-core/tests/test_identity_api.py"
+  ],
+  "acceptance_criteria": [
+    "Create an old trusted Device with both Owner-managed grants and an active Device session.",
+    "Obtain the existing device.revoke proof using fresh Owner password, active Owner session and exact Device ID; verify the 60-second TTL and successful one-time use.",
+    "Revoke the old Device and verify old Device sessions and both Owner-managed grants are revoked.",
+    "Enroll a replacement through the existing pairing claim and Owner approval flow; verify a distinct new Device ID and a different public-key fingerprint.",
+    "Issue a session for the new Device and verify it has only device:session:self; no operations-write or projects-read grant or session scope transfers.",
+    "Verify old and new lifecycle events remain separate and no alias or new recovery API/schema is introduced.",
+    "Test-only change; no runtime code, database schema, dependency, permission taxonomy or production authority changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-041-device-recovery-option-a-proof-016.json",
+    "apps/mother-core/tests/test_identity_api.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/src/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/workflows/**",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "secrets/**",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #1142 merged: Option A accepted",
+    "PR #1128 merged: critical grant classification accepted"
+  ],
+  "spec_refs": [
+    "Issue #1101",
+    "PR #1142",
+    "PR #1128",
+    "docs/architecture/decisions/glf-041-device-rotation-exception-options-013.md"
+  ],
+  "required_checks": [
+    "Mother Core tests",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "glf-041-device-recovery-option-a-proof-016-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Existing IdentityStore.revoke_device and identity_api /devices/{device_id}/revoke-proof and /revoke routes already implement the accepted Owner proof contract.",
+      "Existing start_pairing, claim_pairing and approve_device paths create a new Device ID and do not transfer grants; this task adds only regression proof."
+    ],
+    "platform_api_review": [
+      "No API changes."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "Mother Core test suite only; runtime behavior is unchanged.",
+    "rationale": "The accepted policy is already expressed by existing revoke and enrollment services. A regression test proves their composition without adding a recovery mechanism.",
+    "reviewed_at": "2026-12-18T00:00:00Z"
+  }
+}
