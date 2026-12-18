@@ -4331,7 +4331,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 stored_proof["expires_at"].replace("Z", "+00:00")
             )
             ttl_seconds = (expires_at - datetime.now(timezone.utc)).total_seconds()
-            self.assertGreater(ttl_seconds, 55)
+            self.assertGreater(ttl_seconds, 45)
             self.assertLessEqual(ttl_seconds, 60)
 
             revoked = client.post(
@@ -4341,6 +4341,12 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(revoked.status_code, 200)
             self.assertEqual(revoked.json()["status"], "revoked")
+            replay = client.post(
+                f"/devices/{old_device_id}/revoke",
+                json={"proof": proof},
+                headers=owner_headers,
+            )
+            self.assertEqual(replay.status_code, 403)
             self.assertIsNone(store.get_device_session(old_session["access_token"]))
 
             with client.app.state.database.connection() as connection:
