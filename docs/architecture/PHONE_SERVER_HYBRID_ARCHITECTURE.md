@@ -1,10 +1,13 @@
-# GLAFIRA Phone + Windows Core Lite Architecture
+# Historical Windows Core Lite Harness Architecture
 
-**Status:** current Stage 1 architecture specification, aligned with owner-accepted ADR-0010–ADR-0016 (2026-12-06). Earlier server-hosted Mother/PostgreSQL Stage 1 wording in this document is superseded.
+**Status:** historical development/test-harness specification; not the current product topology.
+**Superseded by:** owner-accepted [ADR-0010](adr/0010-stage1-authority-model.md) and [ADR-0011](adr/0011-core-lite-profile.md), plus [Product Topology](PRODUCT_TOPOLOGY.md).
 
-**Normative references:** [ADR index](adr/README.md), [ADR-0010](adr/0010-stage1-authority-model.md), [ADR-0011](adr/0011-core-lite-profile.md), [ADR-0012](adr/0012-offline-sync-protocol.md), [ADR-0013](adr/0013-device-pairing-and-session-model.md), [ADR-0014](adr/0014-model-router-boundary.md), [ADR-0015](adr/0015-temporary-component-policy.md), [ADR-0016](adr/0016-stage1-owner-authentication-cryptography.md).
+This document preserves the earlier Windows Core Lite + SQLite local-authority design. Its process, SQLite, offline-sync and test-harness details may be reused only where they remain compatible with the server-authoritative Mother Core contracts. Do not use it to select product authority, production persistence, deployment topology or client failover behavior.
 
-> **STAGE 1 — OWNER-APPROVED.** Windows Server Desktop hosts the only shared business Core: Tauri 2 + React/TypeScript is the UI shell; a separate Python 3.12/FastAPI Core Lite process owns domain logic and SQLite; Android is an authenticated client. No separate server or cloud service is required. Core Lite is temporary; Stage 2 migrates shared authority/storage to full Mother Core/PostgreSQL.
+The current product uses a server-hosted Mother Core with PostgreSQL as the sole shared authority. Android and GLAFIRA Server Desktop are authenticated clients; Bridge/API is transport only. Core Lite is development/test harness only.
+
+---
 
 ## 1. Product and runtime boundaries
 
