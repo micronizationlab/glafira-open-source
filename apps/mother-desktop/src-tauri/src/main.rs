@@ -3226,21 +3226,20 @@ fn owner_device_set_scope_with_step_up(
     let password = Zeroizing::new(password);
     let action = device_grant_step_up_action(scope)?;
     let proof_path = owner_device_id_path(device_id, "grant-step-up")?;
+    #[derive(serde::Serialize)]
+    struct GrantStepUpRequest<'a> {
+        action: &'a str,
+        password: &'a str,
+    }
     let password_body = Zeroizing::new(
-        serde_json::to_vec(&serde_json::json!({
-            "action": action,
-            "password": password.as_str()
-        }))
+        serde_json::to_vec(&GrantStepUpRequest {
+            action,
+            password: password.as_str(),
+        })
         .map_err(|_| "Unable to prepare owner step-up request".to_string())?,
     );
     let mut proof_response =
         owner_device_admin_request(state, "POST", &proof_path, Some(password_body.as_slice()))?;
-    let response_action = proof_response
-        .get("action")
-        .and_then(serde_json::Value::as_str);
-    if response_action != Some(action) {
-        return Err("Core Lite returned a misbound owner step-up proof".to_string());
-    }
     let proof = match proof_response
         .as_object_mut()
         .and_then(|response| response.remove("proof"))
@@ -3248,6 +3247,12 @@ fn owner_device_set_scope_with_step_up(
         Some(serde_json::Value::String(proof)) => Zeroizing::new(proof),
         _ => return Err("Core Lite returned an invalid owner step-up proof".to_string()),
     };
+    let response_action = proof_response
+        .get("action")
+        .and_then(serde_json::Value::as_str);
+    if response_action != Some(action) {
+        return Err("Core Lite returned a misbound owner step-up proof".to_string());
+    }
     let expires_in_seconds = proof_response
         .get("expires_in_seconds")
         .and_then(serde_json::Value::as_u64)
@@ -3261,11 +3266,16 @@ fn owner_device_set_scope_with_step_up(
         _ => return Err("Unsupported device permission".to_string()),
     };
     let grant_path = owner_device_id_path(device_id, suffix)?;
+    #[derive(serde::Serialize)]
+    struct GrantMutationRequest<'a> {
+        enabled: bool,
+        proof: &'a str,
+    }
     let grant_body = Zeroizing::new(
-        serde_json::to_vec(&serde_json::json!({
-            "enabled": enabled,
-            "proof": proof.as_str()
-        }))
+        serde_json::to_vec(&GrantMutationRequest {
+            enabled,
+            proof: proof.as_str(),
+        })
         .map_err(|_| "Unable to prepare device permission request".to_string())?,
     );
     owner_device_admin_request(state, "POST", &grant_path, Some(grant_body.as_slice()))
