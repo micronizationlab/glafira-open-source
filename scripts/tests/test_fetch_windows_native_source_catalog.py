@@ -155,6 +155,35 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             self.assertNotIn("pub unsafe fn", serialized)
             self.assertNotIn("pub fn CreateJobObjectW", serialized)
 
+    def test_acquisition_catalog_contains_only_two_selected_windows_archives(self):
+        catalog = json.loads(
+            Path("experiments/windows-native-source-catalog/catalog.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            {item["repository"] for item in catalog["sources"]},
+            {"microsoft/windows-rs", "microsoft/win32metadata"},
+        )
+        self.assertEqual(len(catalog["sources"]), 2)
+        self.assertEqual(
+            {item["repository"] for item in catalog["deferred_sources"]},
+            {
+                "microsoft/WindowsAppSDK",
+                "microsoft/WindowsAppSDK-Samples",
+                "microsoft/Windows-classic-samples",
+                "microsoft/CsWin32",
+            },
+        )
+
+    def test_unsafe_source_path_marks_api_index_incomplete(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "source.tar.gz"
+            self._write_tar_gz(archive, [("repo/aux.h", b"CryptProtectData")])
+            _found, stats = extract_metadata(archive, root / "metadata")
+            index = stats["source_api_index"]
+            self.assertEqual(index["source_scan_rejected_path_count"], 1)
+            self.assertTrue(index["source_scan_truncated"])
+
     def test_source_api_index_decodes_utf16_and_matches_whole_symbols(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
