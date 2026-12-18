@@ -40,19 +40,14 @@ jobs:
             --output "$RUNNER_TEMP/portfolio-source-catalog" \
             --workers 4
 
-      - name: Assemble source-cache archive
-        run: |
-          set -euo pipefail
-          cp experiments/portfolio-source-catalog/catalog.json "$RUNNER_TEMP/portfolio-source-catalog/catalog.json"
-          tar -czf "$RUNNER_TEMP/GLAFIRA-Portfolio-Source-Catalog.tar.gz" \
-            -C "$RUNNER_TEMP" portfolio-source-catalog
-
-      - name: Publish source snapshots and inventory
+      # Third-party source archives remain in the ephemeral runner. Do not
+      # bundle or redistribute them until exact license terms and intended use
+      # have been reviewed and recorded for each pinned revision.
+      - name: Publish inventory for audit
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: GLAFIRA-Portfolio-Reusable-Block-Source-Catalog
-          path: |
-            ${{ runner.temp }}/GLAFIRA-Portfolio-Source-Catalog.tar.gz
-            ${{ runner.temp }}/portfolio-source-catalog/inventory.json
+          name: GLAFIRA-Portfolio-Reusable-Block-Inventory
+          path: ${{ runner.temp }}/portfolio-source-catalog/inventory.json
           if-no-files-found: error
           retention-days: 90
