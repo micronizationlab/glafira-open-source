@@ -18,7 +18,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - name: Delete only the five pinned historical source-archive artifacts
+      - name: Delete only the six pinned historical source-archive artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -28,6 +28,7 @@ jobs:
           artifact_ids=(
             17178541394
             17179105466
+            17176185511
             17177963184
             17178148077
             17179206025
