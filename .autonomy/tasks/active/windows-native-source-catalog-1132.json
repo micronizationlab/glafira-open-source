@@ -42,7 +42,8 @@
     "Unit tests assert the trusted post-merge event guard and trusted main checkout.",
     "Scan source files for Windows capability symbols covering DPAPI, Credential Manager, CNG, Job Objects, notifications, autostart, window state, file pickers, WebView2, service management, BLE/USB, TLS/certificates and COM/WinRT.",
     "The source API index records repository commit SHA, archive SHA-256, bounded scan counts/truncation flags, matched symbol names and source paths; it never records source-code excerpts.",
-    "The workflow verifies and publishes source-api-index.json and source-api-index.md while excluding the sources/ directory from uploaded artifacts."
+    "The workflow verifies and publishes source-api-index.json and source-api-index.md while excluding the sources/ directory from uploaded artifacts.",
+    "source-api-index.json sets analysis_complete=false whenever any acquisition, metadata, source-file scan or published path index is incomplete/truncated; partial evidence is never labeled complete."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
@@ -197,7 +198,7 @@
     "selected_component": "none — Windows-native source discovery only",
     "integration_boundary": "experiments/windows-native-source-catalog only; no runtime dependency, native command, permission or capability is added.",
     "rationale": "Extend discovery beyond Tauri plugin lists to Microsoft's Windows API projections, metadata and feature samples. Keep full archives ephemeral, but publish a bounded symbol/path index so later function-coverage and integration decisions are based on exact source revisions without exposing source archives or code excerpts.",
-    "reviewed_at": "2026-12-18T10:52:00Z",
+    "reviewed_at": "2026-12-18T10:55:00Z",
     "reviewed_before_implementation": true
   }
 }
