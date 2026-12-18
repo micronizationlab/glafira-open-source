@@ -25,10 +25,13 @@ MANIFEST_NAMES = {
     "pyproject.toml", "uv.lock", "requirements.txt", "requirements.lock",
     "go.mod", "go.sum", "pom.xml", "build.gradle", "build.gradle.kts",
     "settings.gradle", "settings.gradle.kts", "gradle.properties",
-    "libs.versions.toml", "Makefile", "Dockerfile",
+    "libs.versions.toml", "gradle.lockfile", "verification-metadata.xml",
+    "Pipfile.lock", "poetry.lock", "Gemfile.lock", "composer.lock",
+    "Makefile", "Dockerfile",
 }
 LICENSE_NAMES = {"LICENSE", "COPYING", "NOTICE", "COPYRIGHT", "PATENTS"}
 MAX_METADATA_FILE = 2 * 1024 * 1024
+MAX_METADATA_FILES_PER_REPO = 160
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 
 
@@ -89,21 +92,24 @@ def verify_gzip_integrity(path: Path) -> None:
 
 
 def metadata_member_priority(member: tarfile.TarInfo) -> tuple[int, int, str]:
-    """Prioritize root and first-level license/notice files before other metadata."""
+    """Keep root notices and dependency manifests ahead of deep vendored notices."""
     if not member.isfile():
-        return (9, 0, member.name)
+        return (99, 0, member.name)
     parts = PurePosixPath(member.name).parts
     if len(parts) < 2:
-        return (9, 0, member.name)
+        return (99, 0, member.name)
     relative = PurePosixPath(*parts[1:])
     selected, kind = is_metadata_file(relative)
     if not selected:
-        return (9, 0, member.name)
+        return (99, 0, member.name)
+    depth = len(relative.parts)
     if kind == "license":
-        return (0 if len(relative.parts) == 1 else 1, len(relative.parts), member.name)
-    if kind == "manifest":
-        return (2, len(relative.parts), member.name)
-    return (3, len(relative.parts), member.name)
+        priority = 0 if depth == 1 else 3 if depth == 2 else 5
+    elif kind == "manifest":
+        priority = 1 if depth == 1 else 2 if depth == 2 else 4
+    else:
+        priority = 6
+    return (priority, depth, member.name)
 
 
 def is_metadata_file(relative: PurePosixPath) -> tuple[bool, str]:
@@ -176,11 +182,21 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
     manifest_files: list[str] = []
     readme_files: list[str] = []
     extracted = 0
+    eligible_metadata_count = 0
     with tarfile.open(archive_path, mode="r:gz") as archive:
         members = archive.getmembers()
         if not members:
             raise RuntimeError(f"{repository}: empty source archive")
         members.sort(key=metadata_member_priority)
+        for candidate_member in members:
+            if not candidate_member.isfile() or candidate_member.size > MAX_METADATA_FILE:
+                continue
+            candidate_parts = PurePosixPath(candidate_member.name).parts
+            if len(candidate_parts) < 2:
+                continue
+            candidate_relative = PurePosixPath(*candidate_parts[1:])
+            if is_metadata_file(candidate_relative)[0]:
+                eligible_metadata_count += 1
         for member in members:
             if not member.isfile() or member.size > MAX_METADATA_FILE:
                 continue
@@ -191,7 +207,7 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
             if relative.is_absolute() or ".." in relative.parts:
                 continue
             selected, kind = is_metadata_file(relative)
-            if not selected or extracted >= 80:
+            if not selected or extracted >= MAX_METADATA_FILES_PER_REPO:
                 continue
             source = archive.extractfile(member)
             if source is None:
@@ -231,6 +247,8 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
         "extracted_manifest_files": sorted(manifest_files),
         "extracted_readme_files": sorted(readme_files),
         "metadata_file_count": extracted,
+        "metadata_file_limit": MAX_METADATA_FILES_PER_REPO,
+        "metadata_truncated": eligible_metadata_count > MAX_METADATA_FILES_PER_REPO,
         "acquisition_status": "downloaded",
     }
 
