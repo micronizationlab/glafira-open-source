@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "portfolio-source-catalog-1081",
+  "title": "Acquire exact source snapshots for portfolio-wide reusable blocks",
+  "module": "portfolio-plugin-acquisition",
+  "goal": "Download source archives for the reusable blocks named in the cross-stage integration map, capture exact commit provenance, SHA-256, GitHub license metadata, license files and build manifests, and publish one isolated audit artifact. No source is integrated into a GLAFIRA runtime.",
+  "inputs": [
+    "Issue #1081",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md",
+    "docs/governance/OWNER_ARCHITECTURE_BLOCKS_INTEGRATION.md"
+  ],
+  "outputs": [
+    "Reproducible source snapshots, exact commit SHAs, archive digests and extracted license/build metadata for 54 public repositories across GLAFIRA platform blocks.",
+    "Parallel source-acquisition script that resolves exact commit SHAs and downloads archives.",
+    "Machine-readable inventory with hashes, license metadata and extracted license/build manifests.",
+    "CI artifact containing the machine-readable inventory; source archives remain ephemeral pending exact license and redistribution review.",
+    "Evidence document preserving acquisition boundaries and known license risks."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/portfolio-source-catalog-1081.json",
+    "experiments/portfolio-source-catalog/catalog.json",
+    "experiments/portfolio-source-catalog/README.md",
+    "scripts/fetch_portfolio_source_catalog.py",
+    ".github/workflows/portfolio-source-catalog.yml",
+    "docs/evidence/portfolio-source-catalog-2026-12-17.md",
+    "scripts/tests/test_fetch_portfolio_source_catalog.py"
+  ],
+  "acceptance_criteria": [
+    "All public repositories in catalog.json are resolved to exact default-branch commit SHAs at acquisition time.",
+    "Every source archive is downloaded, SHA-256 hashed and fully gzip-integrity-validated in the ephemeral runner; only the inventory is published until exact license and redistribution review is recorded.",
+    "The inventory records repository URL, category, default branch, exact commit, archived flag, GitHub SPDX/license metadata, archive size and SHA-256.",
+    "Root licenses and root/first-level dependency manifests are prioritized before deep vendored notices; NOTICE variants are recognized, and unknown or non-standard licenses are reported without inference.",
+    "Restricted/source-available/copyleft candidates are explicitly flagged for review and are not treated as approved dependencies.",
+    "The published artifact contains inventory metadata only; source archive bytes remain in the ephemeral runner pending license review. No model weights, voice assets, binaries, secrets, user data or generated build outputs are published.",
+    "No GLAFIRA runtime manifest, Tauri Builder, Android dependency, Python Core dependency, Mother Core authority, Bridge, identity, permissions or database is modified.",
+    "CI has read-only repository permissions, only a read-only GitHub API token plus the owner-approved proxy secret, bounded parallel downloads and no package build/install scripts.",
+    "Regression tests prove gzip trailer/CRC validation, NOTICE filename recognition and prioritization of root license files.",
+    "Publish a metadata-only artifact containing extracted LICENSE/NOTICE and root/first-level dependency manifests; keep full source archives ephemeral.",
+    "Report metadata extraction cap and truncation per repository; prioritize lockfiles/manifests before deep vendored notices.",
+    "Record the total eligible metadata candidate count per repository so truncated metadata coverage is explicit.",
+    "All source requests require GLAFIRA_APPROVED_HTTPS_PROXY; missing/invalid proxy fails closed and NO_PROXY/no_proxy bypasses are cleared."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/portfolio-source-catalog-1081.json",
+    "experiments/portfolio-source-catalog/**",
+    "scripts/fetch_portfolio_source_catalog.py",
+    ".github/workflows/portfolio-source-catalog.yml",
+    "docs/evidence/portfolio-source-catalog-2026-12-17.md",
+    "scripts/tests/test_fetch_portfolio_source_catalog.py"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #1081"
+  ],
+  "spec_refs": [
+    "Issue #1081",
+    "CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md",
+    "OWNER_ARCHITECTURE_BLOCKS_INTEGRATION.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "Portfolio source acquisition"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "portfolio-source-catalog-1081-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected existing GLUE_PACK_MVP and source-acquisition workflows; this is internal supply-chain tooling, not a runtime plugin or library adoption.",
+      "No runtime dependency is selected; no GLUE_PACK registration is required for this inventory-only task."
+    ],
+    "platform_api_review": [
+      "Resolve public GitHub repository metadata and default-branch commit SHA using read-only GitHub API calls; download codeload archives pinned to the returned SHA.",
+      "Do not run builds, install scripts, containers or downloaded binaries."
+    ],
+    "approved_dependency_review": [
+      "No candidate is approved for runtime use by this task. License metadata is captured as evidence only."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "none",
+    "integration_boundary": "experiments/portfolio-source-catalog only; source archives are acquired and validated in the ephemeral CI runner, while only inventory metadata is published until exact license and redistribution review is recorded.",
+    "rationale": "This PR adds internal source-acquisition tooling and a metadata catalog only. No third-party runtime component or reusable GLUE_PACK block is selected; runtime adoption is a separate task.",
+    "reviewed_at": "2026-12-17T17:00:00Z",
+    "reviewed_before_implementation": true
+  }
+}
