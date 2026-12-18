@@ -137,11 +137,11 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
         })
         manifest["sources"] = candidates
         with self.assertRaisesRegex(ValueError, "four-repository allowlist"):
-            validate_selection_catalog(manifest)
+            source_catalog.validate_selection_catalog(manifest)
 
     def test_selection_catalog_rejects_research_inventory(self) -> None:
         with self.assertRaisesRegex(ValueError, "research catalogue"):
-            validate_selection_catalog({"sources": []})
+            source_catalog.validate_selection_catalog({"sources": []})
 
 
     def test_authenticated_api_redirect_rejects_cross_origin(self) -> None:
