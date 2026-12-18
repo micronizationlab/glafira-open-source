@@ -27,3 +27,13 @@ No package is installed, compiled or executed. No Tauri application, Android cli
 The historical first acquisition covered 51 catalog entries across 48 unique repositories, with no download failures. GitHub API metadata reported: 27 MIT, 9 Apache-2.0, 1 AGPL-3.0, 2 NOASSERTION and 9 UNKNOWN (no SPDX/no license file detected by that initial run). The AGPL-3.0 candidate is DraviaVemal/tauri-remote-ui. The NOASSERTION candidates are cyberlife-coder/VelesDB and deid84/tauri-plugin-serialport. The UNKNOWN set includes tauri-plugin-js, tauri-plugin-libsql, tauri-plugin-tracing, tauri-plugin-mqtt, tauri-plugin-tcp, tauri-plugin-udp, tauri-plugin-drpc, sentry-tauri and keep-screen-on.
 
 These are discovery classifications, not legal approvals. Even MIT/Apache entries still require exact revision license/NOTICE review. AGPL and UNKNOWN/NOASSERTION entries are not runtime candidates until an explicit license decision is recorded. The initial source-cache artifact remains historical; future workflow runs publish inventory only.
+
+## Exact license pre-screen of notable candidates
+
+The historical archive also contained the exact root license texts for selected entries:
+
+- `tauri-plugin-serialport` (commit `a45b9a348ed67550`): both LICENSE-MIT and LICENSE-APACHE are present; the project is dual MIT OR Apache-2.0. This is a permissive candidate, but runtime adoption still needs exact commit re-acquisition through the approved proxy, dependency/security review and confirmation that the Desktop serial-port capability is required.
+- `VelesDB` (commit `b2fc5524e4f899c8`): root LICENSE is “VelesDB Core License 1.0”, a custom source-available license based on ELv2, not an OSI license. It restricts hosted/managed service access to substantial database features, competitive database/vector-database offerings and paid-feature circumvention; it also requires public-facing attribution. Because GLAFIRA's Mother Core is server-authoritative and may serve device clients, this is not an acceptable default backend candidate. Rejected pending a separate legal and architecture exception.
+- `tauri-remote-ui` is AGPL-3.0. It is not an integration candidate under the current project licensing direction without an explicit owner/legal decision and source-disclosure analysis.
+
+The 9 UNKNOWN and 2 NOASSERTION candidates remain blocked from bundling until exact terms are identified. GitHub's NOASSERTION value is not itself a license; in some cases the source tree contains a license file that must be inspected (for example, serialport's dual-license files and VelesDB's custom license).
