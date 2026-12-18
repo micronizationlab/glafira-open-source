@@ -7,6 +7,13 @@ on:
       - "scripts/fetch_rust_wasm_source_catalog.py"
       - "scripts/tests/test_fetch_rust_wasm_source_catalog.py"
       - ".github/workflows/rust-wasm-source-catalog.yml"
+  pull_request_target:
+    types: [closed]
+    paths:
+      - "experiments/rust-wasm-source-catalog/**"
+      - "scripts/fetch_rust_wasm_source_catalog.py"
+      - "scripts/tests/test_fetch_rust_wasm_source_catalog.py"
+      - ".github/workflows/rust-wasm-source-catalog.yml"
   workflow_dispatch:
 
 permissions:
@@ -18,6 +25,7 @@ concurrency:
 
 jobs:
   tests:
+    if: github.event_name != 'pull_request_target'
     name: rust-wasm-source-acquisition-tests
     runs-on: ubuntu-24.04
     steps:
@@ -31,7 +39,16 @@ jobs:
         run: python -m unittest scripts/tests/test_fetch_rust_wasm_source_catalog.py -v
 
   acquire:
-    if: github.event_name == 'workflow_dispatch'
+    if: >-
+      always() &&
+      (
+        (needs.tests.result == 'success' && github.event_name == 'workflow_dispatch')
+        ||
+        (github.event_name == 'pull_request_target' &&
+          github.event.pull_request.merged == true &&
+          github.event.pull_request.base.ref == 'main' &&
+          github.event.pull_request.head.repo.full_name == github.repository)
+      )
     needs: tests
     name: acquire-rust-wasm-source-snapshots
     runs-on: ubuntu-24.04
@@ -39,8 +56,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout catalog
+      - name: Checkout trusted main
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: refs/heads/main
       - name: Install Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -58,16 +77,21 @@ jobs:
             --output "$GITHUB_WORKSPACE/rust-wasm-source-catalog-output" \
             --workers 4
 
-      - name: Verify acquisition output directory
+      - name: Verify inventory and metadata bundle
         if: always()
-        run: test -s rust-wasm-source-catalog-output/inventory.json
+        run: |
+          test -s rust-wasm-source-catalog-output/inventory.json
+          test -d rust-wasm-source-catalog-output/metadata
+          find rust-wasm-source-catalog-output/metadata -type f -print -quit | grep -q .
 
-      # Source archives stay in the ephemeral runner until license review is recorded.
-      - name: Publish inventory for audit
+      # Full source archives stay ephemeral until license review is recorded.
+      - name: Publish inventory and metadata-only bundle for audit
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: GLAFIRA-Rust-Wasm-Source-Inventory
-          path: ${{ github.workspace }}/rust-wasm-source-catalog-output/inventory.json
+          path: |
+            ${{ github.workspace }}/rust-wasm-source-catalog-output/inventory.json
+            ${{ github.workspace }}/rust-wasm-source-catalog-output/metadata/
           if-no-files-found: warn
           retention-days: 90
