@@ -1,0 +1,124 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "android-peripheral-source-acquisition-1131",
+  "title": "Acquire Android BLE and USB-serial library source snapshots",
+  "module": "android-peripheral-source-discovery",
+  "goal": "Acquire bounded, pinned source archives and license metadata for two Android peripheral integration candidates without adding runtime dependencies.",
+  "inputs": [
+    "Issue #1131",
+    "nordicsemi/Android-BLE-Library",
+    "mik3y/usb-serial-for-android"
+  ],
+  "outputs": [
+    "Pinned source archives",
+    "Source inventory and license evidence"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/android-peripheral-source-acquisition-1131.json",
+    "experiments/android-peripheral-source-catalog/manifest.json",
+    "scripts/acquire_android_peripheral_sources.py",
+    "scripts/tests/test_acquire_android_peripheral_sources.py",
+    "docs/evidence/android-peripheral-source-acquisition-2026-12-18.md",
+    ".github/workflows/android-peripheral-source-cache.yml"
+  ],
+  "acceptance_criteria": [
+    "Resolve and record exact default branch and commit SHA for both repositories.",
+    "Download source archives with per-repository size caps, SHA-256 digests and timeouts.",
+    "Inventory root license/notice paths and GitHub SPDX metadata without inferring licenses.",
+    "Publish source archives and a separate machine-readable inventory artifact.",
+    "Run unit tests for archive bounds, path safety, digest and license path inventory.",
+    "Do not execute source, Gradle scripts, binaries or install scripts.",
+    "No Android dependency, Gradle lockfile, capability, permission, manifest or runtime change."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-peripheral-source-acquisition-1131.json",
+    "experiments/android-peripheral-source-catalog/manifest.json",
+    "scripts/acquire_android_peripheral_sources.py",
+    "scripts/tests/test_acquire_android_peripheral_sources.py",
+    "docs/evidence/android-peripheral-source-acquisition-2026-12-18.md",
+    ".github/workflows/android-peripheral-source-cache.yml"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "gradle/**",
+    "**/*.gradle",
+    "**/*.gradle.kts",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "047/**",
+    "042/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Issue #1131"
+  ],
+  "spec_refs": [
+    "Issue #1131"
+  ],
+  "required_checks": [
+    "python scripts/tests/test_acquire_android_peripheral_sources.py",
+    "PR Gate policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "android-peripheral-source-acquisition-1131-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "The cross-stage 54-source portfolio contains general Android/Kotlin libraries; these two peripheral-specific repositories are additional, non-overlapping source candidates."
+    ],
+    "platform_api_review": [
+      "No Android platform API or runtime integration is changed."
+    ],
+    "approved_dependency_review": [
+      "No Android dependency or Gradle lockfile is changed."
+    ],
+    "external_candidates": [
+      {
+        "name": "Nordic Android BLE Library",
+        "upstream": "https://github.com/nordicsemi/Android-BLE-Library",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "Root LICENSE file uses the three-clause BSD terms; exact commit and archive digest will be captured by the acquisition workflow.",
+        "fit": "fit",
+        "disposition": "deferred",
+        "license_provenance": "BSD-3-Clause candidate based on root LICENSE text; full license and notice review still required.",
+        "maintenance_security": "Repository is active and not archived; cadence and advisories not yet audited.",
+        "platform_compatibility": "Android BLE peripheral integration candidate; minSdk and target compatibility not yet audited.",
+        "resource_impact": "Source archive only; no runtime impact.",
+        "architecture_data_boundary_fit": "No runtime link, no Mother Core or user-data access.",
+        "integration_effort": "Not estimated; source acquisition only.",
+        "migration_exit": "Exclude if license, maintenance, security or platform review fails."
+      },
+      {
+        "name": "USB Serial for Android",
+        "upstream": "https://github.com/mik3y/usb-serial-for-android",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "Root LICENSE.txt declares MIT; exact commit and archive digest will be captured by the acquisition workflow.",
+        "fit": "fit",
+        "disposition": "deferred",
+        "license_provenance": "MIT candidate based on root LICENSE.txt; full license and notice review still required.",
+        "maintenance_security": "Repository is active and not archived; cadence and advisories not yet audited.",
+        "platform_compatibility": "Android USB host/serial integration candidate; device and OS compatibility not yet audited.",
+        "resource_impact": "Source archive only; no runtime impact.",
+        "architecture_data_boundary_fit": "No runtime link, no Mother Core or user-data access.",
+        "integration_effort": "Not estimated; source acquisition only.",
+        "migration_exit": "Exclude if license, maintenance, security or platform review fails."
+      }
+    ],
+    "decision": "no_new_code",
+    "selected_component": "none — source-only acquisition; no runtime library selected.",
+    "integration_boundary": "Source cache and inventory only. No Android app, permissions, USB/Bluetooth capability or Mother Core link.",
+    "rationale": "Extend Android-specific discovery beyond the general portfolio catalog without installing or authorizing any peripheral library.",
+    "reviewed_at": "2026-12-18T00:04:00Z"
+  }
+}
