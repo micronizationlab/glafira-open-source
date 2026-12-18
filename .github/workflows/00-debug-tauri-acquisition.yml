@@ -33,3 +33,6 @@ jobs:
           python-version: "3.12.16"
       - name: Verify exact source selection against production manifests and Builder
         run: python -m unittest scripts.tests.test_tauri_plugin_source_selection -v
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
