@@ -1,4 +1,6 @@
 import gzip
+import io
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path, PurePosixPath
@@ -8,6 +10,8 @@ from scripts.fetch_rust_wasm_source_catalog import (
     build_source_opener,
     license_status,
     metadata_kind,
+    metadata_member_priority,
+    extract_metadata,
     parse_github_repository,
     safe_metadata_path,
     verify_gzip_integrity,
@@ -16,6 +20,43 @@ from scripts.fetch_rust_wasm_source_catalog import (
 
 
 class RustWasmSourceCatalogTests(unittest.TestCase):
+    def test_root_and_first_level_manifests_precede_deep_vendored_licenses(self):
+        root_manifest = tarfile.TarInfo("repository/Cargo.lock")
+        first_level_manifest = tarfile.TarInfo("repository/plugins/store/Cargo.toml")
+        deep_license = tarfile.TarInfo("repository/vendor/deep/component/LICENSE")
+        self.assertLess(metadata_member_priority(root_manifest), metadata_member_priority(deep_license))
+        self.assertLess(metadata_member_priority(first_level_manifest), metadata_member_priority(deep_license))
+
+    def test_metadata_extraction_reports_nested_candidate_counts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_path = root / "source.tar.gz"
+            destination = root / "metadata"
+            with tarfile.open(archive_path, "w:gz") as archive:
+                for name, content in (
+                    ("repo/LICENSE", b"Apache-2.0"),
+                    ("repo/Cargo.lock", b"[[package]]"),
+                    ("repo/vendor/component/LICENSE", b"MIT"),
+                ):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(content)
+                    archive.addfile(info, io.BytesIO(content))
+            extracted, stats = extract_metadata(archive_path, destination)
+            self.assertEqual(stats["license_candidate_count"], 2)
+            self.assertEqual(stats["manifest_candidate_count"], 1)
+            self.assertFalse(stats["metadata_truncated"])
+            self.assertTrue((destination / "LICENSE").is_file())
+            self.assertTrue((destination / "vendor/component/LICENSE").is_file())
+
+    def test_post_merge_acquisition_uses_only_trusted_main(self):
+        workflow = Path(".github/workflows/rust-wasm-source-catalog.yml").read_text(encoding="utf-8")
+        self.assertIn("pull_request_target:\\n    types: [closed]", workflow)
+        self.assertIn("github.event.pull_request.merged == true", workflow)
+        self.assertIn("github.event.pull_request.base.ref == 'main'", workflow)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
+        self.assertIn("ref: refs/heads/main", workflow)
+        self.assertIn("if: github.event_name != 'pull_request_target'", workflow)
+
     def test_github_repository_url_is_canonical(self):
         self.assertEqual(
             parse_github_repository("https://github.com/bytecodealliance/wasmtime"),
