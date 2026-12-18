@@ -100,3 +100,8 @@ Nested license findings:
 The nested package-manifest scan also found 166 MIT, 154 Apache-2.0, 30 ISC, 107 n8n Sustainable Use License references, and several package-specific `SEE LICENSE` declarations. A root SPDX value is not enough to approve a monorepo.
 
 Seven repositories hit the initial 160-file metadata cap in artifact 17183877689: JetBrains/koog, androidx/androidx, k2-fsa/sherpa-onnx, n8n-io/n8n, rabbitmq/rabbitmq-server, TanStack/table and ktorio/ktor. The dependency counts above are therefore incomplete for those repositories. The next acquisition raises the cap to 400 and records the eligible candidate count per repository; coverage remains unverified until the new artifact is inspected.
+
+
+## Network boundary correction
+
+The source downloader now requires `GLAFIRA_APPROVED_HTTPS_PROXY` whenever the trusted acquisition workflow runs. It accepts only the owner-approved `http://` CONNECT proxy form without embedded credentials, rejects TLS-to-proxy URLs unsupported by the standard-library transport, clears `NO_PROXY/no_proxy` bypasses, and uses the proxy for both GitHub API metadata and archive requests. The workflow passes only a read-only GitHub API token plus the approved proxy secret. Task external-egress classification is `approved_proxy_only`; no direct-network fallback is allowed in the acquisition workflow.
