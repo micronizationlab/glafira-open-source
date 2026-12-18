@@ -51,3 +51,12 @@ These are peripheral-specific Android candidates beyond the general 54-repositor
 - Future workflow runs publish the inventory only; source archive bytes are not redistributed until the exact license and intended distribution review is recorded.
 
 - Proxy transport is explicit: urllib accepts only an owner-approved http:// CONNECT proxy endpoint without embedded credentials. It rejects https:// proxy URLs because this standard-library transport does not provide TLS-to-proxy, and workflow/runtime NO_PROXY bypasses are cleared.
+
+## Exact license pre-screen (source-only)
+
+The historical source archive artifact is `17179206025` (1,938,621 bytes; SHA-256 `090608af480867b39705e26a697155cc521f52b6e4b55966c4dd8463f811aafa`); inventory artifact `17178926377` (877 bytes). The inventory pins two repositories:
+
+- `nordicsemi/Android-BLE-Library`, commit `da698f297c75784ca3932bc19777cde93ec7c975`, archive SHA-256 `c1e126eb37f029f30e16c3bdd80bd173493b294f817068762b58eca1d9b76ab2`. The exact root LICENSE is BSD-3-Clause. Obligations include retaining the copyright, conditions and disclaimer in source distributions; reproducing them in binary distribution documentation/materials; and no endorsement using the Nordic name without permission.
+- `mik3y/usb-serial-for-android`, commit `18be5076eac9609e05fc6f8eb8364c4c97a34695`, archive SHA-256 `3a7466cb9473f8b5c4ccee8f1704caa525d2d37e2dba998b3ab6147933617b29`. The exact root LICENSE.txt is MIT. Obligations include retaining the copyright and permission notice in copies or substantial portions; the standard warranty/liability disclaimer applies.
+
+**Review status:** assistant technical pre-screen of the exact license files completed on 2026-12-18; this is not legal advice or owner acceptance. Both candidates remain deferred. No runtime bundling or redistribution is approved until the owner records the intended use/distribution mode and acceptance under LICENSE_POLICY.md.
