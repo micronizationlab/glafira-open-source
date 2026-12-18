@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import gzip
+import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -26,6 +28,40 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
     def test_authenticated_api_request_rejects_non_api_origin_before_network(self) -> None:
         with self.assertRaises(ValueError):
             source_catalog.request_bytes("https://attacker.example/collect", token="test-token")
+
+    def test_proxy_validation_rejects_tls_proxy_and_embedded_credentials(self) -> None:
+        self.assertEqual(
+            source_catalog.validate_proxy_url("http://proxy.example:8080"),
+            "http://proxy.example:8080",
+        )
+        for proxy in (
+            "https://proxy.example:8443",
+            "http://user:secret@proxy.example:8080",
+            "http://proxy.example:8080/path",
+            "http://proxy.example:8080/?token=x",
+        ):
+            with self.subTest(proxy=proxy), self.assertRaises(ValueError):
+                source_catalog.validate_proxy_url(proxy)
+
+    def test_required_proxy_fails_closed_when_missing(self) -> None:
+        with patch.dict(os.environ, {"GLAFIRA_REQUIRE_APPROVED_PROXY": "1"}, clear=True):
+            with self.assertRaises(RuntimeError):
+                source_catalog.build_source_opener()
+
+    def test_approved_proxy_clears_no_proxy_bypasses(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "GLAFIRA_APPROVED_HTTPS_PROXY": "http://proxy.example:8080",
+                "GLAFIRA_REQUIRE_APPROVED_PROXY": "1",
+                "NO_PROXY": "*",
+                "no_proxy": "*",
+            },
+            clear=True,
+        ):
+            source_catalog.build_source_opener()
+            self.assertEqual(os.environ["NO_PROXY"], "")
+            self.assertEqual(os.environ["no_proxy"], "")
 
     def test_notice_variants_are_license_metadata(self) -> None:
         for name in ("NOTICE", "NOTICE.txt", "NOTICE-THIRD-PARTY", "COPYING.LESSER", "LICENSE-MIT"):
