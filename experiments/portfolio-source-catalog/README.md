@@ -12,7 +12,7 @@ The workflow:
 5. Extracts root and first-level license/notice files plus build manifests (Cargo, npm, Python, Go, Maven and Gradle) without executing or installing source code.
 6. Publishes the machine-readable inventory plus a metadata-only bundle of extracted LICENSE/NOTICE and build/lock manifests. Full source archive bytes remain in the ephemeral runner until exact license terms and intended redistribution are reviewed and recorded.
 
-The catalog uses a read-only GitHub token. Downloads are bounded to four concurrent repositories, with a 2 GiB per-archive safety limit. Gzip trailer/CRC integrity is validated through EOF, and root/first-level LICENSE and NOTICE files are prioritized ahead of nested manifests. No package scripts, builds, containers or binaries are executed.
+The catalog uses a read-only GitHub token and requires GLAFIRA_APPROVED_HTTPS_PROXY (HTTP CONNECT); missing/invalid proxy fails closed and NO_PROXY bypasses are disabled. Downloads are bounded to four concurrent repositories, with a 2 GiB per-archive safety limit. Gzip trailer/CRC integrity is validated through EOF, and root/first-level LICENSE and NOTICE files are prioritized ahead of nested manifests. No package scripts, builds, containers or binaries are executed.
 
 ## License and source-use warning
 
