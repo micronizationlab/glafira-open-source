@@ -77,3 +77,10 @@ The manifest scan also found 536 unique direct dependency identifiers. Common sh
 
 No candidate from this community catalog is added to GLAFIRA Android, Mother Core or Desktop by this source-only catalog PR.
 
+
+
+## Official Tauri workspace added to the acquisition scope
+
+The catalog now contains 55 entries across 49 unique repositories. Four entries map to the official `tauri-apps/plugins-workspace` v2 monorepo: Store 2.5.1, Window State 2.5.1, Updater 2.14.1, and the remaining official plugin workspace for discovery. The workspace root declares `Apache-2.0 OR MIT`, edition 2024 and Rust MSRV 1.94. Exact package manifests confirm Store supports Windows/macOS/Linux/Android/iOS; Window State and Updater declare desktop-only support. The earlier catalog metadata incorrectly marked Window State and Updater as mobile-capable; that has been corrected.
+
+The source-acquisition workflow now runs on a trusted push to main after merge (or manual dispatch), uses the owner-approved HTTPS proxy, and publishes inventory plus extracted metadata-only files for exact license/NOTICE and manifest review. Full source archives remain ephemeral. The next trusted run must verify the 49-repository count and package subpaths; PR Gate alone does not prove source acquisition.
