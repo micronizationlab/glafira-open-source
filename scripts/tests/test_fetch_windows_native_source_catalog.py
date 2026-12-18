@@ -61,7 +61,12 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
                 validate_proxy_url(invalid)
 
     def test_proxy_requirement_fails_closed(self):
-        with patch.dict("os.environ", {"GLAFIRA_REQUIRE_APPROVED_PROXY": "1"}, clear=True):
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaises(RuntimeError):
+                build_opener()
+
+    def test_proxy_is_mandatory_without_opt_in_flag(self):
+        with patch.dict("os.environ", {"GLAFIRA_REQUIRE_APPROVED_PROXY": "0"}, clear=True):
             with self.assertRaises(RuntimeError):
                 build_opener()
 
