@@ -194,5 +194,86 @@ class OwnerDeviceSessionEndToEndTests(unittest.TestCase):
         self.assertEqual(stale_session.status_code, 401)
 
 
+    def test_lost_key_option_a_reenrollment_uses_new_device_without_grant_transfer(self) -> None:
+        old_key = Ed25519PrivateKey.generate()
+        old_pairing = self.client.post("/devices/pairing", headers=self.owner_headers)
+        self.assertEqual(old_pairing.status_code, 201, old_pairing.text)
+        old_claim = self.client.post(
+            "/devices/claim",
+            json={
+                "pairing_code": old_pairing.json()["pairing_code"],
+                "device_name": "Old device with grants",
+                "public_key": base64.b64encode(self._public_key(old_key)).decode("ascii"),
+                "signature": self._signature(old_key, old_pairing.json()["challenge"]),
+            },
+        )
+        self.assertEqual(old_claim.status_code, 202, old_claim.text)
+        old_device_id = old_claim.json()["device_id"]
+        approved = self.client.post(
+            f"/devices/{old_device_id}/approve", headers=self.owner_headers
+        )
+        self.assertEqual(approved.status_code, 200, approved.text)
+
+        for route in ("operations-write", "projects-read"):
+            grant = self.client.post(
+                f"/devices/{old_device_id}/{route}",
+                json={"enabled": True},
+                headers=self.owner_headers,
+            )
+            self.assertEqual(grant.status_code, 200, grant.text)
+
+        old_session = self._issue_device_session(old_device_id, old_key)
+        self.assertIn("device:operations:write", old_session["scopes"])
+        self.assertIn("device:projects:read", old_session["scopes"])
+
+        revoke_proof = self.client.post(
+            f"/devices/{old_device_id}/revoke-proof",
+            json={"password": self.password},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(revoke_proof.status_code, 200, revoke_proof.text)
+        revoked = self.client.post(
+            f"/devices/{old_device_id}/revoke",
+            json={"proof": revoke_proof.json()["proof"]},
+            headers=self.owner_headers,
+        )
+        self.assertEqual(revoked.status_code, 200, revoked.text)
+        self.assertEqual(revoked.json()["status"], "revoked")
+        self.assertEqual(
+            self.client.post(f"/devices/{old_device_id}/session/challenge").status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/devices/session",
+                headers={"Authorization": f"Bearer {old_session['access_token']}"},
+            ).status_code,
+            401,
+        )
+
+        new_key = Ed25519PrivateKey.generate()
+        new_pairing = self.client.post("/devices/pairing", headers=self.owner_headers)
+        self.assertEqual(new_pairing.status_code, 201, new_pairing.text)
+        new_claim = self.client.post(
+            "/devices/claim",
+            json={
+                "pairing_code": new_pairing.json()["pairing_code"],
+                "device_name": "Replacement device",
+                "public_key": base64.b64encode(self._public_key(new_key)).decode("ascii"),
+                "signature": self._signature(new_key, new_pairing.json()["challenge"]),
+            },
+        )
+        self.assertEqual(new_claim.status_code, 202, new_claim.text)
+        new_device_id = new_claim.json()["device_id"]
+        self.assertNotEqual(new_device_id, old_device_id)
+        new_approval = self.client.post(
+            f"/devices/{new_device_id}/approve", headers=self.owner_headers
+        )
+        self.assertEqual(new_approval.status_code, 200, new_approval.text)
+
+        new_session = self._issue_device_session(new_device_id, new_key)
+        self.assertEqual(new_session["scopes"], ["device:session:self"])
+
+
 if __name__ == "__main__":
     unittest.main()
