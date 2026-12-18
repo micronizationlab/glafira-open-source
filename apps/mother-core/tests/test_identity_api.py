@@ -4144,6 +4144,53 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(final_device["status"], "revoked")
 
+    def test_device_grant_step_up_uses_non_revocation_authentication_lane(self) -> None:
+        password = "a sufficiently long owner password"
+
+        class RejectRevocationExecutor:
+            def submit(self, *args, **kwargs):
+                raise AssertionError("grant Step-up must not queue on the revocation executor")
+
+        with self.client() as client:
+            store = IdentityStore(client.app.state.database)
+            owner_token = self._owner_session(store)
+            headers = {"Authorization": f"Bearer {owner_token}"}
+            pairing = store.start_pairing(owner_token)
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            claim = store.claim_pairing(
+                pairing_code=pairing["pairing_code"],
+                device_name="Grant Step-up executor test",
+                public_key=base64.b64encode(public_key).decode("ascii"),
+                signature=base64.b64encode(
+                    private_key.sign(pairing["challenge"].encode("utf-8"))
+                ).decode("ascii"),
+            )
+            device_id = claim["device_id"]
+            store.approve_device(device_id, owner_token)
+
+            with patch.object(
+                identity_api_module,
+                "_AUTH_DEVICE_REVOKE_EXECUTOR",
+                RejectRevocationExecutor(),
+            ):
+                response = client.post(
+                    f"/devices/{device_id}/grant-step-up",
+                    json={
+                        "action": "device.operations_write",
+                        "password": password,
+                    },
+                    headers=headers,
+                )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["action"], "device.operations_write")
+        self.assertLessEqual(response.json()["expires_in_seconds"], 60)
+        self.assertEqual(response.headers.get("cache-control"), "no-store")
+
     def test_device_revocation_requires_password_proof_bound_to_session_and_device(self) -> None:
         password = "a sufficiently long owner password"
         with self.client() as client:
@@ -4700,6 +4747,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "/devices/pairing/cancel",
                     "/devices/example-device/approve",
                     "/devices/example-device/revoke",
+                    "/devices/example-device/grant-step-up",
                 ):
                     with self.subTest(path=path):
                         response = client.post(
