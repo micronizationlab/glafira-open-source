@@ -156,15 +156,28 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
     slug = repository.replace("/", "__")
     repo_data = request_json(f"https://api.github.com/repos/{repository}", token)
     default_branch = repo_data.get("default_branch")
-    if not default_branch:
-        raise RuntimeError(f"{repository}: no default branch reported by GitHub")
-    encoded_branch = urllib.parse.quote(default_branch, safe="")
+    requested_ref = candidate.get("ref")
+    expected_sha = candidate.get("commit_sha")
+    if (
+        not isinstance(requested_ref, str)
+        or not requested_ref
+        or requested_ref.startswith("-")
+        or not isinstance(expected_sha, str)
+        or not re.fullmatch(r"[0-9a-f]{40}", expected_sha)
+    ):
+        raise RuntimeError(f"{repository}: an exact upstream ref and immutable commit SHA are required")
+    encoded_ref = urllib.parse.quote(requested_ref, safe="")
     commit_data = request_json(
-        f"https://api.github.com/repos/{repository}/commits/{encoded_branch}", token
+        f"https://api.github.com/repos/{repository}/commits/{encoded_ref}", token
     )
     commit_sha = commit_data.get("sha")
-    if not commit_sha or not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
-        raise RuntimeError(f"{repository}: invalid default-branch commit SHA")
+    if not isinstance(commit_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
+        raise RuntimeError(f"{repository}: upstream ref did not resolve to a valid commit SHA")
+    if commit_sha != expected_sha:
+        raise RuntimeError(
+            f"{repository}@{requested_ref}: immutable SHA mismatch "
+            f"(expected {expected_sha}, received {commit_sha})"
+        )
 
     archive_url = f"https://codeload.github.com/{repository}/tar.gz/{commit_sha}"
     archive_path = output / "sources" / f"{slug}-{commit_sha[:12]}.tar.gz"
@@ -260,6 +273,8 @@ def download_repository(candidate: dict[str, str], output: Path, token: str) -> 
         "html_url": repo_data.get("html_url"),
         "description": repo_data.get("description"),
         "default_branch": default_branch,
+        "requested_ref": requested_ref,
+        "expected_commit_sha": expected_sha,
         "commit_sha": commit_sha,
         "commit_url": commit_data.get("html_url"),
         "archived": bool(repo_data.get("archived")),
@@ -293,9 +308,21 @@ def main() -> int:
         raise SystemExit("GITHUB_TOKEN is required for read-only GitHub API access")
 
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
+    if catalog.get("selection_only") is not True:
+        raise SystemExit("refusing to acquire a research catalogue; selection_only=true is required")
     candidates = catalog.get("sources", [])
     if not candidates:
-        raise SystemExit("catalog has no source repositories")
+        raise SystemExit("selected acquisition manifest has no source repositories")
+    repositories = [item.get("repository") for item in candidates]
+    if len(repositories) != len(set(repositories)):
+        raise SystemExit("selected acquisition manifest contains duplicate repositories")
+    if any(
+        not isinstance(item.get("ref"), str)
+        or not isinstance(item.get("commit_sha"), str)
+        or not re.fullmatch(r"[0-9a-f]{40}", item["commit_sha"])
+        for item in candidates
+    ):
+        raise SystemExit("every selected source must pin an exact ref and 40-character commit SHA")
     args.output.mkdir(parents=True, exist_ok=True)
 
     results: list[dict[str, Any]] = []
