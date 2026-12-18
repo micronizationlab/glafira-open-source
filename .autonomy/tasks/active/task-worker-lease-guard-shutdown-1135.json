@@ -1,0 +1,106 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "task-worker-lease-guard-shutdown-1135",
+  "title": "Drain lease-guard threads before Mother Core SQLite teardown",
+  "module": "mother-core-worker-runtime",
+  "goal": "Fix the worker shutdown lifecycle so lease-guard threads are tracked and drained within the shutdown deadline, preventing background SQLite handles from surviving worker exit and racing temporary database cleanup.",
+  "inputs": [
+    "apps/mother-core/src/glafira_core/task_worker_runtime.py",
+    "apps/mother-core/tests/test_task_worker_runtime.py",
+    "Windows CI failure from PR #1132 Core Lite wheel and unit tests"
+  ],
+  "outputs": [
+    "TaskWorkerRuntime tracks lease-guard threads and includes them in shutdown drain status.",
+    "Regression test verifies guard threads are drained before SQLite fixture cleanup.",
+    "Evidence document records the Windows file-lock failure and lifecycle fix."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/task-worker-lease-guard-shutdown-1135.json",
+    "apps/mother-core/src/glafira_core/task_worker_runtime.py",
+    "apps/mother-core/tests/test_task_worker_runtime.py",
+    "docs/evidence/task-worker-lease-guard-shutdown-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "Every lease-guard thread is registered before start and removed from the tracked set in a finally block.",
+    "TaskWorkerRuntime.shutdown joins worker threads and all tracked lease-guard threads against one shared deadline.",
+    "Shutdown returns false and reports shutdown_incomplete if any worker or guard thread remains alive; it never kills Python threads.",
+    "A completed handler regression test asserts that shutdown drains the lease guard before fixture cleanup.",
+    "Test teardown asserts successful runtime drain before deleting the SQLite temporary directory.",
+    "No database schema, task state transition, lease semantics, handler API, external effect policy or Mother Core authority rule changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/task-worker-lease-guard-shutdown-1135.json",
+    "apps/mother-core/src/glafira_core/task_worker_runtime.py",
+    "apps/mother-core/tests/test_task_worker_runtime.py",
+    "docs/evidence/task-worker-lease-guard-shutdown-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/tasks.py",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "None; independent worker lifecycle correction."
+  ],
+  "spec_refs": [
+    "apps/mother-core/src/glafira_core/task_worker_runtime.py",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "Mother Core worker runtime tests"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "task-worker-lease-guard-shutdown-1135-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The worker runtime tracks worker threads but previously did not retain lease-guard thread handles after the short local join timeout.",
+      "The Windows CI failure in PR #1132 occurred in test_task_worker_runtime.py teardown with WinError 32 while deleting mother.sqlite3 after a worker had exited but a lease-guard thread could still own a SQLite operation.",
+      "The fix is limited to lifecycle tracking and regression tests; it does not alter task claim, lease, fencing, retry, cancellation or effect-journal semantics."
+    ],
+    "platform_api_review": [
+      "Python threading.Thread.join and daemon thread lifecycle are used with a shared monotonic shutdown deadline.",
+      "SQLite file deletion on Windows requires all open handles to be closed; tests now wait for both worker and guard threads before temporary-directory cleanup."
+    ],
+    "approved_dependency_review": [
+      "No new dependency, database API or runtime package is added."
+    ],
+    "external_candidates": [
+      {
+        "name": "Python standard-library threading primitives (assessed; no third-party adoption)",
+        "upstream": "https://docs.python.org/3.12/library/threading.html",
+        "version": "Python 3.12",
+        "evidence": "The current runtime already uses threading.Thread; join(timeout), is_alive(), and a shared monotonic deadline are the exact platform primitives used to drain worker and lease-guard threads.",
+        "fit": "partial",
+        "disposition": "rejected",
+        "license_provenance": "Part of the Python Software Foundation License 2.0 runtime; no third-party source or package is introduced.",
+        "maintenance_security": "Maintained with the supported Python runtime; no new network or external dependency surface.",
+        "platform_compatibility": "Available on supported Python 3.12 platforms, including Windows and Linux.",
+        "resource_impact": "Bounded joins against one monotonic deadline; no new worker pool or persistent resource.",
+        "architecture_data_boundary_fit": "Local thread lifecycle only; no data egress, authority, persistence schema, lease semantics or permission changes.",
+        "integration_effort": "No dependency integration; custom code uses existing APIs.",
+        "migration_exit": "No migration; revert the isolated lifecycle tracking change."
+      }
+    ],
+    "decision": "custom",
+    "selected_component": "Existing Python standard-library threading primitives; no external dependency selected.",
+    "integration_boundary": "apps/mother-core worker runtime only; no persistence schema, task protocol, authority or external effect boundary changes.",
+    "rationale": "The fix requires only custom lifecycle tracking around the existing Python threading.Thread instances. The standard library join(timeout), is_alive() and monotonic deadline APIs are already present in Python 3.12; no third-party runtime package or external component is needed.",
+    "reviewed_at": "2026-12-18T00:38:00Z",
+    "reviewed_before_implementation": true
+  }
+}
