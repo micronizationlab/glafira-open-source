@@ -11,8 +11,11 @@ dependencies = [
   "argon2-cffi==25.1.0",
   "cryptography==51.0.1",
   "fastapi==0.165.1",
+  "opentelemetry-api==1.46.2",
+  "opentelemetry-sdk==1.46.2",
   "platformdirs==4.14.10",
   "pydantic==2.14.4",
+  "structlog==26.1.0",
   "uvicorn==0.55.0",
 ]
 

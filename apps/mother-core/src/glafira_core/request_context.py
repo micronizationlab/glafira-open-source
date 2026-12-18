@@ -10,6 +10,11 @@ from contextvars import ContextVar
 from typing import Any
 from uuid import uuid4
 
+from structlog.contextvars import bind_contextvars, reset_contextvars
+from opentelemetry.trace import get_current_span
+
+from .observability import get_tracer, local_diagnostics_enabled
+
 _REQUEST_ID: ContextVar[str | None] = ContextVar("glafira_request_id", default=None)
 _RESPONSE_HEADER = (b"x-glafira-request-id",)
 
@@ -32,9 +37,14 @@ class RequestContextMiddleware:
 
         request_id = uuid4().hex
         context_token = _REQUEST_ID.set(request_id)
+        diagnostics_enabled = local_diagnostics_enabled()
+        structlog_tokens = bind_contextvars(request_id=request_id) if diagnostics_enabled else {}
 
         async def send_with_request_id(message: dict[str, Any]) -> None:
             if message.get("type") == "http.response.start":
+                status_code = message.get("status")
+                if diagnostics_enabled and isinstance(status_code, int):
+                    get_current_span().set_attribute("http.response.status_code", status_code)
                 headers = [
                     (name, value)
                     for name, value in message.get("headers", [])
@@ -45,6 +55,16 @@ class RequestContextMiddleware:
             await send(message)
 
         try:
-            await self.app(scope, receive, send_with_request_id)
+            if diagnostics_enabled:
+                with get_tracer().start_as_current_span("http.request") as span:
+                    span.set_attribute("glafira.request_id", request_id)
+                    method = scope.get("method")
+                    if isinstance(method, str) and method.isascii() and len(method) <= 16:
+                        span.set_attribute("http.request.method", method)
+                    await self.app(scope, receive, send_with_request_id)
+            else:
+                await self.app(scope, receive, send_with_request_id)
         finally:
+            if structlog_tokens:
+                reset_contextvars(**structlog_tokens)
             _REQUEST_ID.reset(context_token)
