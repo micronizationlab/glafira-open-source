@@ -21,6 +21,15 @@ from scripts.fetch_windows_native_source_catalog import (
 
 
 class WindowsNativeSourceCatalogTests(unittest.TestCase):
+    def test_post_merge_acquisition_runs_only_for_merged_same_repo_pr_and_main(self):
+        workflow = Path(".github/workflows/windows-native-source-catalog.yml").read_text(encoding="utf-8")
+        self.assertIn("pull_request_target:" + chr(10) + "    types: [closed]", workflow)
+        self.assertIn("github.event.pull_request.merged == true", workflow)
+        self.assertIn("github.event.pull_request.base.ref == 'main'", workflow)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
+        self.assertIn("ref: refs/heads/main", workflow)
+        self.assertIn("if: github.event_name != 'pull_request_target'", workflow)
+
     def test_license_and_manifest_detection(self):
         self.assertEqual(metadata_kind(PurePosixPath("LICENSE-MIT")), "license")
         self.assertEqual(metadata_kind(PurePosixPath("NOTICE.txt")), "license")
