@@ -9,7 +9,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import tarfile
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -63,12 +65,15 @@ def validate_proxy_url(proxy_url: str) -> str:
 
 def build_opener() -> urllib.request.OpenerDirector:
     proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
-    if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy:
-        raise RuntimeError("GLAFIRA_APPROVED_HTTPS_PROXY is required")
-    handlers: list[Any] = [SameOriginRedirectHandler()]
-    if proxy:
-        validate_proxy_url(proxy)
-        handlers.insert(0, urllib.request.ProxyHandler({"https": proxy}))
+    if not proxy:
+        raise RuntimeError("GLAFIRA_APPROVED_HTTPS_PROXY is required for every acquisition request")
+    validate_proxy_url(proxy)
+    os.environ["NO_PROXY"] = ""
+    os.environ["no_proxy"] = ""
+    handlers: list[Any] = [
+        urllib.request.ProxyHandler({"https": proxy}),
+        SameOriginRedirectHandler(),
+    ]
     return urllib.request.build_opener(*handlers)
 
 
@@ -95,9 +100,17 @@ def safe_metadata_path(name: str) -> PurePosixPath | None:
     posix = PurePosixPath(name)
     windows = PureWindowsPath(name)
     parts = posix.parts
+    windows_parts = windows.parts
+    reserved = re.compile(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$", re.IGNORECASE)
     if (
-        len(parts) < 2 or posix.is_absolute() or windows.drive
-        or "\\" in name or ".." in parts or ".." in windows.parts
+        len(parts) < 2 or posix.is_absolute() or windows.is_absolute()
+        or windows.drive or windows.root or "\\" in name
+        or ".." in parts or ".." in windows_parts
+        or any(
+            ":" in part or part.endswith((" ", "."))
+            or reserved.fullmatch(part) is not None
+            for part in parts
+        )
     ):
         return None
     return PurePosixPath(*parts[1:])
@@ -119,9 +132,12 @@ def metadata_kind(path: PurePosixPath) -> str | None:
 
 
 def verify_gzip_integrity(path: Path) -> None:
+    total = 0
     with gzip.open(path, "rb") as stream:
-        while stream.read(1024 * 1024):
-            pass
+        while chunk := stream.read(1024 * 1024):
+            total += len(chunk)
+            if total > MAX_UNCOMPRESSED_BYTES:
+                raise ValueError("gzip stream exceeds decompressed-byte limit")
 
 
 def metadata_member_priority(member: tarfile.TarInfo) -> tuple[int, int, str]:
@@ -146,32 +162,25 @@ def metadata_member_priority(member: tarfile.TarInfo) -> tuple[int, int, str]:
 def extract_metadata(
     archive_path: Path, destination: Path
 ) -> tuple[dict[str, list[str]], dict[str, int | bool]]:
-    found = {"license": [], "manifest": [], "readme": []}
-    candidates = {"license": 0, "manifest": 0, "readme": 0}
-    other_count = 0
+    """Scan TAR headers with hard bounds, then extract only selected metadata atomically."""
+    candidates: list[tuple[tuple[int, int, str], int, str, str, PurePosixPath, int]] = []
+    counts = {"license": 0, "manifest": 0, "readme": 0}
+    oversize_count = 0
+    oversize_by_kind = {"license": 0, "manifest": 0, "readme": 0}
     scanned = 0
-    uncompressed = 0
-    destination.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(archive_path, "r:gz") as archive:
-        members = archive.getmembers()
-        for member in members:
+    declared_uncompressed = 0
+
+    # Streaming mode prevents tarfile.getmembers() from eagerly retaining an
+    # unbounded archive index. The first pass consumes the gzip stream to EOF.
+    with tarfile.open(archive_path, "r|gz") as archive:
+        for member in archive:
             scanned += 1
-            uncompressed += max(0, member.size)
+            declared_uncompressed += max(0, member.size)
             if scanned > MAX_SCANNED_MEMBERS:
                 raise ValueError("archive exceeds scanned-member limit")
-            if uncompressed > MAX_UNCOMPRESSED_BYTES:
+            if declared_uncompressed > MAX_UNCOMPRESSED_BYTES:
                 raise ValueError("archive exceeds decompressed-byte scan limit")
-            if not member.isfile() or member.size > MAX_METADATA_FILE_BYTES:
-                continue
-            relative = safe_metadata_path(member.name)
-            if relative is None:
-                continue
-            kind = metadata_kind(relative)
-            if kind:
-                candidates[kind] += 1
-        members.sort(key=metadata_member_priority)
-        for member in members:
-            if not member.isfile() or member.size > MAX_METADATA_FILE_BYTES:
+            if not member.isfile():
                 continue
             relative = safe_metadata_path(member.name)
             if relative is None:
@@ -179,34 +188,97 @@ def extract_metadata(
             kind = metadata_kind(relative)
             if not kind:
                 continue
-            if kind == "license" and len(found["license"]) >= MAX_LICENSE_FILES:
+            counts[kind] += 1
+            if member.size > MAX_METADATA_FILE_BYTES:
+                oversize_count += 1
+                oversize_by_kind[kind] += 1
                 continue
-            if kind != "license" and other_count >= MAX_METADATA_FILES:
+            candidates.append((
+                metadata_member_priority(member),
+                member.offset,
+                member.name,
+                kind,
+                relative,
+                member.size,
+            ))
+
+    selected: dict[int, tuple[str, PurePosixPath, int]] = {}
+    license_count = 0
+    other_count = 0
+    for _, offset, _name, kind, relative, size in sorted(candidates):
+        if kind == "license":
+            if license_count >= MAX_LICENSE_FILES:
                 continue
-            source = archive.extractfile(member)
-            if source is None:
+            license_count += 1
+        else:
+            if other_count >= MAX_METADATA_FILES:
                 continue
-            target = destination.joinpath(*relative.parts)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(source.read(MAX_METADATA_FILE_BYTES + 1))
-            found[kind].append(relative.as_posix())
-            if kind != "license":
-                other_count += 1
-    for values in found.values():
-        values.sort()
+            other_count += 1
+        selected[offset] = (kind, relative, size)
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{destination.name}.tmp-", dir=destination.parent))
+    backup: Path | None = None
+    found = {"license": [], "manifest": [], "readme": []}
+    try:
+        with tarfile.open(archive_path, "r|gz") as archive:
+            for member in archive:
+                selected_entry = selected.get(member.offset)
+                if selected_entry is None:
+                    continue
+                kind, relative, expected_size = selected_entry
+                if not member.isfile() or member.size != expected_size:
+                    raise ValueError("archive metadata changed between bounded scan and extraction")
+                source = archive.extractfile(member)
+                if source is None:
+                    raise ValueError("selected metadata member could not be read")
+                payload = source.read(MAX_METADATA_FILE_BYTES + 1)
+                if len(payload) > MAX_METADATA_FILE_BYTES or len(payload) != expected_size:
+                    raise ValueError("metadata member exceeds its declared bounded size")
+                target = staging.joinpath(*relative.parts)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(payload)
+                found[kind].append(relative.as_posix())
+
+        for values in found.values():
+            values.sort()
+
+        if destination.exists():
+            backup_holder = Path(tempfile.mkdtemp(
+                prefix=f".{destination.name}.backup-", dir=destination.parent
+            ))
+            backup_holder.rmdir()
+            backup = backup_holder
+            os.replace(destination, backup)
+        try:
+            os.replace(staging, destination)
+        except Exception:
+            if backup is not None and backup.exists() and not destination.exists():
+                os.replace(backup, destination)
+            raise
+        if backup is not None:
+            shutil.rmtree(backup, ignore_errors=True)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
     stats: dict[str, int | bool] = {
         "metadata_file_count": sum(len(values) for values in found.values()),
         "metadata_file_limit": MAX_METADATA_FILES,
         "license_file_limit": MAX_LICENSE_FILES,
-        "metadata_candidate_count": sum(candidates.values()),
-        "license_candidate_count": candidates["license"],
-        "manifest_candidate_count": candidates["manifest"],
-        "readme_candidate_count": candidates["readme"],
-        "license_truncated": candidates["license"] > MAX_LICENSE_FILES,
-        "manifest_truncated": candidates["manifest"] + candidates["readme"] > MAX_METADATA_FILES,
+        "metadata_candidate_count": sum(counts.values()),
+        "license_candidate_count": counts["license"],
+        "manifest_candidate_count": counts["manifest"],
+        "readme_candidate_count": counts["readme"],
+        "metadata_oversize_count": oversize_count,
+        "license_truncated": counts["license"] > MAX_LICENSE_FILES
+            or oversize_by_kind["license"] > 0,
+        "manifest_truncated": counts["manifest"] + counts["readme"] > MAX_METADATA_FILES
+            or oversize_by_kind["manifest"] + oversize_by_kind["readme"] > 0,
         "metadata_truncated": (
-            candidates["license"] > MAX_LICENSE_FILES
-            or candidates["manifest"] + candidates["readme"] > MAX_METADATA_FILES
+            counts["license"] > MAX_LICENSE_FILES
+            or counts["manifest"] + counts["readme"] > MAX_METADATA_FILES
+            or oversize_count > 0
         ),
     }
     return found, stats
@@ -286,14 +358,13 @@ def main() -> int:
     if not token:
         raise SystemExit("GITHUB_TOKEN is required")
     proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
-    if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy:
-        raise SystemExit("GLAFIRA_APPROVED_HTTPS_PROXY is required")
-    if proxy:
-        validate_proxy_url(proxy)
-        os.environ["HTTPS_PROXY"] = proxy
-        os.environ["https_proxy"] = proxy
-        os.environ["NO_PROXY"] = ""
-        os.environ["no_proxy"] = ""
+    if not proxy:
+        raise SystemExit("GLAFIRA_APPROVED_HTTPS_PROXY is required for every acquisition run")
+    validate_proxy_url(proxy)
+    os.environ["HTTPS_PROXY"] = proxy
+    os.environ["https_proxy"] = proxy
+    os.environ["NO_PROXY"] = ""
+    os.environ["no_proxy"] = ""
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
     candidates = catalog.get("sources", [])
     if len(candidates) != 6:
@@ -302,6 +373,11 @@ def main() -> int:
     if len(set(identities)) != len(identities):
         raise SystemExit("catalog contains duplicate repositories")
     args.output.mkdir(parents=True, exist_ok=True)
+    # A rerun must never publish leftovers from an earlier partial acquisition.
+    for stale in (args.output / "sources", args.output / "metadata"):
+        if stale.exists():
+            shutil.rmtree(stale)
+    (args.output / "inventory.json").unlink(missing_ok=True)
     results: list[dict[str, Any]] = []
     errors: list[str] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(args.workers, 3))) as pool:
@@ -326,9 +402,12 @@ def main() -> int:
         "errors": sorted(errors),
         "license_policy": "SPDX metadata and license files are unreviewed evidence, not approval.",
     }
-    (args.output / "inventory.json").write_text(
+    inventory_path = args.output / "inventory.json"
+    temporary_inventory = args.output / ".inventory.json.tmp"
+    temporary_inventory.write_text(
         json.dumps(inventory, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
+    os.replace(temporary_inventory, inventory_path)
     if errors:
         raise SystemExit(f"{len(errors)} source acquisitions failed; see inventory.json")
     return 0

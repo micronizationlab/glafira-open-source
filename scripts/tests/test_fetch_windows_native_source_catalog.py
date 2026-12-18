@@ -1,4 +1,6 @@
 import gzip
+import io
+import tarfile
 import tempfile
 import unittest
 import urllib.error
@@ -9,6 +11,7 @@ from unittest.mock import patch
 from scripts.fetch_windows_native_source_catalog import (
     SameOriginRedirectHandler,
     build_opener,
+    extract_metadata,
     metadata_kind,
     metadata_member_priority,
     safe_metadata_path,
@@ -38,7 +41,11 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
 
     def test_paths_reject_posix_and_windows_traversal(self):
         self.assertEqual(safe_metadata_path("repo/LICENSE"), PurePosixPath("LICENSE"))
-        for unsafe in ("repo/../../etc/passwd", "/absolute/LICENSE", r"repo/..\escape\LICENSE", r"C:\repo\LICENSE"):
+        for unsafe in (
+            "repo/../../etc/passwd", "/absolute/LICENSE",
+            r"repo/..\escape\LICENSE", r"C:\repo\LICENSE",
+            "repo/CON.txt", "repo/file:stream", "repo/trailing./LICENSE",
+        ):
             with self.subTest(path=unsafe):
                 self.assertIsNone(safe_metadata_path(unsafe))
 
@@ -61,7 +68,12 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
                 validate_proxy_url(invalid)
 
     def test_proxy_requirement_fails_closed(self):
-        with patch.dict("os.environ", {"GLAFIRA_REQUIRE_APPROVED_PROXY": "1"}, clear=True):
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaises(RuntimeError):
+                build_opener()
+
+    def test_proxy_is_mandatory_without_opt_in_flag(self):
+        with patch.dict("os.environ", {"GLAFIRA_REQUIRE_APPROVED_PROXY": "0"}, clear=True):
             with self.assertRaises(RuntimeError):
                 build_opener()
 
@@ -71,10 +83,74 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             with gzip.open(path, "wb") as stream:
                 stream.write(b"GLAFIRA test archive")
             verify_gzip_integrity(path)
+            with patch("scripts.fetch_windows_native_source_catalog.MAX_UNCOMPRESSED_BYTES", 1):
+                with self.assertRaises(ValueError):
+                    verify_gzip_integrity(path)
             path.write_bytes(path.read_bytes()[:-5])
             with self.assertRaises((EOFError, OSError)):
                 verify_gzip_integrity(path)
 
+
+
+    @staticmethod
+    def _write_tar_gz(path: Path, entries: list[tuple[str, bytes]]) -> None:
+        with tarfile.open(path, "w:gz") as archive:
+            for name, payload in entries:
+                member = tarfile.TarInfo(name)
+                member.size = len(payload)
+                archive.addfile(member, io.BytesIO(payload))
+
+    def test_metadata_extraction_is_bounded_hidden_file_aware_and_replaces_atomically(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "source.tar.gz"
+            destination = root / "metadata" / "repo"
+            self._write_tar_gz(archive, [
+                ("repo/.github/NOTICE", b"notice"),
+                ("repo/Cargo.toml", b"[package]"),
+                ("repo/README.md", b"readme"),
+            ])
+            found, stats = extract_metadata(archive, destination)
+            self.assertIn(".github/NOTICE", found["license"])
+            self.assertIn("Cargo.toml", found["manifest"])
+            self.assertIn("README.md", found["readme"])
+            self.assertTrue((destination / ".github" / "NOTICE").is_file())
+            self.assertEqual(stats["metadata_file_count"], 3)
+
+            replacement = root / "replacement.tar.gz"
+            self._write_tar_gz(replacement, [("repo/pyproject.toml", b"[project]")])
+            extract_metadata(replacement, destination)
+            self.assertFalse((destination / ".github" / "NOTICE").exists())
+            self.assertFalse((destination / "Cargo.toml").exists())
+            self.assertTrue((destination / "pyproject.toml").is_file())
+
+    def test_metadata_scan_enforces_member_and_decompressed_byte_limits(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "source.tar.gz"
+            destination = root / "metadata"
+            self._write_tar_gz(archive, [
+                ("repo/LICENSE", b"x"),
+                ("repo/Cargo.toml", b"y"),
+            ])
+            with patch("scripts.fetch_windows_native_source_catalog.MAX_SCANNED_MEMBERS", 1):
+                with self.assertRaises(ValueError):
+                    extract_metadata(archive, destination)
+            with patch("scripts.fetch_windows_native_source_catalog.MAX_UNCOMPRESSED_BYTES", 1):
+                with self.assertRaises(ValueError):
+                    extract_metadata(archive, destination)
+
+    def test_oversized_metadata_is_reported_as_truncated(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "source.tar.gz"
+            self._write_tar_gz(archive, [("repo/LICENSE", b"too large")])
+            with patch("scripts.fetch_windows_native_source_catalog.MAX_METADATA_FILE_BYTES", 1):
+                found, stats = extract_metadata(archive, root / "metadata")
+            self.assertEqual(found["license"], [])
+            self.assertEqual(stats["metadata_oversize_count"], 1)
+            self.assertTrue(stats["license_truncated"])
+            self.assertTrue(stats["metadata_truncated"])
 
 if __name__ == "__main__":
     unittest.main()

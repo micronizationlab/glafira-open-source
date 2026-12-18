@@ -33,7 +33,7 @@ jobs:
         run: python -m unittest scripts/tests/test_fetch_windows_native_source_catalog.py -v
 
   acquire:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     needs: tests
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -48,7 +48,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
           NO_PROXY: ""
           no_proxy: ""
         run: |
@@ -71,4 +70,5 @@ jobs:
             ${{ runner.temp }}/windows-native-source-catalog/inventory.json
             ${{ runner.temp }}/windows-native-source-catalog/metadata/
           if-no-files-found: warn
+          include-hidden-files: true
           retention-days: 90
