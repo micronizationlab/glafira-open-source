@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Acquire bounded AndroidX source JARs from Google Maven; never install or execute them."""
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import hashlib
+import json
+import os
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any
+
+BASE_URL = "https://dl.google.com/dl/android/maven2"
+USER_AGENT = "GLAFIRA-AndroidX-Source-JAR-Catalog/1.0"
+MAX_SOURCE_JAR_BYTES = 250 * 1024 * 1024
+MAX_POM_BYTES = 2 * 1024 * 1024
+MAX_ZIP_ENTRIES = 20000
+MAX_ZIP_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
+MAX_METADATA_FILE_BYTES = 2 * 1024 * 1024
+MAX_LICENSE_FILES = 100
+
+
+class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlsplit(req.full_url)
+        new = urllib.parse.urlsplit(newurl)
+        old_origin = (old.scheme.lower(), (old.hostname or "").lower(), old.port or 443)
+        new_origin = (new.scheme.lower(), (new.hostname or "").lower(), new.port or 443)
+        if old_origin != new_origin:
+            raise urllib.error.HTTPError(newurl, code, "cross-origin redirect rejected", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def build_opener() -> urllib.request.OpenerDirector:
+    proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+    if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy:
+        raise RuntimeError("GLAFIRA_APPROVED_HTTPS_PROXY is required")
+    handlers: list[Any] = [SameOriginRedirectHandler()]
+    if proxy:
+        handlers.insert(0, urllib.request.ProxyHandler({"https": proxy}))
+    return urllib.request.build_opener(*handlers)
+
+
+def validate_coordinate(group: str, artifact: str, version: str) -> tuple[str, str, str]:
+    pattern = re.compile(r"^[A-Za-z0-9_.-]+$")
+    if not all(pattern.fullmatch(value) for value in (group, artifact, version)):
+        raise ValueError("invalid Maven coordinate")
+    if version.startswith(".") or ".." in version:
+        raise ValueError("invalid Maven version")
+    return group, artifact, version
+
+
+def artifact_urls(group: str, artifact: str, version: str) -> tuple[str, str]:
+    group, artifact, version = validate_coordinate(group, artifact, version)
+    group_path = group.replace(".", "/")
+    base = f"{BASE_URL}/{group_path}/{artifact}/{version}/{artifact}-{version}"
+    return base + "-sources.jar", base + ".pom"
+
+
+def safe_zip_path(name: str) -> PurePosixPath | None:
+    posix = PurePosixPath(name)
+    windows = PureWindowsPath(name)
+    parts = posix.parts
+    if (
+        not name or posix.is_absolute() or windows.drive or "\\" in name
+        or ".." in parts or ".." in windows.parts
+    ):
+        return None
+    return posix
+
+
+def pom_licenses(payload: bytes) -> list[dict[str, str]]:
+    root = ET.fromstring(payload)
+    found: list[dict[str, str]] = []
+    for license_node in root.findall(".//{*}licenses/{*}license"):
+        name = license_node.findtext("{*}name") or ""
+        url = license_node.findtext("{*}url") or ""
+        distribution = license_node.findtext("{*}distribution") or ""
+        found.append({"name": name.strip(), "url": url.strip(), "distribution": distribution.strip()})
+    return found
+
+
+def inspect_source_jar(path: Path) -> dict[str, Any]:
+    licenses: list[str] = []
+    entry_count = 0
+    uncompressed = 0
+    with zipfile.ZipFile(path) as archive:
+        infos = archive.infolist()
+        if len(infos) > MAX_ZIP_ENTRIES:
+            raise ValueError("source JAR exceeds ZIP entry-count limit")
+        for info in infos:
+            entry_count += 1
+            uncompressed += max(0, info.file_size)
+            if uncompressed > MAX_ZIP_UNCOMPRESSED_BYTES:
+                raise ValueError("source JAR exceeds uncompressed-size limit")
+            safe = safe_zip_path(info.filename)
+            if safe is None or info.is_dir():
+                continue
+            upper = safe.name.upper()
+            is_license = any(
+                upper == prefix or upper.startswith(prefix + ".")
+                or upper.startswith(prefix + "_") or upper.startswith(prefix + "-")
+                for prefix in ("LICENSE", "LICENCE", "COPYING", "NOTICE", "PATENTS")
+            )
+            if is_license and len(licenses) < MAX_LICENSE_FILES and len(safe.parts) <= 2:
+                if info.file_size <= MAX_METADATA_FILE_BYTES:
+                    licenses.append(safe.as_posix())
+        corrupt = archive.testzip()
+        if corrupt is not None:
+            raise ValueError(f"source JAR CRC failure: {corrupt}")
+    return {"zip_entries": entry_count, "zip_uncompressed_bytes": uncompressed, "license_files": sorted(licenses)}
+
+
+def download(url: str, destination: Path, limit: int) -> tuple[int, str]:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or parsed.hostname != "dl.google.com" or not url.startswith(BASE_URL + "/"):
+        raise ValueError("download URL is outside the exact Google Maven origin")
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    digest = hashlib.sha256()
+    total = 0
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with build_opener().open(request, timeout=300) as response, destination.open("wb") as target:
+            length = response.headers.get("Content-Length")
+            if length and int(length) > limit:
+                raise ValueError("declared download size exceeds configured limit")
+            while chunk := response.read(1024 * 1024):
+                total += len(chunk)
+                if total > limit:
+                    raise ValueError("download exceeds configured size limit")
+                digest.update(chunk)
+                target.write(chunk)
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    return total, digest.hexdigest()
+
+
+def acquire_one(item: dict[str, Any], output: Path) -> dict[str, Any]:
+    group, artifact, version = validate_coordinate(item["group"], item["artifact"], item["version"])
+    source_url, pom_url = artifact_urls(group, artifact, version)
+    slug = f"{group.replace('.', '_')}__{artifact}__{version}"
+    source_path = output / "sources" / f"{slug}-sources.jar"
+    pom_path = output / "poms" / f"{slug}.pom"
+    source_size, source_sha = download(source_url, source_path, MAX_SOURCE_JAR_BYTES)
+    pom_size, pom_sha = download(pom_url, pom_path, MAX_POM_BYTES)
+    source_info = inspect_source_jar(source_path)
+    licenses = pom_licenses(pom_path.read_bytes())
+    return {
+        "group": group, "artifact": artifact, "version": version,
+        "family": item.get("family"), "purpose": item.get("purpose"),
+        "source_url": source_url, "source_size_bytes": source_size, "source_sha256": source_sha,
+        "pom_url": pom_url, "pom_size_bytes": pom_size, "pom_sha256": pom_sha,
+        "pom_licenses": licenses,
+        "license_status": "pom_license_reported_unreviewed" if licenses else ("source_license_file_present_unreviewed" if source_info["license_files"] else "UNKNOWN"),
+        **source_info,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--catalog", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--workers", type=int, default=3)
+    args = parser.parse_args()
+    proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+    if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy:
+        raise SystemExit("GLAFIRA_APPROVED_HTTPS_PROXY is required")
+    if proxy:
+        os.environ["HTTPS_PROXY"] = proxy
+        os.environ["https_proxy"] = proxy
+        os.environ["NO_PROXY"] = ""
+        os.environ["no_proxy"] = ""
+    catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
+    items = catalog.get("artifacts", [])
+    if len(items) != 15:
+        raise SystemExit(f"catalog must contain exactly 15 artifacts; found {len(items)}")
+    coordinates = [(x["group"].lower(), x["artifact"].lower(), x["version"]) for x in items]
+    if len(set(coordinates)) != len(coordinates):
+        raise SystemExit("catalog contains duplicate Maven coordinates")
+    args.output.mkdir(parents=True, exist_ok=True)
+    results: list[dict[str, Any]] = []
+    errors: list[str] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(args.workers, 3))) as pool:
+        futures = {pool.submit(acquire_one, item, args.output): item for item in items}
+        for future in concurrent.futures.as_completed(futures):
+            item = futures[future]
+            try:
+                results.append(future.result())
+                print(f"ACQUIRED {item['group']}:{item['artifact']}:{item['version']}")
+            except Exception as exc:
+                errors.append(f"{item['group']}:{item['artifact']}:{item['version']}: {exc}")
+                print(f"FAILED {item['group']}:{item['artifact']}:{item['version']}: {exc}")
+    results.sort(key=lambda x: (x["group"], x["artifact"], x["version"]))
+    inventory = {
+        "schema_version": 1,
+        "acquired_at": datetime.now(timezone.utc).isoformat(),
+        "catalog_artifact_count": len(items),
+        "downloaded_count": len(results),
+        "failed_count": len(errors),
+        "artifacts": results,
+        "errors": sorted(errors),
+        "license_policy": "POM license declarations and source license paths are unreviewed evidence, not approval.",
+    }
+    (args.output / "inventory.json").write_text(json.dumps(inventory, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    if errors:
+        raise SystemExit(f"{len(errors)} AndroidX source acquisitions failed; see inventory.json")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
