@@ -12,7 +12,9 @@ Candidates:
 
 ## Acquisition
 
-Trusted push to main after merge, or manual workflow dispatch, resolves exact default-branch commit SHAs through the owner-approved HTTPS proxy, downloads bounded codeload archives, validates gzip integrity, records SHA-256/size and extracts bounded root/first-level license/notice and build metadata. Pull-request CI runs local tests only. The workflow publishes inventory metadata only; source archive bytes remain ephemeral pending exact license and redistribution review.
+Trusted push to main after merge, or manual workflow dispatch, resolves exact default-branch commit SHAs through the owner-approved HTTPS proxy, downloads bounded codeload archives, validates gzip integrity, records SHA-256/size and extracts bounded root/first-level license/notice and build metadata. Pull-request CI runs local tests only. The full source archives remain only on the ephemeral runner and are removed with runner cleanup; no archive bytes or source-code excerpts are uploaded. The workflow publishes inventory, selected LICENSE/NOTICE/build metadata and a bounded Windows API symbol/path index (`source-api-index.json` and `.md`). The index records matched API symbol names, repository-relative paths, exact source commit and archive digest, and explicit scan truncation state. It is discovery evidence only, not proof of runtime behavior, license approval or GLAFIRA integration.
+
+Resource bounds: 2 GiB compressed archive, 4 GiB decompressed stream, 100,000 TAR members, 10,000 source files, 4 MiB per source file and 256 MiB source scan per repository. Metadata extraction remains separately bounded to 200 license files and 400 manifest/readme files.
 
 No package manager, build script, sample, binary or downloaded source is executed. A GitHub SPDX value or a LICENSE path is evidence, not approval.
 
