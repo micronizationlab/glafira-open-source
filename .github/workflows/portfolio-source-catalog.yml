@@ -22,8 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  validate-pr:
-    if: github.event_name == 'pull_request'
+  validate-catalog:
     name: validate-catalog-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -41,6 +40,7 @@ jobs:
 
   acquire:
     if: github.event_name != 'pull_request'
+    needs: validate-catalog
     name: acquire-pinned-source-snapshots
     runs-on: ubuntu-24.04
     timeout-minutes: 120
