@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import {
   fetchAllDevices,
   deviceIdDisplay,
+  buildDeviceGrantChangeRequest,
+  deviceGrantStepUpAction,
   type Device,
   type DevicePage,
 } from "./device-management";
@@ -15,7 +17,7 @@ const errorLabel = (reason: unknown) => {
   const value = reason instanceof Error ? reason.message : String(reason);
   if (value.includes("owner_session_required") || value.includes("owner_session_expired")) return "Сессия владельца завершена. Войдите снова.";
   if (value.includes("Owner password verification failed")) return "Неверный пароль владельца.";
-  if (value.includes("Fresh owner authentication is required")) return "Подтвердите отзыв доступа ещё раз.";
+  if (value.includes("Fresh owner authentication is required")) return "Подтвердите изменение прав ещё раз.";
   return value || "Операция не выполнена.";
 };
 
@@ -28,6 +30,12 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
   const [notice, setNotice] = useState("");
   const [revokeTargetId, setRevokeTargetId] = useState<string | null>(null);
   const [revokePassword, setRevokePassword] = useState("");
+  const [scopeTarget, setScopeTarget] = useState<{
+    deviceId: string;
+    scope: "device:projects:read" | "device:operations:write";
+    enabled: boolean;
+  } | null>(null);
+  const [scopePassword, setScopePassword] = useState("");
   const refresh = useCallback(async (): Promise<boolean> => {
     if (coreStatus !== "ready") { setDevices([]); setRefreshFailed(false); return false; }
     setLoading(true); setError("");
@@ -87,12 +95,67 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
           </div>}
           {device.status === "trusted" && <>
             <div className="device-scope-controls">
-              <label><input type="checkbox" checked={device.shared_read_enabled} disabled={isBusy} onChange={event => void execute(device, () => invoke("owner_set_device_scope", { deviceId: device.device_id, scope: "device:projects:read", enabled: event.target.checked }), "Права чтения обновлены. Android должен обновить сессию.")}/> Чтение общих проектов и задач</label>
-              <label><input type="checkbox" checked={device.operations_write_enabled} disabled={isBusy} onChange={event => void execute(device, () => invoke("owner_set_device_scope", { deviceId: device.device_id, scope: "device:operations:write", enabled: event.target.checked }), "Права изменения обновлены. Android должен обновить сессию.")}/> Создание, изменение и удаление проектов и задач</label>
+              <label><input type="checkbox" checked={device.shared_read_enabled} disabled={isBusy} onChange={event => {
+                setScopeTarget({ deviceId: device.device_id, scope: "device:projects:read", enabled: event.target.checked });
+                setScopePassword("");
+                setRevokeTargetId(null);
+                setRevokePassword("");
+                setError("");
+                setNotice("");
+              }}/> Чтение общих проектов и задач</label>
+              <label><input type="checkbox" checked={device.operations_write_enabled} disabled={isBusy} onChange={event => {
+                setScopeTarget({ deviceId: device.device_id, scope: "device:operations:write", enabled: event.target.checked });
+                setScopePassword("");
+                setRevokeTargetId(null);
+                setRevokePassword("");
+                setError("");
+                setNotice("");
+              }}/> Создание, изменение и удаление проектов и задач</label>
             </div>
+            {scopeTarget?.deviceId === device.device_id && <form className="device-revoke-step-up" onSubmit={event => {
+              event.preventDefault();
+              const target = scopeTarget;
+              const password = scopePassword;
+              setScopePassword("");
+              setScopeTarget(null);
+              void execute(
+                device,
+                () => invoke("owner_set_device_scope", buildDeviceGrantChangeRequest(
+                  target.deviceId,
+                  target.scope,
+                  target.enabled,
+                  password,
+                )),
+                target.enabled
+                  ? "Право доступа включено. Android должен обновить сессию."
+                  : "Право доступа выключено. Android должен обновить сессию.",
+              );
+            }}>
+              <p>Для изменения права «{deviceGrantStepUpAction(scopeTarget.scope) === "device.shared_read" ? "чтение общих проектов и задач" : "изменение проектов и задач"}» устройства «{device.device_name}» подтвердите действие паролем владельца.</p>
+              <label>Пароль владельца
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  minLength={12}
+                  maxLength={1024}
+                  required
+                  value={scopePassword}
+                  onChange={event => setScopePassword(event.target.value)}
+                />
+              </label>
+              <div className="device-actions">
+                <button type="submit" className="auth-primary-button" disabled={scopePassword.length < 12 || isBusy}>Подтвердить изменение прав</button>
+                <button type="button" className="device-pairing-cancel" onClick={() => {
+                  setScopeTarget(null);
+                  setScopePassword("");
+                }}>Отмена</button>
+              </div>
+            </form>}
             <div className="device-actions"><button type="button" className="device-pairing-cancel" disabled={isBusy} onClick={() => {
               setRevokeTargetId(device.device_id);
               setRevokePassword("");
+              setScopeTarget(null);
+              setScopePassword("");
               setError("");
               setNotice("");
             }}>{isBusy ? "Обработка…" : "Отозвать доступ"}</button></div>

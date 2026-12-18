@@ -78,6 +78,15 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.assertIsNotNone(token)
         return token
 
+    def _device_grant_step_up_proof(
+        self, store: IdentityStore, device_id: str, owner_token: str, action: str
+    ) -> str:
+        proof = store.issue_owner_action_proof(
+            device_id, owner_token, "a sufficiently long owner password", action
+        )
+        self.assertIsNotNone(proof)
+        return proof
+
     def _device_revoke_proof(
         self,
         client: TestClient,
@@ -3764,7 +3773,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             side_effect=sqlite3.IntegrityError("injected grant audit failure"),
         ):
             with self.assertRaises(sqlite3.IntegrityError):
-                store.set_device_operations_write(device_id, True, owner_token)
+                store.set_device_operations_write(device_id, True, owner_token, self._device_grant_step_up_proof(store, device_id, owner_token, "device.operations_write"))
         with database.connection() as connection:
             no_grant = connection.execute(
                 "SELECT 1 FROM device_operation_grants WHERE device_id=? AND revoked_at IS NULL",
@@ -3772,8 +3781,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             ).fetchone()
         self.assertIsNone(no_grant)
 
-        store.set_device_operations_write(device_id, True, owner_token)
-        store.set_device_shared_read(device_id, True, owner_token)
+        store.set_device_operations_write(device_id, True, owner_token, self._device_grant_step_up_proof(store, device_id, owner_token, "device.operations_write"))
+        store.set_device_shared_read(device_id, True, owner_token, self._device_grant_step_up_proof(store, device_id, owner_token, "device.shared_read"))
         with database.connection() as connection:
             grant_audit = connection.execute(
                 "SELECT event_type,event_class,metadata_json FROM audit_events "
@@ -3786,8 +3795,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         )
         self.assertTrue(all(row["event_class"] == "AUTHORITY" for row in grant_audit))
         self.assertTrue(all(json.loads(row["metadata_json"])["device_ref"] == device_id for row in grant_audit))
-        store.set_device_operations_write(device_id, False, owner_token)
-        store.set_device_shared_read(device_id, False, owner_token)
+        store.set_device_operations_write(device_id, False, owner_token, self._device_grant_step_up_proof(store, device_id, owner_token, "device.operations_write"))
+        store.set_device_shared_read(device_id, False, owner_token, self._device_grant_step_up_proof(store, device_id, owner_token, "device.shared_read"))
         with database.connection() as connection:
             revoked_grant_events = connection.execute(
                 "SELECT event_type FROM audit_events WHERE event_type IN "
@@ -3877,7 +3886,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
     def test_identity_schema_migrates_from_v9_without_losing_operation_journal(self) -> None:
         database = Database(Path(self.directory.name) / "mother-core.sqlite3")
         database.initialize()
-        self.assertEqual(SCHEMA_VERSION, 24)
+        self.assertEqual(SCHEMA_VERSION, 25)
         with database.connection() as connection:
             connection.execute(
                 """INSERT INTO operation_log(
@@ -3941,7 +3950,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 )
             }
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 24)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 25)
             self.assertIn("operation_log", tables)
             self.assertIn("operation_tombstones", tables)
             self.assertIn("owner_credentials", tables)
@@ -4135,6 +4144,53 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(final_device["status"], "revoked")
 
+    def test_device_grant_step_up_uses_non_revocation_authentication_lane(self) -> None:
+        password = "a sufficiently long owner password"
+
+        class RejectRevocationExecutor:
+            def submit(self, *args, **kwargs):
+                raise AssertionError("grant Step-up must not queue on the revocation executor")
+
+        with self.client() as client:
+            store = IdentityStore(client.app.state.database)
+            owner_token = self._owner_session(store)
+            headers = {"Authorization": f"Bearer {owner_token}"}
+            pairing = store.start_pairing(owner_token)
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            claim = store.claim_pairing(
+                pairing_code=pairing["pairing_code"],
+                device_name="Grant Step-up executor test",
+                public_key=base64.b64encode(public_key).decode("ascii"),
+                signature=base64.b64encode(
+                    private_key.sign(pairing["challenge"].encode("utf-8"))
+                ).decode("ascii"),
+            )
+            device_id = claim["device_id"]
+            store.approve_device(device_id, owner_token)
+
+            with patch.object(
+                identity_api_module,
+                "_AUTH_DEVICE_REVOKE_EXECUTOR",
+                RejectRevocationExecutor(),
+            ):
+                response = client.post(
+                    f"/devices/{device_id}/grant-step-up",
+                    json={
+                        "action": "device.operations_write",
+                        "password": password,
+                    },
+                    headers=headers,
+                )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["action"], "device.operations_write")
+        self.assertLessEqual(response.json()["expires_in_seconds"], 60)
+        self.assertEqual(response.headers.get("cache-control"), "no-store")
+
     def test_device_revocation_requires_password_proof_bound_to_session_and_device(self) -> None:
         password = "a sufficiently long owner password"
         with self.client() as client:
@@ -4157,8 +4213,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             device_id = claim["device_id"]
             store.approve_device(device_id, owner_token)
-            store.set_device_operations_write(device_id, True, owner_token)
-            store.set_device_shared_read(device_id, True, owner_token)
+            store.set_device_operations_write(device_id, True, owner_token, self._device_grant_step_up_proof(store, device_id, owner_token, "device.operations_write"))
+            store.set_device_shared_read(device_id, True, owner_token, self._device_grant_step_up_proof(store, device_id, owner_token, "device.shared_read"))
 
             with client.app.state.database.connection() as connection:
                 sessions_before = connection.execute(
@@ -4691,6 +4747,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "/devices/pairing/cancel",
                     "/devices/example-device/approve",
                     "/devices/example-device/revoke",
+                    "/devices/example-device/grant-step-up",
                 ):
                     with self.subTest(path=path):
                         response = client.post(
