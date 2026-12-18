@@ -38,7 +38,8 @@
     "Publish a metadata-only artifact containing extracted LICENSE/NOTICE and root/first-level dependency manifests; keep full source archives ephemeral.",
     "Report metadata extraction cap and truncation per repository; prioritize lockfiles/manifests before deep vendored notices.",
     "Record the total eligible metadata candidate count per repository so truncated metadata coverage is explicit.",
-    "All source requests require GLAFIRA_APPROVED_HTTPS_PROXY; missing/invalid proxy fails closed and NO_PROXY/no_proxy bypasses are cleared."
+    "All source requests require GLAFIRA_APPROVED_HTTPS_PROXY; missing/invalid proxy fails closed and NO_PROXY/no_proxy bypasses are cleared.",
+    "Trigger source acquisition after a merged same-repository PR via pull_request_target closed, guarded by merged/base/head repository and checkout of refs/heads/main; never execute PR-head code with proxy secrets."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/portfolio-source-catalog-1081.json",
