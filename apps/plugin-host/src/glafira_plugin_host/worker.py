@@ -187,7 +187,7 @@ def invoke_worker(entrypoint: Path, plugin_dir: Path, tool_name: str, arguments:
         def drain_stdout(stream) -> None:
             nonlocal output_size
             while True:
-                chunk = stream.read(8192)
+                chunk = os.read(stream.fileno(), 8192)
                 if not chunk:
                     return
                 output_size += len(chunk)
