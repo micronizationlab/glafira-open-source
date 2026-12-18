@@ -81,7 +81,23 @@
     "approved_dependency_review": [
       "Uses only Python standard-library os, signal and subprocess APIs; no new package or native dependency."
     ],
-    "external_candidates": [],
+    "external_candidates": [
+      {
+        "name": "Windows Job Object process-tree containment",
+        "upstream": "https://learn.microsoft.com/windows/win32/procthread/job-objects",
+        "version": "Windows SDK / Win32 Job Objects",
+        "evidence": "Microsoft documents Job Objects as the native Windows process-grouping and lifecycle-control primitive. The current Python subprocess.Popen worker does not expose a race-free suspended-launch handle sequence needed to assign the process before execution.",
+        "fit": "partial",
+        "disposition": "deferred",
+        "license_provenance": "Windows Job Objects are an operating-system API; no third-party source or runtime package is introduced by this deferred candidate.",
+        "maintenance_security": "Microsoft-maintained Windows kernel API; correct use requires careful process creation, handle lifetime and assignment ordering.",
+        "platform_compatibility": "Windows 10/11 and supported Windows Server releases; exact minimum version and API binding remain to be verified in a dedicated implementation task.",
+        "resource_impact": "No current runtime impact; a future implementation would add a small native process-launcher component and Job Object handle management.",
+        "architecture_data_boundary_fit": "Would constrain worker process lifetime but would not by itself provide filesystem, network, identity or capability sandboxing.",
+        "integration_effort": "Deferred; requires a race-free suspended process creation path, assignment before resume, kill-on-close policy, and Windows integration tests.",
+        "migration_exit": "If Windows containment is not implemented, retain explicit direct-child-only limitation; if implemented, verify behavior across supported Windows versions before replacing the limitation."
+      }
+    ],
     "decision": "custom",
     "selected_component": "Python standard-library POSIX session and process-group lifecycle handling.",
     "integration_boundary": "Isolated Python plugin host worker subprocess lifecycle only; no Mother Core, Desktop, Android, Bridge, identity or permission integration.",
