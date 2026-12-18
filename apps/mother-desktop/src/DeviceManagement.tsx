@@ -137,7 +137,6 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
                   type="password"
                   autoComplete="current-password"
                   minLength={12}
-                  maxLength={1024}
                   required
                   value={scopePassword}
                   onChange={event => setScopePassword(event.target.value)}
