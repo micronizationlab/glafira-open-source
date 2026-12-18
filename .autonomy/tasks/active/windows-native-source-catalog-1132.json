@@ -1,0 +1,192 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "windows-native-source-catalog-1132",
+  "title": "Acquire Windows-native API and desktop integration source candidates",
+  "module": "windows-native-discovery",
+  "goal": "Acquire exact, bounded source snapshots and provenance for official Windows API bindings, Win32 metadata tooling and Windows App SDK references relevant to the Tauri/Rust Desktop host. Source-only; do not build, install, execute or integrate any candidate.",
+  "inputs": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md",
+    "Current Mother Desktop Tauri 2 / Rust architecture"
+  ],
+  "outputs": [
+    "Pinned source acquisition inventory for six Windows-native repositories with exact commit SHAs, archive sizes/digests and license metadata.",
+    "Bounded source acquisition script and regression tests.",
+    "Evidence document comparing candidate families and preserving the no-runtime-adoption boundary."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
+    "experiments/windows-native-source-catalog/catalog.json",
+    "experiments/windows-native-source-catalog/README.md",
+    "scripts/fetch_windows_native_source_catalog.py",
+    "scripts/tests/test_fetch_windows_native_source_catalog.py",
+    ".github/workflows/windows-native-source-catalog.yml",
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md"
+  ],
+  "acceptance_criteria": [
+    "Resolve the default branch and exact commit SHA for all six public repositories.",
+    "Download bounded codeload archives and record byte size and SHA-256; validate the complete gzip stream through EOF.",
+    "Extract bounded root/first-level LICENSE and NOTICE files plus selected build manifests; record GitHub SPDX metadata without treating it as approval.",
+    "Publish inventory metadata only; source archive bytes remain ephemeral until exact license terms and intended redistribution are reviewed and recorded.",
+    "Manual acquisition requires GLAFIRA_APPROVED_HTTPS_PROXY and fails closed without it; pull-request CI runs local tests only.",
+    "Authenticated GitHub API requests attach GITHUB_TOKEN only to api.github.com and reject cross-origin redirects.",
+    "Archive metadata scanning enforces compressed-size, member-count, decompressed-byte and metadata-file limits; unsafe POSIX and Windows paths are rejected.",
+    "No source is compiled, installed, executed or added to a GLAFIRA runtime dependency.",
+    "No Tauri Builder, Windows capability, permission, Mother Core authority, Bridge, identity/session, database or user-data path is changed.",
+    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled.",
+    "Publish extracted LICENSE/NOTICE and build/lock metadata as a metadata-only artifact; do not publish full source archives.",
+    "Record metadata candidate counts and truncation flags; extract up to 200 license files and 400 manifest/readme files per repository."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
+    "experiments/windows-native-source-catalog/**",
+    "scripts/fetch_windows_native_source_catalog.py",
+    "scripts/tests/test_fetch_windows_native_source_catalog.py",
+    ".github/workflows/windows-native-source-catalog.yml",
+    "docs/evidence/windows-native-source-catalog-2026-12-18.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "None; independent source-only discovery task."
+  ],
+  "spec_refs": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Soft CI",
+    "Windows native source-catalog unit tests"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "windows-native-source-catalog-1132-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Reviewed docs/dependencies/GLUE_PACK_MVP.md: the current Desktop uses Tauri 2 and Rust; existing register entries cover Tauri shell/plugins and do not contain a dedicated Windows API bindings/Win32 metadata source catalog.",
+      "Reviewed the 54-repository portfolio catalog: it contains Microsoft agent frameworks but no microsoft/windows-rs, microsoft/win32metadata or Windows App SDK source snapshots.",
+      "The existing Tauri official/community plugin catalogs cover plugin repositories, not Microsoft's Windows SDK projection and Win32 metadata sources.",
+      "Reviewed acquisition tooling: urllib in this workflow does not provide TLS-to-proxy support; the approved proxy secret must contain an owner-approved HTTP CONNECT endpoint without embedded credentials."
+    ],
+    "platform_api_review": [
+      "Windows App SDK is a native Windows desktop API family; this task only snapshots its source and samples for later compatibility comparison.",
+      "Rust for Windows supplies Windows API bindings; Win32 metadata is a source for language projections. No API is called by GLAFIRA in this task."
+    ],
+    "approved_dependency_review": [
+      "No package is approved or added to Cargo.toml, package.json, Gradle or Python manifests."
+    ],
+    "external_candidates": [
+      {
+        "name": "microsoft/windows-rs",
+        "upstream": "https://github.com/microsoft/windows-rs",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "Rust for Windows API projections and focused crates.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "GitHub SPDX and exact root license files will be captured; repository advertises MIT OR Apache-2.0, pending exact revision review.",
+        "maintenance_security": "Not audited in this task.",
+        "platform_compatibility": "Windows-only API bindings; exact target/MSRV compatibility not audited.",
+        "resource_impact": "Temporary CI network/CPU/disk use only; no runtime impact.",
+        "architecture_data_boundary_fit": "No runtime link; any future OS calls must remain in narrow Rust native commands and preserve owner authorization.",
+        "integration_effort": "Not estimated; source acquisition only.",
+        "migration_exit": "Reject if license, MSRV, ABI, security or capability review fails."
+      },
+      {
+        "name": "microsoft/win32metadata",
+        "upstream": "https://github.com/microsoft/win32metadata",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "Microsoft tooling and metadata source for Win32 API projections.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "Exact license metadata and files will be captured; no license is inferred.",
+        "maintenance_security": "Not audited in this task.",
+        "platform_compatibility": "Windows API metadata source; no runtime target.",
+        "resource_impact": "Temporary CI network/CPU/disk use only; no runtime impact.",
+        "architecture_data_boundary_fit": "No runtime link; metadata is reference material only.",
+        "integration_effort": "Not estimated; source acquisition only.",
+        "migration_exit": "Reject if license, provenance or maintenance review fails."
+      },
+      {
+        "name": "microsoft/WindowsAppSDK",
+        "upstream": "https://github.com/microsoft/WindowsAppSDK",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "Windows App SDK source for modern Win32 desktop APIs, lifecycle, notifications and windowing.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "GitHub reports MIT; exact revision and root license/notice files still require review.",
+        "maintenance_security": "Not audited in this task.",
+        "platform_compatibility": "Windows 10/11 desktop; version/API availability requires separate review.",
+        "resource_impact": "Temporary CI network/CPU/disk use only; no runtime impact.",
+        "architecture_data_boundary_fit": "No runtime link; does not authorize replacing Tauri or adding new native permissions.",
+        "integration_effort": "Not estimated; source acquisition only.",
+        "migration_exit": "Reject if license, deployment, runtime or architecture review fails."
+      },
+      {
+        "name": "microsoft/WindowsAppSDK-Samples",
+        "upstream": "https://github.com/microsoft/WindowsAppSDK-Samples",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "Feature samples covering notifications, app lifecycle, storage pickers, windowing and device/AI APIs.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "GitHub reports MIT; exact revision and all sample asset notices require review.",
+        "maintenance_security": "Not audited in this task.",
+        "platform_compatibility": "Windows 10/11 samples; individual sample prerequisites vary.",
+        "resource_impact": "Temporary CI network/CPU/disk use only; no runtime impact.",
+        "architecture_data_boundary_fit": "Reference samples only; do not execute or copy into runtime.",
+        "integration_effort": "Not estimated; source acquisition only.",
+        "migration_exit": "Reject samples with incompatible license, outdated APIs or excess privileges."
+      },
+      {
+        "name": "microsoft/Windows-classic-samples",
+        "upstream": "https://github.com/microsoft/Windows-classic-samples",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "Win32 classic desktop API examples and historical integration patterns.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "Exact repository license and per-sample notices require review.",
+        "maintenance_security": "Repository/sample age and security posture not audited.",
+        "platform_compatibility": "Many examples target older Windows/Visual Studio versions; compatibility must be assessed per sample.",
+        "resource_impact": "Temporary CI network/CPU/disk use only; no runtime impact.",
+        "architecture_data_boundary_fit": "Reference-only; legacy examples are not runtime recommendations.",
+        "integration_effort": "Not estimated; source acquisition only.",
+        "migration_exit": "Reject obsolete or incompatible samples."
+      },
+      {
+        "name": "microsoft/CsWin32",
+        "upstream": "https://github.com/microsoft/CsWin32",
+        "version": "default-branch-head-at-acquisition-time",
+        "evidence": "C# source generator for Win32 P/Invoke signatures; included as a cross-language comparison reference, not a Rust dependency.",
+        "fit": "unknown",
+        "disposition": "deferred",
+        "license_provenance": "Exact license metadata and root license files will be captured; no license is inferred.",
+        "maintenance_security": "Not audited in this task.",
+        "platform_compatibility": "C#/.NET Windows interop; not directly compatible with the Rust/Tauri native layer.",
+        "resource_impact": "Temporary CI network/CPU/disk use only; no runtime impact.",
+        "architecture_data_boundary_fit": "Reference-only; no .NET runtime or generator is added to GLAFIRA.",
+        "integration_effort": "Not estimated; source acquisition only.",
+        "migration_exit": "Reject for runtime use unless a separately justified .NET component is approved."
+      }
+    ],
+    "decision": "no_new_code",
+    "selected_component": "none — Windows-native source discovery only",
+    "integration_boundary": "experiments/windows-native-source-catalog only; no runtime dependency, native command, permission or capability is added.",
+    "rationale": "Extend discovery beyond Tauri plugin lists to Microsoft's Windows API projections, metadata and feature samples so later integration decisions are based on pinned source evidence.",
+    "reviewed_at": "2026-12-18T00:20:00Z",
+    "reviewed_before_implementation": true
+  }
+}
