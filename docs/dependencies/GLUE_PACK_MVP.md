@@ -157,7 +157,7 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 
 ## 12.1 Python MCP host end-to-end testbed (2026-12-17)
 
-- Reuses the already pinned MCP Python SDK `mcp==2.3.0` and `cryptography==46.0.5`; no package is added by this testbed.
+- Reuses the already pinned MCP Python SDK `mcp==2.3.0` and the approved `cryptography==51.0.1` version already used by Mother Core. The Plugin Host manifest is an exact-version pin only; it has no resolved lockfile or artifact hash pin yet, and no OSV scan of `pyproject.toml` is claimed.
 - The test starts the separately packaged Python plugin host as a subprocess, uses MCP stdio transport, and invokes a signed ephemeral plugin through the SDK client.
 - No TCP listener, Mother Core, Core Lite API, Bridge, Android/Desktop authority or user-data access is introduced.
 - This is an isolated E2E validation harness, not a production sandbox or a new plugin runtime authority boundary.
