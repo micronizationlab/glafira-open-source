@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "plugin-host-cryptography-51-security-20261218",
+  "title": "Upgrade isolated Python Plugin Host cryptography to the current patched release",
+  "module": "python-plugin-host-dependency-security",
+  "goal": "Replace the isolated Python Plugin Host's vulnerable cryptography 46.0.5 pin with cryptography 51.0.1, reusing the exact version already selected by Mother Core. Preserve the Plugin Host's existing Python compatibility range, MCP SDK pin, plugin signature protocol and runtime boundary. Verify the complete plugin-host test suite and vulnerability scan.",
+  "inputs": [
+    "apps/plugin-host/pyproject.toml",
+    "apps/plugin-host/src/glafira_plugin_host",
+    "apps/plugin-host/tests",
+    "apps/mother-core/pyproject.toml"
+  ],
+  "outputs": [
+    "Plugin Host cryptography pin aligned with the already-used Core Lite 51.0.1 release",
+    "CI evidence that plugin-host tests pass and the outdated cryptography advisory set is cleared"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/plugin-host-cryptography-51-security-20261218.json",
+    "apps/plugin-host/pyproject.toml"
+  ],
+  "acceptance_criteria": [
+    "apps/plugin-host/pyproject.toml pins cryptography==51.0.1, matching apps/mother-core/pyproject.toml.",
+    "The mcp==2.3.0 pin, Python >=3.12,<3.15 range, build backend and all other plugin-host dependencies remain unchanged.",
+    "The existing Ed25519 signing and verification behavior remains compatible; no manifest, signature canonicalization, trust-store or capability behavior changes.",
+    "The complete apps/plugin-host/tests suite passes on the exact PR head.",
+    "No Mother Core, Desktop, Android, Bridge, Windows process launcher, permission, schema or production authority changes.",
+    "Do not claim that OSV-Scanner scanned this pyproject.toml pin; the current scanner consumes lockfiles/SBOMs and Plugin Host lockfile coverage is a separate follow-up."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/plugin-host-cryptography-51-security-20261218.json",
+    "apps/plugin-host/pyproject.toml"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/android/**",
+    "apps/server/**",
+    "apps/plugin-host/src/**",
+    "apps/plugin-host/tests/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Mother Core already pins cryptography==51.0.1; this task aligns the isolated Plugin Host without introducing a new dependency."
+  ],
+  "spec_refs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "apps/plugin-host/pyproject.toml",
+    "apps/mother-core/pyproject.toml"
+  ],
+  "required_checks": [
+    "python -m pytest apps/plugin-host/tests -q",
+    "PR Gate",
+    "DCO Check",
+    "Soft CI",
+    "Contract Compatibility"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "plugin-host-cryptography-51-security-20261218-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "The isolated Plugin Host currently pins cryptography==46.0.5, while Mother Core already pins cryptography==51.0.1.",
+      "The plugin host uses cryptography's Ed25519 public/private key APIs for signed plugin manifests; no API change is proposed.",
+      "No lockfile is present for the isolated Plugin Host; pyproject.toml is its declared direct dependency source.",
+      "Reviewed docs/dependencies/GLUE_PACK_MVP.md and docs/governance/CROSS_STAGE_REUSABLE_BLOCK_INTEGRATION_MAP.md; the isolated Plugin Host already uses the selected cryptography library for signed plugin manifests, and no alternate cryptographic provider is selected.",
+      "Reviewed OSS_COMPONENT_CATALOG.md and COMPONENT_SELECTION.md; catalogue entries are research candidates, while pyca/cryptography is already an accepted project dependency used by Mother Core.",
+      "Reviewed docs/dependencies/dependency-ledger.csv and current Python dependency manifests/lockfiles; Mother Core already uses cryptography 51.0.1, and no second cryptographic package or new provider is required."
+    ],
+    "platform_api_review": [
+      "cryptography 51.0.1 supports Python 3.9+; the Plugin Host's supported range is Python >=3.12,<3.15.",
+      "The upstream 51.0.1 release fixes regressions in 51.0.0 and is the current version already used by Mother Core."
+    ],
+    "approved_dependency_review": [
+      "cryptography 51.0.1 is an existing approved project dependency, not a new package.",
+      "PyPI release 51.0.1 publishes provenance for the pyca/cryptography repository and a pinned upstream commit; the project will continue to use the official wheel/source distribution.",
+      "The existing dependency ledger records cryptography as an approved runtime dependency family; this change reuses the same 51.0.1 version already pinned by Mother Core rather than introducing a new dependency.",
+      "The OSV-Scanner workflow currently scans checked-in lockfiles and SBOMs, not pyproject.toml directly. This task does not claim an OSV scan result; adding a resolved Plugin Host lockfile and scanner coverage is a separate task."
+    ],
+    "external_candidates": [
+      {
+        "name": "pyca/cryptography",
+        "upstream": "https://github.com/pyca/cryptography",
+        "version": "51.0.1",
+        "evidence": "Official PyPI publishes cryptography 51.0.1 with verified provenance to the pyca/cryptography GitHub repository; the official changelog records 51.0.1 fixes. Mother Core already pins this exact version.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Apache-2.0 OR BSD-3-Clause; existing package license evidence and current project dependency policy apply.",
+        "maintenance_security": "Official pyca project; release 51.0.1 is current on 2026-12-18 and corrects 51.0.0 regressions. OSV and security databases list 51.0.1 as unaffected by the cryptography advisories found against 46.0.5.",
+        "platform_compatibility": "Supports Python 3.9+ and therefore the Plugin Host's Python >=3.12,<3.15 range; official wheels are published for supported Windows and Linux platforms.",
+        "resource_impact": "No additional runtime package; package upgrade only. Wheel size and runtime impact remain within the existing dependency footprint.",
+        "architecture_data_boundary_fit": "Existing Ed25519 manifest signature verification only; no new capability, network, file or authority access.",
+        "integration_effort": "Change one exact dependency pin and run the existing isolated Plugin Host test suite plus OSV-Scanner.",
+        "migration_exit": "Revert the single version pin to a later reviewed compatible release if 51.0.1 causes a reproducible compatibility regression; do not return to a vulnerable release."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Upgrade the existing cryptography dependency to 51.0.1; reuse the same release already pinned by Mother Core.",
+    "integration_boundary": "apps/plugin-host/pyproject.toml direct dependency declaration only; no production Mother Core or other runtime code change.",
+    "rationale": "The Plugin Host's 46.0.5 pin is behind multiple security fixes. Mother Core already uses 51.0.1, which keeps the dependency version aligned and avoids a second version family. The Plugin Host's Ed25519 APIs remain the same.",
+    "reviewed_at": "2026-12-18T14:40:00Z"
+  }
+}
