@@ -42,7 +42,7 @@ The 9 UNKNOWN and 2 NOASSERTION candidates remain blocked from bundling until ex
 
 The retained historical source-cache artifact `17179105466` was downloaded for structural verification. Its outer ZIP SHA-256 is `d990955bdc15e797e4d4067091813a341237f66ab976946032e1da019970980d` and size is 106,782,541 bytes. The outer ZIP CRC passed. The embedded inventory records 48 unique repositories, zero acquisition errors and 48 downloaded snapshots. For all 48 repository TAR files, the actual byte length and SHA-256 matched the inventory; every TAR was readable through its complete member table. The cache contains 955 metadata files, including 90 extracted license/NOTICE paths and 629 manifest/build-lock paths. This verifies archive completeness and integrity, not legal approval or runtime suitability.
 
-The 51 catalogue entries correctly resolve to 48 unique repository roots:
+The historical 51-entry source-cache artifact correctly resolves to 48 unique repository roots:
 - `inKibra/tauri-plugins` supplies three distinct package subpaths: auth, IAP and OTA.
 - `ferreira-tb/tauri-store` supplies two distinct package subpaths: Pinia and Svelte store adapters.
 - These are separate packages in monorepos, not duplicate source archives.
@@ -81,6 +81,6 @@ No candidate from this community catalog is added to GLAFIRA Android, Mother Cor
 
 ## Official Tauri workspace added to the acquisition scope
 
-The catalog now contains 55 entries across 49 unique repositories. Four entries map to the official `tauri-apps/plugins-workspace` v2 monorepo: Store 2.5.1, Window State 2.5.1, Updater 2.14.1, and the remaining official plugin workspace for discovery. The workspace root declares `Apache-2.0 OR MIT`, edition 2024 and Rust MSRV 1.94. Exact package manifests confirm Store supports Windows/macOS/Linux/Android/iOS; Window State and Updater declare desktop-only support. The earlier catalog metadata incorrectly marked Window State and Updater as mobile-capable; that has been corrected.
+The current catalog now contains 55 entries across 49 unique repositories; the historical archive verified above predates the addition of the official workspace. Four entries map to the official `tauri-apps/plugins-workspace` v2 monorepo: Store 2.5.1, Window State 2.5.1, Updater 2.14.1, and the remaining official plugin workspace for discovery. The workspace root declares `Apache-2.0 OR MIT`, edition 2024 and Rust MSRV 1.94. Exact package manifests confirm Store supports Windows/macOS/Linux/Android/iOS; Window State and Updater declare desktop-only support. The earlier catalog metadata incorrectly marked Window State and Updater as mobile-capable; that has been corrected.
 
 The source-acquisition workflow now runs on a trusted push to main after merge (or manual dispatch), uses the owner-approved HTTPS proxy, and publishes inventory plus extracted metadata-only files for exact license/NOTICE and manifest review. Full source archives remain ephemeral. The next trusted run must verify the 49-repository count and package subpaths; PR Gate alone does not prove source acquisition.
