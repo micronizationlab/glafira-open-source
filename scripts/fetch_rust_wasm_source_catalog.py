@@ -18,15 +18,17 @@ from typing import Any
 
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_METADATA_BYTES = 1024 * 1024
-MAX_METADATA_FILES = 200
-MAX_LICENSE_FILES = 100
+MAX_METADATA_FILES = 400
+MAX_LICENSE_FILES = 200
 MAX_SCANNED_MEMBERS = 10000
 MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
 LICENSE_PREFIXES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "PATENTS")
 MANIFEST_NAMES = {
     "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json",
     "pnpm-lock.yaml", "yarn.lock", "pyproject.toml", "requirements.txt",
-    "go.mod", "go.sum", "Makefile", "CMakeLists.txt",
+    "go.mod", "go.sum", "Makefile", "CMakeLists.txt", "gradle.lockfile",
+    "verification-metadata.xml", "Pipfile.lock", "poetry.lock", "uv.lock",
+    "Gemfile.lock", "composer.lock", "libs.versions.toml", "requirements.lock",
 }
 README_NAMES = {"README", "README.md", "README.rst", "README.txt"}
 USER_AGENT = "GLAFIRA-Rust-Wasm-Source-Acquisition/1.0"
@@ -170,14 +172,37 @@ def license_status(spdx_id: str | None, license_files: list[str]) -> str:
     return "UNKNOWN"
 
 
-def extract_metadata(archive_path: Path, destination: Path) -> dict[str, list[str]]:
+def metadata_member_priority(member: tarfile.TarInfo) -> tuple[int, int, str]:
+    if not member.isfile():
+        return (99, 0, member.name)
+    relative = safe_metadata_path(member.name)
+    if relative is None:
+        return (99, 0, member.name)
+    kind = metadata_kind(relative)
+    if not kind:
+        return (99, 0, member.name)
+    depth = len(relative.parts)
+    if kind == "license":
+        priority = 0 if depth == 1 else 3 if depth == 2 else 5
+    elif kind == "manifest":
+        priority = 1 if depth == 1 else 2 if depth == 2 else 4
+    else:
+        priority = 6
+    return (priority, depth, member.name)
+
+
+def extract_metadata(
+    archive_path: Path, destination: Path
+) -> tuple[dict[str, list[str]], dict[str, int | bool]]:
     found = {"license": [], "manifest": [], "readme": []}
-    count = 0
-    destination.mkdir(parents=True, exist_ok=True)
+    candidates = {"license": 0, "manifest": 0, "readme": 0}
+    other_count = 0
     scanned = 0
     uncompressed_bytes = 0
+    destination.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive_path, "r:gz") as archive:
-        for member in archive:
+        members = archive.getmembers()
+        for member in members:
             scanned += 1
             uncompressed_bytes += max(0, member.size)
             if scanned > MAX_SCANNED_MEMBERS:
@@ -190,13 +215,21 @@ def extract_metadata(archive_path: Path, destination: Path) -> dict[str, list[st
             if relative is None:
                 continue
             kind = metadata_kind(relative)
+            if kind:
+                candidates[kind] += 1
+        members.sort(key=metadata_member_priority)
+        for member in members:
+            if not member.isfile() or member.size > MAX_METADATA_BYTES:
+                continue
+            relative = safe_metadata_path(member.name)
+            if relative is None:
+                continue
+            kind = metadata_kind(relative)
             if not kind:
                 continue
-            if kind == "license" and (
-                len(found["license"]) >= MAX_LICENSE_FILES or len(relative.parts) > 2
-            ):
+            if kind == "license" and len(found["license"]) >= MAX_LICENSE_FILES:
                 continue
-            if kind != "license" and count >= MAX_METADATA_FILES:
+            if kind != "license" and other_count >= MAX_METADATA_FILES:
                 continue
             source = archive.extractfile(member)
             if source is None:
@@ -205,10 +238,26 @@ def extract_metadata(archive_path: Path, destination: Path) -> dict[str, list[st
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(source.read(MAX_METADATA_BYTES + 1))
             found[kind].append(relative.as_posix())
-            count += 1
+            if kind != "license":
+                other_count += 1
     for values in found.values():
         values.sort()
-    return found
+    stats: dict[str, int | bool] = {
+        "metadata_file_count": sum(len(values) for values in found.values()),
+        "metadata_file_limit": MAX_METADATA_FILES,
+        "license_file_limit": MAX_LICENSE_FILES,
+        "metadata_candidate_count": sum(candidates.values()),
+        "license_candidate_count": candidates["license"],
+        "manifest_candidate_count": candidates["manifest"],
+        "readme_candidate_count": candidates["readme"],
+        "license_truncated": candidates["license"] > MAX_LICENSE_FILES,
+        "manifest_truncated": candidates["manifest"] + candidates["readme"] > MAX_METADATA_FILES,
+        "metadata_truncated": (
+            candidates["license"] > MAX_LICENSE_FILES
+            or candidates["manifest"] + candidates["readme"] > MAX_METADATA_FILES
+        ),
+    }
+    return found, stats
 
 
 def acquire(candidate: dict[str, Any], output: Path, token: str | None) -> dict[str, Any]:
@@ -230,7 +279,7 @@ def acquire(candidate: dict[str, Any], output: Path, token: str | None) -> dict[
     archive_path.parent.mkdir(parents=True, exist_ok=True)
     size, digest = download_archive(archive_url, archive_path, None)
     metadata_path = output / "metadata" / f"{slug}-{commit_sha[:12]}"
-    extracted = extract_metadata(archive_path, metadata_path)
+    extracted, metadata_stats = extract_metadata(archive_path, metadata_path)
     license_data = metadata.get("license") or {}
     license_state = license_status(license_data.get("spdx_id"), extracted["license"])
     return {
@@ -252,6 +301,7 @@ def acquire(candidate: dict[str, Any], output: Path, token: str | None) -> dict[
         "extracted_license_files": extracted["license"],
         "extracted_manifest_files": extracted["manifest"],
         "extracted_readme_files": extracted["readme"],
+        **metadata_stats,
     }
 
 
