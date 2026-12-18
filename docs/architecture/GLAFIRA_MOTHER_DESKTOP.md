@@ -96,7 +96,7 @@ The server hosts the Mother Core, the three owner-selected autonomous language m
 
 Deployment details remain open until specified in their owning ADRs or deployment documents:
 
-- server operating system, hardware and physical/cloud placement;
+- the owner's own computer is the accepted initial physical server node; exact OS, CPU/GPU/RAM/storage and process supervisor remain open. A rented VPS or paid public-cloud host is not required or selected;
 - process supervisor and service lifecycle;
 - exact three model identities, versions, quantization and resource allocation;
 - inference routing, concurrency and fallback policy;
