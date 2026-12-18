@@ -1215,7 +1215,7 @@ class TaskRepositoryTests(unittest.TestCase):
                 connection.execute(
                     "SELECT value FROM core_metadata WHERE key='schema_version'"
                 ).fetchone()["value"],
-                "23",
+                "24",
             )
             owner_scope_id = connection.execute(
                 "SELECT value FROM core_metadata WHERE key='owner_scope_id'"
