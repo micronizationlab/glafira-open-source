@@ -45,7 +45,9 @@
     "source-api-index.json sets analysis_complete=false whenever any acquisition, metadata, source-file scan or published path index is incomplete/truncated; partial evidence is never labeled complete.",
     "The catalog lists exactly microsoft/windows-rs and microsoft/win32metadata under sources; four deferred candidates are recorded separately and never passed to the acquisition loop.",
     "The source API scanner decodes UTF-8 and UTF-16 Windows source, uses whole-symbol matching to avoid substring false positives, and records undecodable source files as incomplete evidence.",
-    "The BLE/USB capability scan includes Windows USB WinUSB, SetupAPI and HID symbols as well as BLE and serial APIs."
+    "The BLE/USB capability scan includes Windows USB WinUSB, SetupAPI and HID symbols as well as BLE and serial APIs.",
+    "The acquisition script independently enforces the exact two-repository allowlist and rejects any candidate catalog with a different source set.",
+    "A source-suffix archive member rejected for an unsafe path increments source_scan_rejected_path_count and forces source_scan_truncated=true and analysis_complete=false."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
