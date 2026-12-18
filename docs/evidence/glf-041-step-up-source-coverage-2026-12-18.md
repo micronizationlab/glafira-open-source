@@ -8,7 +8,7 @@
 
 The current per-action draft already covers the principal Owner mutation families in Identity, Bridge TLS, Backup, Task Queue and Owner Memory. The route-level inventory was narrower than the full API surface. This pass adds an explicit disposition for the remaining modules and identifies one Owner-session-protected action missing from the draft:
 
-**`POST MODEL_GENERATE_PATH` (`model.generate`)** in `model_api.py`.
+**`POST /owner/v1/model/generate` (`model.generate`)** in `model_api.py`.
 
 The route requires a valid Owner session, validates bounded messages and dispatches to the configured local Model Router. It currently has no action-bound fresh proof. It must be added to the Owner decision inventory as **UNCLASSIFIED / OWNER_DECISION_REQUIRED**; no R0–R3 tier is inferred.
 
@@ -34,7 +34,7 @@ The route requires a valid Owner session, validates bounded messages and dispatc
 | Owner Memory | `POST /owner/v1/memory/{id}/rollback` | Owner session + rate limit; exact memory and target version | Covered |
 | Owner Memory | `DELETE /owner/v1/memory/{id}` | Owner session + rate limit; version-checked deletion | Covered |
 | Owner Memory | `POST /owner/v1/memory/{id}/purge` | Owner session + rate limit; explicit confirmation and permanent purge | Covered |
-| Model Router | `POST MODEL_GENERATE_PATH` (`model.generate`) | Valid Owner session; bounded request; local Model Router dispatch | **Missing from register — add as unclassified Owner action** |
+| Model Router | `POST /owner/v1/model/generate` (`model.generate`) | Valid Owner session; bounded request; local Model Router dispatch | **Missing from register — add as unclassified Owner action** |
 
 A route being covered means only that it appears in the candidate register. It does not mean the proposed tier or proof has been accepted.
 
