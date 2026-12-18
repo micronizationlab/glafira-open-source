@@ -26,8 +26,6 @@
     "scripts/fetch_portfolio_source_catalog.py",
     "scripts/tests/test_fetch_portfolio_source_catalog.py",
     ".github/workflows/portfolio-source-catalog.yml",
-    ".github/workflows/oss-source-portfolio.yml",
-    "scripts/acquire_oss_source_portfolio.py",
     "experiments/oss-source-portfolio/README.md",
     "docs/evidence/portfolio-source-catalog-2026-12-17.md"
   ],
