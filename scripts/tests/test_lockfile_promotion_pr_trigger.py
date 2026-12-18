@@ -71,10 +71,10 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         workflow = (ROOT / DESKTOP).read_text(encoding="utf-8")
         for value in (
             "source_run_id", "artifact_id", "artifact_digest", "source_sha",
-            "source_branch", "49458677017", "16841801290",
-            "d21c84612b7d1f6cc24c1fe2f8789095ad9ea2312ec0ccc3f1cbcbc07ed8061c",
-            "0678c17a35dd1b8cd4861c89b30048c6322c0fee",
-            "fix/desktop-workflow-input-context-2026-12-15",
+            "source_branch", "50110337649", "17140884919",
+            "259b71887491c69e0b33cbb502f42d2978c194bf4831caaf3d74d19d8f3fd124",
+            "b0f1cd9e3547013fce943cdd22a903a816c60ffb",
+            "maintenance/desktop-lockfiles-513",
             "GLAFIRA-Desktop-Dependency-Lock-Baseline",
             "apps/mother-desktop/package.json",
             "apps/mother-desktop/src-tauri/Cargo.toml",
