@@ -446,7 +446,7 @@ It does not select a database, schema, persistence provider, lock mechanism, iso
 
 ### File and diff metrics
 
-Metrics: intentionally not pinned in this draft. Generate exact line/diff/file metrics from the final v0.2 commit immediately before the deferred DeepSeek dispatch.
+Metrics are intentionally not pinned in this draft. Generate exact line/diff/file metrics from the final v0.2 commit immediately before the deferred DeepSeek dispatch.
 
 ## L. Definition of Done
 
@@ -513,28 +513,21 @@ No code, migrations, schemas, API endpoints, dependencies, crypto implementation
 - DeepSeek control review: NOT_PERFORMED.
 - Provisional alternate review: PROVISIONAL_ALTERNATE_REVIEW: REQUIRED_FIXES.
 - This provisional review is NOT_DEEPSEEK_REVIEW and is not a substitute for an actual DeepSeek verdict.
-- The exact controlling ADR ID and all owner blockers remain open.
+- The exact controlling ADR ID and remaining owner blockers remain open; the accepted policy decisions are listed at the top of this contract.
 - No PR is authorized by this document.
 - PR creation remains blocked until all source acquisition/integration gates are complete and an actual DeepSeek verdict is attached. Provisional alternate review cannot substitute.
 
 ### DeepSeek control review packet
 
-Branch: docs/identity-transition-suite-v0.1
-File: docs/architecture/contracts/identity-transition-contract-suite-v0.1.md
+Branch: docs/identity-transition-suite-v0.2-20261218
+File: docs/architecture/contracts/identity-transition-contract-suite-v0.2.md
 Commit: final commit SHA is supplied in the accompanying owner brief; dispatch only that exact SHA.
-Metrics:
-- file_lines: 531
-- diff_added_lines: 531
-- diff_deleted_lines: 0
-- changed_files: 1
-- main_unchanged: yes
-- pr_created: no
-- merge_performed: no
+Metrics: intentionally not pinned in this draft. Generate exact line/diff/file metrics from the final v0.2 commit immediately before the deferred DeepSeek dispatch.
 DeepSeek review status: NOT_PERFORMED.
 Provisional alternate review status: REQUIRED_FIXES on prior dump; post-fix independent re-review: NOT_PERFORMED. Provisional alternate review is not DeepSeek control review.
 Scope: review contract semantics, traceability, authorization/evidence matrices, race outcomes, failure taxonomy, audit obligations, idempotency, recovery/session candidate values, and implementation-boundary wording.
 
-Owner blockers (all OPEN):
+Owner blockers (remaining OPEN):
 - OD-041-001 — confirm exact controlling ADR identifier/artifact for GLF-BLK-041.
 - OD-041-002 — confirm whether this contract is sufficient input for a subsequent implementation ADR.
 - OD-041-003 — disposition OQ-041-001…015 individually or by explicit batch decision.
