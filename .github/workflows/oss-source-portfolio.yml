@@ -1,6 +1,11 @@
 name: OSS source portfolio acquisition
 
 on:
+  pull_request:
+    paths:
+      - "experiments/oss-source-portfolio/**"
+      - "scripts/acquire_oss_source_portfolio.py"
+      - ".github/workflows/oss-source-portfolio.yml"
   workflow_dispatch:
   push:
     branches: [main]
@@ -13,7 +18,31 @@ permissions:
   contents: read
 
 jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12.16"
+      - name: Validate script syntax and catalog shape
+        run: |
+          python -m py_compile scripts/acquire_oss_source_portfolio.py
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          data = json.loads(Path("experiments/oss-source-portfolio/catalog.json").read_text())
+          sources = data["sources"]
+          assert len(sources) >= 80, f"unexpectedly small catalog: {len(sources)}"
+          names = [x["repository"] for x in sources]
+          assert len(names) == len(set(names)), "duplicate repository entries"
+          assert all(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", n) for n in names)
+          print(f"validated {len(sources)} unique OSS repositories")
+          PY
+
   acquire:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     permissions:
