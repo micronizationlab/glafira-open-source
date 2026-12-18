@@ -37,7 +37,10 @@
     "Canonical owner/repository identities are deduplicated before concurrent acquisition; duplicate case variants fail closed.",
     "License status distinguishes SPDX metadata from a present but unreviewed license file; NOASSERTION is never treated as an identified license.",
     "Archive metadata scanning enforces member-count, decompressed-byte and metadata-file quotas and validates the complete gzip stream.",
-    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled."
+    "The standard-library urllib transport accepts only an owner-approved http:// CONNECT proxy URL without embedded credentials; TLS-to-proxy URLs fail closed and NO_PROXY/no_proxy bypasses are disabled.",
+    "Publish inventory plus extracted LICENSE/NOTICE and build/lock metadata; full source archives remain ephemeral pending exact license review.",
+    "Record metadata candidate counts and truncation flags; extract up to 200 license files and 400 manifest/readme files per repository, prioritizing root/first-level manifests.",
+    "Trigger acquisition after merged same-repository PR via pull_request_target closed, guarded by merged/base/head repository and checkout of refs/heads/main."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/rust-wasm-source-catalog-1092.json",
