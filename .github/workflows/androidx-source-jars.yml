@@ -2,17 +2,9 @@ name: AndroidX source-JAR acquisition
 
 on:
   pull_request:
+    branches: [main]
     paths:
-      - ".autonomy/tasks/active/androidx-source-jars-1133.json"
-      - "experiments/androidx-source-jars/**"
-      - "scripts/fetch_androidx_source_jars.py"
-      - "scripts/tests/test_fetch_androidx_source_jars.py"
-      - "docs/evidence/androidx-source-jars-2026-12-18.md"
-      - ".github/workflows/androidx-source-jars.yml"
-  pull_request_target:
-    types: [closed]
-    paths:
-      - ".autonomy/tasks/active/androidx-source-jars-1133.json"
+      - ".autonomy/tasks/active/androidx-current-source-jars-1142.json"
       - "experiments/androidx-source-jars/**"
       - "scripts/fetch_androidx_source_jars.py"
       - "scripts/tests/test_fetch_androidx_source_jars.py"
@@ -21,7 +13,7 @@ on:
   push:
     branches: [main]
     paths:
-      - ".autonomy/tasks/active/androidx-source-jars-1133.json"
+      - ".autonomy/tasks/active/androidx-current-source-jars-1142.json"
       - "experiments/androidx-source-jars/**"
       - "scripts/fetch_androidx_source_jars.py"
       - ".github/workflows/androidx-source-jars.yml"
@@ -30,34 +22,30 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: androidx-source-jars-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   tests:
-    if: github.event_name != 'pull_request_target'
-    runs-on: ubuntu-24.04
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
       - name: Run source-JAR acquisition tests
-        run: python -m unittest scripts/tests/test_fetch_androidx_source_jars.py -v
+        run: python -m unittest scripts.tests.test_fetch_androidx_source_jars -v
 
   acquire:
     if: >-
-      always() &&
-      (
-        (needs.tests.result == 'success' &&
-          (github.event_name == 'push' ||
-            (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')))
-        ||
-        (github.event_name == 'pull_request_target' &&
-          github.event.pull_request.merged == true &&
-          github.event.pull_request.base.ref == 'main' &&
-          github.event.pull_request.head.repo.full_name == github.repository)
-      )
-    needs: tests
-    runs-on: ubuntu-24.04
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -77,7 +65,6 @@ jobs:
             --output "$RUNNER_TEMP/androidx-source-jars" \
             --workers 3
       - name: Verify inventory and metadata bundle
-        if: always()
         run: |
           test -s "$RUNNER_TEMP/androidx-source-jars/inventory.json"
           test -d "$RUNNER_TEMP/androidx-source-jars/poms"
@@ -103,5 +90,5 @@ jobs:
             ${{ runner.temp }}/androidx-source-jars/inventory.json
             ${{ runner.temp }}/androidx-source-jars/poms/
             ${{ runner.temp }}/androidx-source-jars/metadata/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 90
