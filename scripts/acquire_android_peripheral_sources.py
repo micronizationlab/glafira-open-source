@@ -58,7 +58,12 @@ def fetch_json(url: str, token: str | None = None) -> dict:
     return value
 
 def validate_repository(value: str) -> str:
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", value):
+    parts = value.split("/")
+    if (
+        len(parts) != 2
+        or any(part in {"", ".", ".."} for part in parts)
+        or any(not re.fullmatch(r"[A-Za-z0-9_.-]+", part) for part in parts)
+    ):
         raise ValueError("invalid repository identifier: " + value)
     return value
 
