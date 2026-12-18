@@ -29,3 +29,5 @@ The cross-stage portfolio catalog includes the AndroidX monorepo, but a monorepo
 - Manual acquisition requires the owner-approved HTTPS proxy; pull-request CI runs local tests only.
 - Publish inventory only; source JAR bytes remain ephemeral pending license review.
 - No Gradle dependency, permission, annotation processor, runtime behavior or personal data access is introduced.
+
+- Proxy transport accepts only an owner-approved http:// CONNECT endpoint without embedded credentials; TLS-to-proxy URLs fail closed because urllib does not support that transport, and NO_PROXY bypasses are cleared.
