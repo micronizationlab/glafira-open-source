@@ -52,7 +52,8 @@ def validate_proxy_url(proxy_url: str) -> str:
     parsed = urllib.parse.urlsplit(proxy_url)
     if (
         parsed.scheme != "http" or not parsed.hostname
-        or parsed.username or parsed.password or parsed.query or parsed.fragment
+        or parsed.username or parsed.password or parsed.path not in ("", "/")
+        or parsed.query or parsed.fragment
     ):
         raise ValueError("approved proxy must be an http:// CONNECT proxy without embedded credentials")
     return proxy_url
