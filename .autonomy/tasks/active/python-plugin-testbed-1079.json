@@ -78,9 +78,10 @@
   "reuse_assessment": {
     "status": "evaluated",
     "repository_review": [
-      "apps/plugin-host already implements the MCP SDK v2.3.0 server, signed manifest registry, explicit grants and bounded subprocess worker.",
-      "Existing tests cover unit-level manifest, registry, server and worker behavior; no end-to-end test launches the host process and invokes a tool through the MCP client.",
-      "The Python plugin host is separately packaged and is not a Mother Core dependency."
+      "apps/plugin-host already implements the standalone MCP SDK v2.3.0 server, signed manifest registry, explicit grants and bounded subprocess worker; this task adds an end-to-end stdio client test rather than a second host.",
+      "Existing unit tests cover manifest, registry, server and worker behavior; the new test launches the host process, initializes the MCP client, discovers a signed tool and invokes it.",
+      "Reviewed docs/dependencies/GLUE_PACK_MVP.md: MCP Python SDK 2.3.0 is already recorded as the isolated plugin-host SDK candidate; the task reuses that selected package and adds no new runtime dependency.",
+      "The host remains a separately packaged process and does not connect to Mother Core, Core Lite API, Bridge or client authority."
     ],
     "platform_api_review": [
       "Use MCP SDK stdio transport only. Do not open a TCP listener or add network permissions.",
