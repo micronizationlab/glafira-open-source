@@ -39,3 +39,9 @@ The initial acquisition run completed 54/54 repositories and produced historical
 ## Archive validation
 
 The acquisition now reads each gzip stream through EOF to validate the trailer/CRC, prioritizes root and first-level LICENSE/NOTICE files before manifests, recognizes NOTICE variants, and includes regression tests for truncated archives and metadata prioritization.
+
+## Initial inventory license distribution (unreviewed)
+
+The historical acquisition completed 54/54 repositories with no download failures. GitHub API metadata reported: 25 Apache-2.0, 13 MIT, 1 BSD-2-Clause, 2 MPL-2.0, 2 AGPL-3.0, 1 GPL-3.0, 1 CC-BY-4.0 and 9 NOASSERTION. The AGPL-3.0 candidates are grafana/k6 and minio/minio; the GPL-3.0 candidate is OHF-Voice/piper1-gpl; MPL-2.0 candidates are openbao/openbao and syncthing/syncthing; CC-BY-4.0 is reported for microsoft/autogen. NOASSERTION candidates include borgbackup/borg, google/protobuf, hynek/structlog, langgenius/dify, lucide-icons/lucide, modelcontextprotocol/servers, n8n-io/n8n, pgvector/pgvector and rabbitmq/rabbitmq-server.
+
+These are GitHub API discovery classifications only, not exact license review or adoption approval. The source-available terms of n8n and all NOASSERTION/AGPL/GPL/MPL/CC-BY cases require separate review. Even MIT/Apache/BSD candidates require exact revision license and NOTICE review. The historical source artifact is not license-cleared; future runs publish inventory only.
