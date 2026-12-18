@@ -31,7 +31,7 @@ class PostgresSettings:
         if isinstance(self.port, bool) or not isinstance(self.port, int) or not 1 <= self.port <= 65535:
             raise ValueError("PostgreSQL port must be between 1 and 65535")
         for name, value in (("database", self.database), ("user", self.user), ("password", self.password)):
-            if not isinstance(value, str) or not value or len(value) > 256 or "\\x00" in value:
+            if not isinstance(value, str) or not value or len(value) > 256 or "\x00" in value:
                 raise ValueError(f"PostgreSQL {name} must be set and bounded")
         if (
             isinstance(self.min_pool_size, bool) or not isinstance(self.min_pool_size, int)
