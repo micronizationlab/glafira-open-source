@@ -10,7 +10,7 @@ The current per-action draft already covers the principal Owner mutation familie
 
 **`POST /owner/v1/model/generate` (`model.generate`)** in `model_api.py`.
 
-The route requires a valid Owner session, validates bounded messages and dispatches to the configured local Model Router. It currently has no action-bound fresh proof. It must be added to the Owner decision inventory as **UNCLASSIFIED / OWNER_DECISION_REQUIRED**; no R0–R3 tier is inferred.
+The route requires a valid Owner session, validates bounded messages and dispatches to the configured local Model Router. It currently has no action-bound fresh proof. It is now added to the Owner decision inventory as **UNCLASSIFIED / OWNER_DISPOSITION_REQUIRED**; no R0–R3 tier is inferred.
 
 ## 2. Owner state-changing route families
 
