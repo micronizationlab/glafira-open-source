@@ -1,0 +1,89 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "sbom-refresh-current-locks-1185",
+  "title": "Regenerate Stage 1 CycloneDX SBOMs from current committed lockfiles",
+  "module": "supply-chain-sbom",
+  "goal": "Trigger the existing pinned cdxgen workflow after Desktop package-lock.json and Cargo.lock became committed mainline inputs, then reconcile all four generated CycloneDX inventories against exact current lockfiles.",
+  "inputs": [
+    "Current main apps/mother-desktop/package-lock.json and apps/mother-desktop/src-tauri/Cargo.lock",
+    "Current Python apps/mother-core/requirements.lock",
+    "Current Android apps/android/app/gradle.lockfile",
+    "Existing .github/workflows/sbom-generate.yml",
+    "Current docs/sbom/*.cdx.json generated 2026-12-15"
+  ],
+  "outputs": [
+    "Updated generation instructions in docs/sbom/README.md",
+    "Follow-on generated SBOM PR from existing workflow for all four CycloneDX files"
+  ],
+  "required_output_paths": [
+    "docs/sbom/README.md"
+  ],
+  "acceptance_criteria": [
+    "Correct the obsolete README statement that Desktop lockfiles are absent from main and that an old immutable artifact must be retrieved.",
+    "Record verified current drift: Cargo.lock contains zip 9.4.1 while desktop-rust SBOM reports zip 4.6.1; the current Cargo lock has 448 package records while the SBOM has 444 Cargo components.",
+    "Merging the README update triggers the existing sbom-generate.yml push path; do not alter workflow permissions or generator versions.",
+    "The follow-on generated SBOM PR must contain all four CycloneDX 1.7 inventories generated from exact committed lockfiles with dependency installation disabled.",
+    "Do not claim OSV remediation; run a fresh OSV scan only after the regenerated inventories are merged.",
+    "No runtime, dependency manifest, lockfile, workflow, application source, database, or authority change."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/sbom-refresh-current-locks-1185.json",
+    "docs/sbom/README.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    ".github/workflows/**",
+    "contracts/**",
+    "schemas/**",
+    "*.lock",
+    "package-lock.json",
+    "Cargo.lock",
+    "gradle.lockfile",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #1140 merged Desktop lockfiles and Tauri plugin integration",
+    "Existing sbom-generate.yml workflow"
+  ],
+  "spec_refs": [
+    "docs/sbom/README.md",
+    ".github/workflows/sbom-generate.yml",
+    "apps/mother-desktop/src-tauri/Cargo.lock",
+    "docs/sbom/desktop-rust.cdx.json"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate policy-checks",
+    "Contract Compatibility",
+    "DCO Check"
+  ],
+  "data_classification": "public",
+  "external_egress": "explicitly_approved",
+  "idempotency_key": "sbom-refresh-current-locks-1185-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Compared current Cargo.lock package name/version pairs to the checked-in desktop-rust CycloneDX inventory; found stale zip 4.6.1 versus locked 9.4.1 and multiple Tauri/plugin package version mismatches.",
+      "Confirmed both Desktop lockfiles now exist in main; current README still documents the prior artifact-only state.",
+      "Existing workflow triggers on a main push changing docs/sbom/README.md and uses pinned cdxgen 13.7.0 with dependency installation disabled."
+    ],
+    "platform_api_review": [
+      "Uses the existing GitHub Actions workflow and PR output; no new API or permissions."
+    ],
+    "approved_dependency_review": [
+      "No dependency changes; reuses cdxgen 13.7.0 already pinned in CI."
+    ],
+    "external_candidates": [],
+    "decision": "reuse_existing_pipeline",
+    "selected_component": "Existing .github/workflows/sbom-generate.yml",
+    "integration_boundary": "README update triggers the existing pipeline after merge; generated SBOM output remains a separate PR.",
+    "rationale": "The existing workflow already supports current committed Desktop lockfiles; no new generator or workflow change is necessary.",
+    "reviewed_at": "2026-12-18T05:18:00Z"
+  }
+}
