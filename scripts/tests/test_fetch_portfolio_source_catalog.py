@@ -18,23 +18,24 @@ import fetch_portfolio_source_catalog as source_catalog
 
 
 class PortfolioSourceCatalogTests(unittest.TestCase):
-    def test_source_acquisition_is_never_run_from_pull_request_event(self) -> None:
-        workflow = Path('.github/workflows/portfolio-source-catalog.yml').read_text(encoding='utf-8')
-        validation_job = workflow.split('  validate-catalog:', 1)[1].split('  acquire:', 1)[0]
-        acquisition_job = workflow.split('  acquire:', 1)[1]
-        self.assertIn("if: github.event_name != 'pull_request_target'", validation_job)
-        self.assertIn("needs: validate-catalog", acquisition_job)
-        self.assertIn("github.event_name == 'pull_request_target'", acquisition_job)
-        self.assertIn("github.event.pull_request.merged == true", acquisition_job)
-        self.assertIn("github.event.pull_request.base.ref == 'main'", acquisition_job)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", acquisition_job)
+    def test_acquisition_runs_only_from_trusted_main_and_prs_receive_no_secret(self) -> None:
+        workflow = Path(".github/workflows/portfolio-source-catalog.yml").read_text(encoding="utf-8")
+        validation_job = workflow.split("  validate-catalog:", 1)[1].split("  acquire:", 1)[0]
+        acquisition_job = workflow.split("  acquire:", 1)[1]
+        self.assertIn("if: github.event_name == 'pull_request'", validation_job)
+        self.assertIn("github.event_name == 'push'", acquisition_job)
+        self.assertIn("github.event_name == 'workflow_dispatch'", acquisition_job)
+        self.assertIn("github.ref == 'refs/heads/main'", acquisition_job)
+        self.assertNotIn("pull_request_target", workflow)
         self.assertIn("ref: refs/heads/main", acquisition_job)
         self.assertIn("acquisition-selection.json", workflow)
         self.assertNotIn("experiments/portfolio-source-catalog/catalog.json", workflow)
+        self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", validation_job)
         self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquisition_job)
         self.assertIn("GLAFIRA_REQUIRE_APPROVED_PROXY", acquisition_job)
         self.assertFalse(Path(".github/workflows/oss-source-portfolio.yml").exists())
         self.assertFalse(Path("scripts/acquire_oss_source_portfolio.py").exists())
+
     def test_selected_acquisition_manifest_contains_exact_four_runtime_sources(self) -> None:
         manifest = json.loads(
             Path("experiments/portfolio-source-catalog/acquisition-selection.json").read_text(encoding="utf-8")
