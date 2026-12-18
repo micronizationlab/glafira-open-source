@@ -23,7 +23,7 @@ class DesktopLockfilePrPromotionTests(unittest.TestCase):
         )[1]
 
     def test_closed_pull_request_is_a_successful_noop(self):
-        self.assertIn("""jq -r '.state' "$RUNNER_TEMP/pr.json" """, self.validate)
+        self.assertIn("jq -r '.state' \"$RUNNER_TEMP/pr.json\")", self.validate)
         self.assertIn('echo "skip=true" >> "$GITHUB_OUTPUT"', self.validate)
         self.assertIn("PR is already closed", self.validate)
         self.assertIn("steps.validate.outputs.skip != 'true'", self.download)
