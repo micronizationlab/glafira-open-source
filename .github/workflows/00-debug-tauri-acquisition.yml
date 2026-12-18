@@ -3,8 +3,21 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tauri-current-plugin-source-cache-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  probe:
+  workflow-entrypoint:
+    name: workflow-entrypoint
     runs-on: ubuntu-latest
     steps:
-      - run: echo PROBE_OK
+      - name: Confirm workflow is executable
+        run: |
+          test -n "${{ github.event_name }}"
+          test -n "${{ github.ref }}"
+          echo "WORKFLOW_ENTRYPOINT_OK"
