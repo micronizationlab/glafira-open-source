@@ -25,13 +25,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-native-source-catalog-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   workflow-entrypoint:
     name: workflow-entrypoint
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Confirm workflow is executable
         env:
@@ -46,6 +47,7 @@ jobs:
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     name: windows-native-source-acquisition-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -58,7 +60,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     name: acquire-five-selected-windows-source-archives
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
