@@ -92,7 +92,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             "archive_url": "https://static.crates.io/crates/windows-sys/windows-sys-0.45.0.crate",
             "archive_sha256": "0" * 64,
         })
-        with self.assertRaisesRegex(ValueError, "five-archive source allowlist"):
+        with self.assertRaisesRegex(ValueError, "five selected Windows source archives"):
             validate_selection_catalog(modified)
 
     def test_crates_io_archive_is_checksum_verified_and_license_expression_extracted(self):
@@ -100,7 +100,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             root = Path(temporary)
             archive = root / "windows-sys.crate"
             self._write_tar_gz(archive, [
-                ("windows-sys-9.9.9/Cargo.toml", b'[package]\\nname = "windows-sys"\\nversion = "9.9.9"\\nlicense = "MIT OR Apache-2.0"\\n'),
+                ("windows-sys-9.9.9/Cargo.toml", b'[package]\nname = "windows-sys"\nversion = "9.9.9"\nlicense = "MIT OR Apache-2.0"\n'),
                 ("windows-sys-9.9.9/LICENSE-MIT", b"MIT license"),
                 ("windows-sys-9.9.9/src/lib.rs", b"pub fn CryptProtectData() {}"),
             ])
@@ -158,11 +158,11 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
 
     def test_cargo_license_expression_parser_rejects_missing_license(self):
         self.assertEqual(
-            parse_cargo_license_expression('[package]\\nlicense = "MIT OR Apache-2.0"\\n'),
+            parse_cargo_license_expression('[package]\nlicense = "MIT OR Apache-2.0"\n'),
             "MIT OR Apache-2.0",
         )
         with self.assertRaisesRegex(ValueError, "no license expression"):
-            parse_cargo_license_expression("[package]\\nname = \"windows-sys\"\\n")
+            parse_cargo_license_expression("[package]\nname = \"windows-sys\"\n")
 
     def test_cargo_lock_archive_checksum_is_verified(self):
         verify_archive_checksum("windows-sys-0.61.2", "a" * 64, "a" * 64)
