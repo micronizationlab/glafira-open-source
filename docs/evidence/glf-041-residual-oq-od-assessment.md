@@ -975,6 +975,9 @@ Issue/PR #1127 still lacks the Owner-provided canonical production Bridge hostna
 | Generic Step-up | NOT_AUTHORIZED | Explicit Owner acceptance/amendment of per-action proposal #1126, then separately scoped runtime implementation and tests |
 | Android TLS pinning | OWNER_INPUT_REQUIRED | Canonical hostname, authenticated current/backup SPKI pins, overlap/recovery policy and approved source-validation path |
 | Audit / Notifications | CORE_LITE_IMPLEMENTED / PRODUCTION OPEN | Production authority/persistence and deployment decisions; no production durability claim |
+| Core Lite dependency security | OPEN — OSV findings in current lockfiles | Remediate `cryptography==46.0.5` (11 advisory IDs) and `setuptools==80.9.0` (3 advisory IDs) in both runtime/packaging lock paths; regenerate hashes/SBOM and rerun full Mother Core tests plus OSV. The scan is not a clean security baseline. |
+| Android dependency security | OPEN — multiple current Gradle lockfile findings | Independently update affected Guava, protobuf, Commons IO, Netty, Commons Compress, jose4j, Bouncy Castle, JDOM and Kotlin Gradle plugin dependencies; regenerate verification metadata/SBOM and validate Android builds/tests. |
+| Desktop Rust SBOM | STALE — not runtime evidence | Regenerate `docs/sbom/desktop-rust.cdx.json` from current `Cargo.lock` (zip 9.4.1, not SBOM's 4.6.1) and rerun OSV to remove stale matches. |
 | Production authority / persistence | OWNER_DECISION_REQUIRED | Confirm ADR-0010 baseline implementation boundary; select writer topology, commit model, and if applicable fencing/epoch and restore/migration guarantees |
 | DeepSeek review | NOT_PERFORMED | No DeepSeek verdict exists; Owner accepted alternate review only |
 | Overall GLAFIRA 041 | **INCOMPLETE** | All applicable OQ/OD gates and evidence must close; no blanket completion claim |
