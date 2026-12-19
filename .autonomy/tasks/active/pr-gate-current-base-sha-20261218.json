@@ -26,7 +26,8 @@
     "No direct github.event.pull_request.base.sha reference remains in .github/workflows/pr-gate.yml.",
     "PR Gate passes on a PR whose event payload was created before main advanced.",
     "All five BASE_SHA consumers use needs.detect-changes.outputs.base_sha, the exact output key exported by the base-resolution step.",
-    "detect-changes exports its resolved base SHA as the base_sha job output consumed by policy-checks."
+    "detect-changes exports its resolved base SHA as the base_sha job output consumed by policy-checks.",
+    "The policy-checks job receives a non-empty live base SHA through needs.detect-changes.outputs.base_sha."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/pr-gate-current-base-sha-20261218.json",
@@ -100,6 +101,6 @@
     "selected_component": "Existing detect-changes base SHA output",
     "integration_boundary": "Only PR Gate workflow policy diff references and this task record.",
     "rationale": "The detect-changes job resolves the live base SHA locally and exports it as job output base_sha. Its own classifier uses steps.base.outputs.sha; the separate policy-checks job consumes needs.detect-changes.outputs.base_sha. This avoids both stale event snapshots and invalid cross-job step-output references. The detect-changes job explicitly exports base_sha so the policy-checks job receives a non-empty cross-job output.",
-    "reviewed_at": "2026-12-18T23:55:00Z"
+    "reviewed_at": "2026-12-19T00:08:00Z"
   }
 }
