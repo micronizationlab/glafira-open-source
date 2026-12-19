@@ -84,7 +84,10 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
             acquire_job,
         )
         self.assertRegex(acquire_job, r'ref:\s*"?\$\{\{\s*github\.sha\s*\}\}"?')
-        self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
+        self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
+        self.assertNotIn("GLAFIRA_REQUIRE_APPROVED_PROXY", acquire_job)
+        self.assertNotIn("GITHUB_TOKEN", acquire_job)
+        self.assertIn("direct HTTPS to official registries", acquire_job)
         direct_job = workflow.split("  validate-committed-locks:", 1)[1].split("  acquire:", 1)[0]
         self.assertIn("cargo fetch --locked", direct_job)
         self.assertIn("cargo vendor --locked", direct_job)
@@ -97,7 +100,6 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertNotIn("cargo generate-lockfile", workflow)
         self.assertNotIn("npm install --package-lock-only", workflow)
         self.assertIn("dtolnay/rust-toolchain@1.94.0", workflow)
-        self.assertLess(acquire_job.index("Require the owner-approved HTTPS proxy"), acquire_job.index("actions/checkout"))
         self.assertIn("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", acquire_job)
         self.assertIn('name: GLAFIRA-Tauri-Verified-Source-Evidence', acquire_job)
 

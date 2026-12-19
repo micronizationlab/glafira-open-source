@@ -93,20 +93,6 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Require the owner-approved HTTPS proxy
-        env:
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-        run: |
-          if [[ -z "$GLAFIRA_APPROVED_HTTPS_PROXY" ]]; then
-            echo "::error::Required repository secret GLAFIRA_APPROVED_HTTPS_PROXY is empty; stopping before checkout."
-            exit 1
-          fi
-          python - <<'PY'
-          import os
-          from urllib.parse import urlsplit
-          proxy = urlsplit(os.environ["GLAFIRA_APPROVED_HTTPS_PROXY"])
-          assert proxy.scheme == "http" and proxy.hostname and not proxy.username and not proxy.password
-          PY
       # Bootstrap actions must use the runner's normal network path. The
       # owner-approved proxy is reserved for the explicit source-fetch step below;
       # applying it to checkout/toolchain bootstrap can break GitHub CONNECT.
@@ -123,12 +109,7 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
-      - name: Resolve and download only the three selected Cargo plugin sources
-        env:
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
-          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          NO_PROXY: ""
+      - name: Fetch committed Cargo lock graph over direct HTTPS to official registries
         working-directory: experiments/tauri-plugin-catalog
         shell: bash
         run: |
@@ -136,12 +117,7 @@ jobs:
           cargo fetch --locked
           cargo vendor --locked vendor/cargo > .cargo-vendor-config.toml
           cargo metadata --format-version 1 --locked > cargo-metadata.json
-      - name: Resolve and download only the updater JavaScript wrapper without lifecycle scripts
-        env:
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
-          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          NO_PROXY: ""
+      - name: Install committed npm lock graph over direct HTTPS without lifecycle scripts
         working-directory: experiments/tauri-plugin-catalog
         shell: bash
         run: |

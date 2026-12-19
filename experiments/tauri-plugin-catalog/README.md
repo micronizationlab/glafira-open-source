@@ -25,7 +25,7 @@ The selected official Rust plugins are pinned in the production desktop manifest
 
 ## Verified source acquisition and delivery
 
-The pull-request validation job (same-repository branches only) verifies the committed graph over direct HTTPS to public official registries, without proxy credentials or a GitHub token. The trusted-main evidence workflow:
+Both the same-repository pull-request validation job and trusted-main evidence workflow verify the committed graph over direct HTTPS to public official Cargo/npm registries, without proxy credentials or a GitHub token. The trusted-main evidence workflow:
 1. checks out the exact triggering revision;
 2. consumes the committed `Cargo.lock` via `cargo fetch --locked` and `cargo vendor --locked`;
 3. consumes the committed `package-lock.json` via `npm ci --ignore-scripts --no-audit --no-fund`;

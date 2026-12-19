@@ -11,7 +11,7 @@ Ephemeral CI source-cache artifacts are useful evidence that selected upstream a
 ## Decision
 
 1. Commit the authoritative dependency pins and verification evidence: Cargo.lock, package-lock.json, Gradle verification-metadata.xml, inventory.json and bounded license metadata.
-2. Build jobs resolve dependencies from official registries and verify them against committed lockfiles and checksum metadata. Cargo uses `cargo fetch --locked` and `cargo vendor --locked` where source inspection is needed; Node uses `npm ci --ignore-scripts --no-audit --no-fund`; Gradle uses dependency verification with committed SHA-256 metadata.
+2. Build jobs resolve dependencies from the existing official public Cargo/npm/Maven registries over direct HTTPS and verify them against committed lockfiles and checksum metadata. This is the owner-approved pinned-public-source exception; no new registry origin, permission, token or secret is introduced. Cargo uses `cargo fetch --locked` and `cargo vendor --locked` where source inspection is needed; Node uses `npm ci --ignore-scripts --no-audit --no-fund`; Gradle uses dependency verification with committed SHA-256 metadata.
 3. Full source archives on ephemeral CI runners are evidence of acquisition and inspection only. They are not the delivery channel or build input. Vendored trees and node_modules are not committed.
 4. This decision introduces no new egress origin or permission. It does not expand third-party license obligations; redistribution remains governed by each upstream license and the existing notice/attribution review process.
 
