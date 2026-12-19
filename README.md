@@ -20,15 +20,14 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 
 ## Supply Chain & Verification
 
-External source archives and downloaded build inputs must have an approved source, an exact version or revision pin, and a trusted SHA-256 digest recorded in the relevant lock/verification metadata. The digest is checked before an artifact is accepted, extracted, compiled, or otherwise used. A missing, mismatched, or unverifiable digest is a hard failure; checksum verification must not be bypassed to make acquisition succeed.
+Supply-chain verification is implemented per acquisition path; a checksum recorded after download is not an expected checksum and does not prove integrity. The current enforcement boundaries are:
 
-This policy applies to downloaded AndroidX source JARs, Windows native source archives/catalog inputs, and Tauri and Portfolio acquisition artifacts. Unverified external dependencies are prohibited. Direct HTTPS acquisition may be used where proxy infrastructure is unavailable; transport choice does not replace source pinning or SHA-256 verification.
+- **AndroidX source JARs — SHA-256 enforced.** `.github/workflows/androidx-source-jars.yml` runs the pinned-source acquisition workflow. `scripts/fetch_androidx_source_jars.py` requires an expected SHA-256 from Gradle dependency-verification metadata and rejects missing or mismatched values before inspecting the source JAR. Companion Maven `.pom` files are downloaded and parsed for license metadata, but their digests are not checked against an expected value; they are **not** covered by this SHA-256 guarantee.
+- **Windows native source archives — SHA-256 enforced for four pinned crates.** Direct HTTPS acquisition is enabled for the pinned public sources. The four `windows-sys` archives (0.52.0, 0.59.0, 0.61.2 and 0.101.0) are compared against committed expected SHA-256 values before extraction. The additional `win32metadata-v71.0.52-preview` source is pinned to a Git commit, but its downloaded archive has no committed expected SHA-256: the workflow computes a digest but does not compare it with a trusted expected value. That archive is **not** SHA-256-verified before extraction and remains a verification gap.
+- **Tauri dependencies — lockfile integrity, not a universal SHA-256 workflow.** Cargo uses the checksums recorded in `Cargo.lock`; npm `ci` enforces the `sha512` integrity values in `package-lock.json`. Do not describe these npm checks as SHA-256 checks.
+- **Portfolio source archives — planned.** The current Portfolio acquisition script downloads and extracts GitHub archives without comparing them to a committed expected archive digest. This path is not yet covered by verify-before-extract SHA-256 enforcement and must not be represented as verified.
 
-- `.github/workflows/androidx-source-jars.yml` acquires the pinned AndroidX source JAR inputs and relies on the repository's Gradle verification metadata to validate artifact checksums before use.
-- `.github/workflows/windows-native-source-catalog.yml` acquires pinned Windows native source inputs in direct-download mode and validates them against recorded SHA-256 values before accepting the catalog artifacts.
-- Tauri and Portfolio downloads are subject to the same pinned-source and SHA-256 acceptance rule; they must not be consumed unless the corresponding expected digest is available and verified.
-
-The workflows are automation for acquisition and verification, not an approval mechanism for arbitrary upstream content. Review source changes, pins, and digest updates as supply-chain changes.
+Missing or mismatched expected digests must be treated as a hard failure for any path claimed to be digest-verified. Until the gaps above are closed, the affected POM, Win32 metadata and Portfolio inputs must remain explicitly identified as not verified by an expected SHA-256. Direct HTTPS transport does not replace integrity verification.
 
 See [SECURITY.md](SECURITY.md) for the security policy and vulnerability-reporting process.
 

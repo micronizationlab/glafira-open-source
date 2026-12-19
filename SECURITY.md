@@ -2,18 +2,23 @@
 
 ## Source and artifact verification
 
-GLAFIRA Open Source uses a pinned-source, verify-before-use policy for externally acquired source code and build artifacts.
+GLAFIRA Open Source applies a pinned-source, verify-before-use policy. The repository's current enforcement is specific to each acquisition path; do not infer that every downloaded file is covered by SHA-256 verification.
 
-- Every downloaded artifact in the AndroidX, Windows, Tauri, and Portfolio acquisition scope must have an approved upstream source and an exact version, revision, or immutable artifact identity.
-- The expected SHA-256 digest must be recorded in reviewed verification metadata, a lock file, or an equivalent repository-controlled manifest.
-- SHA-256 verification is mandatory and must complete successfully before an artifact is extracted, compiled, linked, executed, or otherwise used.
-- Missing digests, digest mismatches, mutable/unpinned source references, and unverifiable downloads are hard failures. Do not bypass verification to recover a failed download.
-- Direct HTTPS downloads are permitted when compatible proxy infrastructure is unavailable. Removing a proxy requirement does not weaken source pinning, TLS transport, or SHA-256 verification.
-- Unverified external dependencies are prohibited. New dependencies and updates require review of provenance, exact version, license, maintenance status, and security impact.
+### Implemented verification
 
-The AndroidX source acquisition workflow (`.github/workflows/androidx-source-jars.yml`) uses Gradle dependency verification metadata for source JAR integrity. The Windows native source catalog workflow (`.github/workflows/windows-native-source-catalog.yml`) validates pinned source artifacts against recorded SHA-256 values. Tauri and Portfolio acquisition paths are governed by the same policy: an artifact is not approved for use until its expected SHA-256 digest is checked successfully.
+- **AndroidX source JARs:** `.github/workflows/androidx-source-jars.yml` acquires the pinned inputs. `scripts/fetch_androidx_source_jars.py` requires a committed Gradle verification SHA-256 for each source JAR and fails on a missing or mismatched digest before inspecting the JAR.
+- **Windows native source archives:** direct HTTPS acquisition is supported. The four pinned `windows-sys` crate archives (0.52.0, 0.59.0, 0.61.2 and 0.101.0) are checked against committed expected SHA-256 values before extraction.
+- **Tauri dependencies:** Cargo validates registry package checksums recorded in `Cargo.lock`; npm `ci` validates the `sha512` integrity values in `package-lock.json`. The npm mechanism is SHA-512 lockfile integrity verification, not SHA-256 verification.
 
-A checksum establishes integrity relative to the trusted expected digest; it does not by itself prove that upstream source code is benign. Source selection, provenance, license review, and changes to trusted digests remain subject to review.
+### Not yet covered by expected SHA-256 verification
+
+- **AndroidX companion POM files:** the acquisition script downloads and parses POM files for license metadata, but does not compare them with a committed expected digest. The source-JAR SHA-256 guarantee does not extend to these POM files.
+- **Windows `win32metadata-v71.0.52-preview` archive:** its source revision is pinned to a Git commit, but no expected archive SHA-256 is committed. The script computes the downloaded archive's digest but skips the comparison when no expected digest is supplied. It is not SHA-256-verified before extraction.
+- **Portfolio source archives:** the current acquisition script downloads and extracts GitHub tarballs without comparing them with a committed expected archive digest. Verify-before-extract SHA-256 enforcement for this path is **Planned**, not implemented.
+
+Do not describe any item in the not-yet-covered list as digest-verified. Before an uncovered input is accepted for use, add and review an immutable expected digest and enforce comparison before parsing or extraction. A digest recorded from the same untrusted download is not an independent integrity check.
+
+Direct HTTPS downloads are permitted for the workflows that explicitly support them. Transport choice does not replace source pinning or the integrity checks described above. A checksum establishes integrity relative to the trusted expected digest; it does not by itself prove that upstream source code is benign. Source selection, provenance, license review, and changes to trusted digests remain subject to review.
 
 ## Reporting a Vulnerability
 
