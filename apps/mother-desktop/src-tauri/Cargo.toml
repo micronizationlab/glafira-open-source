@@ -26,6 +26,7 @@ tauri-plugin-single-instance = "=2.5.5"
 tauri-plugin-os = "=2.4.0"
 tauri-plugin-positioner = "=2.4.0"
 tauri-plugin-global-shortcut = "=2.4.1"
+tauri-plugin-autostart = "=2.7.0"
 tauri-plugin-clipboard-manager = "=2.5.0"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = [

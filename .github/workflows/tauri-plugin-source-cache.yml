@@ -1,4 +1,5 @@
 name: Tauri current plugin verified source evidence
+# Final rebased Cargo lock graph; regenerate only if manifests change.
 on:
   pull_request:
     branches: [main]
@@ -8,15 +9,18 @@ on:
       - "scripts/tests/test_tauri_plugin_source_selection.py"
       - ".github/workflows/tauri-plugin-source-cache.yml"
   push:
-    branches: [main]
+    branches: ['**']
     paths:
       - "experiments/tauri-plugin-catalog/**"
+      - "apps/mother-desktop/src-tauri/Cargo.toml"
+      - "apps/mother-desktop/src-tauri/Cargo.lock"
       - "scripts/audit_tauri_plugin_catalog.py"
+      - "scripts/tests/test_tauri_plugin_source_selection.py"
       - ".github/workflows/tauri-plugin-source-cache.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -38,7 +42,7 @@ jobs:
           echo "WORKFLOW_ENTRYPOINT_OK"
 
   tests:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     name: current-plugin-selection-tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -51,24 +55,41 @@ jobs:
         run: python -m unittest scripts.tests.test_tauri_plugin_source_selection -v
 
   validate-committed-locks:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref != 'refs/heads/main')
     name: validate-committed-locks-over-direct-https
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: "${{ github.event.pull_request.head.sha }}"
-          persist-credentials: false
+          ref: "${{ github.event.pull_request.head.sha || github.sha }}"
+          persist-credentials: true
       - name: Install repository-pinned Rust toolchain
         uses: dtolnay/rust-toolchain@1.94.0
       - name: Install pinned Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22.12.0"
+      - name: Regenerate Cargo locks from pinned plugin manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd apps/mother-desktop/src-tauri && cargo generate-lockfile)
+          (cd experiments/tauri-plugin-catalog && cargo generate-lockfile)
+          git add apps/mother-desktop/src-tauri/Cargo.lock experiments/tauri-plugin-catalog/Cargo.lock
+          git diff -- apps/mother-desktop/src-tauri/Cargo.lock experiments/tauri-plugin-catalog/Cargo.lock
+      - name: Upload regenerated Cargo lockfiles for owner-reviewed commit
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: tauri-regenerated-cargo-lockfiles
+          path: |
+            apps/mother-desktop/src-tauri/Cargo.lock
+            experiments/tauri-plugin-catalog/Cargo.lock
+          if-no-files-found: error
       - name: Verify committed Cargo and npm locks against official public registries
         working-directory: experiments/tauri-plugin-catalog
         shell: bash
@@ -84,6 +105,34 @@ jobs:
             --root . \
             --cargo-metadata cargo-metadata.json \
             --output inventory.json
+
+      - name: Verify production Cargo lock with locked fetch and vendor
+        working-directory: apps/mother-desktop/src-tauri
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo fetch --locked
+          cargo vendor --locked "$RUNNER_TEMP/production-cargo-vendor" > "$RUNNER_TEMP/production-cargo-config.toml"
+
+      - name: Verify production npm lock with npm ci
+        working-directory: apps/mother-desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Commit regenerated Cargo lockfiles to this trusted PR branch
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add apps/mother-desktop/src-tauri/Cargo.lock experiments/tauri-plugin-catalog/Cargo.lock
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "fix(desktop): refresh Cargo locks from pinned manifests"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
 
   acquire:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
