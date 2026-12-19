@@ -215,7 +215,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         self.assertNotIn("pull_request_target", workflow)
         self.assertIn("if: github.event_name == 'pull_request'", workflow)
         self.assertIn("if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'", workflow.split("  acquire:", 1)[1])
-        self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
+        self.assertIn("  workflow_dispatch:", workflow.split("on:", 1)[1].split("permissions:", 1)[0])
         self.assertIn("branches: [main]", workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0])
         self.assertIn("ref: refs/heads/main", workflow)
         self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 2)
