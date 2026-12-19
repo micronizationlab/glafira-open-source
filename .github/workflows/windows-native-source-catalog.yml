@@ -61,11 +61,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES: "1"
           HTTPS_PROXY: ""
-          https_proxy: ""
           HTTP_PROXY: ""
-          http_proxy: ""
           ALL_PROXY: ""
-          all_proxy: ""
           NO_PROXY: ""
         run: |
           # GitHub API HTTP 403 rate limits are transient; retry after the limit window resets. Keep immutable source pins unchanged.
