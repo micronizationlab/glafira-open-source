@@ -45,8 +45,12 @@ class CIHardeningWorkflowTests(unittest.TestCase):
         self.assertNotIn("actions/download-artifact@", self.android_full)
         self.assertNotIn("Download Fast CI verified Gradle dependency baseline", self.android_full)
         self.assertNotIn("continue-on-error: true", self.android_full)
-        self.assertNotIn("--write-locks", self.android_full)
-        self.assertNotIn("--write-verification-metadata", self.android_full)
+        candidate = self.android_full.split("Regenerate exact Android lock and verification metadata for the approved SQLite3MC POC", 1)[1].split("Verify committed Android dependency baseline before build", 1)[0]
+        normal = self.android_full.split("Regenerate exact Android lock and verification metadata for the approved SQLite3MC POC", 1)[0] + self.android_full.split("Verify committed Android dependency baseline before build", 1)[1]
+        self.assertIn("if: inputs.generate_dependency_candidate", candidate)
+        self.assertIn("--write-locks --write-verification-metadata sha256", candidate)
+        self.assertNotIn("--write-locks", normal)
+        self.assertNotIn("--write-verification-metadata", normal)
         self.assertIn("test -s apps/android/gradle/verification-metadata.xml", self.android_full)
         self.assertIn("test -s apps/android/app/gradle.lockfile", self.android_full)
         self.assertIn("python scripts/verify_dependency_fingerprints.py --root apps/android", self.android_full)
