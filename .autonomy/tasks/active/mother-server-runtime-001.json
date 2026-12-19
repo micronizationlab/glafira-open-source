@@ -1,0 +1,175 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "mother-server-runtime-001",
+  "title": "Create server-authoritative Mother Server bootstrap",
+  "module": "mother-server",
+  "goal": "Create the first separately deployable Python 3.12/FastAPI Mother Server package in accordance with ADR-0010, with PostgreSQL connectivity, structured logging, OpenTelemetry bootstrap, reproducible dependency hashes and CI-executed health tests. Keep Core Lite as a separate non-authoritative harness.",
+  "inputs": [
+    "Owner instruction dated 2026-12-19",
+    "docs/architecture/adr/0010-stage1-authority-model.md",
+    "docs/architecture/DEPENDENCY_MANAGEMENT.md",
+    "Current apps/mother-core Python manifest and hash lock"
+  ],
+  "outputs": [
+    "apps/mother-server package with FastAPI entrypoint and PostgreSQL pool lifecycle",
+    "Independent Python manifest and SHA-256 runtime/test lock",
+    "Health tests executed by the repository Python test runner using the server lock"
+  ],
+  "acceptance_criteria": [
+    "The server package is independent of apps/mother-core and requires Python >=3.12,<3.13.",
+    "The package pins asyncpg==0.32.0, opentelemetry-sdk==1.46.2 and structlog==24.4.0, plus the FastAPI/Uvicorn runtime needed by ADR-0010.",
+    "The requirements lock contains exact pins and published SHA-256 hashes for runtime and test dependency artifacts, including platform-compatible asyncpg wheels.",
+    "The ASGI app initializes structured JSON logging and OpenTelemetry, owns an asyncpg PostgreSQL pool in its lifespan, and exposes liveness/readiness endpoints that fail closed when PostgreSQL is not ready.",
+    "Mother Server health tests are part of the required Python test runner and are installed from the independent hash-locked server environment in PR Gate.",
+    "The CI classifier routes apps/mother-server changes to architecture, license and Python test checks without modifying Core Lite, Android or Desktop manifests."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/mother-server-runtime-001.json",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "apps/mother-server/**",
+    "scripts/run_unit_tests.py",
+    "scripts/classify_ci_scope.py",
+    ".github/workflows/pr-gate.yml",
+    ".github/workflows/dependency-vulnerability-scan.yml"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "secrets/**",
+    "infra/**",
+    "deploy/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "ADR-0010",
+    "docs/architecture/DEPENDENCY_MANAGEMENT.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "required_checks": [
+    "DCO Sign-off",
+    "OSV-Scanner",
+    "Contract Compatibility",
+    "PR Gate required-ci",
+    "Mother Server health tests"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "mother-server-runtime-001-20261219-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Reviewed ADR-0010 and the root README: the server-hosted Mother Core is the sole authority; Core Lite is a dev/test harness.",
+      "Reviewed apps/mother-core/pyproject.toml and requirements.lock to reuse the established FastAPI, Pydantic, Uvicorn and setuptools pins without placing PostgreSQL or new observability dependencies in Core Lite.",
+      "Reviewed apps/plugin-host and its separate deployment boundary; it is not the Mother Core server."
+    ],
+    "platform_api_review": [
+      "Use FastAPI ASGI lifespan for server-owned resource startup/shutdown and asyncpg.create_pool for PostgreSQL connections.",
+      "Use OpenTelemetry Python SDK public TracerProvider and MeterProvider APIs; do not add an exporter or outbound telemetry path.",
+      "Use structlog JSON rendering to stdout; do not log credentials, connection strings or request payloads."
+    ],
+    "approved_dependency_review": [
+      "FastAPI 0.165.1, Uvicorn 0.55.0, Pydantic 2.14.4 and setuptools 84.2.1 already exist in the repository's Core Lite lock and are reused at their existing exact pins.",
+      "The owner explicitly selected asyncpg 0.32.0, opentelemetry-sdk 1.46.2 and structlog 24.4.0 for the independent server package; exact artifact hashes were checked against PyPI release metadata.",
+      "The server receives an independent lockfile and CI install/test lane; no dependency is added to apps/mother-core."
+    ],
+    "external_candidates": [
+      {
+        "name": "asyncpg",
+        "upstream": "https://github.com/MagicStack/asyncpg",
+        "version": "0.32.0",
+        "evidence": "PyPI 0.32.0 release metadata documents PostgreSQL asyncio driver behavior, Apache-2.0 license and published SHA-256 artifacts; package has no mandatory runtime dependencies.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Apache-2.0 declared by PyPI; release artifacts publish provenance attestations.",
+        "maintenance_security": "Maintained upstream with current release and PyPI artifact attestations.",
+        "platform_compatibility": "CPython 3.12 wheels available for Linux glibc, Linux musl, Windows and macOS; sdist also pinned.",
+        "resource_impact": "Native async PostgreSQL driver; connection pool bounded to 1–10 connections by this bootstrap.",
+        "architecture_data_boundary_fit": "Server-only persistence driver; not imported by Android, Desktop or Core Lite.",
+        "integration_effort": "Small: async pool lifecycle in FastAPI lifespan.",
+        "migration_exit": "Replace behind the server persistence adapter while preserving PostgreSQL authority."
+      },
+      {
+        "name": "OpenTelemetry Python SDK",
+        "upstream": "https://github.com/open-telemetry/opentelemetry-python",
+        "version": "1.46.2",
+        "evidence": "PyPI release metadata and artifact hashes for opentelemetry-sdk 1.46.2; matching API 1.46.2 and semantic conventions 0.67b2 are pinned transitively.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Apache-2.0 project license; PyPI release metadata identifies the license; no exporter is installed.",
+        "maintenance_security": "Maintained OpenTelemetry project with recent tagged release; SDK used through public API.",
+        "platform_compatibility": "Pure Python wheels support the Python 3.12 server target.",
+        "resource_impact": "In-process tracing and metrics providers only; no network exporter or background collector.",
+        "architecture_data_boundary_fit": "Server-local instrumentation; no client telemetry authority and no outbound data transfer.",
+        "integration_effort": "Small bootstrap provider configuration.",
+        "migration_exit": "Replace providers/exporter configuration behind standard OpenTelemetry APIs."
+      },
+      {
+        "name": "structlog",
+        "upstream": "https://github.com/hynek/structlog",
+        "version": "24.4.0",
+        "evidence": "PyPI 24.4.0 release metadata and published wheel/sdist SHA-256 hashes.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "MIT license declared by upstream project and PyPI metadata.",
+        "maintenance_security": "Established maintained Python structured logging project; exact release pinned.",
+        "platform_compatibility": "Pure Python wheel supports Python 3.12.",
+        "resource_impact": "Small in-process logging wrapper; JSON output to stdout.",
+        "architecture_data_boundary_fit": "Server logging only; secrets and request payloads are excluded.",
+        "integration_effort": "Small: configure processors and logger factory at process bootstrap.",
+        "migration_exit": "Replace behind standard Python logging facade."
+      },
+      {
+        "name": "FastAPI",
+        "upstream": "https://github.com/fastapi/fastapi",
+        "version": "0.165.1",
+        "evidence": "Already used by the repository Core Lite manifest and pinned lock; reused unchanged as the ADR-0010 server ASGI framework.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "MIT license recorded in the repository's component register.",
+        "maintenance_security": "Existing repository baseline; exact pin reused.",
+        "platform_compatibility": "Python 3.12 supported.",
+        "resource_impact": "ASGI application framework; no separate runtime service.",
+        "architecture_data_boundary_fit": "Server API boundary; clients remain authenticated API consumers.",
+        "integration_effort": "Low: existing project framework and test client.",
+        "migration_exit": "ASGI-compatible framework boundary remains replaceable."
+      },
+      {
+        "name": "Uvicorn",
+        "upstream": "https://github.com/encode/uvicorn",
+        "version": "0.55.0",
+        "evidence": "Already pinned in the Core Lite manifest/lock; reused unchanged as the ASGI process entrypoint.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "BSD-3-Clause license recorded in the repository's component register.",
+        "maintenance_security": "Existing repository baseline; exact pin reused.",
+        "platform_compatibility": "Python 3.12 supported.",
+        "resource_impact": "Single ASGI server process.",
+        "architecture_data_boundary_fit": "Server process entrypoint only.",
+        "integration_effort": "Low: console script wrapper around uvicorn.run.",
+        "migration_exit": "Replace process server without changing ASGI application contract."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "Independent Mother Server Python runtime stack: FastAPI, Uvicorn, asyncpg, OpenTelemetry SDK and structlog",
+    "integration_boundary": "apps/mother-server only; separate Python environment and hash lock; PostgreSQL is authoritative server persistence; Core Lite and all authenticated clients remain separate.",
+    "rationale": "ADR-0010 requires a server-hosted FastAPI Mother Core with PostgreSQL authority. Reuse existing FastAPI/Uvicorn pins and integrate the owner-selected PostgreSQL and observability packages only into a distinct server application. The bootstrap does not claim production deployment or add outbound telemetry.",
+    "reviewed_at": "2026-12-19T19:23:30Z"
+  },
+  "required_output_paths": [
+    "apps/mother-server/pyproject.toml",
+    "apps/mother-server/requirements.lock",
+    "apps/mother-server/src/glafira_mother_server/__init__.py",
+    "apps/mother-server/src/glafira_mother_server/main.py",
+    "apps/mother-server/tests/test_app.py",
+    "scripts/run_unit_tests.py",
+    "scripts/classify_ci_scope.py",
+    ".github/workflows/pr-gate.yml",
+    ".github/workflows/dependency-vulnerability-scan.yml"
+  ]
+}
