@@ -19,6 +19,10 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
             "tauri-plugin-notification": "=2.8.1",
             "tauri-plugin-dialog": "=2.9.0",
             "tauri-plugin-opener": "=2.7.3",
+            "tauri-plugin-single-instance": "=2.5.5",
+            "tauri-plugin-os": "=2.4.0",
+            "tauri-plugin-positioner": "=2.4.0",
+            "tauri-plugin-global-shortcut": "=2.4.1",
         }
         def pinned_version(value):
             return value["version"] if isinstance(value, dict) else value
@@ -61,6 +65,9 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertIn("tauri_plugin_dialog::init()", source)
         self.assertIn("tauri_plugin_opener::init()", source)
         self.assertIn("tauri_plugin_single_instance::init(|_app, _argv, _cwd| {})", source)
+        self.assertIn("tauri_plugin_os::init()", source)
+        self.assertIn("tauri_plugin_positioner::init()", source)
+        self.assertIn("tauri_plugin_global_shortcut::Builder::new().build()", source)
 
     def test_workflow_acquires_only_on_trusted_main_and_keeps_pr_secret_free(self):
         workflow = Path(".github/workflows/tauri-plugin-source-cache.yml").read_text(encoding="utf-8")
@@ -78,9 +85,47 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         )
         self.assertRegex(acquire_job, r'ref:\s*"?\$\{\{\s*github\.sha\s*\}\}"?')
         self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
+        self.assertIn("cargo fetch --locked", acquire_job)
+        self.assertIn("cargo vendor --locked", acquire_job)
+        self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", acquire_job)
+        self.assertNotIn("cargo generate-lockfile", workflow)
+        self.assertNotIn("npm install --package-lock-only", workflow)
+        self.assertIn("dtolnay/rust-toolchain@1.94.0", workflow)
         self.assertLess(acquire_job.index("Require the owner-approved HTTPS proxy"), acquire_job.index("actions/checkout"))
         self.assertIn("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", acquire_job)
         self.assertIn('name: GLAFIRA-Tauri-Current-Plugin-Source-Cache', acquire_job)
+
+
+    def test_committed_locks_pin_registry_crates_and_npm_integrity(self):
+        cargo_lock = tomllib.loads(
+            Path("experiments/tauri-plugin-catalog/Cargo.lock").read_text(encoding="utf-8")
+        )
+        registry_packages = [
+            package for package in cargo_lock["package"]
+            if package.get("source", "").startswith("registry+")
+        ]
+        self.assertTrue(registry_packages)
+        self.assertTrue(all(package.get("checksum") for package in registry_packages))
+        names = {package["name"] for package in cargo_lock["package"]}
+        self.assertIn("tauri-plugin-positioner", names)
+        self.assertIn("tauri-plugin-global-shortcut", names)
+        npm_lock = json.loads(
+            Path("experiments/tauri-plugin-catalog/package-lock.json").read_text(encoding="utf-8")
+        )
+        npm_packages = [
+            package for name, package in npm_lock["packages"].items()
+            if name and package.get("resolved")
+        ]
+        self.assertTrue(npm_packages)
+        self.assertTrue(all(package.get("integrity") for package in npm_packages))
+
+
+    def test_rustsec_unmaintained_notices_are_narrowly_expiring(self):
+        config = Path("experiments/tauri-plugin-catalog/osv-scanner.toml").read_text(encoding="utf-8")
+        for advisory in ("RUSTSEC-2026-0370", "RUSTSEC-2026-0371", "RUSTSEC-2026-0372"):
+            self.assertIn(advisory, config)
+        self.assertIn("effectiveUntil = 2027-03-19", config)
+        self.assertIn("no patched versions", config.lower())
 
     def test_catalog_documentation_defers_unused_official_plugins(self):
         readme = Path("experiments/tauri-plugin-catalog/README.md").read_text(encoding="utf-8")

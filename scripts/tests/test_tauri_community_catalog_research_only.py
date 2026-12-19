@@ -39,7 +39,7 @@ class TauriCommunityCatalogueResearchOnlyTests(unittest.TestCase):
         }
         self.assertEqual(
             plugin_names,
-            {"tauri-plugin-updater", "tauri-plugin-store", "tauri-plugin-window-state", "tauri-plugin-notification", "tauri-plugin-dialog", "tauri-plugin-opener", "tauri-plugin-single-instance", "tauri-plugin-os"},
+            {"tauri-plugin-updater", "tauri-plugin-store", "tauri-plugin-window-state", "tauri-plugin-notification", "tauri-plugin-dialog", "tauri-plugin-opener", "tauri-plugin-single-instance", "tauri-plugin-os", "tauri-plugin-positioner", "tauri-plugin-global-shortcut"},
         )
         source = Path("apps/mother-desktop/src-tauri/src/main.rs").read_text(encoding="utf-8")
         self.assertIn("tauri_plugin_updater::Builder", source)
@@ -50,6 +50,8 @@ class TauriCommunityCatalogueResearchOnlyTests(unittest.TestCase):
         self.assertIn("tauri_plugin_opener::init()", source)
         self.assertIn("tauri_plugin_single_instance::init(|_app, _argv, _cwd| {})", source)
         self.assertIn("tauri_plugin_os::init()", source)
+        self.assertIn("tauri_plugin_positioner::init()", source)
+        self.assertIn("tauri_plugin_global_shortcut::Builder::new().build()", source)
 
 
 if __name__ == "__main__":

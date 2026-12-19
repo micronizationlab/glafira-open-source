@@ -14,6 +14,8 @@ This isolated catalog contains **only official Tauri plugin packages already use
 | `tauri-plugin-opener` | `2.7.3` | `apps/mother-desktop/src-tauri/Cargo.toml`; registered in `src-tauri/src/main.rs` |
 | `tauri-plugin-single-instance` | `2.5.5` | `apps/mother-desktop/src-tauri/Cargo.toml`; registered in `src-tauri/src/main.rs`; callback intentionally ignores argv/cwd; no WebView capability granted |
 | `tauri-plugin-os` | `2.4.0` | `apps/mother-desktop/src-tauri/Cargo.toml`; registered in `src-tauri/src/main.rs`; no WebView OS-information capability granted |
+| `tauri-plugin-positioner` | `2.4.0` | `apps/mother-desktop/src-tauri/Cargo.toml`; registered in `src-tauri/src/main.rs`; no renderer permission or tray event hook added |
+| `tauri-plugin-global-shortcut` | `2.4.1` | `apps/mother-desktop/src-tauri/Cargo.toml`; registered in `src-tauri/src/main.rs`; no shortcut registration or key capture added |
 
 The Cargo catalog resolves each selected Rust crate's exact transitive dependency graph. The npm catalog resolves the updater JavaScript wrapper's exact transitive package graph. Source archives are audit evidence only; they are not installed into the production application by this workflow.
 
@@ -33,3 +35,7 @@ Pull requests run local selection tests only and never receive the approved prox
 The previous 30-plugin catalogue is superseded as an acquisition input. Unused official plugins—including biometric, geolocation, NFC, barcode scanner, SQL, Stronghold, shell, filesystem and other packages—remain research-only. Community Tauri plugins, BLE/USB serial integrations, Windows App SDK and mobile-only plugins are not acquired by this task.
 
 No production manifest, lockfile, Builder registration, capability, permission, application code or runtime dependency is changed. The inventory is evidence, not license approval or authorization to integrate further plugins.
+
+### OSV advisory exceptions for the Tauri catalog
+
+The catalogue lockfile has three time-limited exceptions for informational RustSec unmaintained notices only: RUSTSEC-2026-0370 (`zvariant`), RUSTSEC-2026-0371 (`zbus_names`) and RUSTSEC-2026-0372 (`zvariant_derive`). RustSec publishes no patched versions; the crates were merged into `zbus` 6.0 modules. The exceptions are scoped to this directory's Cargo.lock, expire 2027-03-19, and must be reassessed when the official Tauri dependency chain adopts the replacement. All other OSV scanning remains enabled.
