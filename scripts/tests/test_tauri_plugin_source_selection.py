@@ -23,6 +23,8 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
             "tauri-plugin-os": "=2.4.0",
             "tauri-plugin-positioner": "=2.4.0",
             "tauri-plugin-global-shortcut": "=2.4.1",
+            "tauri-plugin-autostart": "=2.7.0",
+            "tauri-plugin-clipboard-manager": "=2.5.0",
         }
         def pinned_version(value):
             return value["version"] if isinstance(value, dict) else value
@@ -68,6 +70,8 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertIn("tauri_plugin_os::init()", source)
         self.assertIn("tauri_plugin_positioner::init()", source)
         self.assertIn("tauri_plugin_global_shortcut::Builder::new().build()", source)
+        self.assertIn("tauri_plugin_autostart::init(", source)
+        self.assertIn("tauri_plugin_clipboard_manager::init()", source)
 
     def test_workflow_acquires_only_on_trusted_main_and_keeps_pr_secret_free(self):
         workflow = Path(".github/workflows/tauri-plugin-source-cache.yml").read_text(encoding="utf-8")
@@ -97,7 +101,8 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertIn("cargo fetch --locked", acquire_job)
         self.assertIn("cargo vendor --locked", acquire_job)
         self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", acquire_job)
-        self.assertNotIn("cargo generate-lockfile", workflow)
+        self.assertIn("cargo generate-lockfile", direct_job)
+        self.assertNotIn("cargo generate-lockfile", acquire_job)
         self.assertNotIn("npm install --package-lock-only", workflow)
         self.assertIn("dtolnay/rust-toolchain@1.94.0", workflow)
         self.assertIn("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", acquire_job)
@@ -117,6 +122,8 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         names = {package["name"] for package in cargo_lock["package"]}
         self.assertIn("tauri-plugin-positioner", names)
         self.assertIn("tauri-plugin-global-shortcut", names)
+        self.assertIn("tauri-plugin-autostart", names)
+        self.assertIn("tauri-plugin-clipboard-manager", names)
         npm_lock = json.loads(
             Path("experiments/tauri-plugin-catalog/package-lock.json").read_text(encoding="utf-8")
         )
