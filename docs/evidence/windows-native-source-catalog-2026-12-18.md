@@ -17,7 +17,7 @@ Microsoft's Windows App SDK documentation describes desktop APIs such as lifecyc
 - Validate gzip trailer/CRC through EOF and record SHA-256/size.
 - Record GitHub SPDX metadata and exact license/NOTICE paths as unreviewed evidence.
 - Require GLAFIRA_APPROVED_HTTPS_PROXY for manual acquisition; pull-request CI runs local tests only.
-- Keep full source archive bytes only on the ephemeral runner until job cleanup; do not publish archives or source-code excerpts. Publish inventory, selected LICENSE/NOTICE/build metadata and a bounded API symbol/path index only.
+- Retain the exact five selected source archives (four pinned windows-sys crate versions and one pinned win32metadata snapshot) in a 90-day GitHub Actions artifact after verifying their SHA-256 values against inventory.json. Do not commit archive bytes into Git or publish source-code excerpts. The same artifact contains inventory, selected LICENSE/NOTICE/build metadata and the bounded API symbol/path index.
 - Do not build, install, execute or integrate any source.
 
 ## No runtime adoption
@@ -44,7 +44,7 @@ No source acquisition artifact or source digest is yet recorded for the two sele
 
 ## Metadata and source API index bundle
 
-The trusted acquisition workflow publishes inventory, extracted LICENSE/NOTICE and build/lock metadata, plus `source-api-index.json` and `source-api-index.md` for only the two selected repositories. Full source archives remain only on the ephemeral runner and are excluded from uploaded artifacts; no source-code excerpts are published. The API index records matched Windows capability symbol names, repository-relative source paths, exact commit SHA, archive SHA-256 and scan truncation counts. It is discovery evidence, not proof that a symbol is used, safe, licensed for redistribution or integrated into GLAFIRA.
+The trusted acquisition workflow publishes inventory, extracted LICENSE/NOTICE and build/lock metadata, plus `source-api-index.json` and `source-api-index.md` for only the two selected repositories. The exact five selected source archives are included in a 90-day Actions artifact after checksum verification; archive bytes are not committed to Git and no source-code excerpts are published. The API index records matched Windows capability symbol names, repository-relative source paths, exact commit SHA, archive SHA-256 and scan truncation counts. It is discovery evidence, not proof that a symbol is used, safe, licensed for redistribution or integrated into GLAFIRA.
 
 Archive bounds are 2 GiB compressed, 4 GiB decompressed and 100,000 members per repository. The source scan is separately bounded to 10,000 files, 4 MiB per file and 256 MiB total per repository. Metadata extraction remains capped at 200 license files and 400 manifest/readme files per repository; each source record includes candidate counts and explicit truncation flags. Root and first-level manifests are prioritized before deep vendored notices. A trusted main-push or manual-main acquisition is complete only when `analysis_complete=true` in `source-api-index.json`; inspect per-repository `metadata_truncated`, `source_scan_truncated` and capability `paths_truncated` flags. Any failed acquisition or truncation leaves the evidence partial.
 

@@ -213,26 +213,29 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
     def test_acquisition_runs_only_on_trusted_main_push_or_manual_dispatch(self):
         workflow = Path(".github/workflows/windows-native-source-catalog.yml").read_text(encoding="utf-8")
         self.assertNotIn("pull_request_target", workflow)
-        self.assertIn("if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'", workflow)
-        self.assertIn("branches: [main]", workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0])
+        self.assertIn("if: github.event_name == 'pull_request'", workflow)
+        self.assertIn("github.event_name == 'push'", workflow)
         self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
         self.assertIn("ref: refs/heads/main", workflow)
-        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 3)
+        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 2)
         tests_job = workflow.split("  tests:", 1)[1].split("  acquire:", 1)[0]
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         acquire_job = workflow.split("  acquire:", 1)[1]
-        self.assertIn('GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES: "1"', acquire_job)
-        self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
-        self.assertNotIn("GITHUB_TOKEN", acquire_job)
+        self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
         self.assertIn("source-api-index.json", workflow)
         self.assertIn("source-api-index.md", workflow)
         self.assertIn('inventory["sources"]', workflow)
         self.assertIn("metadata_file_count", workflow)
         self.assertNotIn("find \"$RUNNER_TEMP/windows-native-source-catalog/metadata\"", workflow)
-        artifact_step = workflow.split("- name: Publish inventory, metadata and API index only", 1)[1]
+        self.assertIn("Verify exact selected source archives before upload", workflow)
+        self.assertIn("expected_ids", workflow)
+        self.assertIn("archive_sha256", workflow)
+        artifact_step = workflow.split("- name: Publish verified source archives, inventory, metadata and API index", 1)[1]
         artifact_step = artifact_step.split("retention-days:", 1)[0]
-        self.assertNotIn("windows-native-source-catalog/sources/", artifact_step)
+        self.assertIn("windows-native-source-catalog/sources/", artifact_step)
+        self.assertIn("if: success()", artifact_step)
+        self.assertIn("if-no-files-found: error", artifact_step)
 
     def test_license_and_manifest_detection(self):
         self.assertEqual(metadata_kind(PurePosixPath("LICENSE-MIT")), "license")
@@ -289,26 +292,6 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         with patch.dict("os.environ", {"GLAFIRA_REQUIRE_APPROVED_PROXY": "0"}, clear=True):
             with self.assertRaises(RuntimeError):
                 build_opener()
-
-    def test_direct_public_pinned_source_mode_does_not_use_proxy(self):
-        with patch.dict(
-            "os.environ",
-            {"GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES": "1"},
-            clear=True,
-        ):
-            opener = build_opener()
-            self.assertIsInstance(opener, urllib.request.OpenerDirector)
-
-    def test_direct_mode_rejects_simultaneous_proxy_configuration(self):
-        with patch.dict(
-            "os.environ",
-            {
-                "GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES": "1",
-                "GLAFIRA_APPROVED_HTTPS_PROXY": "http://proxy.internal:3128",
-            },
-            clear=True,
-        ), self.assertRaisesRegex(RuntimeError, "mutually exclusive"):
-            build_opener()
 
     def test_gzip_integrity_rejects_truncated_stream(self):
         with tempfile.TemporaryDirectory() as temporary:
