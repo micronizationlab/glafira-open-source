@@ -62,7 +62,6 @@ jobs:
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
           NO_PROXY: ""
-          no_proxy: ""
         run: |
           # GitHub API HTTP 403 rate limits are transient; retry after the limit window resets. Keep immutable source pins unchanged.
           python scripts/fetch_windows_native_source_catalog.py \
