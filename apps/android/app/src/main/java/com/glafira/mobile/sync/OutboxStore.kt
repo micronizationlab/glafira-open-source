@@ -288,7 +288,7 @@ class OutboxStore(
             }
             database.execSQL(
                 "INSERT INTO $QUARANTINE_TABLE SELECT *, ?, ? FROM $TABLE WHERE operation_id = ?",
-                arrayOf(reason, quarantinedAtEpochMillis, operationId),
+                arrayOf<Any?>(reason, quarantinedAtEpochMillis, operationId),
             )
             val deleted = database.delete(TABLE, "operation_id = ?", arrayOf(operationId))
             check(deleted == 1) { "outbox row changed during quarantine transaction" }

@@ -44,7 +44,7 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("RUN_ANDROID", self.source)
         self.assertIn("RUN_CORE_LITE", self.source)
         self.assertIn("RUN_DESKTOP", self.source)
-        self.assertIn("--run-android \"$RUN_ANDROID\"", self.source)
+        self.assertIn('--run-android "$RUN_ANDROID"', self.source)
 
     def test_python_runner_is_required_and_cannot_tolerate_failure(self):
         marker = "      - name: Run Python unit and regression tests"
@@ -70,14 +70,13 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
             self.assertIn(command, self.source)
             self.assertLess(self.source.index(command), test_step)
 
-
     def test_required_status_targets_live_merge_ref_only_after_tree_and_parent_validation(self):
         self.assertNotIn("EVENT_BASE_SHA", self.source)
         self.assertIn("BASE_REF: ${{ github.event.pull_request.base.ref }}", self.source)
         self.assertIn("EVENT_MERGE_SHA: ${{ github.sha }}", self.source)
         self.assertIn('LIVE_BASE_SHA="$(gh api', self.source)
         self.assertIn('CONFIRMED_BASE_SHA="$(gh api', self.source)
-        self.assertIn('git/ref/heads/${BASE_REF}', self.source)
+        self.assertIn("git/ref/heads/${BASE_REF}", self.source)
         self.assertIn("-q '.object.sha'", self.source)
         self.assertIn('gh api "repos/${GH_REPO}/git/commits/${EVENT_MERGE_SHA}"', self.source)
         self.assertIn("event-merge-commit.json", self.source)
@@ -94,12 +93,23 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertIn('merge_status_sha="${LIVE_MERGE_SHA:-$EVENT_MERGE_SHA}"', self.source)
         self.assertIn('if [[ "${PR_GATE_STATUS_PUBLISHABLE:-false}" != "true" ]]', self.source)
 
-    def test_android_build_and_emulator_tests_remain_out_of_this_gate(self):
-        self.assertNotIn("assembleDebug", self.source)
-        self.assertNotIn("connectedAndroidTest", self.source)
-        self.assertNotIn("emulator", self.source)
-        self.assertNotIn("android-smoke:", self.source)
-        self.assertNotIn("android-persistence:", self.source)
+    def test_android_build_and_emulator_tests_are_isolated_in_the_dedicated_poc_job(self):
+        # The normal PR Gate remains free of Android build/emulator work.
+        # SQLite3MC is intentionally exercised only by its dedicated isolated job.
+        pre_poc_jobs = self.source.split("  sqlite3mc-poc:", 1)[0]
+        self.assertNotIn("assembleDebug", pre_poc_jobs)
+        self.assertNotIn("connectedAndroidTest", pre_poc_jobs)
+        self.assertNotIn("emulator", pre_poc_jobs)
+        self.assertNotIn("android-smoke:", pre_poc_jobs)
+        self.assertNotIn("android-persistence:", pre_poc_jobs)
+        poc_job = self.source.split("  sqlite3mc-poc:", 1)[1].split("  full-builds:", 1)[0]
+        self.assertIn(":app:assembleDebug", poc_job)
+        self.assertIn("connectedDebugAndroidTest", poc_job)
+        self.assertNotIn("--write-locks", workflow)
+        self.assertNotIn("--write-verification-metadata", workflow)
+        self.assertNotIn("androidx-verification-generation-once", workflow)
+        self.assertNotIn("android-lock-candidate", workflow)
+        self.assertIn("Create and boot API 35 emulator", poc_job)
 
 
 if __name__ == "__main__":

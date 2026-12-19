@@ -17,32 +17,20 @@ on:
       - "experiments/androidx-source-jars/**"
       - "scripts/fetch_androidx_source_jars.py"
       - ".github/workflows/androidx-source-jars.yml"
+      - "docs/dependencies/README.md"
+      - "apps/android/app/gradle.lockfile"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: androidx-source-jars-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  workflow-entrypoint:
-    name: workflow-entrypoint
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Confirm workflow is executable
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-        run: |
-          test -n "$EVENT_NAME"
-          test -n "$REF"
-          printf 'workflow=%s event=%s ref=%s\\n' "$GITHUB_WORKFLOW" "$EVENT_NAME" "$REF"
-
   tests:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -52,6 +40,50 @@ jobs:
           python-version: "3.12.16"
       - name: Run source-JAR acquisition tests
         run: python -m unittest scripts.tests.test_fetch_androidx_source_jars -v
+
+  generate-verification-metadata-once:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    name: generate-verification-metadata-once
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: "${{ github.sha }}"
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Resolve exact source artifacts, regenerate lockfile and write Gradle SHA-256 metadata once
+        working-directory: apps/android
+        run: ./gradlew --no-daemon --write-locks --write-verification-metadata sha256 resolveSourcesForVerification :app:dependencies
+      - name: Refresh committed dependency fingerprint
+        working-directory: apps/android
+        run: sha256sum gradle/verification-metadata.xml app/gradle.lockfile > gradle/dependency-metadata.sha256
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24.22.1"
+      - name: Install pinned CycloneDX generator
+        run: npm install --global @cdxgen/cdxgen@13.7.0
+      - name: Generate Android Gradle SBOM from the one-time lockfile
+        env:
+          GRADLE_PREFER_LOCKFILE: "true"
+          FETCH_LICENSE: "true"
+        run: cdxgen -t gradle --no-install-deps --spec-version 1.7 -o docs/sbom/android-gradle.cdx.json apps/android
+      - name: Publish generated lockfile and verification artifacts for owner commit
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-AndroidX-Sources-Verification-Metadata-Once
+          path: |
+            apps/android/gradle/verification-metadata.xml
+            apps/android/app/gradle.lockfile
+            apps/android/gradle/dependency-metadata.sha256
+            docs/sbom/android-gradle.cdx.json
+          if-no-files-found: error
+          retention-days: 7
 
   guard-non-main-push:
     if: >-
@@ -64,9 +96,9 @@ jobs:
         run: echo "Non-main push/dispatch; source acquisition intentionally skipped."
 
   acquire:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
     steps:
@@ -76,15 +108,17 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
-      - name: Acquire pinned Google Maven sources through the owner-approved proxy
+      - name: Acquire pinned Google Maven sources and verify committed SHA-256
         env:
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
           NO_PROXY: ""
+          no_proxy: ""
         run: |
           python scripts/fetch_androidx_source_jars.py \
             --catalog experiments/androidx-source-jars/catalog.json \
             --output "$RUNNER_TEMP/androidx-source-jars" \
+            --verification-metadata apps/android/gradle/verification-metadata.xml \
             --workers 3
       - name: Verify inventory and metadata bundle
         run: |

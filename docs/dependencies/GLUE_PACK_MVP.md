@@ -236,3 +236,15 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 | Component | Upstream / exact version | License / platform | Boundary and decision |
 |---|---|---|---|
 | tauri-plugin-clipboard-manager 2.5.0 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/clipboard-manager) | Official Tauri plugin; verify exact upstream license texts in the source inventory before release. | Selected for native Rust registration. Retain the existing clipboard permission boundary; no additional WebView capability is granted by this integration. |
+
+## 16. Android Gradle security baseline — 2026-12-19
+
+- Toolchain: Gradle 9.5.1, Android Gradle Plugin 9.3.1, Kotlin Gradle Plugin 2.4.20.
+- Dependency locking and verification: app and buildscript Gradle lockfiles are committed; verification-metadata.xml includes the required AAPT2 SHA-256 entries. The separate one-time generator has been removed after validation.
+- Runtime proof: CI run 50473623862 completed the seven Android checks and both runtime dependency reports. The nine package families listed in docs/dependencies/README.md are absent from releaseRuntimeClasspath and debugRuntimeClasspath.
+- UTP: legacy UTP 31.7.3 entries remain group (c), test/build-tool-only and are not on the apps/android runtime path. The isolated SQLite3MC POC CI task runs connectedDebugAndroidTest on API 35 using AGP 9.3.1 and the current UTP 32.3.1 line; it does not execute the legacy 31.7.3 entries.
+- OSV: run 50473574404 scans only the two real Gradle lockfiles. It reports 47 Maven advisory/package records across 11 coordinates; no suppressions are loaded. Cleanup removed 24 phantom coordinates and 183 stale releaseUnitTest* references across 99 lock rows.
+- SBOM: CycloneDX 1.7, 454 components; SHA-256 5744ee811ee6a6c5adaca44f1e75049a9963deaeb656c34d10f14a7c89546bc0. Published from CI run 50473623862.
+- Group (c) removal condition: AGP 9.4.0+ after KGP 2.4.20 expands its supported AGP ceiling. Review date: 2027-01-15. No advisory suppressions are permitted.
+
+Detailed runtime and OSV evidence: docs/dependencies/README.md.

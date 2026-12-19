@@ -1,0 +1,155 @@
+#!/bin/sh
+set -eu
+
+APP_HOME=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PROPERTIES="$APP_HOME/gradle/wrapper/gradle-wrapper.properties"
+
+distribution_url=$(sed -n 's/^distributionUrl=//p' "$PROPERTIES" | tr -d '\r' | sed 's/\\:/\:/g')
+distribution_sha=$(sed -n 's/^distributionSha256Sum=//p' "$PROPERTIES" | tr -d '\r' | tr 'A-F' 'a-f')
+
+case "$distribution_url" in
+  https://services.gradle.org/distributions/gradle-*-bin.zip) ;;
+  *) echo "Refusing untrusted Gradle distribution URL: $distribution_url" >&2; exit 1 ;;
+esac
+case "$distribution_sha" in
+  *[!0-9a-f]*|'') echo "Invalid Gradle distribution SHA-256 in $PROPERTIES" >&2; exit 1 ;;
+esac
+[ "$(printf '%s' "$distribution_sha" | wc -c)" -eq 64 ] || {
+  echo "Gradle distribution SHA-256 must contain 64 lowercase hex characters" >&2
+  exit 1
+}
+
+version=${distribution_url#https://services.gradle.org/distributions/gradle-}
+version=${version%-bin.zip}
+case "$version" in
+  *[!0-9.]*|*/*|'') echo "Could not determine canonical pinned Gradle version" >&2; exit 1 ;;
+esac
+
+if [ -n "${GRADLE_USER_HOME:-}" ]; then
+  gradle_user_home=$GRADLE_USER_HOME
+else
+  gradle_user_home="$HOME/.gradle"
+fi
+distribution_dir="$gradle_user_home/wrapper/dists/glafira-gradle-$version"
+gradle_home="$distribution_dir/gradle-$version"
+gradle_executable="$gradle_home/bin/gradle"
+lock_file="$distribution_dir/.bootstrap.lock"
+reclaim_lock="$distribution_dir/.bootstrap-reclaim"
+
+mkdir -p "$distribution_dir"
+lock_owned=0
+release_lock() {
+  if [ "$lock_owned" -eq 1 ]; then
+    current_owner=$(readlink "$lock_file" 2>/dev/null || true)
+    if [ "$current_owner" = "$$" ]; then
+      rm -f "$lock_file"
+    fi
+    lock_owned=0
+  fi
+}
+attempt=0
+while [ ! -x "$gradle_executable" ]; do
+  if ln -s "$$" "$lock_file" 2>/dev/null; then
+    lock_owned=1
+    trap 'release_lock' EXIT
+    trap 'release_lock; exit 1' HUP INT TERM
+    break
+  fi
+
+  owner_pid=$(readlink "$lock_file" 2>/dev/null || true)
+  case "$owner_pid" in ''|*[!0-9]*) owner_pid= ;; esac
+  if [ -n "$owner_pid" ] && ! kill -0 "$owner_pid" 2>/dev/null; then
+    # Perl's kernel advisory flock is released automatically on process exit,
+    # including SIGKILL. The guarded re-read prevents deleting a replacement
+    # lock installed after this process first observed the dead owner.
+    command -v perl >/dev/null 2>&1 || {
+      echo "Perl is required for race-safe stale Gradle lock recovery" >&2
+      exit 1
+    }
+    if perl -e '
+      use strict;
+      use warnings;
+      use Fcntl qw(LOCK_EX LOCK_NB);
+      my ($guard_path, $lock_path) = @ARGV;
+      open my $guard, ">>", $guard_path or die "open reclaim guard: $!";
+      exit 2 unless flock($guard, LOCK_EX | LOCK_NB);
+      my $owner = readlink($lock_path);
+      exit 0 unless defined $owner && $owner =~ /^\d+$/;
+      exit 0 if kill 0, $owner;
+      unlink $lock_path or die "remove stale bootstrap lock: $!";
+    ' "$reclaim_lock" "$lock_file"; then
+      :
+    else
+      reclaim_status=$?
+      if [ "$reclaim_status" -ne 2 ]; then
+        echo "Failed to reclaim stale Gradle bootstrap lock" >&2
+        exit "$reclaim_status"
+      fi
+      attempt=$((attempt + 1))
+      if [ "$attempt" -ge 3000 ]; then
+        echo "Timed out waiting to reclaim stale Gradle bootstrap lock: $reclaim_lock" >&2
+        exit 1
+      fi
+      sleep 0.1
+    fi
+    continue
+  fi
+
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 3000 ]; then
+    echo "Timed out waiting for Gradle distribution bootstrap lock: $lock_file" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+
+if [ ! -x "$gradle_executable" ]; then
+  [ "$lock_owned" -eq 1 ] || {
+    echo "Gradle bootstrap lock was not acquired" >&2
+    exit 1
+  }
+
+  # Recheck under the lock before cleaning or publishing shared cache paths.
+  if [ ! -x "$gradle_executable" ]; then
+    temp_dir=$(mktemp -d "$distribution_dir/.bootstrap.XXXXXX")
+    trap 'rm -rf "$temp_dir"; release_lock' EXIT
+    trap 'rm -rf "$temp_dir"; release_lock; exit 1' HUP INT TERM
+
+    archive="$temp_dir/gradle-$version-bin.zip"
+    curl --fail --location --retry 3 --retry-delay 2 "$distribution_url" --output "$archive"
+
+    if command -v sha256sum >/dev/null 2>&1; then
+      printf '%s  %s\n' "$distribution_sha" "$archive" | sha256sum --check -
+    elif command -v shasum >/dev/null 2>&1; then
+      actual_sha=$(shasum -a 256 "$archive" | awk '{print $1}')
+      [ "$actual_sha" = "$distribution_sha" ] || {
+        echo "Gradle distribution checksum mismatch" >&2
+        exit 1
+      }
+    else
+      echo "Neither sha256sum nor shasum is available" >&2
+      exit 1
+    fi
+
+    unzip -q "$archive" -d "$temp_dir"
+    [ -x "$temp_dir/gradle-$version/bin/gradle" ] || {
+      echo "Gradle archive did not contain the expected executable" >&2
+      exit 1
+    }
+    # A previous interrupted extraction may have left a partial target.
+    # The exclusive lock makes replacing it safe.
+    rm -rf "$gradle_home"
+    mv "$temp_dir/gradle-$version" "$gradle_home"
+    [ -x "$gradle_executable" ] || {
+      echo "Gradle distribution was not published correctly" >&2
+      exit 1
+    }
+    rm -rf "$temp_dir"
+    release_lock
+    trap - EXIT HUP INT TERM
+  fi
+fi
+
+release_lock
+trap - EXIT HUP INT TERM
+exec "$gradle_executable" "$@"

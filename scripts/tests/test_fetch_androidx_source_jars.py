@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from scripts.fetch_androidx_source_jars import (
     artifact_urls,
+    expected_source_checksums,
     coordinate_slug,
     inspect_source_jar,
     build_opener,
@@ -34,6 +35,26 @@ class AndroidXSourceJarTests(unittest.TestCase):
         self.assertIn("metadata_file_count", workflow)
         self.assertNotIn('find "$RUNNER_TEMP/androidx-source-jars/metadata" -type f -print -quit | grep -q .', workflow)
 
+
+
+    def test_expected_source_checksums_reads_only_committed_gradle_sha256(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            metadata = Path(temporary) / "verification-metadata.xml"
+            metadata.write_text("""<?xml version="1.0"?>
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification">
+  <components>
+    <component group="androidx.activity" name="activity" version="1.10.1">
+      <artifact name="activity-1.10.1-sources.jar">
+        <sha256 value="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"/>
+      </artifact>
+    </component>
+  </components>
+</verification-metadata>""", encoding="utf-8")
+            checksums = expected_source_checksums(metadata)
+        self.assertEqual(
+            checksums[("androidx.activity", "activity", "1.10.1")],
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        )
 
     def test_coordinate_url_is_exact_google_maven_path(self):
         source, pom = artifact_urls("androidx.activity", "activity-compose", "1.10.1")
@@ -148,13 +169,13 @@ class AndroidXSourceJarTests(unittest.TestCase):
         acquire_job = workflow.split("  acquire:", 1)[1]
         self.assertIn("guard-non-main-push", workflow)
         self.assertIn("github.ref != 'refs/heads/main'", guard_job)
-        self.assertIn("branches: [main]", workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0])
-        self.assertIn("github.event_name == 'workflow_dispatch'", tests_job)
+        self.assertIn("github.event_name == 'push'", acquire_job)
+        self.assertIn("github.event_name == 'workflow_dispatch'", acquire_job)
         self.assertIn("ref: refs/heads/main", acquire_job)
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", guard_job)
         self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
-        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 4)
+        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 3)
 
 if __name__ == "__main__":
     unittest.main()

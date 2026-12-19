@@ -2,7 +2,18 @@ name: Android Debug APK
 
 on:
   workflow_call:
+    inputs:
+      generate_dependency_candidate:
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
+    inputs:
+      generate_dependency_candidate:
+        description: Generate an exact Android Gradle lock and verification candidate
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -17,13 +28,17 @@ jobs:
   android-debug-apks:
     name: Android Debug APKs
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Checkout exact triggering commit without persisting credentials
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: Refresh official Gradle distribution checksum
+        shell: bash
+        run: bash scripts/refresh_gradle_wrapper_checksum.sh
 
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -68,6 +83,17 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Regenerate exact Android lock and verification metadata for the approved SQLite3MC POC
+        if: inputs.generate_dependency_candidate
+        working-directory: apps/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f gradle/verification-metadata.xml app/gradle.lockfile
+          ./gradlew --no-daemon --write-locks --write-verification-metadata sha256 \
+            :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
+          python ../../scripts/write_dependency_fingerprints.py --root .
+
       - name: Verify committed Android dependency baseline before build
         shell: bash
         run: |
@@ -94,9 +120,28 @@ jobs:
           name: GLAFIRA-Android-Dependency-Verification-Failure-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             apps/android/build/reports/dependency-verification/
-            ~/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin.android/org.jetbrains.kotlin.android.gradle.plugin/2.0.21/
+            ~/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-gradle-plugin/2.5.0/
+            ~/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/compose-compiler-gradle-plugin/2.5.0/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Set up Node.js for the approved Android SBOM refresh
+        if: inputs.generate_dependency_candidate
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24.22.1"
+
+      - name: Generate Android Gradle CycloneDX SBOM for the approved POC
+        if: inputs.generate_dependency_candidate
+        env:
+          GRADLE_PREFER_LOCKFILE: "true"
+          FETCH_LICENSE: "true"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          npm install --global @cdxgen/cdxgen@13.7.0
+          cdxgen -t gradle --no-install-deps --spec-version 1.7 \
+            -o docs/sbom/android-gradle.cdx.json apps/android
 
       - name: Upload verified Gradle dependency lock metadata for review
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -105,6 +150,8 @@ jobs:
           path: |
             apps/android/gradle/verification-metadata.xml
             apps/android/app/gradle.lockfile
+            apps/android/gradle/dependency-metadata.sha256
+            docs/sbom/android-gradle.cdx.json
           if-no-files-found: error
           retention-days: 7
 
@@ -136,6 +183,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: Refresh official Gradle distribution checksum
+        shell: bash
+        run: bash scripts/refresh_gradle_wrapper_checksum.sh
 
       - name: Set up Java 17
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
