@@ -8,7 +8,7 @@
 The product architecture is **server-authoritative**. The server-hosted GLAFIRA Mother Core is the sole authority for shared data, identity, permissions, task lifecycle and accepted operations. Android and GLAFIRA Server Desktop are authenticated clients.
 
 - **Mother Core:** server-hosted Python 3.12 / FastAPI modular monolith. The owner's own computer is the accepted initial physical server node; a rented VPS/paid cloud is not required or selected. Exact OS, CPU/GPU/RAM/storage and process supervisor remain open. Mother Core owns shared domain logic, policy enforcement, identity/session authority and durable operation state.
-- **PostgreSQL:** required authoritative persistence for the product Mother Core. Production integration and deployment are not yet claimed complete by this register.
+- **PostgreSQL:** required authoritative persistence for the product Mother Core. Mother Server now has a bounded loopback-only asyncpg 0.32.0 pool, migration ledger, advisory-locked versioned SQL bootstrap and SHA-256 drift checks. The initial migration creates only `glafira.system_metadata`; domain repositories, live PostgreSQL acceptance, backup/restore drills and authenticated remote Bridge access remain separate deployment/integration gates.
 - **Server Desktop:** Tauri 2 + Rust + React/TypeScript authenticated Windows client. It provides the UI and approved administration surfaces; it does not host the product Core.
 - **Android:** native Kotlin authenticated client. It owns only device-local data, protected credentials, private notes/drafts, permitted cache and bounded outbox state.
 - **Bridge/API:** authenticated transport only. It does not own identity, permissions, shared state or durable acceptance.

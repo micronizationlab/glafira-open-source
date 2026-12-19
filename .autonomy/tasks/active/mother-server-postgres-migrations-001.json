@@ -1,0 +1,113 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "mother-server-postgres-migrations-001",
+  "title": "Add checksum-verified PostgreSQL migration bootstrap to Mother Server",
+  "module": "mother-server-postgres-runtime",
+  "goal": "Complete the first server-side PostgreSQL persistence foundation in apps/mother-server using the already locked asyncpg 0.32.0 dependency. Add a bounded loopback-only pool, versioned SQL migration ledger with advisory locking and SHA-256 drift detection, and readiness that remains false until migrations finish. Do not invent domain tables or modify Core Lite.",
+  "inputs": [
+    "apps/mother-server/src/glafira_mother_server/main.py",
+    "apps/mother-server/pyproject.toml",
+    "apps/mother-server/requirements.lock",
+    "docs/architecture/adr/0010-server-authoritative-mother-core-and-postgresql.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "outputs": [
+    "Project-owned PostgreSQL settings and runtime using the existing asyncpg 0.32.0 lock entry.",
+    "Loopback-only host validation, bounded pool and timeout settings, sanitized connection errors and idempotent shutdown.",
+    "Versioned PostgreSQL SQL migration runner with advisory lock, migration ledger and SHA-256 checksum drift rejection.",
+    "Initial additive migration creates only glafira schema and system metadata; no inferred domain schema.",
+    "Mother Server readiness is false until PostgreSQL startup and migrations complete; liveness remains independent.",
+    "Unit tests use fake asyncpg pool/connection and do not require a live database.",
+    "Mother Server remains loopback-bound until authenticated TLS Bridge integration."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/mother-server-postgres-migrations-001.json",
+    "apps/mother-server/src/glafira_mother_server/postgres_runtime.py",
+    "apps/mother-server/src/glafira_mother_server/main.py",
+    "apps/mother-server/src/glafira_mother_server/migrations/postgresql/0001_server_runtime.sql",
+    "apps/mother-server/tests/test_postgres_runtime.py",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/mother-server-postgres-migrations-001.json",
+    "apps/mother-server/src/glafira_mother_server/postgres_runtime.py",
+    "apps/mother-server/src/glafira_mother_server/main.py",
+    "apps/mother-server/src/glafira_mother_server/migrations/postgresql/0001_server_runtime.sql",
+    "apps/mother-server/pyproject.toml",
+    "apps/mother-server/tests/test_postgres_runtime.py",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/plugin-host/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "acceptance_criteria": [
+    "Only literal IPv4/IPv6 loopback IP addresses are accepted for PostgreSQL; hostnames and remote hosts are rejected.",
+    "Database, user and password must be explicitly supplied; password and full DSN never appear in exceptions or logs.",
+    "Pool bounds satisfy 1 <= min <= max <= 20 and command timeout is bounded.",
+    "PostgresRuntime.start opens the bounded pool and probes SELECT 1; close is idempotent; health_check fails closed.",
+    "Migration runner sorts numbered SQL files, acquires a PostgreSQL advisory lock, creates a migration ledger, records SHA-256 checksums and rejects drift for an already-applied version.",
+    "Initial migration creates only glafira.system_metadata and no domain tables.",
+    "Mother Server runs migrations before readiness and closes the pool on startup failure/shutdown.",
+    "Server HTTP listener defaults to 127.0.0.1 and rejects non-loopback bind addresses until authenticated TLS Bridge is integrated.",
+    "Core Lite SQLite implementation and all client contracts remain unchanged.",
+    "Tests cover settings validation, pool startup/shutdown, sanitized failures, migration idempotency/checksum drift and server readiness."
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "mother-server-postgres-migrations-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "PR #1309 added asyncpg 0.32.0 and a bounded FastAPI server bootstrap in apps/mother-server; main.py currently opens a pool directly and readiness executes SELECT 1.",
+      "No versioned SQL migration runner, advisory lock, migration ledger or checksum drift detection exists in apps/mother-server main.",
+      "Core Lite's SQLite database implementation is not the product PostgreSQL authority and is explicitly out of scope.",
+      "An earlier PostgreSQL runtime attempt was placed under apps/mother-core; this task adapts its project-owned migration design to the server-authoritative apps/mother-server package."
+    ],
+    "platform_api_review": [
+      "asyncpg is already pinned and hash-locked in apps/mother-server/requirements.lock; no new Python package is needed.",
+      "Python standard library ipaddress, hashlib and pathlib are sufficient for validation, checksums and migration file discovery.",
+      "FastAPI lifespan provides startup/shutdown ordering; Uvicorn remains loopback-bound until authenticated TLS Bridge is present."
+    ],
+    "approved_dependency_review": [
+      "Reuse the already approved asyncpg 0.32.0 dependency from Mother Server; do not add SQLAlchemy, Alembic, Redis or another migration framework.",
+      "The migration runner is project-owned, uses PostgreSQL advisory locking and SHA-256 checksums, and does not execute remote scripts."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing asyncpg 0.32.0 dependency",
+        "upstream": "internal:apps/mother-server/requirements.lock",
+        "version": "0.32.0",
+        "evidence": "Already integrated in merged PR #1309 with SHA-256 locked dependency artifacts and OSV scanning.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing asyncpg 0.32.0 dependency is recorded as Apache-2.0 and its hashes are already committed in the Mother Server lock.",
+        "maintenance_security": "Reuse the already reviewed asyncpg release; no new external runtime component or network source is introduced.",
+        "platform_compatibility": "The existing Mother Server Python 3.12 dependency lock already covers supported CPython runtime artifacts.",
+        "resource_impact": "Bounded asynchronous connection pool, default max size 10 and hard maximum 20.",
+        "architecture_data_boundary_fit": "Database is the server-authoritative persistence engine and is restricted to a literal loopback host; clients never connect directly.",
+        "integration_effort": "Project-owned settings, pool lifecycle, migration ledger, SQL migration and tests; no additional dependency.",
+        "migration_exit": "Disable the server process and restore the previous server deployment; this initial migration creates only additive metadata and a migration ledger."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing asyncpg 0.32.0 dependency and project-owned PostgreSQL migration runner",
+    "integration_boundary": "apps/mother-server PostgreSQL bootstrap only; no domain repository migration and no Core Lite changes.",
+    "rationale": "The approved driver is already in main. Adapting the previously reviewed project-owned migration design to Mother Server avoids duplicate dependencies and prevents production persistence code from living in the Core Lite harness.",
+    "reviewed_at": "2026-12-19T19:57:45Z"
+  }
+}
