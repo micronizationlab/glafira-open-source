@@ -77,6 +77,7 @@ class PostgresSettingsTests(unittest.TestCase):
             "postgresql://glafira:secret@192.168.1.10:5432/glafira",
             "postgresql://glafira@127.0.0.1:5432/glafira",
             "postgresql://glafira:secret@127.0.0.1/glafira?sslmode=disable",
+            "postgresql://glafira:secret@127.0.0.1:0/glafira",
         ):
             with self.subTest(dsn=dsn), self.assertRaises(ValueError):
                 PostgresSettings.from_dsn(dsn)
@@ -146,6 +147,17 @@ class PostgresRuntimeTests(unittest.TestCase):
         self.assertNotIn(self.settings.password, str(raised.exception))
         self.assertNotIn("sensitive connection detail", str(raised.exception))
         self.assertTrue(pool.closed)
+        self.assertFalse(runtime.is_started)
+
+    def test_pool_factory_failure_is_sanitized(self) -> None:
+        async def factory(**kwargs):
+            del kwargs
+            raise OSError("password=must-not-leak")
+
+        runtime = PostgresRuntime(self.settings, pool_factory=factory)
+        with self.assertRaisesRegex(RuntimeError, "pool startup failed") as raised:
+            asyncio.run(runtime.start())
+        self.assertNotIn("must-not-leak", str(raised.exception))
         self.assertFalse(runtime.is_started)
 
     def test_migrations_are_idempotent_and_reject_checksum_drift(self) -> None:

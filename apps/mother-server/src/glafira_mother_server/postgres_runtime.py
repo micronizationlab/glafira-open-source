@@ -54,7 +54,7 @@ class PostgresSettings:
             raise ValueError("DATABASE_URL must be a non-empty bounded PostgreSQL URL")
         try:
             parsed = urlsplit(dsn)
-            port = parsed.port or 5432
+            port = parsed.port if parsed.port is not None else 5432
         except ValueError as error:
             raise ValueError("DATABASE_URL is invalid") from error
         if parsed.scheme not in {"postgres", "postgresql"} or parsed.query or parsed.fragment:
@@ -124,17 +124,20 @@ class PostgresRuntime:
         if self._pool is not None:
             return
         settings = self.settings
-        pool = await self._pool_factory(
-            host=settings.host,
-            port=settings.port,
-            database=settings.database,
-            user=settings.user,
-            password=settings.password,
-            min_size=settings.min_pool_size,
-            max_size=settings.max_pool_size,
-            command_timeout=settings.command_timeout_seconds,
-            server_settings={"application_name": "GLAFIRA-Mother-Server"},
-        )
+        try:
+            pool = await self._pool_factory(
+                host=settings.host,
+                port=settings.port,
+                database=settings.database,
+                user=settings.user,
+                password=settings.password,
+                min_size=settings.min_pool_size,
+                max_size=settings.max_pool_size,
+                command_timeout=settings.command_timeout_seconds,
+                server_settings={"application_name": "GLAFIRA-Mother-Server"},
+            )
+        except Exception:
+            raise RuntimeError("PostgreSQL pool startup failed") from None
         try:
             async with pool.acquire() as connection:
                 if await connection.fetchval("SELECT 1") != 1:
