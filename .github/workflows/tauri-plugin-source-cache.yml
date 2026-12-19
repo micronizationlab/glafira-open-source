@@ -9,7 +9,7 @@ on:
       - "scripts/tests/test_tauri_plugin_source_selection.py"
       - ".github/workflows/tauri-plugin-source-cache.yml"
   push:
-    branches: [main]
+    branches: ['**']
     paths:
       - "experiments/tauri-plugin-catalog/**"
       - "apps/mother-desktop/src-tauri/Cargo.toml"
