@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tarfile
 import tempfile
 import urllib.error
@@ -166,13 +167,33 @@ def request_json(url: str, token: str) -> dict[str, Any]:
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https" or parsed.hostname != "api.github.com":
         raise ValueError("GitHub API request must use the exact HTTPS api.github.com origin")
-    request = urllib.request.Request(url, headers={
-        "Accept": "application/vnd.github+json",
-        **({"Authorization": "Bearer " + token} if token and os.environ.get("GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES") != "1" else {}),
-        "User-Agent": USER_AGENT,
-    })
-    with build_opener().open(request, timeout=30) as response:
-        payload = response.read(MAX_API_BYTES + 1)
+    command = [
+        "curl", "-sSfL", "--max-redirs", "5",
+        "--proto", "=https", "--proto-redir", "=https",
+        "--max-filesize", str(MAX_API_BYTES),
+        "--header", "Accept: application/vnd.github+json",
+        "--header", f"User-Agent: {USER_AGENT}",
+        "--write-out", "\\n%{url_effective}",
+    ]
+    if token and os.environ.get("GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES") != "1":
+        command.extend(["--header", "Authorization: Bearer " + token])
+    proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+    if proxy:
+        validate_proxy_url(proxy)
+        command[1:1] = ["--proxy", proxy]
+    command.append(url)
+    result = subprocess.run(command, capture_output=True, text=True, timeout=30, check=False)
+    if result.returncode != 0:
+        detail = result.stderr.replace(proxy, "[redacted proxy]") if proxy else result.stderr
+        raise RuntimeError(f"curl GitHub API request failed (exit {result.returncode}): {detail.strip()}")
+    try:
+        payload_text, effective_url = result.stdout.rsplit("\\n", 1)
+    except ValueError as error:
+        raise RuntimeError("curl did not report the effective GitHub API URL") from error
+    effective = urllib.parse.urlsplit(effective_url.strip())
+    if effective.scheme != "https" or effective.hostname != "api.github.com" or (effective.port or 443) != 443:
+        raise ValueError("cross-origin GitHub API redirect rejected")
+    payload = payload_text.encode("utf-8")
     if len(payload) > MAX_API_BYTES:
         raise ValueError("GitHub API response exceeds size limit")
     value = json.loads(payload.decode("utf-8"))
@@ -759,22 +780,69 @@ def acquire_one(candidate: dict[str, Any], output: Path, token: str) -> dict[str
     else:
         raise ValueError(f"{source_id}: unsupported source type")
 
-    request = urllib.request.Request(archive_url, headers={"User-Agent": USER_AGENT})
     archive_dir = output / "sources"
     archive_dir.mkdir(parents=True, exist_ok=True)
     archive_path = archive_dir / f"{source_id}{archive_suffix}"
-    digest = hashlib.sha256()
-    size = 0
     metadata_dir = output / "metadata" / source_id
     try:
-        with build_opener().open(request, timeout=600) as response, archive_path.open("wb") as target:
-            while chunk := response.read(1024 * 1024):
-                size += len(chunk)
-                if size > MAX_ARCHIVE_BYTES:
-                    raise ValueError("archive exceeds 2 GiB compressed-size cap")
+        parsed_url = urllib.parse.urlsplit(archive_url)
+        if parsed_url.scheme != "https" or not parsed_url.hostname:
+            raise ValueError("archive URL must use HTTPS")
+        temporary_archive = archive_path.with_name(archive_path.name + ".curl-part")
+        temporary_archive.unlink(missing_ok=True)
+        command = [
+            "curl", "-sSfL", "--max-redirs", "5",
+            "--proto", "=https", "--proto-redir", "=https",
+            "--max-filesize", str(MAX_ARCHIVE_BYTES),
+            "--header", f"User-Agent: {USER_AGENT}",
+            "--output", str(temporary_archive),
+            "--write-out", "\\n%{url_effective}",
+        ]
+        proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+        if proxy:
+            validate_proxy_url(proxy)
+            command[1:1] = ["--proxy", proxy]
+        command.append(archive_url)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=600, check=False)
+        if result.returncode != 0:
+            detail = result.stderr.replace(proxy, "[redacted proxy]") if proxy else result.stderr
+            raise RuntimeError(f"curl archive download failed (exit {result.returncode}): {detail.strip()}")
+        effective_url = result.stdout.rsplit("\\n", 1)[-1].strip()
+        effective = urllib.parse.urlsplit(effective_url)
+        if (
+            effective.scheme != "https"
+            or effective.hostname != parsed_url.hostname
+            or (effective.port or 443) != (parsed_url.port or 443)
+        ):
+            raise ValueError("cross-origin archive redirect rejected")
+        size = temporary_archive.stat().st_size
+        if size > MAX_ARCHIVE_BYTES:
+            raise ValueError("archive exceeds 2 GiB compressed-size cap")
+        digest = hashlib.sha256()
+        with temporary_archive.open("rb") as downloaded:
+            for chunk in iter(lambda: downloaded.read(1024 * 1024), b""):
                 digest.update(chunk)
-                target.write(chunk)
+        os.replace(temporary_archive, archive_path)
         archive_sha256 = digest.hexdigest()
+        verify_archive_checksum(source_id, archive_sha256, expected_archive_sha256)
+        verify_gzip_integrity(archive_path)
+        extracted, metadata_stats = extract_metadata(archive_path, metadata_dir)
+        license_expression = None
+        if source_type == "crates_io":
+            cargo_manifest = metadata_dir / "Cargo.toml"
+            if not cargo_manifest.is_file():
+                raise ValueError(f"{source_id}: Cargo.toml was not extracted")
+            manifest_text = cargo_manifest.read_text(encoding="utf-8")
+            try:
+                license_expression = parse_cargo_license_expression(manifest_text)
+            except ValueError as error:
+                raise ValueError(f"{source_id}: {error}") from error
+            license_data = {"spdx_id": None, "name": license_expression}
+    except Exception:
+        archive_path.unlink(missing_ok=True)
+        archive_path.with_name(archive_path.name + ".curl-part").unlink(missing_ok=True)
+        raise
+
         verify_archive_checksum(source_id, archive_sha256, expected_archive_sha256)
         verify_gzip_integrity(archive_path)
         extracted, metadata_stats = extract_metadata(archive_path, metadata_dir)
