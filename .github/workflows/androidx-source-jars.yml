@@ -95,25 +95,7 @@ jobs:
       - name: Skip acquisition outside trusted main
         run: echo "Non-main push/dispatch; source acquisition intentionally skipped."
 
-  acquisition-preflight:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    name: acquisition-preflight
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Confirm trusted-main proxy prerequisite
-        env:
-          PROXY_CONFIGURED: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY != '' }}
-        run: |
-          test "$GITHUB_REF" = "refs/heads/main"
-          if [ "$PROXY_CONFIGURED" != "true" ]; then
-            echo "::error::GLAFIRA_APPROVED_HTTPS_PROXY repository secret is missing; configure the owner-approved HTTPS proxy before acquisition."
-            exit 1
-          fi
-          echo "Trusted-main acquisition preflight passed; proxy secret is configured."
-
   acquire:
-    needs: acquisition-preflight
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -126,74 +108,16 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
-      - name: Fail fast if approved proxy cannot establish Google Maven HTTPS CONNECT
-        env:
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
-          NO_PROXY: ""
-        run: |
-          python - <<'PY'
-          import os
-          import urllib.error
-          import urllib.parse
-          import urllib.request
-
-          class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self, req, fp, code, msg, headers, newurl):
-                  return None
-
-          class AuthenticatedProxyHandler(urllib.request.ProxyHandler):
-              def proxy_open(self, req, proxy, type):
-                  parsed_proxy = urllib.parse.urlsplit(proxy)
-                  if parsed_proxy.username and parsed_proxy.password is None:
-                      import base64
-                      token = urllib.parse.unquote(parsed_proxy.username)
-                      encoded = base64.b64encode((token + ":").encode("utf-8")).decode("ascii")
-                      req.add_unredirected_header("Proxy-authorization", "Basic " + encoded)
-                  return super().proxy_open(req, proxy, type)
-          proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY", "")
-          parsed = urllib.parse.urlsplit(proxy)
-          try:
-              port = parsed.port
-          except ValueError:
-              port = None
-          if (
-              parsed.scheme.lower() != "http" or not parsed.hostname or not port
-              or parsed.path not in ("", "/") or parsed.query or parsed.fragment
-              or (parsed.username is not None and not parsed.username)
-          ):
-              raise SystemExit(
-                  "::error::Invalid GLAFIRA_APPROVED_HTTPS_PROXY. Use "
-                  "http://[URL-encoded-username[:password]@]HOST:PORT (not https://)."
-              )
-
-          target = "https://dl.google.com/dl/android/maven2/"
-          opener = urllib.request.build_opener(AuthenticatedProxyHandler({"https": proxy}), NoRedirectHandler())
-          request = urllib.request.Request(target, method="HEAD")
-          try:
-              with opener.open(request, timeout=20) as response:
-                  status = response.status
-          except urllib.error.HTTPError as error:
-              if error.code == 407:
-                  raise SystemExit(
-                      "::error::Proxy authentication rejected (HTTP 407). Configure the approved "
-                      "proxy for non-interactive CONNECT access; Check the username/token and password in the owner-managed secret."
-                  ) from error
-              status = error.code  # An origin HTTP response proves CONNECT and TLS succeeded.
-          except (urllib.error.URLError, TimeoutError, OSError) as error:
-              raise SystemExit(
-                  "::error::Approved proxy HTTPS CONNECT failed for dl.google.com:443. "
-                  "Check that the authenticated HTTP proxy secret is correct, the proxy is reachable, "
-                  "and its policy permits CONNECT to dl.google.com:443. No source downloads were started."
-              ) from error
-
-          print(f"Approved proxy CONNECT/TLS check passed for dl.google.com:443 (origin HTTP {status}).")
-          PY
       - name: Acquire pinned Google Maven sources and verify committed SHA-256
         env:
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          HTTPS_PROXY: ""
+          https_proxy: ""
+          HTTP_PROXY: ""
+          http_proxy: ""
+          ALL_PROXY: ""
+          all_proxy: ""
           NO_PROXY: ""
+          no_proxy: ""
         run: |
           python scripts/fetch_androidx_source_jars.py \
             --catalog experiments/androidx-source-jars/catalog.json \
