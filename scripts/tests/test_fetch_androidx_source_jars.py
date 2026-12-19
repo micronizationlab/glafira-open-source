@@ -196,7 +196,7 @@ class AndroidXSourceJarTests(unittest.TestCase):
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", guard_job)
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
         self.assertNotIn("GLAFIRA_REQUIRE_APPROVED_PROXY", acquire_job)
-        self.assertIn("sha256", acquire_job.lower())
+        self.assertIn("sha-256", acquire_job.lower())
         self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 3)
 
 if __name__ == "__main__":
