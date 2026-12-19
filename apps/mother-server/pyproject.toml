@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glafira-mother-server"
+version = "0.1.0"
+description = "Server-authoritative GLAFIRA Mother Core runtime"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "asyncpg==0.32.0",
+  "fastapi==0.165.1",
+  "opentelemetry-sdk==1.46.2",
+  "structlog==24.4.0",
+  "uvicorn==0.55.0",
+]
+
+[project.optional-dependencies]
+test = ["httpx==0.29.0"]
+
+[project.scripts]
+glafira-mother-server = "glafira_mother_server.main:run"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

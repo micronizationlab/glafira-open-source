@@ -243,3 +243,18 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 | Component | Upstream / exact version | License / platform | Boundary and decision |
 |---|---|---|---|
 | tauri-plugin-autostart 2.7.0 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/autostart) | MIT OR Apache-2.0; Windows, Linux, macOS. | Selected for native Rust registration only. Autostart remains disabled; no WebView permission is granted. Any startup toggle requires a separate owner-controlled feature PR. |
+
+
+## 16. Owner-directed Mother Server bootstrap selection — 2026-12-19
+
+This is a narrowly scoped owner-directed implementation selection for the first separately packaged server bootstrap. It does **not** claim that the production Mother Core is deployed or production-ready, and it does not add these dependencies to Core Lite.
+
+| Component | Exact pin / upstream | License / provenance evidence | Server boundary and disposition |
+|---|---|---|---|
+| PostgreSQL async driver | `asyncpg==0.32.0`; [MagicStack/asyncpg](https://github.com/MagicStack/asyncpg) | Apache-2.0; PyPI publishes SHA-256 hashes and provenance attestations for release artifacts. | Selected by owner for `apps/mother-server` only. Python 3.12 Linux/Windows platform wheel hashes and sdist hash are pinned in its independent lock. |
+| OpenTelemetry SDK | `opentelemetry-sdk==1.46.2`; [OpenTelemetry Python](https://github.com/open-telemetry/opentelemetry-python) | Apache-2.0; PyPI artifact hashes recorded for SDK, API and matching semantic conventions. | Selected by owner for in-process tracing/metrics providers only. No exporter, collector or outbound telemetry is enabled. |
+| Structured logging | `structlog==24.4.0`; [hynek/structlog](https://github.com/hynek/structlog) | MIT; PyPI wheel SHA-256 pinned. | Selected by owner for JSON structured logs to stdout. Secrets and request payloads are excluded. |
+| Existing ASGI framework | FastAPI `0.165.1`; [fastapi/fastapi](https://github.com/fastapi/fastapi) | MIT; exact pin already present in the repository's Core Lite baseline and reused unchanged. | Reused in the independent Mother Server package; Core Lite manifest is not modified. |
+| Existing ASGI process server | Uvicorn `0.55.0`; [encode/uvicorn](https://github.com/encode/uvicorn) | BSD-3-Clause; exact pin already present in the repository's Core Lite baseline and reused unchanged. | Reused as the server process entrypoint; independently locked in `apps/mother-server`. |
+
+The independent server lock also pins the resolved FastAPI, Pydantic, Starlette, OpenTelemetry API/semantic-conventions and test-client dependency graph with SHA-256 hashes. License metadata is recorded as evidence, not a substitute for the pending human legal review. PostgreSQL remains the only authoritative shared-data store; Core Lite remains a development/test harness.
