@@ -70,13 +70,18 @@ jobs:
 
           proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY", "")
           parsed = urllib.parse.urlsplit(proxy)
+          try:
+              port = parsed.port
+          except ValueError:
+              port = None
           if (
-              parsed.scheme != "http" or not parsed.hostname or not parsed.port
-              or parsed.username or parsed.password or parsed.query or parsed.fragment
+              parsed.scheme.lower() != "http" or not parsed.hostname or not port
+              or parsed.path not in ("", "/") or parsed.query or parsed.fragment
+              or (parsed.username is not None and not parsed.username)
           ):
               raise SystemExit(
-                  "::error::Invalid GLAFIRA_APPROVED_HTTPS_PROXY. Set the GitHub Actions secret "
-                  "to http://PROXY_HOST:PORT (not https://); embedded credentials are unsupported."
+                  "::error::Invalid GLAFIRA_APPROVED_HTTPS_PROXY. Use "
+                  "http://[URL-encoded-username[:password]@]HOST:PORT (not https://)."
               )
 
           opener = urllib.request.build_opener(urllib.request.ProxyHandler({"https": proxy}))
@@ -89,13 +94,13 @@ jobs:
                   if error.code == 407:
                       raise SystemExit(
                           f"::error::Proxy authentication rejected (HTTP 407) for {host}:443. "
-                          "Configure non-interactive CONNECT access; credentials in the secret URL are unsupported."
+                          "Configure non-interactive CONNECT access; Check the username/token and password in the owner-managed secret."
                       ) from error
                   status = error.code  # An origin HTTP response proves CONNECT and TLS succeeded.
               except (urllib.error.URLError, TimeoutError, OSError) as error:
                   raise SystemExit(
                       f"::error::Approved proxy HTTPS CONNECT failed for {host}:443. "
-                      "Check that the secret is http://PROXY_HOST:PORT, the proxy is reachable, "
+                      "Check that the authenticated HTTP proxy secret is correct, the proxy is reachable, "
                       f"and CONNECT to {host}:443 is allowed. Acquisition was not started."
                   ) from error
               print(f"Approved proxy CONNECT/TLS check passed for {host}:443 (origin HTTP {status}).")

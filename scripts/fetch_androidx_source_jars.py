@@ -40,13 +40,19 @@ class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def validate_proxy_url(proxy_url: str) -> str:
-    parsed = urllib.parse.urlsplit(proxy_url)
+    """Validate an HTTP CONNECT proxy URL, including optional URL-encoded credentials."""
+    try:
+        parsed = urllib.parse.urlsplit(proxy_url)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("invalid owner-approved HTTP CONNECT proxy URL") from exc
     if (
-        parsed.scheme != "http" or not parsed.hostname
-        or parsed.username or parsed.password or parsed.query or parsed.fragment
+        parsed.scheme.lower() != "http" or not parsed.hostname or not port
+        or parsed.path not in ("", "/") or parsed.query or parsed.fragment
+        or (parsed.username is not None and not parsed.username)
     ):
         raise ValueError(
-            "urllib requires an owner-approved http:// CONNECT proxy without embedded credentials; "
+            "expected http://[URL-encoded-username[:password]@]HOST:PORT; "
             "TLS-to-proxy URLs are not supported by this transport"
         )
     return proxy_url
