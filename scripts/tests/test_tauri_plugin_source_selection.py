@@ -127,6 +127,14 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertIn("effectiveUntil = 2027-03-19", config)
         self.assertIn("no patched versions", config.lower())
 
+
+    def test_sbom_scanner_exceptions_are_equally_narrow_and_expiring(self):
+        config = Path("docs/sbom/osv-scanner.toml").read_text(encoding="utf-8")
+        for advisory in ("RUSTSEC-2026-0370", "RUSTSEC-2026-0371", "RUSTSEC-2026-0372"):
+            self.assertIn(advisory, config)
+        self.assertIn("effectiveUntil = 2027-03-19", config)
+        self.assertIn("no patched versions", config.lower())
+
     def test_catalog_documentation_defers_unused_official_plugins(self):
         readme = Path("experiments/tauri-plugin-catalog/README.md").read_text(encoding="utf-8")
         self.assertIn("only official Tauri plugin packages already used", readme)

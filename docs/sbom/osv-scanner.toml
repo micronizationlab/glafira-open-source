@@ -1,0 +1,17 @@
+# Narrow, time-limited exceptions for informational RustSec "unmaintained" notices.
+# This file applies only to CycloneDX inventories in docs/sbom/.
+# These exact IDs have no patched versions; review again by 2027-03-19.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+effectiveUntil = 2027-03-19
+reason = "Informational unmaintained notice only; no patched version exists. zvariant was merged into zbus 6.0. Only this exact advisory is ignored in generated SBOMs for the Tauri global-shortcut Linux dependency chain. Reassess on expiry or when upstream updates."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+effectiveUntil = 2027-03-19
+reason = "Informational unmaintained notice only; no patched version exists. zbus_names was merged into zbus 6.0. Only this exact advisory is ignored in generated SBOMs for the Tauri global-shortcut Linux dependency chain. Reassess on expiry or when upstream updates."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+effectiveUntil = 2027-03-19
+reason = "Informational unmaintained notice only; no patched version exists. zvariant_derive was merged into zbus 6.0. Only this exact advisory is ignored in generated SBOMs for the Tauri global-shortcut Linux dependency chain. Reassess on expiry or when upstream updates."

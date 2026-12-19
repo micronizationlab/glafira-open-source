@@ -39,3 +39,5 @@ No production manifest, lockfile, Builder registration, capability, permission, 
 ### OSV advisory exceptions for the Tauri catalog
 
 The catalogue lockfile has three time-limited exceptions for informational RustSec unmaintained notices only: RUSTSEC-2026-0370 (`zvariant`), RUSTSEC-2026-0371 (`zbus_names`) and RUSTSEC-2026-0372 (`zvariant_derive`). RustSec publishes no patched versions; the crates were merged into `zbus` 6.0 modules. The exceptions are scoped to this directory's Cargo.lock, expire 2027-03-19, and must be reassessed when the official Tauri dependency chain adopts the replacement. All other OSV scanning remains enabled.
+
+The same three advisory-ID-only exceptions are mirrored in `docs/sbom/osv-scanner.toml` so OSV-Scanner applies the same expiry and justification to the generated CycloneDX inventory; no other findings are suppressed.
