@@ -29,8 +29,8 @@
       "category": "android-qr",
       "repository": "journeyapps/zxing-android-embedded",
       "ref": "v4.3.0",
-      "commit_sha": "961d6c696eb1f63c5d3e96a93fb9875c266dbb69",
-      "reason": "Current Android QR pairing scanner pin 4.3.0."
+      "commit_sha": "24d02945fec5f2c5a65b24ea7848cb5ca18f9f81",
+      "reason": "Current Android QR pairing scanner pin 4.3.0; immutable commit SHA (not annotated tag-object SHA)."
     }
   ],
   "already_acquired": [

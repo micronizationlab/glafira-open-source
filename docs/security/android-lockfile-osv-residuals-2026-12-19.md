@@ -23,7 +23,7 @@ Classification rule: findings confined to Android test infrastructure, lint/buil
 | io.netty:netty-handler-proxy | 4.1.93.Final | apps/android/app/gradle.lockfile | _internal-unified-test-platform-android-test-plugin-host-emulator-control; _internal-unified-test-platform-android-test-plugin-host-retention; _internal-unified-test-platform-android-test-plugin-result-listener-gradle | GHSA-45q3-82m4-75jr | Group (c), internal Android test platform only. A separate 4.1.138.Final entry is present for UTP. |
 | org.apache.commons:commons-lang3 | 3.14.0 | apps/android/app/gradle.lockfile | androidLintTool; unified-test-platform-android-test-plugin-result-listener-gradle | GHSA-j288-q9x7-2f5v | New package family versus the original 14-family inventory. Build/lint/test tooling only; same 3.14.0 is also recorded in buildscript-gradle.lockfile on classpath. Group (c) pending review; no runtime presence. |
 | org.apache.commons:commons-lang3 | 3.14.0 | apps/android/buildscript-gradle.lockfile | classpath | GHSA-j288-q9x7-2f5v | New package family versus the original 14-family inventory. Buildscript classpath only; group (c) pending review. |
-| org.apache.httpcomponents:httpclient | 4.5.6 | apps/android/app/gradle.lockfile | androidLintTool; unified-test-platform-android-test-plugin-result-listener-gradle | GHSA-7r82-7xv7-xcpj | New package family versus the original 14-family inventory. Build/lint/test tooling only; a newer 4.5.14 is present on the buildscript classpath. Confirmed non-runtime; review whether the older lint/UTP lock entry can be constrained to the newer version. |
+| org.apache.httpcomponents:httpclient | 4.5.6 | apps/android/app/gradle.lockfile | androidLintTool; unified-test-platform-android-test-plugin-result-listener-gradle | GHSA-7r82-7xv7-xcpj | Group (c), build/lint/test tooling only (`androidLintTool` and UTP result-listener); absent from both runtime classpaths in run 50472468755. A newer 4.5.14 is present on the buildscript classpath. Re-review and remove the old tooling lock entry when AGP 9.4.0+ is supported after KGP 2.4.20 expands the compatibility ceiling. |
 
 ## Count reconciliation
 
@@ -32,6 +32,7 @@ Classification rule: findings confined to Android test infrastructure, lint/buil
 - 9 original dependency families represented in this scan (Guava, protobuf, commons-io, and six Netty modules); the other five of the original 14 families did not appear in this scan.
 - 2 package families not present in the original 14-family list: commons-lang3 and httpclient.
 - Runtime shipping findings: 0 in the two runtime classpaths from run 50472468755.
+- `org.apache.httpcomponents:httpclient:4.5.6` is explicitly accepted as group (c): build-time only (`androidLintTool` and UTP result-listener), not shipped; review trigger is the AGP 9.4.0+ / KGP 2.4.20 compatibility expansion.
 - No OSV ignore configuration or continue-on-error was introduced. Scanner findings remain visible and the scanner job is allowed to fail honestly.
 
 ## Review trigger
