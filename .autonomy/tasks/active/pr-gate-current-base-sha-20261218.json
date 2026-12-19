@@ -25,7 +25,7 @@
     "Check PR diff whitespace uses the resolved current base SHA output.",
     "No direct github.event.pull_request.base.sha reference remains in .github/workflows/pr-gate.yml.",
     "PR Gate passes on a PR whose event payload was created before main advanced.",
-    "All five BASE_SHA consumers use steps.base.outputs.sha, the exact output key exported by the base-resolution step."
+    "All five BASE_SHA consumers use needs.detect-changes.outputs.base_sha, the exact output key exported by the base-resolution step."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/pr-gate-current-base-sha-20261218.json",
@@ -98,7 +98,7 @@
     "decision": "adapt",
     "selected_component": "Existing detect-changes base SHA output",
     "integration_boundary": "Only PR Gate workflow policy diff references and this task record.",
-    "rationale": "The failure is caused by inconsistent base SHA sources and a mismatched step-output key inside the same workflow. Reuse the existing live base resolution rather than adding another fetch.",
+    "rationale": "The detect-changes job owns the live base resolution. The policy-checks job must consume its exported job output via needs.detect-changes.outputs.base_sha; step outputs are not shared across jobs.",
     "reviewed_at": "2026-12-18T23:55:00Z"
   }
 }
