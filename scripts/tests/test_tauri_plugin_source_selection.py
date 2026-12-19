@@ -82,7 +82,6 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertNotIn("pull_request_target", workflow)
         push_trigger = workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0]
         self.assertIn("branches: ['**']", push_trigger)
-        self.assertIn("if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref != 'refs/heads/main')", direct_job)
         self.assertIn("workflow_dispatch:", workflow)
         self.assertIn(
             "if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'",
@@ -94,6 +93,7 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertNotIn("GITHUB_TOKEN", acquire_job)
         self.assertIn("direct HTTPS to official registries", acquire_job)
         direct_job = workflow.split("  validate-committed-locks:", 1)[1].split("  acquire:", 1)[0]
+        self.assertIn("if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'push' && github.ref != 'refs/heads/main')", direct_job)
         self.assertIn("cargo fetch --locked", direct_job)
         self.assertIn("cargo vendor --locked", direct_job)
         self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", direct_job)
