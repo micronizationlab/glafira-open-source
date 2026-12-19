@@ -13,7 +13,7 @@ Only dependencies actually selected and resolved to exact versions belong in `de
 
 **SBOM:** CycloneDX 1.7, 454 components; SHA-256 00f2144de4c6afe120736d646f940c77d612648fd8b1085ca79d7e63bbe3770a. The CycloneDX component for com.google.android:annotations:4.1.1.4 is enriched from its published POM license declaration (Apache-2.0).
 
-**Runtime proof:** CI run [50473008368](https://github.com/micronizationlab/glafira-open-source/actions/runs/50473008368) completed both releaseRuntimeClasspath and debugRuntimeClasspath successfully. The evidence artifact contains the full reports: [android-runtime-dependency-reports](https://github.com/micronizationlab/glafira-open-source/actions/runs/50473008368/artifacts/17303529016). None of the nine package families below appears in either resolved runtime classpath; they are not packaged into the production APK/AAB through these configurations.
+**Runtime proof:** CI run [50473008368](https://github.com/micronizationlab/glafira-open-source/actions/runs/50473008368) completed both releaseRuntimeClasspath and debugRuntimeClasspath successfully. The evidence artifact contains the full reports: [android-runtime-dependency-reports](https://github.com/micronizationlab/glafira-open-source/actions/runs/50473623862/artifacts/17303792854). None of the nine package families below appears in either resolved runtime classpath; they are not packaged into the production APK/AAB through these configurations.
 
 | Package family | releaseRuntimeClasspath | debugRuntimeClasspath | Version evidence outside runtime |
 |---|---:|---:|---|
@@ -37,7 +37,7 @@ The OSV workflow scans only the two real Gradle lockfiles explicitly listed in .
 
 ## OSV disposition — explicit lockfile scan, 2026-12-19
 
-Run [50472551993](https://github.com/micronizationlab/glafira-open-source/actions/runs/50472551993) scanned two real Gradle lockfiles with OSV-Scanner 2.7.1. It produced 47 advisory/package records. No ignore configuration was loaded; both prior OSV suppression files have been removed.
+Run [50475035509](https://github.com/micronizationlab/glafira-open-source/actions/runs/50475035509) scanned two real Gradle lockfiles with OSV-Scanner 2.7.1. It produced 47 advisory/package records. No ignore configuration was loaded; both prior OSV suppression files have been removed.
 
 | Package/version | Records | Source classification | Disposition |
 |---|---:|---|---|
