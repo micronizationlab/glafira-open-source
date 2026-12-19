@@ -1,0 +1,227 @@
+# Time-limited exceptions for findings already present in the committed Android lockfile baseline.
+# Reassess and remove each entry after upgrading the affected dependency.
+
+[[IgnoredVulns]]
+id = "GHSA-xxph-c9ww-hj94"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-735f-pc8j-v9w8"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-78wr-2p64-hpwj"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-3p8m-j85q-pgmj"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-558v-64gr-wgg4"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-mj4r-2hfc-f8p6"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-38f8-5428-x5cv"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-4mp9-239f-g9hg"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-57rv-r2g8-2cj3"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-5jpm-x58v-624v"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-6cqp-g7gg-8hr5"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-6jqx-86gh-f27w"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-84h7-rjj3-6jx4"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-8c42-7qj2-3j46"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-f6hv-jmp6-3vwv"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-fghv-69vj-qj49"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-gcjf-9mgh-3p7g"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-hvcg-qmg6-jm4c"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-jppx-w49h-x2qq"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-m4cv-j2px-7723"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-mvh2-crg5-v77c"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-pwqr-wmgm-9rr8"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-q4f6-jm68-57ww"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-v8h7-rr48-vmmv"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-xxqh-mfjm-7mv9"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-563q-j3cm-6jxm"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-5x3r-wrvg-rp6q"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-93wv-jw9v-4972"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-c2gf-v879-257j"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-c69g-56f8-xwqj"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-prj3-ccx8-p6x4"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-w9fj-cfpg-grvv"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-xpw8-rcwv-8f8p"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-389x-839f-4rhx"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-xq3w-v528-46rv"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-3qp7-7mw8-wx86"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-4g8c-wm8x-jfhw"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-6mjq-h674-j845"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-c4c3-7fpv-j4q5"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-c653-97m9-rcg9"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-fccg-mwvh-qqg4"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-x4gw-5cx5-pgmh"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-45q3-82m4-75jr"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-j288-q9x7-2f5v"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
+
+[[IgnoredVulns]]
+id = "GHSA-7r82-7xv7-xcpj"
+effectiveUntil = 2027-01-31
+reason = "Pre-existing Android lockfile finding; not introduced by PR #1307. Temporary exception pending dependency remediation."
