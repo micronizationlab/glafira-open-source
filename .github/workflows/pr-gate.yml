@@ -53,7 +53,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            git fetch --no-tags origin "$BASE_REF"
+            if ! timeout 60s git fetch --no-tags origin "$BASE_REF"; then
+              echo "::error::Unable to fetch the current base branch origin/$BASE_REF within 60 seconds."
+              exit 1
+            fi
             BASE_SHA="$(git rev-parse FETCH_HEAD)"
           else
             BASE_SHA="$GITHUB_SHA"
