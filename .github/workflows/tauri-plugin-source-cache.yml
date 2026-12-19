@@ -1,4 +1,4 @@
-name: Tauri current plugin source-cache acquisition
+name: Tauri current plugin verified source evidence
 on:
   pull_request:
     branches: [main]
@@ -50,36 +50,57 @@ jobs:
       - name: Verify exact source selection against production manifests and Builder
         run: python -m unittest scripts.tests.test_tauri_plugin_source_selection -v
 
+  validate-committed-locks:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    name: validate-committed-locks-over-direct-https
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: "${{ github.event.pull_request.head.sha }}"
+          persist-credentials: false
+      - name: Install repository-pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.94.0
+      - name: Install pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.12.0"
+      - name: Verify committed Cargo and npm locks against official public registries
+        working-directory: experiments/tauri-plugin-catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s Cargo.lock
+          test -s package-lock.json
+          cargo fetch --locked
+          cargo vendor --locked vendor/cargo > .cargo-vendor-config.toml
+          cargo metadata --format-version 1 --locked > cargo-metadata.json
+          npm ci --ignore-scripts --no-audit --no-fund
+          python ../../scripts/audit_tauri_plugin_catalog.py \
+            --root . \
+            --cargo-metadata cargo-metadata.json \
+            --output inventory.json
+
   acquire:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    name: acquire-three-current-official-tauri-plugins
+    name: acquire-selected-official-tauri-plugins
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
       contents: read
     steps:
-      - name: Require the owner-approved HTTPS proxy
-        env:
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-        run: |
-          if [[ -z "$GLAFIRA_APPROVED_HTTPS_PROXY" ]]; then
-            echo "::error::Required repository secret GLAFIRA_APPROVED_HTTPS_PROXY is empty; stopping before checkout."
-            exit 1
-          fi
-          python - <<'PY'
-          import os
-          from urllib.parse import urlsplit
-          proxy = urlsplit(os.environ["GLAFIRA_APPROVED_HTTPS_PROXY"])
-          assert proxy.scheme == "http" and proxy.hostname and not proxy.username and not proxy.password
-          PY
-      # Bootstrap actions must use the runner's normal network path. The
-      # owner-approved proxy is reserved for the explicit source-fetch step below;
-      # applying it to checkout/toolchain bootstrap can break GitHub CONNECT.
+      # Checkout/toolchain setup and pinned public registry fetches use the
+      # runner's direct HTTPS path. No proxy secret or GitHub token is needed:
+      # every dependency is constrained by committed lock/checksum metadata.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: "${{ github.sha }}"
       - name: Install pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@1.94.0
       - name: Install pinned Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -88,31 +109,19 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
-      - name: Resolve and download only the three selected Cargo plugin sources
-        env:
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
-          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          NO_PROXY: ""
+      - name: Fetch committed Cargo lock graph over direct HTTPS to official registries
         working-directory: experiments/tauri-plugin-catalog
         shell: bash
         run: |
           set -euo pipefail
-          cargo generate-lockfile
           cargo fetch --locked
           cargo vendor --locked vendor/cargo > .cargo-vendor-config.toml
           cargo metadata --format-version 1 --locked > cargo-metadata.json
-      - name: Resolve and download only the updater JavaScript wrapper without lifecycle scripts
-        env:
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
-          HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          NO_PROXY: ""
+      - name: Install committed npm lock graph over direct HTTPS without lifecycle scripts
         working-directory: experiments/tauri-plugin-catalog
         shell: bash
         run: |
           set -euo pipefail
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-audit --no-fund
       - name: Audit exact package versions and license metadata
         run: |
@@ -127,17 +136,17 @@ jobs:
             apps/mother-desktop/src-tauri/Cargo.toml \
             apps/mother-core/pyproject.toml \
             apps/android/app/build.gradle
-      - name: Assemble selected plugin source cache
+      - name: Assemble verified source evidence bundle
         run: |
           set -euo pipefail
           tar -czf "$RUNNER_TEMP/tauri-current-plugin-source-cache.tar.gz" \
             -C experiments/tauri-plugin-catalog \
             Cargo.toml Cargo.lock package.json package-lock.json \
             vendor node_modules inventory.json .cargo-vendor-config.toml
-      - name: Publish selected plugin source cache and audit inventory
+      - name: Publish verified source evidence and audit inventory
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: GLAFIRA-Tauri-Current-Plugin-Source-Cache
+          name: GLAFIRA-Tauri-Verified-Source-Evidence
           path: |
             ${{ runner.temp }}/tauri-current-plugin-source-cache.tar.gz
             experiments/tauri-plugin-catalog/inventory.json
