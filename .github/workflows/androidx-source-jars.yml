@@ -111,13 +111,9 @@ jobs:
       - name: Acquire pinned Google Maven sources and verify committed SHA-256
         env:
           HTTPS_PROXY: ""
-          https_proxy: ""
           HTTP_PROXY: ""
-          http_proxy: ""
           ALL_PROXY: ""
-          all_proxy: ""
           NO_PROXY: ""
-          no_proxy: ""
         run: |
           python scripts/fetch_androidx_source_jars.py \
             --catalog experiments/androidx-source-jars/catalog.json \
