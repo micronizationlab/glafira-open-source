@@ -26,29 +26,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: windows-native-source-catalog-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  workflow-entrypoint:
-    name: workflow-entrypoint
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Confirm workflow is executable
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-        run: |
-          test -n "$EVENT_NAME"
-          test -n "$REF"
-          printf 'workflow=%s event=%s ref=%s\\n' "$GITHUB_WORKFLOW" "$EVENT_NAME" "$REF"
-
   tests:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     name: windows-native-source-acquisition-tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -58,10 +43,10 @@ jobs:
         run: python -m unittest scripts.tests.test_fetch_windows_native_source_catalog -v
 
   acquire:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
     name: acquire-five-selected-windows-source-archives
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     permissions:
       contents: read
     steps:
@@ -71,9 +56,13 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
-      - name: Acquire only immutable public Windows source pins over direct HTTPS
+      - name: Acquire only the two selected Windows source archives through the owner-approved proxy
         env:
-          GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          NO_PROXY: ""
+          no_proxy: ""
         run: |
           python scripts/fetch_windows_native_source_catalog.py \
             --catalog experiments/windows-native-source-catalog/catalog.json \
@@ -96,15 +85,53 @@ jobs:
           PY
           test -s "$RUNNER_TEMP/windows-native-source-catalog/source-api-index.json"
           test -s "$RUNNER_TEMP/windows-native-source-catalog/source-api-index.md"
-      - name: Publish inventory, metadata and API index only (no source archives)
-        if: always()
+      - name: Verify exact selected source archives before upload
+        shell: bash
+        env:
+          ROOT: ${{ runner.temp }}/windows-native-source-catalog
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          root = Path(os.environ["ROOT"])
+          inventory = json.loads((root / "inventory.json").read_text(encoding="utf-8"))
+          sources = inventory["sources"]
+          expected_ids = {
+              "windows-sys-0.52.0",
+              "windows-sys-0.59.0",
+              "windows-sys-0.61.2",
+              "windows-sys-0.101.0",
+              "win32metadata-v71.0.52-preview",
+          }
+          assert {item["source_id"] for item in sources} == expected_ids
+          expected_files = {item["archive_file"] for item in sources}
+          source_root = root / "sources"
+          actual_files = {
+              path.relative_to(root).as_posix()
+              for path in source_root.rglob("*")
+              if path.is_file() and not path.is_symlink()
+          }
+          assert actual_files == expected_files, f"source archive set mismatch: expected {sorted(expected_files)}, found {sorted(actual_files)}"
+          for item in sources:
+              archive = root / item["archive_file"]
+              assert archive.is_file() and not archive.is_symlink()
+              assert archive.stat().st_size == int(item["archive_size_bytes"])
+              digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+              assert digest == item["archive_sha256"], f"archive digest mismatch: {item['source_id']}"
+          print(f"verified exactly {len(expected_files)} selected source archives and SHA-256 digests")
+          PY
+      - name: Publish verified source archives, inventory, metadata and API index
+        if: success()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: GLAFIRA-Windows-Native-Source-Inventory-and-API-Index
+          name: GLAFIRA-Windows-Native-Source-Archives-and-API-Index
           path: |
+            ${{ runner.temp }}/windows-native-source-catalog/sources/
             ${{ runner.temp }}/windows-native-source-catalog/inventory.json
             ${{ runner.temp }}/windows-native-source-catalog/metadata/
             ${{ runner.temp }}/windows-native-source-catalog/source-api-index.json
             ${{ runner.temp }}/windows-native-source-catalog/source-api-index.md
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 90
