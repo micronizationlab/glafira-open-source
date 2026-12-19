@@ -212,4 +212,3 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 | Component | Upstream / exact version | License / platform | Boundary and decision |
 |---|---|---|---|
 | tauri-plugin-single-instance 2.5.5 | [Immutable upstream release](https://github.com/tauri-apps/plugins-workspace/tree/128190689dbe59b59d344e01bf07b00862aa3791/plugins/single-instance) | MIT OR Apache-2.0; Windows, Linux, macOS. | Selected for native process-instance guarding. Callback intentionally ignores command-line arguments and working directory; optional deep-link support is disabled; no WebView capability is granted. |
-
