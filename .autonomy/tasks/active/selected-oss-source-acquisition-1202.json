@@ -84,7 +84,7 @@
     "python -m unittest scripts.tests.test_fetch_portfolio_source_catalog"
   ],
   "data_classification": "internal",
-  "external_egress": "direct_https_public_immutable_commit_sha_only",
+  "external_egress": "explicitly_approved",
   "idempotency_key": "selected-oss-source-acquisition-1200-v1",
   "reuse_assessment": {
     "status": "evaluated",
@@ -102,7 +102,8 @@
     ],
     "approved_dependency_review": [
       "No runtime dependency is added or changed. The four archives correspond to currently pinned Tauri, Wasmtime, MCP Python SDK and ZXing dependencies.",
-      "Source archives are evidence only; exact direct/transitive license and NOTICE review remains required before redistribution or source reuse."
+      "Source archives are evidence only; exact direct/transitive license and NOTICE review remains required before redistribution or source reuse.",
+      "Owner-approved exception: unauthenticated direct HTTPS is permitted only for the four explicitly selected public GitHub repositories pinned to immutable 40-character commit SHAs; codeload origin allowlist and same-origin redirects remain enforced; no token is sent."
     ],
     "external_candidates": [
       {
