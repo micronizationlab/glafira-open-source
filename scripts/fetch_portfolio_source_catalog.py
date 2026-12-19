@@ -66,9 +66,17 @@ def validate_proxy_url(proxy_url: str) -> str:
 
 
 def build_source_opener() -> urllib.request.OpenerDirector:
+    """Use direct HTTPS only for the explicitly approved public, SHA-pinned sources."""
+    if os.environ.get("GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES") == "1":
+        if os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY"):
+            raise RuntimeError("direct pinned-source mode and proxy mode are mutually exclusive")
+        return urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            SameOriginRedirectHandler(),
+        )
     proxy_url = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
     if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy_url:
-        raise RuntimeError("approved proxy is required but not configured")
+        raise RuntimeError("approved proxy is required unless direct pinned-source mode is explicitly enabled")
     handlers: list[Any] = [SameOriginRedirectHandler()]
     if proxy_url:
         validate_proxy_url(proxy_url)
@@ -87,7 +95,7 @@ def request_bytes(url: str, token: str | None = None, timeout: int = 120) -> byt
     if parsed.scheme != "https" or parsed.hostname != "api.github.com":
         raise ValueError("authenticated metadata requests must use api.github.com HTTPS")
     headers = {"User-Agent": "GLAFIRA-Portfolio-Source-Catalog/1.0"}
-    if token:
+    if token and os.environ.get("GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES") != "1":
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers)
     opener = build_source_opener()
@@ -365,8 +373,8 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     token = os.environ.get("GITHUB_TOKEN")
-    if not token:
-        raise SystemExit("GITHUB_TOKEN is required for read-only GitHub API access")
+    if os.environ.get("GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES") != "1" and not token:
+        raise SystemExit("GITHUB_TOKEN is required unless direct public pinned-source mode is enabled")
 
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
     try:

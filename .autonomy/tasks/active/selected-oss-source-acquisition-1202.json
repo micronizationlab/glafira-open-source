@@ -34,7 +34,7 @@
     "Each selected repository has an exact upstream tag and a 40-character immutable commit SHA; acquisition fails closed if the GitHub tag no longer resolves to that SHA.",
     "The four selected tags correspond to the current manifest pins: Tauri 2.13.1, Wasmtime 51.0.1, MCP Python SDK 2.3.0 and ZXing Android Embedded 4.3.0.",
     "The source-acquisition workflow reads only acquisition-selection.json; the 54-repository and 111-repository catalogues remain research inventories and are never iterated by an acquisition job.",
-    "All GitHub API and codeload requests require GLAFIRA_APPROVED_HTTPS_PROXY; NO_PROXY/no_proxy bypasses are cleared; API credentials are sent only to api.github.com; cross-origin redirects fail closed.",
+    "All unauthenticated public GitHub API metadata requests and codeload archive requests use direct HTTPS only in explicit GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES mode; every archive URL uses the recorded immutable 40-character commit SHA, authenticated requests are disabled in direct mode, redirects remain same-origin, and no non-allowlisted origin is contacted.",
     "The trusted workflow runs only on trusted main push, manual dispatch or merged same-repository PR targeting main; pull_request runs local tests only and never receives the proxy secret.",
     "Source archives are downloaded and integrity-checked only on the ephemeral runner; the uploaded artifact contains inventory and bounded LICENSE/NOTICE/build metadata only, never full source archives or source-code excerpts.",
     "The inventory records selected tag, exact commit SHA, archive SHA-256 and size, GitHub license metadata, extracted license/NOTICE paths, manifest paths and metadata truncation flags.",
@@ -84,7 +84,7 @@
     "python -m unittest scripts.tests.test_fetch_portfolio_source_catalog"
   ],
   "data_classification": "internal",
-  "external_egress": "approved_proxy_only",
+  "external_egress": "explicitly_approved",
   "idempotency_key": "selected-oss-source-acquisition-1200-v1",
   "reuse_assessment": {
     "status": "evaluated",
@@ -102,7 +102,8 @@
     ],
     "approved_dependency_review": [
       "No runtime dependency is added or changed. The four archives correspond to currently pinned Tauri, Wasmtime, MCP Python SDK and ZXing dependencies.",
-      "Source archives are evidence only; exact direct/transitive license and NOTICE review remains required before redistribution or source reuse."
+      "Source archives are evidence only; exact direct/transitive license and NOTICE review remains required before redistribution or source reuse.",
+      "Owner-approved exception: unauthenticated direct HTTPS is permitted only for the four explicitly selected public GitHub repositories pinned to immutable 40-character commit SHAs; codeload origin allowlist and same-origin redirects remain enforced; no token is sent."
     ],
     "external_candidates": [
       {

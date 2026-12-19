@@ -35,8 +35,10 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
         self.assertIn("acquisition-selection.json", workflow)
         self.assertNotIn("experiments/portfolio-source-catalog/catalog.json", workflow)
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", validation_job)
-        self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquisition_job)
-        self.assertIn("GLAFIRA_REQUIRE_APPROVED_PROXY", acquisition_job)
+        self.assertIn('GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES: "1"', acquisition_job)
+        self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquisition_job)
+        self.assertNotIn("GITHUB_TOKEN", acquisition_job)
+        self.assertNotIn("portfolio-source-catalog/sources/", acquisition_job)
         self.assertFalse(Path(".github/workflows/oss-source-portfolio.yml").exists())
         self.assertFalse(Path("scripts/acquire_oss_source_portfolio.py").exists())
 
@@ -179,6 +181,26 @@ class PortfolioSourceCatalogTests(unittest.TestCase):
         with patch.dict(os.environ, {"GLAFIRA_REQUIRE_APPROVED_PROXY": "1"}, clear=True):
             with self.assertRaises(RuntimeError):
                 source_catalog.build_source_opener()
+
+    def test_direct_public_pinned_source_mode_does_not_use_proxy(self) -> None:
+        with patch.dict(
+            os.environ,
+            {"GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES": "1"},
+            clear=True,
+        ):
+            opener = source_catalog.build_source_opener()
+            self.assertIsInstance(opener, urllib.request.OpenerDirector)
+
+    def test_direct_mode_rejects_simultaneous_proxy_configuration(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES": "1",
+                "GLAFIRA_APPROVED_HTTPS_PROXY": "http://proxy.example:8080",
+            },
+            clear=True,
+        ), self.assertRaisesRegex(RuntimeError, "mutually exclusive"):
+            source_catalog.build_source_opener()
 
     def test_approved_proxy_clears_no_proxy_bypasses(self) -> None:
         with patch.dict(
