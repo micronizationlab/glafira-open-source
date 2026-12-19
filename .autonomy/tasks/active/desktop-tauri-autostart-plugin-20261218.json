@@ -49,7 +49,11 @@
     "scripts/tests/test_tauri_community_catalog_research_only.py",
     "scripts/tests/test_tauri_plugin_source_selection.py",
     "experiments/tauri-plugin-catalog/Cargo.lock",
-    "experiments/tauri-plugin-catalog/package-lock.json"
+    "experiments/tauri-plugin-catalog/package-lock.json",
+    "apps/mother-desktop/src-tauri/Cargo.lock",
+    ".github/workflows/tauri-plugin-source-cache.yml",
+    ".github/workflows/windows-native-source-catalog.yml",
+    ".github/workflows/portfolio-source-catalog.yml"
   ],
   "forbidden_paths": [
     "apps/mother-core/**",

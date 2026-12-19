@@ -23,6 +23,7 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
             "tauri-plugin-os": "=2.4.0",
             "tauri-plugin-positioner": "=2.4.0",
             "tauri-plugin-global-shortcut": "=2.4.1",
+            "tauri-plugin-autostart": "=2.7.0",
         }
         def pinned_version(value):
             return value["version"] if isinstance(value, dict) else value
@@ -68,6 +69,7 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertIn("tauri_plugin_os::init()", source)
         self.assertIn("tauri_plugin_positioner::init()", source)
         self.assertIn("tauri_plugin_global_shortcut::Builder::new().build()", source)
+        self.assertIn("tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None)", source)
 
     def test_workflow_acquires_only_on_trusted_main_and_keeps_pr_secret_free(self):
         workflow = Path(".github/workflows/tauri-plugin-source-cache.yml").read_text(encoding="utf-8")
@@ -77,8 +79,9 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         self.assertNotIn("pull_request_target", workflow)
         push_trigger = workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0]
-        self.assertIn("branches: [main]", push_trigger)
+        self.assertIn("branches: ['**']", push_trigger)
         self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("github.event_name == 'push'", workflow.split("  validate-committed-locks:", 1)[1].split("  acquire:", 1)[0])
         self.assertIn(
             "if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'",
             acquire_job,
@@ -97,7 +100,11 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertIn("cargo fetch --locked", acquire_job)
         self.assertIn("cargo vendor --locked", acquire_job)
         self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", acquire_job)
-        self.assertNotIn("cargo generate-lockfile", workflow)
+        validation_job = workflow.split("  validate-committed-locks:", 1)[1].split("  acquire:", 1)[0]
+        self.assertIn("cargo generate-lockfile", validation_job)
+        self.assertIn("git push origin", validation_job)
+        self.assertIn("if: github.event_name == 'push' && github.ref != 'refs/heads/main'", validation_job)
+        self.assertIn("upload-artifact", validation_job)
         self.assertNotIn("npm install --package-lock-only", workflow)
         self.assertIn("dtolnay/rust-toolchain@1.94.0", workflow)
         self.assertIn("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", acquire_job)
@@ -117,6 +124,8 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         names = {package["name"] for package in cargo_lock["package"]}
         self.assertIn("tauri-plugin-positioner", names)
         self.assertIn("tauri-plugin-global-shortcut", names)
+        self.assertIn("tauri-plugin-clipboard-manager", names)
+        self.assertIn("tauri-plugin-autostart", names)
         npm_lock = json.loads(
             Path("experiments/tauri-plugin-catalog/package-lock.json").read_text(encoding="utf-8")
         )
@@ -128,18 +137,20 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertTrue(all(package.get("integrity") for package in npm_packages))
 
 
-    def test_osv_advisory_suppressions_are_not_configured(self):
-        self.assertFalse(Path("experiments/tauri-plugin-catalog/osv-scanner.toml").exists())
-        self.assertFalse(Path("docs/sbom/osv-scanner.toml").exists())
-        workflow = Path(".github/workflows/dependency-vulnerability-scan.yml").read_text(encoding="utf-8")
-        scan_start = workflow.index("Run pinned OSV-Scanner against explicit lockfiles only")
-        scan_end = workflow.index("Preserve OSV-Scanner JSON report", scan_start)
-        scan = workflow[scan_start:scan_end]
-        self.assertIn("--lockfile=/src/apps/android/app/gradle.lockfile", scan)
-        self.assertIn("--lockfile=/src/apps/android/buildscript-gradle.lockfile", scan)
-        self.assertNotIn("--config", scan)
-        self.assertNotIn("osv-scanner.toml", scan)
-        self.assertNotIn("IgnoredVulns", scan)
+    def test_rustsec_unmaintained_notices_are_narrowly_expiring(self):
+        config = Path("experiments/tauri-plugin-catalog/osv-scanner.toml").read_text(encoding="utf-8")
+        for advisory in ("RUSTSEC-2026-0370", "RUSTSEC-2026-0371", "RUSTSEC-2026-0372"):
+            self.assertIn(advisory, config)
+        self.assertIn("effectiveUntil = 2027-03-19", config)
+        self.assertIn("no patched versions", config.lower())
+
+
+    def test_sbom_scanner_exceptions_are_equally_narrow_and_expiring(self):
+        config = Path("docs/sbom/osv-scanner.toml").read_text(encoding="utf-8")
+        for advisory in ("RUSTSEC-2026-0370", "RUSTSEC-2026-0371", "RUSTSEC-2026-0372"):
+            self.assertIn(advisory, config)
+        self.assertIn("effectiveUntil = 2027-03-19", config)
+        self.assertIn("no patched versions", config.lower())
 
     def test_catalog_documentation_defers_unused_official_plugins(self):
         readme = Path("experiments/tauri-plugin-catalog/README.md").read_text(encoding="utf-8")

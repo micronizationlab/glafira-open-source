@@ -1,4 +1,5 @@
 name: Windows-native source catalog
+# Merge to main intentionally starts the trusted archive acquisition job.
 
 on:
   pull_request:

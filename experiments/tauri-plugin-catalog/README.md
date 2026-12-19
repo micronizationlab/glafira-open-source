@@ -17,6 +17,7 @@ This isolated catalog contains **only official Tauri plugin packages already use
 | `tauri-plugin-positioner` | `2.4.0` | `apps/mother-desktop/src-tauri/Cargo.toml`; registered in `src-tauri/src/main.rs` |
 | `tauri-plugin-global-shortcut` | `2.4.1` | `apps/mother-desktop/src-tauri/Cargo.toml`; registered in `src-tauri/src/main.rs`; no hotkeys registered |
 | `tauri-plugin-clipboard-manager` | `2.5.0` | `apps/mother-desktop/src-tauri/Cargo.toml`; registered in `src-tauri/src/main.rs`; no additional WebView capability granted |
+| `tauri-plugin-autostart` | `2.7.0` | `apps/mother-desktop/src-tauri/Cargo.toml`; registered in `src-tauri/src/main.rs`; autostart remains disabled |
 
 The Cargo catalog resolves each selected Rust crate's exact transitive dependency graph. The npm catalog resolves the updater JavaScript wrapper's exact transitive package graph. Source archives are audit evidence only; they are not installed into the production application by this workflow.
 

@@ -1,4 +1,5 @@
 name: Selected OSS runtime source acquisition
+# Merge to main intentionally starts the trusted selected-archive acquisition job.
 
 on:
   pull_request:
