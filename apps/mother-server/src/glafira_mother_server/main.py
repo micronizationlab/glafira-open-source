@@ -18,6 +18,8 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.trace import SpanKind
 
+from .model_router import OllamaRouter
+
 SERVICE_NAME = "glafira-mother-server"
 
 
@@ -37,8 +39,6 @@ def configure_observability() -> None:
     resource = Resource.create({"service.name": SERVICE_NAME})
     if isinstance(trace.get_tracer_provider(), trace.ProxyTracerProvider):
         trace.set_tracer_provider(TracerProvider(resource=resource))
-    # The metrics API intentionally keeps its proxy provider private. Its
-    # public setter safely installs the SDK provider exactly once.
     metrics.set_meter_provider(MeterProvider(resource=resource))
 
 
@@ -47,9 +47,20 @@ log = structlog.get_logger(SERVICE_NAME)
 tracer = trace.get_tracer(SERVICE_NAME)
 
 
-def create_app(*, database_url: str | None = None, connect_database: bool = True) -> FastAPI:
+def create_app(
+    *,
+    database_url: str | None = None,
+    connect_database: bool = True,
+    model_router: OllamaRouter | None = None,
+) -> FastAPI:
     """Build the API app; tests may disable database connection explicitly."""
     dsn = database_url if database_url is not None else os.getenv("DATABASE_URL")
+    configured_model_url = os.getenv("GLAFIRA_OLLAMA_URL")
+    if model_router is None and configured_model_url:
+        model_router = OllamaRouter(
+            configured_model_url,
+            timeout_seconds=int(os.getenv("GLAFIRA_OLLAMA_TIMEOUT_SECONDS", "120")),
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -71,6 +82,7 @@ def create_app(*, database_url: str | None = None, connect_database: bool = True
         version="0.1.0",
         lifespan=lifespan,
     )
+    app.state.model_router = model_router
 
     @app.middleware("http")
     async def trace_requests(request: Request, call_next):
