@@ -50,6 +50,42 @@ jobs:
       - name: Verify exact source selection against production manifests and Builder
         run: python -m unittest scripts.tests.test_tauri_plugin_source_selection -v
 
+  generate-locks-once:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    name: generate-locks-once
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: "${{ github.sha }}"
+      - name: Install repository-pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.94.0
+      - name: Install pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.12.0"
+      - name: Generate lockfiles once for owner review
+        working-directory: experiments/tauri-plugin-catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo generate-lockfile
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          test -s Cargo.lock
+          test -s package-lock.json
+      - name: Publish one-time generated lockfiles
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Tauri-Generated-Locks-Once
+          path: |
+            experiments/tauri-plugin-catalog/Cargo.lock
+            experiments/tauri-plugin-catalog/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
+
   acquire:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     name: acquire-three-current-official-tauri-plugins
@@ -79,7 +115,7 @@ jobs:
           HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           NO_PROXY: ""
       - name: Install pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@1.94.0
         env:
           HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
           NO_PROXY: ""

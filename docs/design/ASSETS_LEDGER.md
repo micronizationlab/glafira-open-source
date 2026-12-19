@@ -24,3 +24,11 @@ For each asset, retain the exact upstream revision where available, license text
 ## Current inventory
 
 See [docs/design/asset-ledger.csv](asset-ledger.csv) for the existing machine-readable GLAFIRA flower source records. Existing records marked pending legal/trademark review are not automatically cleared for every third-party mark or brand use.
+
+## Verified dependency source delivery — owner decision 2026-12-19
+
+- **Decision:** Cargo.lock, package-lock.json, Gradle verification-metadata.xml, dependency inventories and license metadata are committed to the repository as the auditable dependency pins and evidence.
+- **Build consumption:** builds resolve dependencies from their official registries using `cargo fetch --locked`, `cargo vendor --locked` where source inspection is needed, `npm ci`, and Gradle dependency verification against committed SHA-256 metadata.
+- **Ephemeral artifacts:** full source archives on CI runners are verification evidence only. They are not a distribution channel or build input. Vendor trees and node_modules are not committed.
+- **Network/licensing boundary:** this records no new egress origin or permission. It does not expand third-party license obligations; existing licenses, notices and attribution duties remain subject to normal review before redistribution.
+- **Status:** accepted delivery model; each source acquisition remains subject to immutable pins, checksum verification and license review.
