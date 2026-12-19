@@ -43,7 +43,7 @@ jobs:
         run: python -m unittest scripts.tests.test_fetch_windows_native_source_catalog -v
 
   acquire:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     name: acquire-five-selected-windows-source-archives
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -64,6 +64,7 @@ jobs:
           NO_PROXY: ""
           no_proxy: ""
         run: |
+          # GitHub API HTTP 403 rate limits are transient; retry after the limit window resets. Keep immutable source pins unchanged.
           python scripts/fetch_windows_native_source_catalog.py \
             --catalog experiments/windows-native-source-catalog/catalog.json \
             --output "$RUNNER_TEMP/windows-native-source-catalog" \

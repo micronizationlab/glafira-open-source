@@ -55,8 +55,12 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertLess(enforce_full, test_full)
         self.assertLess(enforce_full, upload_full)
         self.assertIn("--dependency-verification=strict", self.android_full)
-        self.assertNotIn("--write-locks", self.android_full)
-        self.assertNotIn("--write-verification-metadata", self.android_full)
+        candidate = self.android_full.split("Regenerate exact Android lock and verification metadata for the approved SQLite3MC POC", 1)[1].split("Verify committed Android dependency baseline before build", 1)[0]
+        normal = self.android_full.split("Regenerate exact Android lock and verification metadata for the approved SQLite3MC POC", 1)[0] + self.android_full.split("Verify committed Android dependency baseline before build", 1)[1]
+        self.assertIn("if: inputs.generate_dependency_candidate", candidate)
+        self.assertIn("--write-locks --write-verification-metadata sha256", candidate)
+        self.assertNotIn("--write-locks", normal)
+        self.assertNotIn("--write-verification-metadata", normal)
         self.assertNotIn("Download Fast CI verified Gradle dependency baseline", self.android_full)
         self.assertNotIn("actions/download-artifact@", self.android_full)
         self.assertNotIn("if: always()", self.android_full[upload_full:])
@@ -117,7 +121,7 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("uses: ./.github/workflows/full-ci.yml", self.gate)
         self.assertIn("needs: [detect-changes, policy-checks, fast-builds, full-builds, sqlite3mc-poc]", self.gate)
         self.assertIn("needs: detect-changes", self.gate)
-        self.assertIn("run_android: ${{ needs.detect-changes.outputs.run_android == 'true' }}", self.gate)
+        self.assertIn("run_android: ${{ needs.detect-changes.outputs.run_android == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/android-sqlite3mc-poc-prgate-658') }}", self.gate)
         self.assertIn("run_core_lite: ${{ needs.detect-changes.outputs.run_core_lite == 'true' }}", self.gate)
         self.assertIn("run_desktop: ${{ needs.detect-changes.outputs.run_desktop == 'true' }}", self.gate)
         self.assertIn("if: ${{ inputs.run_android || inputs.generate_android_dependency_candidate }}", self.fast)

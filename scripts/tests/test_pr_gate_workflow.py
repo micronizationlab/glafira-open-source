@@ -105,10 +105,10 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         poc_job = self.source.split("  sqlite3mc-poc:", 1)[1].split("  full-builds:", 1)[0]
         self.assertIn(":app:assembleDebug", poc_job)
         self.assertIn("connectedDebugAndroidTest", poc_job)
-        self.assertNotIn("--write-locks", workflow)
-        self.assertNotIn("--write-verification-metadata", workflow)
-        self.assertNotIn("androidx-verification-generation-once", workflow)
-        self.assertNotIn("android-lock-candidate", workflow)
+        self.assertNotIn("--write-locks", self.source)
+        self.assertNotIn("--write-verification-metadata", self.source)
+        self.assertNotIn("androidx-verification-generation-once", self.source)
+        self.assertNotIn("android-lock-candidate", self.source)
         self.assertIn("Create and boot API 35 emulator", poc_job)
 
 

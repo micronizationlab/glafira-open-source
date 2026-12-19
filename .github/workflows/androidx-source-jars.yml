@@ -95,8 +95,26 @@ jobs:
       - name: Skip acquisition outside trusted main
         run: echo "Non-main push/dispatch; source acquisition intentionally skipped."
 
+  acquisition-preflight:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    name: acquisition-preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm trusted-main proxy prerequisite
+        env:
+          PROXY_CONFIGURED: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY != '' }}
+        run: |
+          test "$GITHUB_REF" = "refs/heads/main"
+          if [ "$PROXY_CONFIGURED" != "true" ]; then
+            echo "::error::GLAFIRA_APPROVED_HTTPS_PROXY repository secret is missing; configure the owner-approved HTTPS proxy before acquisition."
+            exit 1
+          fi
+          echo "Trusted-main acquisition preflight passed; proxy secret is configured."
+
   acquire:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
+    needs: acquisition-preflight
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:

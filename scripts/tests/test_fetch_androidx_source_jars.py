@@ -165,17 +165,19 @@ class AndroidXSourceJarTests(unittest.TestCase):
     def test_workflow_skips_non_main_pushes_without_exposing_proxy_secret(self):
         workflow = Path(".github/workflows/androidx-source-jars.yml").read_text(encoding="utf-8")
         tests_job = workflow.split("  tests:", 1)[1].split("  guard-non-main-push:", 1)[0]
-        guard_job = workflow.split("  guard-non-main-push:", 1)[1].split("  acquire:", 1)[0]
+        guard_job = workflow.split("  guard-non-main-push:", 1)[1].split("  acquisition-preflight:", 1)[0]
         acquire_job = workflow.split("  acquire:", 1)[1]
         self.assertIn("guard-non-main-push", workflow)
         self.assertIn("github.ref != 'refs/heads/main'", guard_job)
-        self.assertIn("github.event_name == 'push'", acquire_job)
-        self.assertIn("github.event_name == 'workflow_dispatch'", acquire_job)
+        preflight_job = workflow.split("  acquisition-preflight:", 1)[1].split("  acquire:", 1)[0]
+        self.assertIn("if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'", preflight_job)
+        self.assertIn("if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'", acquire_job)
+        self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
         self.assertIn("ref: refs/heads/main", acquire_job)
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", guard_job)
         self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
-        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 3)
+        self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 4)
 
 if __name__ == "__main__":
     unittest.main()
