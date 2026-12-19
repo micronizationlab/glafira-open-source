@@ -126,6 +126,51 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
+      - name: Fail fast if approved proxy cannot establish Google Maven HTTPS CONNECT
+        env:
+          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
+          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
+          NO_PROXY: ""
+        run: |
+          python - <<'PY'
+          import os
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY", "")
+          parsed = urllib.parse.urlsplit(proxy)
+          if (
+              parsed.scheme != "http" or not parsed.hostname or not parsed.port
+              or parsed.username or parsed.password or parsed.query or parsed.fragment
+          ):
+              raise SystemExit(
+                  "::error::Invalid GLAFIRA_APPROVED_HTTPS_PROXY. Set the GitHub Actions secret "
+                  "to http://PROXY_HOST:PORT (not https://); embedded credentials are unsupported."
+              )
+
+          target = "https://dl.google.com/dl/android/maven2/"
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({"https": proxy}))
+          request = urllib.request.Request(target, method="HEAD")
+          try:
+              with opener.open(request, timeout=20) as response:
+                  status = response.status
+          except urllib.error.HTTPError as error:
+              if error.code == 407:
+                  raise SystemExit(
+                      "::error::Proxy authentication rejected (HTTP 407). Configure the approved "
+                      "proxy for non-interactive CONNECT access; credentials in the secret URL are unsupported."
+                  ) from error
+              status = error.code  # An origin HTTP response proves CONNECT and TLS succeeded.
+          except (urllib.error.URLError, TimeoutError, OSError) as error:
+              raise SystemExit(
+                  "::error::Approved proxy HTTPS CONNECT failed for dl.google.com:443. "
+                  "Check that the secret is http://PROXY_HOST:PORT, the proxy is reachable, "
+                  "and its policy permits CONNECT to dl.google.com:443. No source downloads were started."
+              ) from error
+
+          print(f"Approved proxy CONNECT/TLS check passed for dl.google.com:443 (origin HTTP {status}).")
+          PY
       - name: Acquire pinned Google Maven sources and verify committed SHA-256
         env:
           GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
