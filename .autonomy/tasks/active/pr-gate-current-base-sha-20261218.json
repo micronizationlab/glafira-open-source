@@ -98,7 +98,7 @@
     "decision": "adapt",
     "selected_component": "Existing detect-changes base SHA output",
     "integration_boundary": "Only PR Gate workflow policy diff references and this task record.",
-    "rationale": "The detect-changes job owns the live base resolution. The policy-checks job must consume its exported job output via needs.detect-changes.outputs.base_sha; step outputs are not shared across jobs.",
+    "rationale": "The detect-changes job resolves the live base SHA locally and exports it as job output base_sha. Its own classifier uses steps.base.outputs.sha; the separate policy-checks job consumes needs.detect-changes.outputs.base_sha. This avoids both stale event snapshots and invalid cross-job step-output references.",
     "reviewed_at": "2026-12-18T23:55:00Z"
   }
 }
