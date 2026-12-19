@@ -124,9 +124,19 @@ def validate_proxy_url(proxy_url: str) -> str:
 
 
 def build_opener() -> urllib.request.OpenerDirector:
+    """Use direct HTTPS only for the fixed public source allowlist and immutable pins."""
+    if os.environ.get("GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES") == "1":
+        if os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY"):
+            raise RuntimeError("direct pinned-source mode and proxy mode are mutually exclusive")
+        return urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            SameOriginRedirectHandler(),
+        )
     proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
     if not proxy:
-        raise RuntimeError("GLAFIRA_APPROVED_HTTPS_PROXY is required for every acquisition request")
+        raise RuntimeError(
+            "GLAFIRA_APPROVED_HTTPS_PROXY is required unless direct public pinned-source mode is enabled"
+        )
     validate_proxy_url(proxy)
     os.environ["NO_PROXY"] = ""
     os.environ["no_proxy"] = ""
@@ -143,7 +153,7 @@ def request_json(url: str, token: str) -> dict[str, Any]:
         raise ValueError("GitHub API request must use the exact HTTPS api.github.com origin")
     request = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json",
-        "Authorization": "Bearer " + token,
+        **({"Authorization": "Bearer " + token} if token and os.environ.get("GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES") != "1" else {}),
         "User-Agent": USER_AGENT,
     })
     with build_opener().open(request, timeout=30) as response:
@@ -807,17 +817,21 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=3)
     args = parser.parse_args()
-    token = os.environ.get("GITHUB_TOKEN")
-    if not token:
-        raise SystemExit("GITHUB_TOKEN is required")
-    proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
-    if not proxy:
-        raise SystemExit("GLAFIRA_APPROVED_HTTPS_PROXY is required for every acquisition run")
-    validate_proxy_url(proxy)
-    os.environ["HTTPS_PROXY"] = proxy
-    os.environ["https_proxy"] = proxy
-    os.environ["NO_PROXY"] = ""
-    os.environ["no_proxy"] = ""
+    token = os.environ.get("GITHUB_TOKEN", "")
+    direct_mode = os.environ.get("GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES") == "1"
+    if not direct_mode and not token:
+        raise SystemExit("GITHUB_TOKEN is required unless direct public pinned-source mode is enabled")
+    if direct_mode and os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY"):
+        raise SystemExit("direct pinned-source mode and proxy mode are mutually exclusive")
+    if not direct_mode:
+        proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+        if not proxy:
+            raise SystemExit("GLAFIRA_APPROVED_HTTPS_PROXY is required for every acquisition run")
+        validate_proxy_url(proxy)
+        os.environ["HTTPS_PROXY"] = proxy
+        os.environ["https_proxy"] = proxy
+        os.environ["NO_PROXY"] = ""
+        os.environ["no_proxy"] = ""
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
     try:
         candidates = validate_selection_catalog(catalog)

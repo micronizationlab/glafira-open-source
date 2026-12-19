@@ -222,7 +222,9 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         tests_job = workflow.split("  tests:", 1)[1].split("  acquire:", 1)[0]
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         acquire_job = workflow.split("  acquire:", 1)[1]
-        self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
+        self.assertIn('GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES: "1"', acquire_job)
+        self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
+        self.assertNotIn("GITHUB_TOKEN", acquire_job)
         self.assertIn("source-api-index.json", workflow)
         self.assertIn("source-api-index.md", workflow)
         self.assertIn('inventory["sources"]', workflow)
@@ -287,6 +289,26 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         with patch.dict("os.environ", {"GLAFIRA_REQUIRE_APPROVED_PROXY": "0"}, clear=True):
             with self.assertRaises(RuntimeError):
                 build_opener()
+
+    def test_direct_public_pinned_source_mode_does_not_use_proxy(self):
+        with patch.dict(
+            "os.environ",
+            {"GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES": "1"},
+            clear=True,
+        ):
+            opener = build_opener()
+            self.assertIsInstance(opener, urllib.request.OpenerDirector)
+
+    def test_direct_mode_rejects_simultaneous_proxy_configuration(self):
+        with patch.dict(
+            "os.environ",
+            {
+                "GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES": "1",
+                "GLAFIRA_APPROVED_HTTPS_PROXY": "http://proxy.internal:3128",
+            },
+            clear=True,
+        ), self.assertRaisesRegex(RuntimeError, "mutually exclusive"):
+            build_opener()
 
     def test_gzip_integrity_rejects_truncated_stream(self):
         with tempfile.TemporaryDirectory() as temporary:
