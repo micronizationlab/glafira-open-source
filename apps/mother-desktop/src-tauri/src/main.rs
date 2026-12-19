@@ -5721,6 +5721,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}))
+        .plugin(tauri_plugin_os::init())
         .manage(Arc::new(CoreState::default()))
         .setup(|app| {
             let core_state = app.state::<Arc<CoreState>>();
