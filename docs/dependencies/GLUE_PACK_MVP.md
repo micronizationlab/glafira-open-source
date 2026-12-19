@@ -219,6 +219,12 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 |---|---|---|---|
 | tauri-plugin-os 2.4.0 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/os) | MIT OR Apache-2.0; Windows, Linux, macOS, Android, iOS. | Selected for native Rust registration. No WebView OS-information capability is granted; renderer access requires a separate scoped feature PR. |
 
+## 14.6 Official Tauri positioner native plugin
+
+| Component | Upstream / exact version | License / platform | Boundary and decision |
+|---|---|---|---|
+| tauri-plugin-positioner 2.4.0 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/positioner) | MIT OR Apache-2.0; Windows, Linux, macOS. | Selected for native Rust registration. No renderer permission or tray event hook is added; existing tray/window behavior remains unchanged. |
+
 ## 14.7 Official Tauri global-shortcut native plugin
 
 | Component | Upstream / exact version | License / platform | Boundary and decision |
