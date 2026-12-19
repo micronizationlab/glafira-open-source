@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "desktop-tauri-os-plugin-20261218",
+  "title": "Integrate official Tauri OS information plugin",
+  "module": "desktop-tauri-native-plugin",
+  "goal": "Add the official Tauri v2 OS-information plugin at an exact version and register it in the native Builder. Do not grant renderer permissions until a feature-specific least-privilege review. Preserve the server-authoritative Mother Core and Bridge boundary.",
+  "inputs": [
+    "AGENTS.md",
+    "Current Mother Desktop Cargo manifest and Builder",
+    "Current Tauri capabilities",
+    "GLUE_PACK_MVP and dependency ledger",
+    "Official Tauri v2 OS plugin source and release metadata"
+  ],
+  "outputs": [
+    "Exact-pinned tauri-plugin-os 2.4.0 dependency",
+    "Native Builder registration",
+    "License and provenance ledger evidence",
+    "CI-generated exact-head Cargo lockfile artifact"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-tauri-os-plugin-20261218.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv"
+  ],
+  "acceptance_criteria": [
+    "Cargo.toml pins tauri-plugin-os exactly to 2.4.0.",
+    "main.rs registers tauri_plugin_os::init().",
+    "No WebView OS-information permission is granted in this PR.",
+    "No identity, session, credential, recovery, permission or authority data is exposed.",
+    "MIT OR Apache-2.0 license provenance is recorded with exact upstream license texts.",
+    "Windows Tauri CI resolves and compiles the dependency; lockfile artifact is retained for promotion before merge.",
+    "This PR contains only the OS plugin integration."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-tauri-os-plugin-20261218.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/README.md",
+    "scripts/tests/test_tauri_community_catalog_research_only.py",
+    "scripts/tests/test_tauri_plugin_source_selection.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/android/**",
+    "apps/plugin-host/**",
+    "apps/plugin-host-rs/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "apps/mother-desktop/src-tauri/capabilities/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Official Tauri v2 plugin source catalog"
+  ],
+  "spec_refs": [
+    "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/os",
+    "https://docs.rs/tauri-plugin-os/2.4.0"
+  ],
+  "required_checks": [
+    "PR Gate",
+    "required-ci",
+    "Fast CI Windows Tauri native build",
+    "Cargo dependency/license audit",
+    "Exact-head Cargo lockfile artifact"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "desktop-tauri-os-plugin-20261218-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The OS plugin is not currently a direct dependency or registered native plugin.",
+      "The current Tauri capabilities do not grant OS plugin permissions."
+    ],
+    "platform_api_review": [
+      "Official Tauri v2 OS plugin supports Windows, Linux, macOS, Android and iOS.",
+      "Native registration does not expose OS information to the renderer without a capability."
+    ],
+    "approved_dependency_review": [
+      "Exact package version 2.4.0 is pinned in the official Tauri v2 source catalog.",
+      "Transitive dependency and license checks run in CI."
+    ],
+    "external_candidates": [
+      {
+        "name": "Tauri OS plugin",
+        "upstream": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/os",
+        "version": "2.4.0",
+        "evidence": "Official Tauri v2 source catalog and docs.rs crate metadata for tauri-plugin-os 2.4.0.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Official Tauri plugin source declares MIT OR Apache-2.0; exact upstream license texts are retained in docs/licenses/upstream/.",
+        "maintenance_security": "Official maintained Tauri v2 plugin; exact pin; no renderer permission granted.",
+        "platform_compatibility": "Windows, Linux, macOS, Android and iOS; Windows is the current desktop target.",
+        "resource_impact": "Small native plugin; no persistent service or background worker.",
+        "architecture_data_boundary_fit": "No renderer OS-information capability, identity data or Mother Core authority is exposed.",
+        "integration_effort": "Add exact Cargo pin, native Builder registration, lockfile evidence and license ledger row.",
+        "migration_exit": "Remove the Cargo dependency and Builder registration; no persisted data or domain contract."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "tauri-plugin-os 2.4.0",
+    "integration_boundary": "Native plugin registration only; renderer access to OS metadata remains disabled pending a separate scoped feature PR.",
+    "rationale": "The official OS plugin provides a maintained native abstraction for platform information and avoids duplicating platform-specific code. Native-only registration acquires the source while keeping the renderer permission boundary unchanged.",
+    "reviewed_at": "2026-12-18T17:15:00Z",
+    "reviewed_before_implementation": true
+  }
+}
