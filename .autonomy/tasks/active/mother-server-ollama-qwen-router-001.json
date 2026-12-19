@@ -1,0 +1,108 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "mother-server-ollama-qwen-router-001",
+  "title": "Integrate the owner-selected Ollama runtime behind the server Mother Core Model Router",
+  "module": "mother-server-model-router",
+  "goal": "Add an opt-in, loopback-only Ollama adapter to the server-authoritative Mother Server for the three owner-selected Qwen profiles. Preserve deterministic startup when no model runtime is configured. Never download or pull model weights automatically.",
+  "inputs": [
+    "docs/architecture/adr/0001-mvp-stack-and-models.md",
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "apps/mother-server/src/glafira_mother_server/main.py"
+  ],
+  "outputs": [
+    "An opt-in server Ollama adapter with strict IPv4 loopback URL validation, no proxy use, redirect rejection, bounded request/response sizes, timeout and concurrency limits.",
+    "Only Qwen2.5-14B-Instruct, Qwen2.5-Coder-14B and Qwen2.5-Coder-7B approved profiles are selectable, with the digest prefixes already recorded in ADR-0001.",
+    "The adapter checks installed model inventory before generation and fails closed on missing or mismatched profiles; it never invokes model pull/download.",
+    "Mother Server starts without a configured model runtime and exposes the configured adapter only through application state; model output remains untrusted.",
+    "Unit tests cover URL validation, profile allowlisting, digest matching, normalized response, missing model, bounded responses and concurrency saturation."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/mother-server-ollama-qwen-router-001.json",
+    "apps/mother-server/src/glafira_mother_server/model_router.py",
+    "apps/mother-server/src/glafira_mother_server/main.py",
+    "apps/mother-server/tests/test_model_router.py",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/mother-server-ollama-qwen-router-001.json",
+    "apps/mother-server/src/glafira_mother_server/model_router.py",
+    "apps/mother-server/src/glafira_mother_server/main.py",
+    "apps/mother-server/tests/test_model_router.py",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/mother-core/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3"
+  ],
+  "acceptance_criteria": [
+    "Only explicit http://127.0.0.1:<port> endpoints are accepted; redirects and proxy environment variables cannot redirect inference traffic.",
+    "Only the three profiles and exact tags/digest prefixes in ADR-0001 are accepted.",
+    "The adapter checks /api/tags before /api/chat and rejects missing or mismatched installed model digests.",
+    "No /api/pull call, model auto-download, external provider, cloud fallback, tool execution or authorization behavior is introduced.",
+    "Request and response sizes, timeout and concurrent requests are bounded.",
+    "Mother Server remains fully operational with no Ollama configuration.",
+    "Tests use local fakes and do not require an Ollama process or model weights.",
+    "Full immutable Ollama manifest digests, runtime release pinning, hardware capacity and model-weight acquisition remain explicit deployment gates; partial prefixes are not represented as release pins."
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Contract Compatibility",
+    "Soft CI",
+    "Mother Server unit tests",
+    "Dependency/license/provenance checks"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "mother-server-ollama-qwen-router-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "The product Model Router is mandatory and provider-neutral; Core Lite's llama.cpp adapter is not the production server inference runtime.",
+      "ADR-0001 selects Ollama and the three Qwen profiles; the Mother Server package now owns the production server process boundary.",
+      "No production Ollama adapter exists in apps/mother-server main."
+    ],
+    "platform_api_review": [
+      "Use Python standard-library urllib with an empty ProxyHandler and redirect rejection; no additional runtime package is needed."
+    ],
+    "approved_dependency_review": [
+      "Ollama is the already owner-selected self-hosted server inference runtime; no new Python dependency is added."
+    ],
+    "external_candidates": [
+      {
+        "name": "Ollama official local HTTP API",
+        "upstream": "https://github.com/ollama/ollama",
+        "version": "Exact runtime release remains a deployment pinning gate",
+        "evidence": "ADR-0001 selects Ollama as the self-hosted server inference runtime and records the three approved Qwen profiles and digest prefixes.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Ollama project license is MIT; exact release/binary digest must be recorded before deployment.",
+        "maintenance_security": "Official self-hosted runtime; loopback-only requests, no redirects, no proxy, no auto-pull.",
+        "platform_compatibility": "Owner-controlled Windows/Linux server node; exact host profile remains a deployment gate.",
+        "resource_impact": "Qwen 14B profile requires measured RAM/VRAM capacity; concurrency is bounded to two.",
+        "architecture_data_boundary_fit": "Server inference only behind Mother Server Model Router; model output is untrusted and cannot authorize side effects.",
+        "integration_effort": "Adapter and tests in this PR; runtime installation and model weights remain separate deployment tasks.",
+        "migration_exit": "Unset GLAFIRA_OLLAMA_URL to disable the adapter without data migration."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Owner-selected Ollama runtime and Qwen profiles",
+    "integration_boundary": "Mother Server adapter only; no model downloads, external providers or tool authorization",
+    "rationale": "Implement the accepted runtime in the server-authoritative product process, not in the Core Lite development/test harness.",
+    "reviewed_at": "2026-12-19T19:48:00Z"
+  }
+}
