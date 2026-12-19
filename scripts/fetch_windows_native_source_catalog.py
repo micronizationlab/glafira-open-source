@@ -187,7 +187,7 @@ def request_json(url: str, token: str) -> dict[str, Any]:
         detail = result.stderr.replace(proxy, "[redacted proxy]") if proxy else result.stderr
         raise RuntimeError(f"curl GitHub API request failed (exit {result.returncode}): {detail.strip()}")
     try:
-        payload_text, effective_url = result.stdout.rsplit("\\n", 1)
+        payload_text, effective_url = result.stdout.rsplit("\n", 1)
     except ValueError as error:
         raise RuntimeError("curl did not report the effective GitHub API URL") from error
     effective = urllib.parse.urlsplit(effective_url.strip())
@@ -807,7 +807,7 @@ def acquire_one(candidate: dict[str, Any], output: Path, token: str) -> dict[str
         if result.returncode != 0:
             detail = result.stderr.replace(proxy, "[redacted proxy]") if proxy else result.stderr
             raise RuntimeError(f"curl archive download failed (exit {result.returncode}): {detail.strip()}")
-        effective_url = result.stdout.rsplit("\\n", 1)[-1].strip()
+        effective_url = result.stdout.rsplit("\n", 1)[-1].strip()
         effective = urllib.parse.urlsplit(effective_url)
         if (
             effective.scheme != "https"

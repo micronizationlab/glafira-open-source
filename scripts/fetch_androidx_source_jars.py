@@ -245,7 +245,7 @@ def download(url: str, destination: Path, limit: int) -> tuple[int, str]:
         if result.returncode != 0:
             detail = result.stderr.replace(proxy, "[redacted proxy]") if proxy else result.stderr
             raise RuntimeError(f"curl failed (exit {result.returncode}): {detail.strip()}")
-        effective_url = result.stdout.rsplit("\\n", 1)[-1].strip()
+        effective_url = result.stdout.rsplit("\n", 1)[-1].strip()
         effective = urllib.parse.urlsplit(effective_url)
         if (
             effective.scheme != "https"
