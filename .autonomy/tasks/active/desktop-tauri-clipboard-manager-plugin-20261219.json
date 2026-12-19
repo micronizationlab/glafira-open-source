@@ -1,0 +1,127 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "desktop-tauri-clipboard-manager-plugin-20261219",
+  "title": "Integrate official Tauri clipboard manager native plugin",
+  "module": "desktop-tauri-native-plugin",
+  "goal": "Add the official Tauri v2 clipboard-manager plugin at an exact version and register its native initializer. Do not grant renderer capabilities beyond the existing explicit clipboard boundary or broaden data access.",
+  "inputs": [
+    "AGENTS.md",
+    "Current Mother Desktop Cargo manifest and Builder",
+    "Current Tauri capabilities",
+    "GLUE_PACK_MVP and dependency ledger",
+    "Official Tauri v2 clipboard-manager source and release metadata"
+  ],
+  "outputs": [
+    "Exact-pinned tauri-plugin-clipboard-manager 2.5.0 dependency",
+    "Native plugin registration",
+    "License and provenance ledger evidence",
+    "Updated official-plugin source catalog and regression tests"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-tauri-clipboard-manager-plugin-20261219.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "docs/dependencies/dependency-ledger.csv",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/README.md",
+    "scripts/tests/test_tauri_community_catalog_research_only.py",
+    "scripts/tests/test_tauri_plugin_source_selection.py",
+    "experiments/tauri-plugin-catalog/Cargo.lock",
+    "experiments/tauri-plugin-catalog/package-lock.json"
+  ],
+  "acceptance_criteria": [
+    "Cargo.toml pins tauri-plugin-clipboard-manager exactly to 2.5.0.",
+    "main.rs registers tauri_plugin_clipboard_manager::init().",
+    "Only the existing approved clipboard capability is retained; no broader renderer capability is added.",
+    "Positioner 2.4.0 and global-shortcut 2.4.1 remain present in production manifests and Builder registrations.",
+    "The official source catalog matches every exact official plugin used by the production runtime.",
+    "MIT OR Apache-2.0 license provenance is recorded; no license is inferred.",
+    "Focused plugin-selection and community-catalog tests pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-tauri-clipboard-manager-plugin-20261219.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "docs/dependencies/dependency-ledger.csv",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/README.md",
+    "scripts/tests/test_tauri_community_catalog_research_only.py",
+    "scripts/tests/test_tauri_plugin_source_selection.py",
+    ".github/workflows/generate-tauri-locks-once.yml",
+    "experiments/tauri-plugin-catalog/Cargo.lock",
+    "experiments/tauri-plugin-catalog/package-lock.json"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/android/**",
+    "apps/plugin-host/**",
+    "apps/plugin-host-rs/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "apps/mother-desktop/src-tauri/capabilities/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Official Tauri v2 clipboard-manager plugin"
+  ],
+  "spec_refs": [
+    "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/clipboard-manager",
+    "https://docs.rs/tauri-plugin-clipboard-manager/2.5.0"
+  ],
+  "required_checks": [
+    "PR Gate",
+    "DCO Check",
+    "Fast CI Windows Tauri native build",
+    "Tauri plugin source selection tests",
+    "Cargo dependency/license audit"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "desktop-tauri-clipboard-manager-plugin-20261219-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The clipboard-manager plugin is not currently a direct dependency or registered native plugin.",
+      "The desktop already has a clipboard feature boundary; this task only adds the official native plugin registration and does not widen capabilities.",
+      "The selected official clipboard-manager plugin and its exact version are recorded in GLUE_PACK_MVP.md during the preflight commit."
+    ],
+    "platform_api_review": [
+      "Official Tauri v2 clipboard-manager is a desktop/mobile plugin; current Windows desktop integration is the target.",
+      "The plugin registration does not itself grant additional WebView permissions."
+    ],
+    "approved_dependency_review": [
+      "Exact package version 2.5.0 is pinned in the official Tauri v2 source catalog.",
+      "Transitive dependency and license checks run in CI."
+    ],
+    "external_candidates": [
+      {
+        "name": "Tauri clipboard-manager plugin",
+        "upstream": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/clipboard-manager",
+        "version": "2.5.0",
+        "evidence": "Official Tauri v2 plugin source and docs.rs crate metadata for tauri-plugin-clipboard-manager 2.5.0.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Official Tauri plugin source license is retained for manual verification; do not infer a license.",
+        "maintenance_security": "Official Tauri v2 plugin; exact version pin; capabilities remain separately constrained.",
+        "platform_compatibility": "Windows desktop is the current target; other platforms require separate verification.",
+        "resource_impact": "Small native plugin; no persistent worker introduced.",
+        "architecture_data_boundary_fit": "Clipboard access remains bounded by existing application capabilities and user-initiated actions.",
+        "integration_effort": "Add exact Cargo pin, native initializer, source catalog record and license ledger evidence.",
+        "migration_exit": "Remove dependency and Builder registration; no persisted data or domain contract."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "tauri-plugin-clipboard-manager 2.5.0",
+    "integration_boundary": "Native plugin registration only; retain existing clipboard permission boundary and do not add capabilities.",
+    "rationale": "The official plugin provides the native clipboard bridge required by the desktop feature. Exact pinning and registration add the selected capability while keeping renderer permissions bounded.",
+    "reviewed_at": "2026-12-19T08:30:00Z",
+    "reviewed_before_implementation": true
+  }
+}
