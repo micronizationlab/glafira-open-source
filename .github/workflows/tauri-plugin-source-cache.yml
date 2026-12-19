@@ -50,6 +50,41 @@ jobs:
       - name: Verify exact source selection against production manifests and Builder
         run: python -m unittest scripts.tests.test_tauri_plugin_source_selection -v
 
+  validate-committed-locks:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    name: validate-committed-locks-over-direct-https
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: "${{ github.event.pull_request.head.sha }}"
+          persist-credentials: false
+      - name: Install repository-pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.94.0
+      - name: Install pinned Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.12.0"
+      - name: Verify committed Cargo and npm locks against official public registries
+        working-directory: experiments/tauri-plugin-catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s Cargo.lock
+          test -s package-lock.json
+          cargo fetch --locked
+          cargo vendor --locked vendor/cargo > .cargo-vendor-config.toml
+          cargo metadata --format-version 1 --locked > cargo-metadata.json
+          npm ci --ignore-scripts --no-audit --no-fund
+          python ../../scripts/audit_tauri_plugin_catalog.py \
+            --root . \
+            --cargo-metadata cargo-metadata.json \
+            --output inventory.json
+
   acquire:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     name: acquire-selected-official-tauri-plugins

@@ -85,6 +85,12 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         )
         self.assertRegex(acquire_job, r'ref:\s*"?\$\{\{\s*github\.sha\s*\}\}"?')
         self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
+        direct_job = workflow.split("  validate-committed-locks:", 1)[1].split("  acquire:", 1)[0]
+        self.assertIn("cargo fetch --locked", direct_job)
+        self.assertIn("cargo vendor --locked", direct_job)
+        self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", direct_job)
+        self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", direct_job)
+        self.assertNotIn("GITHUB_TOKEN", direct_job)
         self.assertIn("cargo fetch --locked", acquire_job)
         self.assertIn("cargo vendor --locked", acquire_job)
         self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", acquire_job)
