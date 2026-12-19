@@ -161,6 +161,14 @@ jobs:
         if: needs.detect-changes.outputs.run_python_tests == 'true'
         run: python -m pip install --disable-pip-version-check -e "apps/mother-core[test]"
 
+      - name: Install hash-locked Mother Server runtime and test dependencies
+        if: needs.detect-changes.outputs.run_python_tests == 'true'
+        working-directory: apps/mother-server
+        run: |
+          python -m pip install --disable-pip-version-check --require-hashes -r requirements.lock
+          python -m pip install --disable-pip-version-check --no-deps --no-build-isolation -e ".[test]"
+          python -m pip check
+
       - name: Set up Rust 1.100.1 for isolated Rust plugin host
         if: needs.detect-changes.outputs.run_plugin_host_tests == 'true' && hashFiles('apps/plugin-host-rs/Cargo.toml') != ''
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
