@@ -89,7 +89,8 @@
     "apps/android/settings-gradle.lockfile",
     "docs/dependencies/README.md",
     "docs/sbom/osv-scanner.toml",
-    "experiments/tauri-plugin-catalog/osv-scanner.toml"
+    "experiments/tauri-plugin-catalog/osv-scanner.toml",
+    "scripts/tests/test_tauri_plugin_source_selection.py"
   ],
   "forbidden_paths": [
     "contracts/**",
