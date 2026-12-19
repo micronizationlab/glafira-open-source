@@ -243,3 +243,15 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 | Component | Upstream / exact version | License / platform | Boundary and decision |
 |---|---|---|---|
 | tauri-plugin-autostart 2.7.0 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/autostart) | MIT OR Apache-2.0; Windows, Linux, macOS. | Selected for native Rust registration only. Autostart remains disabled; no WebView permission is granted. Any startup toggle requires a separate owner-controlled feature PR. |
+
+
+## 16. Mother Core PostgreSQL and local observability dependency selection — 2026-12-19
+
+| Component | Exact locked version / upstream | License / provenance | Boundary and status |
+|---|---|---|---|
+| asyncpg | 0.32.0; [MagicStack/asyncpg](https://github.com/MagicStack/asyncpg) | Apache-2.0; Python package distributed through PyPI. The committed hash-locked requirements entry is reused from the earlier PostgreSQL integration candidate; fresh uv resolution remains a CI/environment validation item. | Selected as the asynchronous PostgreSQL driver for the server-side Mother Core package only. Its presence does not claim that production database configuration, migrations, backup/restore, or authenticated server deployment are complete. |
+| OpenTelemetry API / SDK | 1.46.2; [OpenTelemetry Python](https://github.com/open-telemetry/opentelemetry-python) | Apache-2.0; PyPI packages with SHA-256 entries in the committed lock. | Selected for local in-process tracing and diagnostics. No exporter, collector, outbound telemetry, or user-data export is enabled by this dependency selection. |
+| OpenTelemetry semantic conventions | 0.67b2; [OpenTelemetry semantic conventions](https://github.com/open-telemetry/opentelemetry-python) | Apache-2.0; locked transitive package. | Transitive SDK support only; no separate application API surface. |
+| structlog | 26.1.0; [hynek/structlog](https://github.com/hynek/structlog) | MIT; PyPI package with SHA-256 entry in the committed lock. | Selected for structured local logs. Sensitive fields remain subject to the existing redaction/allowlist policy; no payloads, credentials, request bodies, or unrestricted headers are logged. |
+
+The project manifest keeps Python compatibility at `>=3.12`. The implementation PR changes only the Mother Core Python manifest and its existing hash-locked requirements file. The lock entries are carried forward from the earlier reviewed integration candidates; the current agent environment could not reach PyPI to regenerate the lock with uv. The OSV workflow and required CI remain authoritative and must pass before merge. This selection does not supersede the server-authority boundary or imply completion of the PostgreSQL production runtime.
