@@ -230,3 +230,9 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 | Component | Upstream / exact version | License / platform | Boundary and decision |
 |---|---|---|---|
 | tauri-plugin-global-shortcut 2.4.1 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/global-shortcut) | MIT OR Apache-2.0; Windows, Linux, macOS. | Selected for native Rust registration only. No hotkeys are configured or captured and no WebView permission is granted; any user-facing shortcut requires a separate explicit task. |
+
+## 14.8 Official Tauri clipboard-manager native plugin
+
+| Component | Upstream / exact version | License / platform | Boundary and decision |
+|---|---|---|---|
+| tauri-plugin-clipboard-manager 2.5.0 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/clipboard-manager) | Official Tauri plugin; verify exact upstream license texts in the source inventory before release. | Selected for native Rust registration. Retain the existing clipboard permission boundary; no additional WebView capability is granted by this integration. |
