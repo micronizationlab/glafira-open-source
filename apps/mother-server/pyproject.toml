@@ -24,6 +24,9 @@ glafira-mother-server = "glafira_mother_server.main:run"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+glafira_mother_server = ["migrations/postgresql/*.sql"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

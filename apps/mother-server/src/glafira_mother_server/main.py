@@ -1,15 +1,11 @@
-"""Minimal server-authoritative Mother Core application bootstrap.
-
-The process owns the PostgreSQL connection pool. Clients remain authenticated
-API consumers; this module does not provide a local/offline authority.
-"""
+"""Server-authoritative Mother Core application bootstrap."""
 from __future__ import annotations
 
+import ipaddress
 import os
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
-import asyncpg
 import structlog
 from fastapi import FastAPI, HTTPException, Request
 from opentelemetry import metrics, trace
@@ -19,6 +15,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.trace import SpanKind
 
 from .model_router import OllamaRouter
+from .postgres_runtime import PostgresRuntime, PostgresSettings
 
 SERVICE_NAME = "glafira-mother-server"
 
@@ -52,9 +49,9 @@ def create_app(
     database_url: str | None = None,
     connect_database: bool = True,
     model_router: OllamaRouter | None = None,
+    postgres_runtime: PostgresRuntime | None = None,
 ) -> FastAPI:
-    """Build the API app; tests may disable database connection explicitly."""
-    dsn = database_url if database_url is not None else os.getenv("DATABASE_URL")
+    """Build the API app; tests may inject a fake runtime or disable DB startup."""
     configured_model_url = os.getenv("GLAFIRA_OLLAMA_URL")
     if model_router is None and configured_model_url:
         model_router = OllamaRouter(
@@ -64,18 +61,29 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        runtime = postgres_runtime
         app.state.db_pool = None
+        app.state.postgres_runtime = None
         if connect_database:
-            if not dsn:
-                raise RuntimeError("DATABASE_URL is required for the Mother Server")
-            app.state.db_pool = await asyncpg.create_pool(dsn=dsn, min_size=1, max_size=10)
-            log.info("database_pool_started")
+            if runtime is None:
+                dsn = database_url if database_url is not None else os.getenv("DATABASE_URL")
+                settings = PostgresSettings.from_dsn(dsn) if dsn else PostgresSettings.from_env()
+                runtime = PostgresRuntime(settings)
+            await runtime.start()
+            try:
+                await runtime.apply_migrations()
+                app.state.postgres_runtime = runtime
+                app.state.db_pool = runtime.pool
+                log.info("postgres_runtime_started", migrations_applied=True)
+            except Exception:
+                await runtime.close()
+                raise
         try:
             yield
         finally:
-            if app.state.db_pool is not None:
-                await app.state.db_pool.close()
-                log.info("database_pool_stopped")
+            if runtime is not None and runtime.is_started:
+                await runtime.close()
+                log.info("postgres_runtime_stopped")
 
     app = FastAPI(
         title="GLAFIRA Mother Server",
@@ -99,11 +107,9 @@ def create_app(
 
     @app.get("/health/ready", tags=["health"])
     async def readiness(request: Request) -> dict[str, str]:
-        pool = getattr(request.app.state, "db_pool", None)
-        if pool is None:
+        runtime = getattr(request.app.state, "postgres_runtime", None)
+        if runtime is None or not await runtime.health_check():
             raise HTTPException(status_code=503, detail="database_not_ready")
-        async with pool.acquire() as connection:
-            await connection.execute("SELECT 1")
         return {"status": "ready", "service": SERVICE_NAME}
 
     return app
@@ -115,7 +121,20 @@ app = create_app()
 def run() -> None:
     import uvicorn
 
-    uvicorn.run("glafira_mother_server.main:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")))
+    host = os.getenv("GLAFIRA_SERVER_HOST", "127.0.0.1").strip()
+    try:
+        host_ip = ipaddress.ip_address(host)
+    except ValueError as error:
+        raise ValueError("GLAFIRA_SERVER_HOST must be a literal loopback IP address") from error
+    if not host_ip.is_loopback:
+        raise ValueError("GLAFIRA_SERVER_HOST must remain loopback until the authenticated TLS Bridge is integrated")
+    try:
+        port = int(os.getenv("GLAFIRA_SERVER_PORT", os.getenv("PORT", "8000")))
+    except ValueError as error:
+        raise ValueError("GLAFIRA_SERVER_PORT must be an integer") from error
+    if not 1 <= port <= 65535:
+        raise ValueError("GLAFIRA_SERVER_PORT must be between 1 and 65535")
+    uvicorn.run("glafira_mother_server.main:app", host=host, port=port)
 
 
 if __name__ == "__main__":
