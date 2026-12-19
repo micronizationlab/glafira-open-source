@@ -9,8 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 CORE_SOURCE = ROOT / "apps" / "mother-core" / "src"
-if str(CORE_SOURCE) not in sys.path:
-    sys.path.insert(0, str(CORE_SOURCE))
+SERVER_SOURCE = ROOT / "apps" / "mother-server" / "src"
+for source in (CORE_SOURCE, SERVER_SOURCE):
+    if str(source) not in sys.path:
+        sys.path.insert(0, str(source))
 
 # Keep the design-token compatibility suite explicit; broad discovery must not
 # silently stop collecting it after a path or filename change.
@@ -20,6 +22,7 @@ TEST_GROUPS = (
     ("tests", "test_design_token_validation.py"),
     # Include every Mother Core test module so new Core regressions cannot bypass PR Gate.
     ("apps/mother-core/tests", "test_*.py"),
+    ("apps/mother-server/tests", "test_*.py"),
 )
 
 

@@ -116,6 +116,13 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
                 "run_license": True,
             })
             continue
+        if path.startswith("apps/mother-server/"):
+            selected.update({
+                "run_architecture": True,
+                "run_license": True,
+                "run_python_tests": True,
+            })
+            continue
         if path.startswith("apps/mother-desktop/"):
             selected.update({
                 "run_desktop": True,
