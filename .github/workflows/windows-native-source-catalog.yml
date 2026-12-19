@@ -70,12 +70,9 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.16"
-      - name: Acquire only the two selected Windows source archives through the owner-approved proxy
+      - name: Acquire only immutable public Windows source pins over direct HTTPS
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GLAFIRA_APPROVED_HTTPS_PROXY: ${{ secrets.GLAFIRA_APPROVED_HTTPS_PROXY }}
-          GLAFIRA_REQUIRE_APPROVED_PROXY: "1"
-          NO_PROXY: ""
+          GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES: "1"
         run: |
           python scripts/fetch_windows_native_source_catalog.py \
             --catalog experiments/windows-native-source-catalog/catalog.json \
