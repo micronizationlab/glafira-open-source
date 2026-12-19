@@ -18,6 +18,20 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - Treat security, privacy, testing, accessibility and recovery as core requirements.
 - Record evidence and rationale for every decision.
 
+## Supply Chain & Verification
+
+External source archives and downloaded build inputs must have an approved source, an exact version or revision pin, and a trusted SHA-256 digest recorded in the relevant lock/verification metadata. The digest is checked before an artifact is accepted, extracted, compiled, or otherwise used. A missing, mismatched, or unverifiable digest is a hard failure; checksum verification must not be bypassed to make acquisition succeed.
+
+This policy applies to downloaded AndroidX source JARs, Windows native source archives/catalog inputs, and Tauri and Portfolio acquisition artifacts. Unverified external dependencies are prohibited. Direct HTTPS acquisition may be used where proxy infrastructure is unavailable; transport choice does not replace source pinning or SHA-256 verification.
+
+- `.github/workflows/androidx-source-jars.yml` acquires the pinned AndroidX source JAR inputs and relies on the repository's Gradle verification metadata to validate artifact checksums before use.
+- `.github/workflows/windows-native-source-catalog.yml` acquires pinned Windows native source inputs in direct-download mode and validates them against recorded SHA-256 values before accepting the catalog artifacts.
+- Tauri and Portfolio downloads are subject to the same pinned-source and SHA-256 acceptance rule; they must not be consumed unless the corresponding expected digest is available and verified.
+
+The workflows are automation for acquisition and verification, not an approval mechanism for arbitrary upstream content. Review source changes, pins, and digest updates as supply-chain changes.
+
+See [SECURITY.md](SECURITY.md) for the security policy and vulnerability-reporting process.
+
 ## Documents
 - [GLAFIRA Server Desktop — product and engineering specification](docs/architecture/GLAFIRA_MOTHER_DESKTOP.md)
 - [Owner Architecture Blocks — Integration Register](docs/governance/OWNER_ARCHITECTURE_BLOCKS_INTEGRATION.md)
