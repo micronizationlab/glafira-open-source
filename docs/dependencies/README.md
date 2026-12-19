@@ -11,6 +11,8 @@ Only dependencies actually selected and resolved to exact versions belong in `de
 
 ## Android dependency disposition: group (c), test-time only
 
+**SBOM:** CycloneDX 1.7, 454 components; SHA-256 00f2144de4c6afe120736d646f940c77d612648fd8b1085ca79d7e63bbe3770a. The CycloneDX component for com.google.android:annotations:4.1.1.4 is enriched from its published POM license declaration (Apache-2.0).
+
 **Runtime proof:** CI run [50473008368](https://github.com/micronizationlab/glafira-open-source/actions/runs/50473008368) completed both releaseRuntimeClasspath and debugRuntimeClasspath successfully. The evidence artifact contains the full reports: [android-runtime-dependency-reports](https://github.com/micronizationlab/glafira-open-source/actions/runs/50473008368/artifacts/17303529016). None of the nine package families below appears in either resolved runtime classpath; they are not packaged into the production APK/AAB through these configurations.
 
 | Package family | releaseRuntimeClasspath | debugRuntimeClasspath | Version evidence outside runtime |

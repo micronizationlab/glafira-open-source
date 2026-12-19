@@ -132,9 +132,14 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertFalse(Path("experiments/tauri-plugin-catalog/osv-scanner.toml").exists())
         self.assertFalse(Path("docs/sbom/osv-scanner.toml").exists())
         workflow = Path(".github/workflows/dependency-vulnerability-scan.yml").read_text(encoding="utf-8")
-        self.assertNotIn("--config", workflow)
-        self.assertNotIn("osv-scanner.toml", workflow)
-        self.assertNotIn("IgnoredVulns", workflow)
+        scan_start = workflow.index("Run pinned OSV-Scanner against explicit lockfiles only")
+        scan_end = workflow.index("Preserve OSV-Scanner JSON report", scan_start)
+        scan = workflow[scan_start:scan_end]
+        self.assertIn("--lockfile=/src/apps/android/app/gradle.lockfile", scan)
+        self.assertIn("--lockfile=/src/apps/android/buildscript-gradle.lockfile", scan)
+        self.assertNotIn("--config", scan)
+        self.assertNotIn("osv-scanner.toml", scan)
+        self.assertNotIn("IgnoredVulns", scan)
 
     def test_catalog_documentation_defers_unused_official_plugins(self):
         readme = Path("experiments/tauri-plugin-catalog/README.md").read_text(encoding="utf-8")
