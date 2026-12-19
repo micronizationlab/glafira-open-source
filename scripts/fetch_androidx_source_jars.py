@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import concurrent.futures
 import hashlib
 import json
@@ -40,16 +41,30 @@ class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def validate_proxy_url(proxy_url: str) -> str:
-    parsed = urllib.parse.urlsplit(proxy_url)
-    if (
-        parsed.scheme != "http" or not parsed.hostname
-        or parsed.username or parsed.password or parsed.query or parsed.fragment
-    ):
-        raise ValueError(
-            "urllib requires an owner-approved http:// CONNECT proxy without embedded credentials; "
-            "TLS-to-proxy URLs are not supported by this transport"
-        )
+    """Validate an HTTP CONNECT proxy with optional token or username/password auth."""
+    pattern = r"^http://(?:(?:[^@/]+:[^@/]+|[^@/]+)@)?[^/:]+:\d+$"
+    if not re.fullmatch(pattern, proxy_url):
+        raise ValueError("expected http://[token@|username:password@]HOST:PORT")
+    try:
+        parsed = urllib.parse.urlsplit(proxy_url)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("invalid owner-approved HTTP CONNECT proxy URL") from exc
+    if not parsed.hostname or not port or parsed.query or parsed.fragment:
+        raise ValueError("invalid owner-approved HTTP CONNECT proxy URL")
     return proxy_url
+
+
+class AuthenticatedProxyHandler(urllib.request.ProxyHandler):
+    """Put token-only Basic credentials on HTTPS CONNECT, not the origin request."""
+
+    def proxy_open(self, req, proxy, type):
+        parsed = urllib.parse.urlsplit(proxy)
+        if parsed.username and parsed.password is None:
+            token = urllib.parse.unquote(parsed.username)
+            encoded = base64.b64encode((token + ":").encode("utf-8")).decode("ascii")
+            req.add_unredirected_header("Proxy-authorization", "Basic " + encoded)
+        return super().proxy_open(req, proxy, type)
 
 
 def build_opener() -> urllib.request.OpenerDirector:
@@ -63,7 +78,7 @@ def build_opener() -> urllib.request.OpenerDirector:
         os.environ["https_proxy"] = proxy
         os.environ["NO_PROXY"] = ""
         os.environ["no_proxy"] = ""
-        handlers.insert(0, urllib.request.ProxyHandler({"https": proxy}))
+        handlers.insert(0, AuthenticatedProxyHandler({"https": proxy}))
     return urllib.request.build_opener(*handlers)
 
 
