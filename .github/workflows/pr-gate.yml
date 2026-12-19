@@ -64,7 +64,7 @@ jobs:
       - name: Classify changed paths
         id: scope
         env:
-          BASE_SHA: ${{ needs.detect-changes.outputs.base_sha }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python scripts/classify_ci_scope.py --base "$BASE_SHA" --head "$HEAD_SHA" --output "$GITHUB_OUTPUT"
 
