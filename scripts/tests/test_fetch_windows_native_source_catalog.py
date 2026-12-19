@@ -214,9 +214,9 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         workflow = Path(".github/workflows/windows-native-source-catalog.yml").read_text(encoding="utf-8")
         self.assertNotIn("pull_request_target", workflow)
         self.assertIn("if: github.event_name == 'pull_request'", workflow)
-        self.assertIn("github.event_name == 'push'", workflow)
+        self.assertIn("if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'", workflow.split("  acquire:", 1)[1])
         self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
-        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("branches: [main]", workflow.split("  push:", 1)[1].split("  workflow_dispatch:", 1)[0])
         self.assertIn("ref: refs/heads/main", workflow)
         self.assertEqual(workflow.count("runs-on: ubuntu-latest"), 2)
         tests_job = workflow.split("  tests:", 1)[1].split("  acquire:", 1)[0]
