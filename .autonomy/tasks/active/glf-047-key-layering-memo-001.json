@@ -1,0 +1,121 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glf-047-key-layering-memo-001",
+  "title": "GLAFIRA 047 — map restic/archive encryption layering and key custody",
+  "module": "backup-restore-operations",
+  "goal": "Produce a plan-only decision memo mapping existing GLAFIRA backup/archive key material to the owner-selected restic repository key plus offline escrow requirement. Compare safe encryption-layering alternatives, identify common-mode risks and enumerate exact owner decisions. Do not select or implement a key custody design.",
+  "inputs": [
+    "AGENTS.md and CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "docs/dependencies/reuse-first-policy.json",
+    "docs/evidence/glf-047-restic-restore-drill-plan.md",
+    "docs/evidence/glf-047-restic-release-provenance.md",
+    "docs/architecture/adr/drafts/GLF-BLK-047-backup-restore-drill-first.md",
+    "docs/architecture/adr/drafts/GLF-BLK-051-backup-engine-selection.md",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/src/glafira_core/backup_retention.py",
+    "apps/mother-core/tests/test_encrypted_backup.py",
+    "apps/mother-core/tests/test_backup_key_store.py",
+    "https://github.com/restic/restic/blob/master/doc/030_preparing_a_new_repo.rst"
+  ],
+  "outputs": [
+    "Create docs/evidence/glf-047-key-layering-decision-memo.md mapping identity recovery key, AES-256-GCM archive key, Windows DPAPI operational copy, restic repository password and offline escrow.",
+    "Compare nested archive-plus-restic encryption against a restic-only path for new restic snapshots, including backward compatibility, recovery complexity, key-loss and compromise cases.",
+    "List unresolved owner decisions without selecting key count, credential-delivery mechanism, key manager, rotation schedule or implementation."
+  ],
+  "acceptance_criteria": [
+    "The GLAFIRA Owner recovery key from PR #892 is explicitly separated from all backup encryption and repository credentials.",
+    "The existing encrypted_backup.py 256-bit AES-256-GCM archive key and backup_key_store.py Windows CurrentUser DPAPI-protected current/pending key blob are described accurately; DPAPI is not described as owner-held offline escrow.",
+    "The restic repository password/key is treated as a separate credential; official restic documentation says repository access requires the password and loss makes repository data irrecoverable, and allows multiple repository keys.",
+    "The memo compares at least two viable layering options: retain AES-256-GCM archives as opaque payloads inside encrypted restic repositories; or use restic repository encryption for new consistent snapshots while preserving existing AES-256-GCM archives for legacy/standalone restore.",
+    "Reuse of one secret across GLAFIRA identity recovery, AES archive encryption and restic repository access is rejected as a common-mode compromise; no secret values or examples that look like real keys are included.",
+    "The memo identifies whether owner-held offline escrow applies to the restic repository password, archive recovery key, or both as an unresolved owner decision; it does not infer a choice.",
+    "The memo identifies unresolved credential delivery (environment, file, command or other mechanism), per-repository key multiplicity, local/offsite repository key relationship, key rotation/revocation, host loss, DPAPI profile loss and restore order.",
+    "No key store, secret manager, binary, dependency, code, tests, lockfile, runtime config, workflow, production repository, backup schedule, database, persistence or authority decision is changed.",
+    "Only this task JSON and the single declared decision memo are changed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glf-047-key-layering-memo-001.json",
+    "docs/evidence/glf-047-key-layering-decision-memo.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "api/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "docs/governance/BLOCK_REGISTRY.md",
+    "docs/dependencies/**",
+    "config/**",
+    "configs/**",
+    "deploy/**",
+    "infra/**",
+    "secrets/**",
+    ".env*",
+    "**/requirements*.txt",
+    "**/requirements*.lock",
+    "**/pyproject.toml",
+    "**/Cargo.toml",
+    "**/Cargo.lock",
+    "**/package.json",
+    "**/package-lock.json",
+    "**/gradle.lockfile",
+    "**/libs.versions.toml",
+    "RRS/**",
+    "Voice/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "approval_reason": "The owner selected restic, owner-held key plus offline escrow, and required planning before code. This memo only compares existing and potential key layers; no key custody design or runtime behavior is approved.",
+  "spec_refs": [
+    "Issue #898",
+    "GLF-BLK-047 restic restore-drill evidence plan",
+    "GLF-BLK-047 restic release provenance candidate",
+    "Official restic repository preparation documentation"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "PR Gate: policy-checks",
+    "DCO Check"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "glf-047-key-layering-memo-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "encrypted_backup.py generates a 256-bit random recovery key, uses a versioned AES-256-GCM envelope with authenticated metadata, and does not persist the plaintext key.",
+      "backup_key_store.py stores current and pending archive recovery keys in a Windows CurrentUser DPAPI-protected blob under data_dir/security, separate from the backup directory; the one-time plaintext key is owner-visible.",
+      "The GLAFIRA Owner recovery key in PR #892 is a different identity credential: Mother Core stores only its Argon2id verifier. It must not be reused as an archive or restic key.",
+      "The current backup stack and the merged GLF-BLK-047 plan contain no restic runtime integration, no restic repository credential store and no approved offline escrow implementation.",
+      "The existing backup scheduler and retention planner operate on local encrypted snapshots; they do not establish how multiple restic repositories or their credentials are managed."
+    ],
+    "platform_api_review": [
+      "Official restic v0.20.0 documentation states that a repository requires a password to access and that losing the password makes the data irrecoverable.",
+      "Official restic documentation permits multiple keys in a repository and documents repository password supply through environment variable, password file or password command; none is selected for GLAFIRA.",
+      "The current DPAPI implementation is bound to the Windows CurrentUser profile and is not portable offline escrow for a host-loss recovery scenario."
+    ],
+    "approved_dependency_review": [
+      "restic v0.20.0 is recorded only as an upstream signed-tag candidate; no binary is pinned or installed.",
+      "No new package, binary, key-management vendor or secret store is proposed by this task."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing AES-256-GCM archive and Windows CurrentUser DPAPI key store; owner-selected restic repository encryption/key; GLAFIRA Owner recovery key kept separate. No layering option selected.",
+    "integration_boundary": "Documentation only: this task JSON and docs/evidence/glf-047-key-layering-decision-memo.md. No source, tests, key material, secrets, dependency, runtime, configuration, deployment, database or authority changes.",
+    "rationale": "The repository already has two distinct backup key layers and a separate identity recovery key. Restic adds a repository password whose loss is unrecoverable. The plan must explicitly compare nested encryption with a restic-only new-backup path and decide escrow/restore responsibilities before implementation; silently reusing or conflating keys would create a common-mode failure.",
+    "reviewed_at": "2026-12-17T06:45:55.488Z",
+    "reviewed_before_implementation": true
+  },
+  "required_output_paths": [
+    "docs/evidence/glf-047-key-layering-decision-memo.md"
+  ]
+}
