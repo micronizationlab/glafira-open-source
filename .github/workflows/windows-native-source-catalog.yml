@@ -68,6 +68,19 @@ jobs:
           import urllib.parse
           import urllib.request
 
+          class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          class AuthenticatedProxyHandler(urllib.request.ProxyHandler):
+              def proxy_open(self, req, proxy, type):
+                  parsed_proxy = urllib.parse.urlsplit(proxy)
+                  if parsed_proxy.username and parsed_proxy.password is None:
+                      import base64
+                      token = urllib.parse.unquote(parsed_proxy.username)
+                      encoded = base64.b64encode((token + ":").encode("utf-8")).decode("ascii")
+                      req.add_unredirected_header("Proxy-authorization", "Basic " + encoded)
+                  return super().proxy_open(req, proxy, type)
           proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY", "")
           parsed = urllib.parse.urlsplit(proxy)
           try:
@@ -84,7 +97,7 @@ jobs:
                   "http://[URL-encoded-username[:password]@]HOST:PORT (not https://)."
               )
 
-          opener = urllib.request.build_opener(urllib.request.ProxyHandler({"https": proxy}))
+          opener = urllib.request.build_opener(AuthenticatedProxyHandler({"https": proxy}), NoRedirectHandler())
           for host in ("api.github.com", "static.crates.io", "codeload.github.com"):
               request = urllib.request.Request(f"https://{host}/", method="HEAD")
               try:

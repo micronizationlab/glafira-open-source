@@ -13,6 +13,7 @@ from scripts.fetch_windows_native_source_catalog import (
     SameOriginRedirectHandler,
     acquire_one,
     parse_cargo_license_expression,
+    AuthenticatedProxyHandler,
     build_opener,
     extract_metadata,
     metadata_kind,
@@ -278,11 +279,27 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         result = handler.redirect_request(request, None, 302, "Found", {}, "https://api.github.com/repos/new/project")
         self.assertEqual(result.full_url, "https://api.github.com/repos/new/project")
 
-    def test_proxy_validation_rejects_tls_scheme_and_credentials(self):
-        self.assertEqual(validate_proxy_url("http://proxy.internal:3128"), "http://proxy.internal:3128")
-        for invalid in ("https://proxy.internal:3128", "http://user:pass@proxy.internal:3128"):
-            with self.subTest(proxy=invalid), self.assertRaises(ValueError):
-                validate_proxy_url(invalid)
+    def test_proxy_validation_accepts_plain_token_and_user_password_urls(self):
+        for proxy in (
+            "http://proxy.internal:3128",
+            "http://token@proxy.internal:3128",
+            "http://user:pass@proxy.internal:3128",
+        ):
+            with self.subTest(proxy=proxy):
+                self.assertEqual(validate_proxy_url(proxy), proxy)
+        with self.assertRaises(ValueError):
+            validate_proxy_url("https://proxy.internal:3128")
+
+    def test_proxy_handler_builds_basic_auth_for_token_and_user_password(self):
+        for proxy, expected in (
+            ("http://token@proxy.internal:3128", "Basic dG9rZW46"),
+            ("http://user:pass@proxy.internal:3128", "Basic dXNlcjpwYXNz"),
+        ):
+            request = urllib.request.Request("https://example.com/")
+            handler = AuthenticatedProxyHandler({"https": proxy})
+            handler.proxy_open(request, proxy, "https")
+            self.assertEqual(request.get_header("Proxy-authorization"), expected)
+            self.assertEqual(request._tunnel_host, "example.com")
 
     def test_proxy_requirement_fails_closed(self):
         with patch.dict("os.environ", {}, clear=True):
