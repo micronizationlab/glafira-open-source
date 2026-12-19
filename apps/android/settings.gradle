@@ -2,8 +2,6 @@ pluginManagement {
     resolutionStrategy {
         eachPlugin {
             if (requested.id.id == "org.jetbrains.kotlin.android") {
-                // Resolve the implementation module directly, avoiding plugin-marker
-                // POM resolution while preserving the requested plugin version.
                 useModule("org.jetbrains.kotlin:kotlin-gradle-plugin:${requested.version}")
             }
             if (requested.id.id == "org.jetbrains.kotlin.plugin.compose") {

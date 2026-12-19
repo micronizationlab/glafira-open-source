@@ -234,13 +234,38 @@ def coordinate_slug(group: str, artifact: str, version: str) -> str:
     return f"{readable}-{suffix}"
 
 
-def acquire_one(item: dict[str, Any], output: Path) -> dict[str, Any]:
+def expected_source_checksums(path: Path) -> dict[tuple[str, str, str], str]:
+    root = ET.parse(path).getroot()
+    checksums: dict[tuple[str, str, str], str] = {}
+    for component in root.findall(".//{*}component"):
+        group = component.attrib.get("group", "")
+        artifact = component.attrib.get("name", "")
+        version = component.attrib.get("version", "")
+        expected_name = f"{artifact}-{version}-sources.jar"
+        for item in component.findall("{*}artifact"):
+            if item.attrib.get("name") != expected_name:
+                continue
+            checksum = item.find("{*}sha256")
+            if checksum is None or not re.fullmatch(r"[0-9a-f]{64}", checksum.attrib.get("value", "")):
+                raise ValueError(f"missing valid committed SHA-256 for {group}:{artifact}:{version}:sources@jar")
+            checksums[(group, artifact, version)] = checksum.attrib["value"]
+    return checksums
+
+
+def acquire_one(
+    item: dict[str, Any], output: Path, checksums: dict[tuple[str, str, str], str]
+) -> dict[str, Any]:
     group, artifact, version = validate_coordinate(item["group"], item["artifact"], item["version"])
     source_url, pom_url = artifact_urls(group, artifact, version)
     slug = coordinate_slug(group, artifact, version)
     source_path = output / "sources" / f"{slug}-sources.jar"
     pom_path = output / "poms" / f"{slug}.pom"
     source_size, source_sha = download(source_url, source_path, MAX_SOURCE_JAR_BYTES)
+    expected_sha = checksums.get((group, artifact, version))
+    if expected_sha is None:
+        raise ValueError(f"no committed Gradle verification SHA-256 for {group}:{artifact}:{version}:sources@jar")
+    if source_sha != expected_sha:
+        raise ValueError(f"source JAR SHA-256 mismatch for {group}:{artifact}:{version}:sources@jar")
     pom_size, pom_sha = download(pom_url, pom_path, MAX_POM_BYTES)
     source_info = inspect_source_jar(source_path, output / "metadata" / slug)
     licenses = pom_licenses(pom_path.read_bytes())
@@ -260,6 +285,7 @@ def main() -> int:
     parser.add_argument("--catalog", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=3)
+    parser.add_argument("--verification-metadata", type=Path, required=True)
     args = parser.parse_args()
     proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
     if os.environ.get("GLAFIRA_REQUIRE_APPROVED_PROXY") == "1" and not proxy:
@@ -270,6 +296,7 @@ def main() -> int:
         os.environ["https_proxy"] = proxy
         os.environ["NO_PROXY"] = ""
         os.environ["no_proxy"] = ""
+    checksums = expected_source_checksums(args.verification_metadata)
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
     items = catalog.get("artifacts", [])
     if len(items) != 15:
@@ -284,7 +311,7 @@ def main() -> int:
     results: list[dict[str, Any]] = []
     errors: list[str] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(args.workers, 3))) as pool:
-        futures = {pool.submit(acquire_one, item, args.output): item for item in items}
+        futures = {pool.submit(acquire_one, item, args.output, checksums): item for item in items}
         for future in concurrent.futures.as_completed(futures):
             item = futures[future]
             try:

@@ -27,7 +27,9 @@
     "scripts/fetch_androidx_source_jars.py",
     "scripts/tests/test_fetch_androidx_source_jars.py",
     ".github/workflows/androidx-source-jars.yml",
-    "docs/evidence/androidx-source-jars-2026-12-18.md"
+    "docs/evidence/androidx-source-jars-2026-12-18.md",
+    "osv-scanner.toml",
+    ".github/workflows/dependency-vulnerability-scan.yml"
   ],
   "acceptance_criteria": [
     "The source catalog contains exactly 15 AndroidX Maven coordinates; each group, artifact and version must occur exactly in apps/android/app/gradle.lockfile.",
@@ -52,7 +54,9 @@
     "scripts/fetch_androidx_source_jars.py",
     "scripts/tests/test_fetch_androidx_source_jars.py",
     ".github/workflows/androidx-source-jars.yml",
-    "docs/evidence/androidx-source-jars-2026-12-18.md"
+    "docs/evidence/androidx-source-jars-2026-12-18.md",
+    "osv-scanner.toml",
+    ".github/workflows/dependency-vulnerability-scan.yml"
   ],
   "forbidden_paths": [
     "apps/android/**",

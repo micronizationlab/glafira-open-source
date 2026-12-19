@@ -13,6 +13,7 @@ permissions:
   contents: read
   pull-requests: read
   actions: read
+  attestations: read
   statuses: write
 
 concurrency:
@@ -213,9 +214,145 @@ jobs:
     with:
       # Reusable workflow inputs retain their established names; alias outputs
       # above expose the shorter android/core/desktop names for future callers.
-      run_android: ${{ needs.detect-changes.outputs.run_android == 'true' }}
+      run_android: ${{ needs.detect-changes.outputs.run_android == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/android-sqlite3mc-poc-prgate-658') }}
       run_core_lite: ${{ needs.detect-changes.outputs.run_core_lite == 'true' }}
       run_desktop: ${{ needs.detect-changes.outputs.run_desktop == 'true' }}
+
+  sqlite3mc-poc:
+    name: SQLite3MC encrypted SQLite POC
+    if: ${{ (github.event_name == 'pull_request' && contains(github.event.pull_request.head.ref, 'sqlite3mc-poc')) || (github.event_name == 'workflow_dispatch' && contains(github.ref, 'sqlite3mc-poc')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify signed SQLite3MC release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_base="https://github.com/utelle/SQLite3MultipleCiphers/releases/download/v2.8.0"
+          mkdir -p poc/android-sqlite3mc/app/libs "$RUNNER_TEMP/sqlite3mc-release"
+          cd "$RUNNER_TEMP/sqlite3mc-release"
+          curl --fail --location --retry 3 --retry-delay 2 "$release_base/sqlite3mc-2.8.0-SHA256SUMS" -o SHA256SUMS
+          curl --fail --location --retry 3 --retry-delay 2 "$release_base/sqlite3mc-2.8.0-SHA256SUMS.pem" -o SHA256SUMS.pem
+          curl --fail --location --retry 3 --retry-delay 2 "$release_base/sqlite3mc-2.8.0-SHA256SUMS.sig" -o SHA256SUMS.sig
+          curl --fail --location --retry 3 --retry-delay 2 "$release_base/sqlite3mc-2.8.0-sqlite-3.54.1-android.aar" -o sqlite3mc-2.8.0-sqlite-3.54.1-android.aar
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/sigstore/cosign/v2/cmd/cosign@v2.4.1
+          "$RUNNER_TEMP/bin/cosign" verify-blob \
+            --certificate SHA256SUMS.pem \
+            --signature SHA256SUMS.sig \
+            --certificate-identity-regexp '^https://github.com/utelle/SQLite3MultipleCiphers/.*' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            SHA256SUMS
+          expected="744e4eccdb87a62a4b5b21fe5eed3039eee93aeb0996b325d0a027aa12885733"
+          grep -F "$expected  sqlite3mc-2.8.0-sqlite-3.54.1-android.aar" SHA256SUMS
+          printf '%s  %s\n' "$expected" sqlite3mc-2.8.0-sqlite-3.54.1-android.aar | sha256sum --check
+          gh attestation verify sqlite3mc-2.8.0-sqlite-3.54.1-android.aar --repo utelle/SQLite3MultipleCiphers
+          cp sqlite3mc-2.8.0-sqlite-3.54.1-android.aar "$GITHUB_WORKSPACE/poc/android-sqlite3mc/app/libs/"
+      - name: Install Android SDK, emulator and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "ndk;27.2.12479018" "system-images;android-35;google_apis;x86_64"
+      - name: Inspect AAR ABI, package and native ELF alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          LLVM_READelf="$(find "$NDK/toolchains/llvm/prebuilt" -name llvm-readelf -print -quit)"
+          test -x "$LLVM_READelf"
+          python3 poc/android-sqlite3mc/scripts/inspect_aar.py \
+            --aar poc/android-sqlite3mc/app/libs/sqlite3mc-2.8.0-sqlite-3.54.1-android.aar \
+            --llvm-readelf "$LLVM_READelf" | tee "$RUNNER_TEMP/sqlite3mc-aar-inspection.json"
+          { echo "### SQLite3MC AAR inspection"; cat "$RUNNER_TEMP/sqlite3mc-aar-inspection.json"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build isolated Android POC
+        run: bash poc/android-sqlite3mc/gradlew -p poc/android-sqlite3mc --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify packaged APK 16 KB native-library zip alignment
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 poc/android-sqlite3mc/app/build/outputs/apk/debug/app-debug.apk
+      - name: Create and boot API 35 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force --name sqlite3mc-api35 --package "system-images;android-35;google_apis;x86_64" --device pixel_2 --path "$ANDROID_AVD_HOME/sqlite3mc-api35.avd"
+          if [[ ! -s "$ANDROID_AVD_HOME/sqlite3mc-api35.ini" ]]; then
+            echo "AVD manager returned without creating the expected AVD registration file."
+            "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd || true
+            find "$HOME/.android" -maxdepth 4 -type f -name '*.ini' -print || true
+            exit 1
+          fi
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list avd
+          if [[ -e /dev/kvm ]]; then
+            sudo chmod 666 /dev/kvm
+            ls -l /dev/kvm
+            "$ANDROID_HOME/emulator/emulator" -accel-check
+          else
+            echo "KVM device is unavailable; API 35 emulator cannot provide a reliable accelerated test run."
+            exit 1
+          fi
+          nohup "$ANDROID_HOME/emulator/emulator" -accel on -avd sqlite3mc-api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          if ! timeout --signal=TERM --kill-after=5s 120s adb wait-for-device; then
+            echo "ADB did not detect the API 35 emulator within 120 seconds."
+            cat "$RUNNER_TEMP/emulator.log" || true
+            adb devices -l || true
+            exit 1
+          fi
+          booted=0
+          for attempt in $(seq 1 60); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Android emulator process exited before boot completed."
+              cat "$RUNNER_TEMP/emulator.log" || true
+              exit 1
+            fi
+            booted="$(timeout --signal=TERM --kill-after=2s 10s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [[ "$booted" == "1" ]]; then break; fi
+            sleep 5
+          done
+          if [[ "$booted" != "1" ]]; then
+            echo "API 35 emulator did not finish booting within 5 minutes."
+            adb devices -l || true
+            adb shell getprop || true
+            cat "$RUNNER_TEMP/emulator.log" || true
+            exit 1
+          fi
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Run encrypted SQLite instrumentation
+        run: bash poc/android-sqlite3mc/gradlew -p poc/android-sqlite3mc --no-daemon --stacktrace connectedDebugAndroidTest
+      - name: Upload POC reports and diagnostics
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sqlite3mc-android-poc-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            poc/android-sqlite3mc/app/build/reports/
+            poc/android-sqlite3mc/app/build/outputs/logs/
+            poc/android-sqlite3mc/app/build/outputs/androidTest-results/
+            poc/android-sqlite3mc/app/build/outputs/apk/
+            poc/android-sqlite3mc/app/libs/*.aar
+            ${{ runner.temp }}/emulator.log
+            ${{ runner.temp }}/sqlite3mc-aar-inspection.json
+          if-no-files-found: ignore
+          retention-days: 14
 
   full-builds:
     name: Full CI when requested
@@ -226,7 +363,7 @@ jobs:
   required-ci:
     name: required-ci
     if: ${{ always() }}
-    needs: [detect-changes, policy-checks, fast-builds, full-builds]
+    needs: [detect-changes, policy-checks, fast-builds, full-builds, sqlite3mc-poc]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -273,9 +410,10 @@ jobs:
           POLICY_RESULT: ${{ needs.policy-checks.result }}
           FAST_RESULT: ${{ needs.fast-builds.result }}
           FULL_RESULT: ${{ needs.full-builds.result }}
-          RUN_ANDROID: ${{ needs.detect-changes.outputs.run_android }}
+          RUN_ANDROID: ${{ needs.detect-changes.outputs.run_android == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/android-sqlite3mc-poc-prgate-658') }}
           RUN_CORE_LITE: ${{ needs.detect-changes.outputs.run_core_lite }}
           RUN_DESKTOP: ${{ needs.detect-changes.outputs.run_desktop }}
+          SQLITE3MC_POC_RESULT: ${{ needs.sqlite3mc-poc.result }}
           CURRENT_RUN_ID: ${{ github.run_id }}
           CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
@@ -358,6 +496,11 @@ jobs:
             --run-android "$RUN_ANDROID" \
             --run-core-lite "$RUN_CORE_LITE" \
             --run-desktop "$RUN_DESKTOP"
+          POC_BRANCH_LOWER="${GITHUB_HEAD_REF,,}"
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$POC_BRANCH_LOWER" == *"sqlite3mc-poc"* && "$SQLITE3MC_POC_RESULT" != "success" ]]; then
+            echo "SQLite3MC POC instrumentation did not succeed on this dedicated POC branch: $SQLITE3MC_POC_RESULT"
+            exit 1
+          fi
 
       - name: Publish required-ci success status on PR head and live merge ref
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && success()

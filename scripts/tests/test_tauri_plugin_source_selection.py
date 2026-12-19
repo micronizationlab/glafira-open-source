@@ -128,20 +128,18 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertTrue(all(package.get("integrity") for package in npm_packages))
 
 
-    def test_rustsec_unmaintained_notices_are_narrowly_expiring(self):
-        config = Path("experiments/tauri-plugin-catalog/osv-scanner.toml").read_text(encoding="utf-8")
-        for advisory in ("RUSTSEC-2026-0370", "RUSTSEC-2026-0371", "RUSTSEC-2026-0372"):
-            self.assertIn(advisory, config)
-        self.assertIn("effectiveUntil = 2027-03-19", config)
-        self.assertIn("no patched versions", config.lower())
-
-
-    def test_sbom_scanner_exceptions_are_equally_narrow_and_expiring(self):
-        config = Path("docs/sbom/osv-scanner.toml").read_text(encoding="utf-8")
-        for advisory in ("RUSTSEC-2026-0370", "RUSTSEC-2026-0371", "RUSTSEC-2026-0372"):
-            self.assertIn(advisory, config)
-        self.assertIn("effectiveUntil = 2027-03-19", config)
-        self.assertIn("no patched versions", config.lower())
+    def test_osv_advisory_suppressions_are_not_configured(self):
+        self.assertFalse(Path("experiments/tauri-plugin-catalog/osv-scanner.toml").exists())
+        self.assertFalse(Path("docs/sbom/osv-scanner.toml").exists())
+        workflow = Path(".github/workflows/dependency-vulnerability-scan.yml").read_text(encoding="utf-8")
+        scan_start = workflow.index("Run pinned OSV-Scanner against explicit lockfiles only")
+        scan_end = workflow.index("Preserve OSV-Scanner JSON report", scan_start)
+        scan = workflow[scan_start:scan_end]
+        self.assertIn("--lockfile=/src/apps/android/app/gradle.lockfile", scan)
+        self.assertIn("--lockfile=/src/apps/android/buildscript-gradle.lockfile", scan)
+        self.assertNotIn("--config", scan)
+        self.assertNotIn("osv-scanner.toml", scan)
+        self.assertNotIn("IgnoredVulns", scan)
 
     def test_catalog_documentation_defers_unused_official_plugins(self):
         readme = Path("experiments/tauri-plugin-catalog/README.md").read_text(encoding="utf-8")
