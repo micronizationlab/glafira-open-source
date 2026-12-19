@@ -222,6 +222,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         tests_job = workflow.split("  tests:", 1)[1].split("  acquire:", 1)[0]
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         acquire_job = workflow.split("  acquire:", 1)[1]
+        self.assertIn("if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'", acquire_job)
         self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
         self.assertIn("source-api-index.json", workflow)
         self.assertIn("source-api-index.md", workflow)
