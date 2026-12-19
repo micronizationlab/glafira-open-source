@@ -50,30 +50,6 @@ jobs:
       - name: Verify exact source selection against production manifests and Builder
         run: python -m unittest scripts.tests.test_tauri_plugin_source_selection -v
 
-  acquire:)", "", text, flags=re.S)
-          text = text.replace("          cargo generate-lockfile\n", "")
-          text = text.replace("          npm install --package-lock-only --ignore-scripts --no-audit --no-fund\n", "")
-          workflow.write_text(text, encoding="utf-8")
-          test = Path("scripts/tests/test_tauri_plugin_source_selection.py")
-          source = test.read_text(encoding="utf-8")
-          source = source.replace('        self.assertIn("cargo generate-lockfile", generation_job)\n', "")
-          source = source.replace('        self.assertIn("npm install --package-lock-only --ignore-scripts --no-audit --no-fund", generation_job)\n', "")
-          source = source.replace('        self.assertIn("GLAFIRA-Tauri-Generated-Locks-Once", generation_job)\n', "")
-          source = source.replace('        generation_job = workflow.split("  generate-locks-once:", 1)[1].split("  acquire:", 1)[0]\n', "")
-          source = source.replace('        self.assertIn("cargo fetch --locked", acquire_job)\n', '        self.assertIn("cargo fetch --locked", acquire_job)\n        self.assertIn("cargo vendor --locked", acquire_job)\n        self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", acquire_job)\n        self.assertNotIn("cargo generate-lockfile", workflow)\n        self.assertNotIn("npm install --package-lock-only", workflow)\n        self.assertIn("dtolnay/rust-toolchain@1.94.0", workflow)\n')
-          test.write_text(source, encoding="utf-8")
-          task_path = Path(".autonomy/tasks/active/desktop-tauri-positioner-plugin-20261218.json")
-          task = json.loads(task_path.read_text(encoding="utf-8"))
-          task["required_output_paths"] = list(dict.fromkeys(task["required_output_paths"] + [
-              "experiments/tauri-plugin-catalog/Cargo.lock",
-              "experiments/tauri-plugin-catalog/package-lock.json"
-          ]))
-          task_path.write_text(json.dumps(task, indent=2) + "\n", encoding="utf-8")
-          PY
-          git add .github/workflows/tauri-plugin-source-cache.yml scripts/tests/test_tauri_plugin_source_selection.py .autonomy/tasks/active/desktop-tauri-positioner-plugin-20261218.json
-          git commit -s -m "ci(tauri): remove one-time generator and enforce committed lockfiles"
-          git push origin "HEAD:${GITHUB_HEAD_REF}"
-
   acquire:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     name: acquire-selected-official-tauri-plugins
