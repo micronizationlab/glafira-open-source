@@ -19,22 +19,27 @@ This isolated catalog contains **only official Tauri plugin packages already use
 
 The Cargo catalog resolves each selected Rust crate's exact transitive dependency graph. The npm catalog resolves the updater JavaScript wrapper's exact transitive package graph. Source archives are audit evidence only; they are not installed into the production application by this workflow.
 
-## Acquisition
+## Production integration
+
+The selected official Rust plugins are pinned in the production desktop manifest and registered in the native Tauri Builder. The positioner and global-shortcut plugins are present without adding renderer permissions, shortcut registration, key capture, or new capabilities. The updater JavaScript wrapper remains the only selected npm plugin.
+
+## Verified source acquisition and delivery
 
 The trusted-main workflow:
-1. checks out `refs/heads/main`;
-2. generates a Cargo lockfile and vendors the selected Rust plugin dependency graph;
-3. generates an npm lockfile and installs only the selected wrapper graph with lifecycle scripts disabled;
+1. checks out the exact triggering revision;
+2. consumes the committed `Cargo.lock` via `cargo fetch --locked` and `cargo vendor --locked`;
+3. consumes the committed `package-lock.json` via `npm ci --ignore-scripts --no-audit --no-fund`;
 4. audits exact package versions and license/provenance metadata;
-5. publishes the selected source cache and inventory as a bounded-retention artifact.
+5. publishes the acquired archives and inventory as a bounded-retention evidence artifact.
 
-Pull requests run local selection tests only and never receive the approved proxy secret. Actual acquisition runs only on a main push or manual dispatch on main through `GLAFIRA_APPROVED_HTTPS_PROXY`.
+**The evidence artifact is not a build input.** Production builds resolve directly from official registries and verify against committed lockfiles. No build downloads or depends on the evidence artifact. Vendor trees and `node_modules` are not committed.
+
 
 ## Explicit exclusions
 
 The previous 30-plugin catalogue is superseded as an acquisition input. Unused official plugins—including biometric, geolocation, NFC, barcode scanner, SQL, Stronghold, shell, filesystem and other packages—remain research-only. Community Tauri plugins, BLE/USB serial integrations, Windows App SDK and mobile-only plugins are not acquired by this task.
 
-No production manifest, lockfile, Builder registration, capability, permission, application code or runtime dependency is changed. The inventory is evidence, not license approval or authorization to integrate further plugins.
+The inventory is evidence, not license approval or authorization to integrate further plugins.
 
 ### OSV advisory exceptions for the Tauri catalog
 

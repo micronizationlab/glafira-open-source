@@ -1,4 +1,4 @@
-name: Tauri current plugin source-cache acquisition
+name: Tauri current plugin verified source evidence
 on:
   pull_request:
     branches: [main]
@@ -125,17 +125,17 @@ jobs:
             apps/mother-desktop/src-tauri/Cargo.toml \
             apps/mother-core/pyproject.toml \
             apps/android/app/build.gradle
-      - name: Assemble selected plugin source cache
+      - name: Assemble verified source evidence bundle
         run: |
           set -euo pipefail
           tar -czf "$RUNNER_TEMP/tauri-current-plugin-source-cache.tar.gz" \
             -C experiments/tauri-plugin-catalog \
             Cargo.toml Cargo.lock package.json package-lock.json \
             vendor node_modules inventory.json .cargo-vendor-config.toml
-      - name: Publish selected plugin source cache and audit inventory
+      - name: Publish verified source evidence and audit inventory
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: GLAFIRA-Tauri-Current-Plugin-Source-Cache
+          name: GLAFIRA-Tauri-Verified-Source-Evidence
           path: |
             ${{ runner.temp }}/tauri-current-plugin-source-cache.tar.gz
             experiments/tauri-plugin-catalog/inventory.json

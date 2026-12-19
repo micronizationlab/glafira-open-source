@@ -93,7 +93,7 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertIn("dtolnay/rust-toolchain@1.94.0", workflow)
         self.assertLess(acquire_job.index("Require the owner-approved HTTPS proxy"), acquire_job.index("actions/checkout"))
         self.assertIn("actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020", acquire_job)
-        self.assertIn('name: GLAFIRA-Tauri-Current-Plugin-Source-Cache', acquire_job)
+        self.assertIn('name: GLAFIRA-Tauri-Verified-Source-Evidence', acquire_job)
 
 
     def test_committed_locks_pin_registry_crates_and_npm_integrity(self):
@@ -140,7 +140,8 @@ class TauriPluginSourceSelectionTests(unittest.TestCase):
         self.assertIn("only official Tauri plugin packages already used", readme)
         self.assertIn("30-plugin", readme)
         self.assertIn("research-only", readme)
-        self.assertIn("No production manifest", readme)
+        self.assertIn("Production integration", readme)
+        self.assertIn("evidence artifact is not a build input", readme.lower())
 
 
 if __name__ == "__main__":
