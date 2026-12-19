@@ -1,0 +1,104 @@
+name: Fetch and Package Required Components
+
+on:
+  workflow_dispatch:
+    inputs:
+      components_json:
+        description: >-
+          JSON array of pinned components. Each entry requires url (HTTPS),
+          sha256 (64 hex characters), and filename (simple name inside vendor/).
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fetch-required-components-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  fetch-components:
+    name: fetch-verify-and-package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout trusted main
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+
+      - name: Validate manifest and fetch every pinned component
+        env:
+          COMPONENTS_JSON: ${{ inputs.components_json }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          from urllib.parse import urlparse
+
+          raw = os.environ.get("COMPONENTS_JSON", "")
+          try:
+              components = json.loads(raw)
+          except json.JSONDecodeError as exc:
+              raise SystemExit(f"Invalid components_json: {exc}") from exc
+
+          if not isinstance(components, list) or not components:
+              raise SystemExit("components_json must be a non-empty JSON array.")
+          if len(components) > 30:
+              raise SystemExit("At most 30 components may be fetched per run.")
+
+          seen = set()
+          for index, item in enumerate(components, start=1):
+              if not isinstance(item, dict) or set(item) != {"url", "sha256", "filename"}:
+                  raise SystemExit(
+                      f"Component {index} must contain exactly url, sha256, filename."
+                  )
+              url, digest, filename = item["url"], item["sha256"], item["filename"]
+              if not all(isinstance(v, str) for v in (url, digest, filename)):
+                  raise SystemExit(f"Component {index}: all fields must be strings.")
+              parsed = urlparse(url)
+              if parsed.scheme != "https" or not parsed.netloc:
+                  raise SystemExit(f"Component {index}: URL must use HTTPS.")
+              if not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+                  raise SystemExit(f"Component {index}: SHA-256 must be 64 hex characters.")
+              if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", filename):
+                  raise SystemExit(f"Component {index}: invalid vendor filename.")
+              if filename in {".", ".."} or filename in seen:
+                  raise SystemExit(f"Component {index}: duplicate or unsafe filename.")
+              seen.add(filename)
+
+          subprocess.run(["chmod", "+x", "scripts/fetch-required-components.sh"], check=True)
+          for index, item in enumerate(components, start=1):
+              print(f"Fetching pinned component {index}/{len(components)}: {item['filename']}")
+              subprocess.run(
+                  [
+                      "bash",
+                      "scripts/fetch-required-components.sh",
+                      item["url"],
+                      item["sha256"],
+                      item["filename"],
+                  ],
+                  check=True,
+              )
+
+          files = sorted(os.listdir("vendor"))
+          if len(files) != len(components):
+              raise SystemExit("Fetched file count does not match the manifest.")
+          print(f"Successfully fetched and SHA-256-verified {len(files)} component(s).")
+          PY
+
+      - name: Publish verified components as a downloadable artifact
+        if: success()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Downloaded-Required-Components
+          path: vendor/
+          if-no-files-found: error
+          retention-days: 30
