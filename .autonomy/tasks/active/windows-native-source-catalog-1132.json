@@ -28,7 +28,7 @@
     "Download only the two selected codeload archives with bounded streaming; record byte size and SHA-256 and validate the complete gzip stream through EOF.",
     "Extract bounded root/first-level LICENSE and NOTICE files plus selected build manifests; record GitHub SPDX metadata without treating it as approval.",
     "Keep full source archive bytes only on the ephemeral runner until the job ends; publish no source archives or source-code excerpts. Publish inventory, selected metadata and a bounded API symbol/path index only.",
-    "Manual acquisition requires GLAFIRA_APPROVED_HTTPS_PROXY and fails closed without it; pull-request CI runs local tests only.",
+    "Acquisition may use direct HTTPS only for the exact public allowlist: GitHub repositories pinned to immutable 40-character commit SHAs, and crates.io archives pinned to the SHA-256 values in Cargo.lock. No proxy bypass is allowed for any other origin or unpinned source.",
     "Authenticated GitHub API requests attach GITHUB_TOKEN only to api.github.com and reject cross-origin redirects.",
     "Archive scanning enforces a 2 GiB compressed-size cap, 100,000-member cap, 4 GiB decompressed-byte cap, bounded source scan (10,000 files, 4 MiB per file, 256 MiB per repository) and metadata-file limits; unsafe POSIX and Windows paths are rejected.",
     "No source is compiled, installed, executed or added to a GLAFIRA runtime dependency; no third-party runtime package is promoted by this source-only task.",
@@ -48,7 +48,8 @@
     "The BLE/USB capability scan includes Windows USB WinUSB, SetupAPI and HID symbols as well as BLE and serial APIs.",
     "The acquisition script independently enforces the exact two-repository allowlist and rejects any candidate catalog with a different source set.",
     "A source-suffix archive member rejected for an unsafe path increments source_scan_rejected_path_count and forces source_scan_truncated=true and analysis_complete=false.",
-    "A valid acquisition with zero extracted LICENSE/NOTICE metadata is allowed when inventory metadata_file_count is zero and the workflow verifies the exact extracted-file count; it must not fail on a non-empty metadata-directory assumption."
+    "A valid acquisition with zero extracted LICENSE/NOTICE metadata is allowed when inventory metadata_file_count is zero and the workflow verifies the exact extracted-file count; it must not fail on a non-empty metadata-directory assumption.",
+    "AndroidX source-JAR acquisition remains proxy-only until the exact source artifacts have committed Gradle verification SHA-256 entries; no direct download is permitted before that pinning step."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/windows-native-source-catalog-1132.json",
@@ -86,7 +87,7 @@
     "Windows native source-catalog unit tests"
   ],
   "data_classification": "internal",
-  "external_egress": "approved_proxy_only",
+  "external_egress": "explicitly_approved",
   "idempotency_key": "windows-native-source-catalog-1132-v1",
   "reuse_assessment": {
     "status": "evaluated",
@@ -103,7 +104,8 @@
       "Rust for Windows supplies Windows API bindings; Win32 metadata is a source for language projections. No API is called by GLAFIRA in this task."
     ],
     "approved_dependency_review": [
-      "No package is approved or added to Cargo.toml, package.json, Gradle or Python manifests."
+      "No package is approved or added to Cargo.toml, package.json, Gradle or Python manifests.",
+      "Owner-approved exception: unauthenticated direct HTTPS is permitted only for the selected public GitHub repositories pinned to immutable 40-character commit SHAs and crates.io archives whose SHA-256 is already pinned in Cargo.lock; no token is sent."
     ],
     "external_candidates": [
       {
