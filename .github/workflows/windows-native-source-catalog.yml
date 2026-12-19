@@ -64,6 +64,7 @@ jobs:
           NO_PROXY: ""
           no_proxy: ""
         run: |
+          # GitHub API HTTP 403 rate limits are transient; retry after the limit window resets. Keep immutable source pins unchanged.
           python scripts/fetch_windows_native_source_catalog.py \
             --catalog experiments/windows-native-source-catalog/catalog.json \
             --output "$RUNNER_TEMP/windows-native-source-catalog" \
