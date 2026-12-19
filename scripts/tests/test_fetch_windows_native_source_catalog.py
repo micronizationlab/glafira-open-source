@@ -224,7 +224,10 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", tests_job)
         acquire_job = workflow.split("  acquire:", 1)[1]
         self.assertIn("if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'", acquire_job)
-        self.assertIn("GLAFIRA_APPROVED_HTTPS_PROXY", acquire_job)
+        self.assertNotIn("GLAFIRA_APPROVED_HTTPS_PROXY", workflow)
+        self.assertNotIn("GLAFIRA_REQUIRE_APPROVED_PROXY", workflow)
+        self.assertIn('GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES: "1"', acquire_job)
+        self.assertIn("SHA-256", workflow)
         self.assertIn("source-api-index.json", workflow)
         self.assertIn("source-api-index.md", workflow)
         self.assertIn('inventory["sources"]', workflow)
@@ -233,6 +236,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
         self.assertIn("Verify exact selected source archives before upload", workflow)
         self.assertIn("expected_ids", workflow)
         self.assertIn("archive_sha256", workflow)
+        self.assertIn("hashlib.sha256", workflow)
         artifact_step = workflow.split("- name: Publish verified source archives, inventory, metadata and API index", 1)[1]
         artifact_step = artifact_step.split("retention-days:", 1)[0]
         self.assertIn("windows-native-source-catalog/sources/", artifact_step)
@@ -301,15 +305,10 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
             self.assertEqual(request.get_header("Proxy-authorization"), expected)
             self.assertEqual(request._tunnel_host, "example.com")
 
-    def test_proxy_requirement_fails_closed(self):
-        with patch.dict("os.environ", {}, clear=True):
-            with self.assertRaises(RuntimeError):
-                build_opener()
-
-    def test_proxy_is_mandatory_without_opt_in_flag(self):
-        with patch.dict("os.environ", {"GLAFIRA_REQUIRE_APPROVED_PROXY": "0"}, clear=True):
-            with self.assertRaises(RuntimeError):
-                build_opener()
+    def test_direct_public_pinned_source_mode_builds_without_proxy(self):
+        with patch.dict("os.environ", {"GLAFIRA_ALLOW_DIRECT_PUBLIC_PINNED_SOURCES": "1"}, clear=True):
+            opener = build_opener()
+            self.assertIsInstance(opener, urllib.request.OpenerDirector)
 
     def test_gzip_integrity_rejects_truncated_stream(self):
         with tempfile.TemporaryDirectory() as temporary:
