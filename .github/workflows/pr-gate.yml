@@ -64,7 +64,7 @@ jobs:
       - name: Classify changed paths
         id: scope
         env:
-          BASE_SHA: ${{ steps.base.outputs.base_sha }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python scripts/classify_ci_scope.py --base "$BASE_SHA" --head "$HEAD_SHA" --output "$GITHUB_OUTPUT"
 
@@ -90,7 +90,7 @@ jobs:
         id: task_scope
         if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
@@ -120,7 +120,7 @@ jobs:
       - name: Validate reuse-first preflight ordering
         if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
         run: python scripts/validate_reuse_first.py --base "$BASE_SHA" --head "$HEAD_SHA" --pr-created-at "$PR_CREATED_AT"
@@ -128,7 +128,7 @@ jobs:
       - name: Validate declared task output files
         if: github.event_name == 'pull_request' && steps.task_scope.outputs.changed == 'true'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
         run: python scripts/validate_task_outputs.py --base "$BASE_SHA" --head "$HEAD_SHA" --pr-created-at "$PR_CREATED_AT"
@@ -136,7 +136,7 @@ jobs:
       - name: Check PR diff whitespace
         if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: git diff --check "$BASE_SHA...$HEAD_SHA"
 
