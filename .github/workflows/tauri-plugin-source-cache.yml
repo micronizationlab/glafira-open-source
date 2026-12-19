@@ -93,9 +93,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      # Bootstrap actions must use the runner's normal network path. The
-      # owner-approved proxy is reserved for the explicit source-fetch step below;
-      # applying it to checkout/toolchain bootstrap can break GitHub CONNECT.
+      # Checkout/toolchain setup and pinned public registry fetches use the
+      # runner's direct HTTPS path. No proxy secret or GitHub token is needed:
+      # every dependency is constrained by committed lock/checksum metadata.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: "${{ github.sha }}"
