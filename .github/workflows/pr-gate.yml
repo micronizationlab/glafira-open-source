@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      base_sha: ${{ steps.base.outputs.sha }}
       # Public aliases used to scope the reusable Fast CI workflow.
       android: ${{ steps.scope.outputs.run_android }}
       core: ${{ steps.scope.outputs.run_core_lite }}
