@@ -1,0 +1,117 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "desktop-tauri-global-shortcut-plugin-20261218",
+  "title": "Integrate official Tauri global shortcut native plugin",
+  "module": "desktop-tauri-native-plugin",
+  "goal": "Add the official Tauri v2 global-shortcut plugin at an exact version and register its native Builder. Do not register any hotkeys or grant renderer permissions in this PR; future shortcuts require a separate explicit owner-facing feature task.",
+  "inputs": [
+    "AGENTS.md",
+    "Current Mother Desktop Cargo manifest and Builder",
+    "Current Tauri capabilities",
+    "GLUE_PACK_MVP and dependency ledger",
+    "Official Tauri v2 global-shortcut source and release metadata"
+  ],
+  "outputs": [
+    "Exact-pinned tauri-plugin-global-shortcut 2.4.1 dependency",
+    "Native Builder registration with no default hotkeys",
+    "License and provenance ledger evidence",
+    "CI-generated exact-head Cargo lockfile artifact"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-tauri-global-shortcut-plugin-20261218.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv"
+  ],
+  "acceptance_criteria": [
+    "Cargo.toml pins tauri-plugin-global-shortcut exactly to 2.4.1.",
+    "main.rs registers the official Builder without registering any default shortcut or handler.",
+    "No WebView global-shortcut permission is granted.",
+    "No keyboard shortcut is captured or activated by default.",
+    "MIT OR Apache-2.0 license provenance is recorded with exact upstream license texts.",
+    "Windows Tauri CI resolves and compiles the dependency; lockfile artifact is retained for promotion before merge.",
+    "This PR contains only the global-shortcut plugin integration."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-tauri-global-shortcut-plugin-20261218.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "experiments/tauri-plugin-catalog/Cargo.toml",
+    "experiments/tauri-plugin-catalog/README.md",
+    "scripts/tests/test_tauri_community_catalog_research_only.py",
+    "scripts/tests/test_tauri_plugin_source_selection.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/android/**",
+    "apps/plugin-host/**",
+    "apps/plugin-host-rs/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "apps/mother-desktop/src-tauri/capabilities/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Official Tauri v2 plugin source catalog"
+  ],
+  "spec_refs": [
+    "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/global-shortcut",
+    "https://docs.rs/tauri-plugin-global-shortcut/2.4.1"
+  ],
+  "required_checks": [
+    "PR Gate",
+    "required-ci",
+    "Fast CI Windows Tauri native build",
+    "Cargo dependency/license audit",
+    "Exact-head Cargo lockfile artifact"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "desktop-tauri-global-shortcut-plugin-20261218-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "The global-shortcut plugin is not currently a direct dependency or registered native plugin.",
+      "No current application hotkey registration is present; this PR does not define or capture a shortcut."
+    ],
+    "platform_api_review": [
+      "Official Tauri v2 global-shortcut supports Windows, Linux and macOS desktop; Android and iOS are not supported.",
+      "Native registration is inert until a shortcut is explicitly registered; no renderer permission is added."
+    ],
+    "approved_dependency_review": [
+      "Exact package version 2.4.1 is pinned in the official Tauri v2 source catalog.",
+      "Transitive dependency and license checks run in CI."
+    ],
+    "external_candidates": [
+      {
+        "name": "Tauri global-shortcut plugin",
+        "upstream": "https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/global-shortcut",
+        "version": "2.4.1",
+        "evidence": "Official Tauri v2 source catalog and docs.rs crate metadata for tauri-plugin-global-shortcut 2.4.1.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Official Tauri plugin source declares MIT OR Apache-2.0; exact upstream license texts are retained in docs/licenses/upstream/.",
+        "maintenance_security": "Official maintained Tauri v2 plugin; exact pin; no shortcut registration or renderer permission granted.",
+        "platform_compatibility": "Windows, Linux and macOS; Windows is the current desktop target.",
+        "resource_impact": "Small native plugin; no hotkey is registered and no background service is introduced.",
+        "architecture_data_boundary_fit": "No renderer shortcut permission or global keyboard hook is activated by default.",
+        "integration_effort": "Add exact Cargo pin, native Builder registration, lockfile evidence and license ledger row.",
+        "migration_exit": "Remove the Cargo dependency and Builder registration; no persisted data or domain contract."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "tauri-plugin-global-shortcut 2.4.1",
+    "integration_boundary": "Native plugin registration only with no configured hotkeys; owner-facing shortcut feature requires a separate explicit task.",
+    "rationale": "The official global-shortcut plugin is a reusable native desktop capability. Registering the plugin without any shortcuts or renderer permissions acquires the supported source while preventing unintended key capture or new interaction behavior.",
+    "reviewed_at": "2026-12-18T17:15:00Z",
+    "reviewed_before_implementation": true
+  }
+}

@@ -218,3 +218,9 @@ The detailed source-backed review, license notes, exact compatibility blockers, 
 | Component | Upstream / exact version | License / platform | Boundary and decision |
 |---|---|---|---|
 | tauri-plugin-os 2.4.0 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/os) | MIT OR Apache-2.0; Windows, Linux, macOS, Android, iOS. | Selected for native Rust registration. No WebView OS-information capability is granted; renderer access requires a separate scoped feature PR. |
+
+## 14.7 Official Tauri global-shortcut native plugin
+
+| Component | Upstream / exact version | License / platform | Boundary and decision |
+|---|---|---|---|
+| tauri-plugin-global-shortcut 2.4.1 | [Official source](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/global-shortcut) | MIT OR Apache-2.0; Windows, Linux, macOS. | Selected for native Rust registration only. No hotkeys are configured or captured and no WebView permission is granted; any user-facing shortcut requires a separate explicit task. |
