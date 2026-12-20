@@ -6,10 +6,10 @@ set -Eeuo pipefail
 # signatures. Exact package versions are selected below; no unsigned APT source
 # or globally trusted third-party key is introduced.
 #
-# OpenTelemetry Collector is distributed as an upstream DEB. Its SHA-256 sidecar
-# is fetched from the same versioned official GitHub release and checked before
-# the package is passed to APT. This detects transfer/corruption errors; for
-# stronger publisher authentication, use a separately trusted checksum/signature.
+# OpenTelemetry Collector is distributed as an upstream DEB. Its official
+# versioned release checksum manifest is checked before the package is passed
+# to APT. The manifest is fetched from the same release; this detects transfer
+# corruption but is not an independent publisher signature.
 
 readonly PODMAN_VERSION="4.9.3+ds1-1ubuntu0.2"
 readonly POSTGRESQL_MAJOR="16"
@@ -47,15 +47,29 @@ apt-get install -y --no-install-recommends ca-certificates curl gnupg
 log "Configuring the official PostgreSQL PGDG repository."
 install -d -m 0755 /etc/apt/keyrings
 pgdg_key_tmp="$(mktemp)"
-trap 'rm -f -- "${pgdg_key_tmp:-}"' EXIT
+pgdg_gnupg_home="$(mktemp -d)"
+trap 'rm -f -- "${pgdg_key_tmp:-}"; rm -rf -- "${pgdg_gnupg_home:-}"' EXIT
+chmod 0700 "$pgdg_gnupg_home"
 curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
   --output "$pgdg_key_tmp" "$PGDG_KEY_URL"
-actual_fingerprint="$(gpg --batch --show-keys --with-colons "$pgdg_key_tmp" |
-  awk -F: '$1 == "fpr" { print toupper($10); exit }')"
-[[ "$actual_fingerprint" == "$PGDG_KEY_FINGERPRINT" ]] ||
-  die "PGDG signing-key fingerprint mismatch; refusing to trust the key."
-install -m 0644 "$pgdg_key_tmp" /etc/apt/keyrings/pgdg.asc
+
+# Import into an isolated keyring, require exactly one primary key, and export
+# only the verified fingerprint. This prevents an appended unverified key from
+# being trusted by APT through the Signed-By keyring.
+gpg --homedir "$pgdg_gnupg_home" --batch --import "$pgdg_key_tmp" >/dev/null 2>&1 ||
+  die "Unable to import the downloaded PGDG signing key."
+primary_key_data="$(gpg --homedir "$pgdg_gnupg_home" --batch --with-colons --list-keys)"
+primary_key_count="$(printf '%s\\n' "$primary_key_data" | awk -F: '$1 == "pub" { count++ } END { print count+0 }')"
+actual_fingerprint="$(printf '%s\\n' "$primary_key_data" |
+  awk -F: '$1 == "pub" { want_fpr=1; next } want_fpr && $1 == "fpr" { print toupper($10); want_fpr=0 }')"
+[[ "$primary_key_count" == "1" && "$actual_fingerprint" == "$PGDG_KEY_FINGERPRINT" ]] ||
+  die "PGDG key file must contain exactly the expected primary key; refusing to trust it."
+gpg --homedir "$pgdg_gnupg_home" --batch --export "$PGDG_KEY_FINGERPRINT" \
+  > /etc/apt/keyrings/pgdg.gpg
+[[ -s /etc/apt/keyrings/pgdg.gpg ]] || die "Failed to export the verified PGDG signing key."
+chmod 0644 /etc/apt/keyrings/pgdg.gpg
 rm -f -- "$pgdg_key_tmp"
+rm -rf -- "$pgdg_gnupg_home"
 trap - EXIT
 
 cat > /etc/apt/sources.list.d/pgdg.sources <<'PGDG'
@@ -64,7 +78,7 @@ URIs: https://apt.postgresql.org/pub/repos/apt
 Suites: noble-pgdg
 Architectures: amd64
 Components: main
-Signed-By: /etc/apt/keyrings/pgdg.asc
+Signed-By: /etc/apt/keyrings/pgdg.gpg
 PGDG
 
 log "Refreshing signed Ubuntu and PGDG package indexes."
@@ -90,7 +104,7 @@ printf '%s\n' "$podman_available" | grep -Fxq "$PODMAN_VERSION" ||
 log "Installing Podman ${PODMAN_VERSION}."
 apt-get install -y --no-install-recommends "podman=${PODMAN_VERSION}"
 
-# Fetch the upstream DEB and its release checksum sidecar into a private
+# Fetch the upstream DEB and its release checksum manifest into a private
 # temporary directory. Never install until the checksum format and digest pass.
 log "Downloading and verifying OpenTelemetry Collector ${OTEL_VERSION}."
 tmpdir="$(mktemp -d)"
