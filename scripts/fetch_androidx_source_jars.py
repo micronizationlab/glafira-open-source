@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -221,26 +222,47 @@ def download(url: str, destination: Path, limit: int) -> tuple[int, str]:
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != "https" or parsed.hostname != "dl.google.com" or not url.startswith(BASE_URL + "/"):
         raise ValueError("download URL is outside the exact Google Maven origin")
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    digest = hashlib.sha256()
-    total = 0
     destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".curl-part")
+    temporary.unlink(missing_ok=True)
+    command = [
+        "curl", "-sSfL",
+        "--max-redirs", "5",
+        "--proto", "=https",
+        "--proto-redir", "=https",
+        "--max-filesize", str(limit),
+        "--header", f"User-Agent: {USER_AGENT}",
+        "--output", str(temporary),
+        "--write-out", "\\n%{url_effective}",
+    ]
+    proxy = os.environ.get("GLAFIRA_APPROVED_HTTPS_PROXY")
+    if proxy:
+        validate_proxy_url(proxy)
+        command[1:1] = ["--proxy", proxy]
+    command.append(url)
     try:
-        with build_opener().open(request, timeout=300) as response, destination.open("wb") as target:
-            length = response.headers.get("Content-Length")
-            if length and int(length) > limit:
-                raise ValueError("declared download size exceeds configured limit")
-            while chunk := response.read(1024 * 1024):
-                total += len(chunk)
-                if total > limit:
-                    raise ValueError("download exceeds configured size limit")
-                digest.update(chunk)
-                target.write(chunk)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=300, check=False)
+        if result.returncode != 0:
+            detail = result.stderr.replace(proxy, "[redacted proxy]") if proxy else result.stderr
+            raise RuntimeError(f"curl failed (exit {result.returncode}): {detail.strip()}")
+        effective_url = result.stdout.rsplit("\n", 1)[-1].strip()
+        effective = urllib.parse.urlsplit(effective_url)
+        if (
+            effective.scheme != "https"
+            or effective.hostname != parsed.hostname
+            or (effective.port or 443) != (parsed.port or 443)
+        ):
+            raise ValueError("cross-origin download redirect rejected")
+        total = temporary.stat().st_size
+        if total > limit:
+            raise ValueError("download exceeds configured size limit")
+        digest = hashlib.sha256(temporary.read_bytes()).hexdigest()
+        os.replace(temporary, destination)
+        return total, digest
     except Exception:
+        temporary.unlink(missing_ok=True)
         destination.unlink(missing_ok=True)
         raise
-    return total, digest.hexdigest()
-
 
 def coordinate_slug(group: str, artifact: str, version: str) -> str:
     coordinate = f"{group}:{artifact}:{version}"
