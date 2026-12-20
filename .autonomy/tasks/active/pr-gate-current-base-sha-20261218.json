@@ -1,0 +1,106 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "pr-gate-current-base-sha-20261218",
+  "title": "Use the resolved current base SHA for PR policy diff checks",
+  "module": "github-actions-pr-gate",
+  "goal": "Ensure every PR Gate policy diff is computed against the live base branch tip resolved by detect-changes, rather than the potentially stale pull_request.base.sha embedded in the event payload. This prevents false task-count and policy failures after main advances.",
+  "inputs": [
+    ".github/workflows/pr-gate.yml",
+    "AGENTS.md Stage 1 CI policy",
+    "Observed PR Gate policy-checks failure where the event base SHA was stale while the live base branch tip had advanced"
+  ],
+  "outputs": [
+    "All PR Gate policy diff steps use steps.base.outputs.base_sha from the live base-branch resolution step.",
+    "No PR Gate policy diff step reads github.event.pull_request.base.sha directly.",
+    "PR Gate validates changed task files and whitespace against the same current base used by change classification."
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/pr-gate-current-base-sha-20261218.json",
+    ".github/workflows/pr-gate.yml"
+  ],
+  "acceptance_criteria": [
+    "Detect task-contract changes uses the resolved current base SHA output.",
+    "Validate reuse-first preflight ordering uses the resolved current base SHA output.",
+    "Validate declared task output files uses the resolved current base SHA output.",
+    "Check PR diff whitespace uses the resolved current base SHA output.",
+    "No direct github.event.pull_request.base.sha reference remains in .github/workflows/pr-gate.yml.",
+    "PR Gate passes on a PR whose event payload was created before main advanced.",
+    "All five BASE_SHA consumers use needs.detect-changes.outputs.base_sha, the exact output key exported by the base-resolution step.",
+    "detect-changes exports its resolved base SHA as the base_sha job output consumed by policy-checks.",
+    "The policy-checks job receives a non-empty live base SHA through needs.detect-changes.outputs.base_sha."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/pr-gate-current-base-sha-20261218.json",
+    ".github/workflows/pr-gate.yml"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    "*.db",
+    "*.sqlite",
+    "*.sqlite3",
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Existing PR Gate detect-changes base resolution step"
+  ],
+  "spec_refs": [
+    ".github/workflows/pr-gate.yml",
+    "AGENTS.md Stage 1 CI policy"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Contract Compatibility"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "pr-gate-current-base-sha-20261218-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "The detect-changes job already fetches the current base branch and publishes steps.base.outputs.base_sha.",
+      "The policy-checks job independently used github.event.pull_request.base.sha for task-contract changes, reuse-first validation, declared task-output validation and whitespace checks.",
+      "A PR opened before main advanced therefore classified changed paths against the live main SHA but validated active task JSON against the stale event base SHA, causing unrelated active task JSON files added to main to be counted as part of the PR."
+    ],
+    "platform_api_review": [
+      "GitHub pull_request event payload base.sha is a snapshot and can be stale after the base branch advances.",
+      "The existing checkout/fetch step resolves the live base branch tip; reusing its output keeps all PR diff checks on one consistent base."
+    ],
+    "approved_dependency_review": [
+      "No runtime, action, or third-party dependency changes are required."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing PR Gate base-resolution step",
+        "upstream": "https://docs.github.com/en/actions",
+        "version": "GitHub Actions workflow expression and step output",
+        "evidence": "The workflow already fetches origin/<base-ref> and exports base_sha through GITHUB_OUTPUT.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "No third-party code or package is added.",
+        "maintenance_security": "Reuses the existing least-privilege checkout and base-resolution path.",
+        "platform_compatibility": "Existing GitHub-hosted ubuntu-latest runner.",
+        "resource_impact": "No additional job or network request.",
+        "architecture_data_boundary_fit": "Only read-only Git metadata is used; no application or production data changes.",
+        "integration_effort": "Replace four stale event-payload references with the already-resolved base output.",
+        "migration_exit": "Restore the event-payload references only if the workflow no longer resolves a live base tip."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing detect-changes base SHA output",
+    "integration_boundary": "Only PR Gate workflow policy diff references and this task record.",
+    "rationale": "The detect-changes job resolves the live base SHA locally and exports it as job output base_sha. Its own classifier uses steps.base.outputs.sha; the separate policy-checks job consumes needs.detect-changes.outputs.base_sha. This avoids both stale event snapshots and invalid cross-job step-output references. The detect-changes job explicitly exports base_sha so the policy-checks job receives a non-empty cross-job output. The resolve step writes the output key base_sha, so both same-job references use steps.base.outputs.base_sha.",
+    "reviewed_at": "2026-12-19T00:20:00Z"
+  }
+}
