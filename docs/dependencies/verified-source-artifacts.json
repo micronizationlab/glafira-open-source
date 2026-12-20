@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "purpose": "Exact immutable download locations and SHA-256 digests for the two selected base artifacts. No model weights or experimental subprojects are included.",
+  "artifacts": [
+    {
+      "id": "opentelemetry-collector-0.105.0-linux-amd64-deb",
+      "version": "0.105.0",
+      "filename": "otelcol_0.105.0_linux_amd64.deb",
+      "url": "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.105.0/otelcol_0.105.0_linux_amd64.deb",
+      "sha256": "d47b0ab0a253f209d3db7604dd4d4f50ed2ff0eb01c568f86252bd6b892fa992",
+      "purpose": "OpenTelemetry Collector Linux amd64 runtime package."
+    },
+    {
+      "id": "zxing-android-embedded-4.3.0-sources",
+      "version": "4.3.0",
+      "filename": "zxing-android-embedded-4.3.0-sources.jar",
+      "url": "https://repo1.maven.org/maven2/com/journeyapps/zxing-android-embedded/4.3.0/zxing-android-embedded-4.3.0-sources.jar",
+      "sha256": "4ab03353127c34e55cbb80fbc9a34031decbcfb1ec5e8f991944d2d494621a33",
+      "purpose": "Pinned ZXing Android Embedded source archive for source and license audit."
+    }
+  ]
+}
