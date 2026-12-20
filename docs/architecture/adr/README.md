@@ -58,6 +58,8 @@ Windows Core Lite + SQLite is retained only as a development/test harness. It is
 
 ## Other proposed process decisions
 
+| [0053](0053-target-platform-for-runtime.md) | Target OS/release/architecture for checksum-pinned PostgreSQL and Podman runtime artifacts | WS-12 | Proposed — owner platform decision required |
+
 | ADR | Decision | Status |
 |---|---|---|
 | [0017](0017-stage1-ci-strategy.md) | Split Stage 1 validation into per-PR Fast CI and opt-in Full CI | Proposed |
