@@ -116,23 +116,13 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
                 "archive_sha256": checksum,
             }
 
-            class FakeResponse:
-                def __init__(self, data):
-                    self.stream = io.BytesIO(data)
-                def read(self, size=-1):
-                    return self.stream.read(size)
-                def __enter__(self):
-                    return self
-                def __exit__(self, *_args):
-                    return False
+            def fake_curl(command, **kwargs):
+                output_path = Path(command[command.index("--output") + 1])
+                output_path.write_bytes(payload)
+                return __import__("subprocess").CompletedProcess(
+                    command, 0, stdout="\\n" + pin["archive_url"], stderr=""
+                )
 
-            class FakeOpener:
-                def open(self, request, timeout):
-                    self.url = request.full_url
-                    self.timeout = timeout
-                    return FakeResponse(payload)
-
-            opener = FakeOpener()
             candidate = {
                 "source_id": source_id,
                 "source_type": "crates_io",
@@ -146,12 +136,15 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
                 "scripts.fetch_windows_native_source_catalog.PINNED_CRATE_ARCHIVES",
                 {source_id: pin},
             ), patch(
-                "scripts.fetch_windows_native_source_catalog.build_opener",
-                return_value=opener,
-            ):
+                "scripts.fetch_windows_native_source_catalog.subprocess.run",
+                side_effect=fake_curl,
+            ) as curl_run:
                 result = acquire_one(candidate, root / "output", "unused-token")
 
-            self.assertEqual(opener.url, pin["archive_url"])
+            command = curl_run.call_args.args[0]
+            self.assertIn(pin["archive_url"], command)
+            self.assertIn("--max-filesize", command)
+            self.assertIn("--output", command)
             self.assertEqual(result["archive_sha256"], checksum)
             self.assertEqual(result["license_expression"], "MIT OR Apache-2.0")
             self.assertEqual(result["license_status"], "license_file_present_unreviewed")

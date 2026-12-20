@@ -843,23 +843,6 @@ def acquire_one(candidate: dict[str, Any], output: Path, token: str) -> dict[str
         archive_path.with_name(archive_path.name + ".curl-part").unlink(missing_ok=True)
         raise
 
-        verify_archive_checksum(source_id, archive_sha256, expected_archive_sha256)
-        verify_gzip_integrity(archive_path)
-        extracted, metadata_stats = extract_metadata(archive_path, metadata_dir)
-        license_expression = None
-        if source_type == "crates_io":
-            cargo_manifest = metadata_dir / "Cargo.toml"
-            if not cargo_manifest.is_file():
-                raise ValueError(f"{source_id}: Cargo.toml was not extracted")
-            manifest_text = cargo_manifest.read_text(encoding="utf-8")
-            try:
-                license_expression = parse_cargo_license_expression(manifest_text)
-            except ValueError as error:
-                raise ValueError(f"{source_id}: {error}") from error
-            license_data = {"spdx_id": None, "name": license_expression}
-    except Exception:
-        archive_path.unlink(missing_ok=True)
-        raise
 
     spdx = license_data.get("spdx_id") if isinstance(license_data, dict) else None
     license_status = (
