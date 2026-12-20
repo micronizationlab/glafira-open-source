@@ -17,6 +17,8 @@ readonly PGDG_KEY_URL="https://www.postgresql.org/media/keys/ACCC4CF8.asc"
 readonly PGDG_KEY_FINGERPRINT="B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8"
 readonly OTEL_VERSION="0.105.0"
 readonly OTEL_DEB="otelcol_${OTEL_VERSION}_linux_amd64.deb"
+readonly OTEL_DEB_URL="https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.105.0/otelcol_0.105.0_linux_amd64.deb"
+readonly OTEL_SHA256="d47b0ab0a253f209d3db7604dd4d4f50ed2ff0eb01c568f86252bd6b892fa992"
 readonly OTEL_RELEASE_URL="https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${OTEL_VERSION}"
 
 log() { printf '[runtime-setup] %s\n' "$*"; }
@@ -111,7 +113,7 @@ tmpdir="$(mktemp -d)"
 cleanup() { rm -rf -- "$tmpdir"; }
 trap cleanup EXIT
 curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
-  --output "$tmpdir/$OTEL_DEB" "$OTEL_RELEASE_URL/$OTEL_DEB"
+  --output "$tmpdir/$OTEL_DEB" "$OTEL_DEB_URL"
 curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
   --output "$tmpdir/checksums.txt" "$OTEL_RELEASE_URL/opentelemetry-collector-releases_otelcol_checksums.txt"
 
@@ -120,7 +122,9 @@ curl --fail --location --silent --show-error --proto '=https' --proto-redir '=ht
 checksum="$(awk -v name="$OTEL_DEB" '$2 == name { print $1 }' "$tmpdir/checksums.txt")"
 [[ "$checksum" =~ ^[A-Fa-f0-9]{64}$ ]] ||
   die "The official Collector checksums manifest has no valid digest for $OTEL_DEB."
-printf '%s  %s\n' "$checksum" "$tmpdir/$OTEL_DEB" | sha256sum --check --status - ||
+[[ "${checksum,,}" == "$OTEL_SHA256" ]] ||
+  die "The official Collector manifest digest differs from the pinned SHA-256; refusing installation."
+printf '%s  %s\n' "$OTEL_SHA256" "$tmpdir/$OTEL_DEB" | sha256sum --check --status - ||
   die "OpenTelemetry Collector SHA-256 verification failed; package will not be installed."
 
 log "Installing the verified OpenTelemetry Collector DEB."
