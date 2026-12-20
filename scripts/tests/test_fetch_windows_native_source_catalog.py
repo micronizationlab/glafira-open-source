@@ -120,7 +120,7 @@ class WindowsNativeSourceCatalogTests(unittest.TestCase):
                 output_path = Path(command[command.index("--output") + 1])
                 output_path.write_bytes(payload)
                 return __import__("subprocess").CompletedProcess(
-                    command, 0, stdout="\\n" + pin["archive_url"], stderr=""
+                    command, 0, stdout="\n" + pin["archive_url"], stderr=""
                 )
 
             candidate = {
